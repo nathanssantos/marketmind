@@ -1,30 +1,21 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
 import { calculateMaxPositionValue, checkEntryLevels, hasReachedMaxPositions } from '@marketmind/risk';
-import type { EmergencyStopProblem, ExchangeId, TimeInterval } from '@marketmind/types';
-import { AUTO_TRADING_CONFIG, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
+import type { EmergencyStopProblem, ExchangeId } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
 import { assertNotLiveSpot, assertSideAllowedOnMarket, SETUP_EXECUTION_IS_PAPER_ONLY } from '../utils/trading-validation';
 import { z } from 'zod';
 import { db } from '../db';
-import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
+import { DEFAULT_ENABLED_SETUPS, TRADING_CONFIG } from '../constants';
 import {
     activeWatchers,
     autoTradingConfig,
     klines,
     setupDetections,
     tradeExecutions,
-  type TradeExecution,
-  type Wallet,
 } from '../db/schema';
-import { changeSpotProtection, readSpotPrice } from '../services/spot/spot-protection';
-import { isLiveBinanceSpotWallet } from '../services/wallet-snapshot';
 import { isNotAnEntryBeingSent } from '../services/trading/intended-entry';
-import { autoTradingService } from '../services/auto-trading';
-import { withProtectionTurn } from '../services/protection-turn';
-import { TRADE_KEEPS_CHANGING } from '../services/trading/move-protection-by-hand';
-import { placedLegOf } from '../services/user-stream/placed-protection-leg';
-import { linkPlacedLegs } from '../services/user-stream/protection-link-write';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
@@ -40,7 +31,6 @@ import { getFearGreedDataService } from '../services/fear-greed-data';
 import { getOnChainDataService } from '../services/on-chain-data';
 import { tradingProfileQueries } from '../services/database/tradingProfileQueries';
 import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
-import { getCurrentIndicatorValues } from '../services/dynamic-pyramid-evaluator';
 import { getDynamicSymbolRotationService } from '../services/dynamic-symbol-rotation';
 import { checkKlineAvailability } from '../services/kline-prefetch';
 import { logger } from '../services/logger';
@@ -102,11 +92,6 @@ const stopAutomation = async (walletId: string): Promise<StoppedAutomation> => {
   };
 };
 
-const recoverSpotTrade = async (wallet: Wallet, { id, symbol }: TradeExecution, wantedStop: number | undefined) => {
-  const stop = wantedStop ?? await readSpotPrice(wallet, symbol) * (1 - PROTECTION_CONFIG.EMERGENCY_SL_PERCENT);
-  const { stopLoss, stopLossOrderId } = await changeSpotProtection({ wallet, executionId: id, levels: { stopLoss: stop } });
-  return { success: true, stopLoss: Number(stopLoss), algoId: null, orderId: stopLossOrderId };
-};
 
 export const autoTradingRouter = router({
   getConfig: protectedProcedure
@@ -888,20 +873,6 @@ export const autoTradingRouter = router({
       };
     }),
 
-  getTopSymbols: protectedProcedure
-    .input(
-      z.object({
-        marketType: z.enum(['SPOT', 'FUTURES']).default('FUTURES'),
-        limit: z.number().min(1).max(50).default(12),
-      })
-    )
-    .query(async ({ input }) => {
-      log('> getTopSymbols called', { marketType: input.marketType, limit: input.limit });
-      const symbols = await getTopSymbolsByVolume(input.marketType, input.limit);
-      log('✓ Top symbols fetched', { count: symbols.length });
-      return symbols;
-    }),
-
   startWatchersBulk: protectedProcedure
     .input(
       z.object({
@@ -1596,57 +1567,6 @@ export const autoTradingRouter = router({
       }
     }),
 
-  getPyramidIndicators: protectedProcedure
-    .input(z.object({
-      symbol: z.string(),
-      interval: z.string().default('1h'),
-      marketType: z.enum(['SPOT', 'FUTURES']).default('FUTURES'),
-    }))
-    .query(async ({ ctx, input }) => {
-      const dbKlines = await ctx.db
-        .select()
-        .from(klines)
-        .where(and(
-          eq(klines.symbol, input.symbol),
-          eq(klines.interval, input.interval),
-          eq(klines.marketType, input.marketType)
-        ))
-        .orderBy(desc(klines.openTime))
-        .limit(100);
-
-      if (dbKlines.length < 30) {
-        return {
-          symbol: input.symbol,
-          interval: input.interval,
-          atr: null,
-          adx: null,
-          rsi: null,
-          plusDI: null,
-          minusDI: null,
-          trendStrength: 'unknown' as const,
-          message: 'Insufficient kline data for indicator calculation',
-        };
-      }
-
-      const mappedKlines = mapDbKlinesReversed(dbKlines);
-      const indicators = await getCurrentIndicatorValues(mappedKlines);
-
-      let trendStrength: 'strong' | 'moderate' | 'weak' | 'unknown' = 'unknown';
-      if (indicators.adx !== null) {
-        if (indicators.adx >= 40) trendStrength = 'strong';
-        else if (indicators.adx >= 25) trendStrength = 'moderate';
-        else trendStrength = 'weak';
-      }
-
-      return {
-        symbol: input.symbol,
-        interval: input.interval,
-        ...indicators,
-        trendStrength,
-        message: null,
-      };
-    }),
-
   getRecentLogs: protectedProcedure
     .input(
       z.object({
@@ -1658,89 +1578,6 @@ export const autoTradingRouter = router({
       await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       return autoTradingLogBuffer.getRecentLogs(input.walletId, input.limit);
     }),
-
-  recoverUnprotectedPosition: protectedProcedure
-    .input(z.object({
-      executionId: z.string(),
-      stopLoss: z.number().optional(),
-      takeProfit: z.number().optional(),
-    }))
-    .mutation(({ ctx, input }) => withProtectionTurn(input.executionId, async () => {
-      log('# recoverUnprotectedPosition called', { executionId: input.executionId });
-
-      const [execution] = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(
-          eq(tradeExecutions.id, input.executionId),
-          eq(tradeExecutions.userId, ctx.user.id),
-          eq(tradeExecutions.status, 'open')
-        ))
-        .limit(1);
-
-      if (!execution) {
-        log('✗ Execution not found or not open', { executionId: input.executionId });
-        throw notFound('Open execution');
-      }
-
-      if (execution.stopLoss) {
-        log('! Execution already has stop loss', { executionId: input.executionId, stopLoss: execution.stopLoss });
-        throw badRequest('Execution already has a stop loss');
-      }
-
-      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
-      const marketType = (execution.marketType ?? 'FUTURES');
-      if (isLiveBinanceSpotWallet(wallet)) return recoverSpotTrade(wallet, execution, input.stopLoss);
-      assertNotLiveSpot(wallet, marketType);
-
-      const currentPrice = await positionMonitorService.getCurrentPrice(execution.symbol, marketType);
-
-      const stopLoss = input.stopLoss ?? (
-        execution.side === 'LONG'
-          ? currentPrice * (1 - PROTECTION_CONFIG.EMERGENCY_SL_PERCENT)
-          : currentPrice * (1 + PROTECTION_CONFIG.EMERGENCY_SL_PERCENT)
-      );
-
-      log('> Recovery parameters', {
-        executionId: input.executionId,
-        symbol: execution.symbol,
-        side: execution.side,
-        currentPrice,
-        calculatedStopLoss: stopLoss,
-        userProvidedSL: input.stopLoss,
-      });
-
-      const slResult = await autoTradingService.createStopLossOrder(
-        wallet,
-        execution.symbol,
-        parseFloat(execution.quantity),
-        stopLoss,
-        execution.side,
-        marketType
-      );
-
-      const algoId = slResult.isAlgoOrder ? slResult.algoId : null;
-      const orderId = slResult.isAlgoOrder ? null : slResult.orderId;
-
-      const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result: slResult, update: { stopLoss: stopLoss.toString() } });
-      const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
-      if (missed.length > 0) throw conflict(TRADE_KEEPS_CHANGING);
-
-      log('✓ Stop loss added to unprotected position', {
-        executionId: input.executionId,
-        symbol: execution.symbol,
-        stopLoss,
-        algoId,
-        orderId,
-      });
-
-      return {
-        success: true,
-        stopLoss,
-        algoId,
-        orderId,
-      };
-    })),
 
   getFearGreedIndex: protectedProcedure.query(async () => {
     const service = getFearGreedDataService();
@@ -1955,90 +1792,5 @@ export const autoTradingRouter = router({
       ['History Points', result.productionCost.history.length.toString()],
     ]);
     return result.productionCost;
-  }),
-
-  saveIndicatorSnapshot: protectedProcedure.mutation(async ({ ctx }) => {
-    const historyService = getIndicatorHistoryService();
-    const altSeasonService = getAltcoinSeasonIndexService();
-    const orderBookService = getOrderBookAnalyzerService();
-
-    const btcDbKlines = await ctx.db.query.klines.findMany({
-      where: and(eq(klines.symbol, 'BTCUSDT'), eq(klines.interval, '12h')),
-      orderBy: [desc(klines.openTime)],
-      limit: 100,
-    });
-
-    let adxSaved = false;
-    if (btcDbKlines.length >= 50) {
-      const btcKlinesData = mapDbKlinesReversed(btcDbKlines);
-      const adxResult = await checkAdxCondition(btcKlinesData, 'LONG');
-      if (adxResult.adx !== null) {
-        await historyService.saveIndicatorValue('ADX', adxResult.adx, {
-          plusDI: adxResult.plusDI,
-          minusDI: adxResult.minusDI,
-          isStrongTrend: adxResult.isStrongTrend,
-        });
-        adxSaved = true;
-      }
-    }
-
-    const altSeason = await altSeasonService.getAltcoinSeasonIndex();
-    await historyService.saveIndicatorValue('ALTCOIN_SEASON', altSeason.altSeasonIndex, {
-      seasonType: altSeason.seasonType,
-      altsOutperformingBtc: altSeason.altsOutperformingBtc,
-      totalAltsAnalyzed: altSeason.totalAltsAnalyzed,
-    });
-
-    const orderBook = await orderBookService.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
-    await historyService.saveIndicatorValue('ORDER_BOOK_IMBALANCE', orderBook.imbalanceRatio, {
-      pressure: orderBook.pressure,
-      bidWalls: orderBook.bidWalls.length,
-      askWalls: orderBook.askWalls.length,
-    });
-
-    logApiTable('saveIndicatorSnapshot', [
-      ['ADX', adxSaved ? '✓' : '✗'],
-      ['Altcoin Season', '✓'],
-      ['Order Book', '✓'],
-    ]);
-
-    return { success: true, adxSaved, altSeasonSaved: true, orderBookSaved: true };
-  }),
-
-  getMinActiveWatcherInterval: protectedProcedure.query(async () => {
-    const activeWatchers = autoTradingScheduler.getActiveWatchers();
-
-    if (activeWatchers.length === 0) {
-      return {
-        hasActiveWatchers: false,
-        minInterval: '4h',
-        minIntervalMs: 4 * 60 * 60 * 1000,
-        halfIntervalMs: 2 * 60 * 60 * 1000,
-        activeWatcherCount: 0,
-      };
-    }
-
-    let minIntervalMs = Number.MAX_SAFE_INTEGER;
-    let minInterval = '4h';
-
-    for (const watcher of activeWatchers) {
-      const intervalMs = INTERVAL_MS[watcher.interval as TimeInterval] ?? INTERVAL_MS['4h'];
-      if (intervalMs < minIntervalMs) {
-        minIntervalMs = intervalMs;
-        minInterval = watcher.interval;
-      }
-    }
-
-    const halfIntervalMs = Math.floor(minIntervalMs / 2);
-    const minHalfInterval = 5 * 60 * 1000;
-    const effectiveHalfInterval = Math.max(halfIntervalMs, minHalfInterval);
-
-    return {
-      hasActiveWatchers: true,
-      minInterval,
-      minIntervalMs,
-      halfIntervalMs: effectiveHalfInterval,
-      activeWatcherCount: activeWatchers.length,
-    };
   }),
 });

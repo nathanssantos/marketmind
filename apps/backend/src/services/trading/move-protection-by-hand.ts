@@ -13,7 +13,7 @@ import type { LinkedOrder } from '../user-stream/protection-orders-in-place';
 
 const MAX_TRIES = 3;
 
-export const TRADE_KEEPS_CHANGING = 'The trade changed while this was being saved. Check its stop and target and try again.';
+const TRADE_KEEPS_CHANGING = 'The trade changed while this was being saved. Check its stop and target and try again.';
 
 export interface OwnExecution {
   executionId: string;

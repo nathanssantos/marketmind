@@ -1,17 +1,11 @@
-import type { HighlightedCandle, Kline } from '@marketmind/types';
+import type { Kline } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { drawCandleLabel } from '@renderer/utils/canvas/drawingUtils';
-import { CHART_CONFIG, INDICATOR_COLORS } from '@shared/constants';
+import { CHART_CONFIG } from '@shared/constants';
 import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@shared/utils';
 import type { MutableRefObject } from 'react';
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 import { isKlineBullishInclusive } from './utils/klineColor';
-
-interface HighlightedMapCache {
-  source: HighlightedCandle[];
-  map: Map<number, HighlightedCandle>;
-}
 
 export interface UseKlineRendererProps {
   manager: CanvasManager | null;
@@ -19,19 +13,11 @@ export interface UseKlineRendererProps {
   enabled?: boolean;
   klineWickWidth?: number;
   hoveredKlineIndexRef?: MutableRefObject<number | undefined>;
-  highlightedCandlesRef?: MutableRefObject<HighlightedCandle[]>;
 }
 
 export interface UseKlineRendererReturn {
   render: () => void;
 }
-
-const HIGHLIGHT_LABEL_COLORS = {
-  trigger: INDICATOR_COLORS.HIGHLIGHT_TRIGGER,
-  confirmation: INDICATOR_COLORS.HIGHLIGHT_CONFIRMATION,
-  reference: INDICATOR_COLORS.HIGHLIGHT_REFERENCE,
-  context: INDICATOR_COLORS.HIGHLIGHT_CONTEXT,
-};
 
 export const useKlineRenderer = ({
   manager,
@@ -39,14 +25,7 @@ export const useKlineRenderer = ({
   enabled = true,
   klineWickWidth,
   hoveredKlineIndexRef,
-  highlightedCandlesRef,
 }: UseKlineRendererProps): UseKlineRendererReturn => {
-  // Cache the highlighted-index Map across frames keyed on the source
-  // array's identity. Building `new Map(highlightedCandles.map(...))`
-  // every frame allocated a Map + an intermediate tuple array per pan
-  // tick — pure GC pressure when the highlight set hadn't changed.
-  const highlightedMapCacheRef = useRef<HighlightedMapCache | null>(null);
-
   const render = useCallback((): void => {
     if (!manager || !enabled) return;
 
@@ -68,22 +47,6 @@ export const useKlineRenderer = ({
     ctx.rect(0, 0, chartWidth, chartHeight);
     ctx.clip();
 
-    const highlightedCandles = highlightedCandlesRef?.current ?? [];
-    let highlightedIndicesMap: Map<number, HighlightedCandle> | null = null;
-    if (highlightedCandles.length > 0) {
-      const cache = highlightedMapCacheRef.current;
-      if (cache?.source === highlightedCandles) {
-        highlightedIndicesMap = cache.map;
-      } else {
-        const map = new Map<number, HighlightedCandle>();
-        for (const c of highlightedCandles) map.set(c.index, c);
-        highlightedMapCacheRef.current = { source: highlightedCandles, map };
-        highlightedIndicesMap = map;
-      }
-    } else {
-      highlightedMapCacheRef.current = null;
-    }
-
     const baseWickWidth = klineWickWidth ?? CHART_CONFIG.KLINE_WICK_WIDTH;
     const scaledWickWidth = klineWidth > 100
       ? Math.max(baseWickWidth, Math.round(klineWidth / 30))
@@ -99,14 +62,12 @@ export const useKlineRenderer = ({
       bodyY: number;
       isBullish: boolean;
       isHovered: boolean;
-      actualIndex: number;
-      visualTopY: number;
       kline: Kline;
     }
 
     const bullishDraws: KlineDraw[] = [];
     const bearishDraws: KlineDraw[] = [];
-    const highlightedDraws: KlineDraw[] = [];
+    const hoveredDraws: KlineDraw[] = [];
 
     for (let i = 0; i < visibleKlines.length; i++) {
       const kline = visibleKlines[i]!;
@@ -122,11 +83,9 @@ export const useKlineRenderer = ({
       const highY = manager.priceToY(getKlineHigh(kline));
       const lowY = manager.priceToY(getKlineLow(kline));
       const isBullish = isKlineBullishInclusive(kline);
-      const visualTopY = Math.min(highY, lowY);
 
-      const highlighted = highlightedIndicesMap?.get(actualIndex);
       const hoveredIdx = hoveredKlineIndexRef?.current;
-      const isHovered = hoveredIdx === actualIndex || !!highlighted;
+      const isHovered = hoveredIdx === actualIndex;
 
       const bodyTop = Math.min(openY, closeY);
       const bodyHeight = Math.max(openY, closeY) - bodyTop;
@@ -143,12 +102,10 @@ export const useKlineRenderer = ({
         bodyY: openY,
         isBullish,
         isHovered,
-        actualIndex,
-        visualTopY,
         kline,
       };
 
-      if (isHovered) highlightedDraws.push(draw);
+      if (isHovered) hoveredDraws.push(draw);
       else if (isBullish) bullishDraws.push(draw);
       else bearishDraws.push(draw);
     }
@@ -192,7 +149,7 @@ export const useKlineRenderer = ({
     fillBatch(bullishDraws, colors.bullish);
     fillBatch(bearishDraws, colors.bearish);
 
-    for (const d of highlightedDraws) {
+    for (const d of hoveredDraws) {
       const color = d.isBullish ? colors.bullish : colors.bearish;
       ctx.save();
       ctx.shadowColor = color;
@@ -218,21 +175,8 @@ export const useKlineRenderer = ({
       ctx.restore();
     }
 
-    if (highlightedIndicesMap && klineWidth >= 4) {
-      const lists: KlineDraw[][] = [bullishDraws, bearishDraws, highlightedDraws];
-
-      for (const list of lists) {
-        for (const d of list) {
-          const highlighted = highlightedIndicesMap.get(d.actualIndex);
-          if (!highlighted) continue;
-          const labelColor = HIGHLIGHT_LABEL_COLORS[highlighted.role] ?? HIGHLIGHT_LABEL_COLORS.context;
-          drawCandleLabel(ctx, d.klineX + klineWidth / 2, d.visualTopY, highlighted.offset.toString(), labelColor);
-        }
-      }
-    }
-
     ctx.restore();
-  }, [manager, colors, enabled, klineWickWidth, hoveredKlineIndexRef, highlightedCandlesRef]);
+  }, [manager, colors, enabled, klineWickWidth, hoveredKlineIndexRef]);
 
   return { render };
 };

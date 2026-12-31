@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Kline } from '@marketmind/types';
 import { PineStrategyLoader } from '../../pine/PineStrategyLoader';
-import { SetupDetectionService, createDefaultSetupDetectionConfig } from '../SetupDetectionService';
+import { SetupDetectionService } from '../SetupDetectionService';
 
 const createMockKlines = (count: number): Kline[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -271,15 +271,5 @@ describe('SetupDetectionService', () => {
 
       expect(service.getStrategy('non-existent')).toBeUndefined();
     });
-  });
-});
-
-describe('createDefaultSetupDetectionConfig', () => {
-  it('should return default config values', () => {
-    const config = createDefaultSetupDetectionConfig();
-
-    expect(config.setupCooldownPeriod).toBe(10);
-    expect(config.minConfidence).toBe(50);
-    expect(config.minRiskReward).toBe(1.0);
   });
 });

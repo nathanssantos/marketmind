@@ -216,8 +216,6 @@ export const ORDER_FLOW_DEFAULTS = {
   METRICS_EMIT_INTERVAL_MS: 200,
 } as const;
 
-export const STABLECOINS = ['USDT', 'USDC', 'BUSD', 'DAI', 'TUSD'] as const;
-
 export const KLINE_CONFIG = {
   ABSOLUTE_MINIMUM: 2_000,
   CHART_INITIAL_LOAD: 10_000,

@@ -1,8 +1,8 @@
 import { getFuturesClient, getSpotClient } from '../exchange';
 import { logger, serializeError } from './logger';
 import type { Wallet } from '../db/schema';
-import type { MarketType, FeeOrderType, MarketFees } from '@marketmind/types';
-import { BINANCE_FEES, applyBnbDiscount, getFeeRateForVipLevel, getFuturesVIPLevelFromRates } from '@marketmind/types';
+import type { MarketFees } from '@marketmind/types';
+import { BINANCE_FEES, getFuturesVIPLevelFromRates } from '@marketmind/types';
 import { TIME_MS } from '../constants';
 import { KeyedCache } from '../utils/cache';
 
@@ -156,16 +156,6 @@ export const fetchAllFees = async (wallet: Wallet): Promise<CachedFees> => {
   );
 
   return fees;
-};
-
-export const getBacktestFee = (
-  marketType: MarketType,
-  orderType: FeeOrderType = 'TAKER',
-  useBnbDiscount = false,
-  vipLevel = 0
-): number => {
-  const baseFee = getFeeRateForVipLevel(marketType, vipLevel, orderType);
-  return useBnbDiscount ? applyBnbDiscount(baseFee) : baseFee;
 };
 
 

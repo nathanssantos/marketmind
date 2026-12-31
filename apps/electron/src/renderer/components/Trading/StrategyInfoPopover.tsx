@@ -1,20 +1,19 @@
 import { Box, Flex, Spinner, Stack, Text } from '@chakra-ui/react';
 import type { StrategyVisualizationData } from '@marketmind/types';
 import { Badge, Popover, Table } from '@renderer/components/ui';
-import { useStrategyVisualizationStore } from '@renderer/store/strategyVisualizationStore';
 import { trpc } from '@renderer/services/trpc';
 import { useQuery } from '@tanstack/react-query';
 import { memo, useCallback, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface StrategyInfoPopoverProps {
-  setupType: string;
   executionId: string;
   symbol: string;
   children: ReactNode;
 }
 
 const HOVER_DELAY = 150;
+const MAX_INDICATORS = 6;
 
 const CandlePatternTable = memo(({ data }: { data: StrategyVisualizationData }) => {
   const { t } = useTranslation();
@@ -61,12 +60,7 @@ const IndicatorValues = memo(({ data }: { data: StrategyVisualizationData }) => 
     return null;
   }
 
-  const indicatorsToShow = data.education?.candlePattern?.indicatorsToShow ?? [];
-  const displayIndicators = indicatorsToShow.length > 0
-    ? Object.entries(indicators).filter(([key]) =>
-        indicatorsToShow.some(ind => key.toLowerCase().startsWith(ind.toLowerCase()))
-      )
-    : Object.entries(indicators).slice(0, 6);
+  const displayIndicators = Object.entries(indicators).slice(0, MAX_INDICATORS);
 
   if (displayIndicators.length === 0) return null;
 
@@ -139,32 +133,8 @@ const PopoverContent = memo(({ data, isLoading }: { data: StrategyVisualizationD
       <Box>
         <Flex justify="space-between" align="center" mb={1}>
           <Text fontWeight="semibold" fontSize="sm">{data.strategyName}</Text>
-          {data.education?.origin && (
-            <Badge size="sm" colorPalette="blue" px={2}>{data.education.origin.split(' - ')[0]}</Badge>
-          )}
         </Flex>
-        {data.education?.howItWorks?.summaryKey && (
-          <Text fontSize="xs" color="fg.muted">
-            {t(data.education.howItWorks.summaryKey)}
-          </Text>
-        )}
       </Box>
-
-      {data.education?.howItWorks && (
-        <Box>
-          <Text fontSize="xs" fontWeight="medium" mb={1}>{t('strategyInfo.howItWorks')}</Text>
-          <Stack gap={1}>
-            <Text fontSize="xs" color="fg.muted">
-              <Text as="span" fontWeight="medium">{t('strategyInfo.entry')}: </Text>
-              {t(data.education.howItWorks.entryKey)}
-            </Text>
-            <Text fontSize="xs" color="fg.muted">
-              <Text as="span" fontWeight="medium">{t('strategyInfo.exit')}: </Text>
-              {t(data.education.howItWorks.exitKey)}
-            </Text>
-          </Stack>
-        </Box>
-      )}
 
       <Box>
         <Text fontSize="xs" fontWeight="medium" mb={1}>{t('strategyInfo.candlePattern')}</Text>
@@ -181,14 +151,12 @@ const PopoverContent = memo(({ data, isLoading }: { data: StrategyVisualizationD
 PopoverContent.displayName = 'PopoverContent';
 
 export const StrategyInfoPopover = memo(({
-  setupType,
   executionId,
   symbol,
   children,
 }: StrategyInfoPopoverProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const { setActiveStrategy, highlightCandlesFromData, clear } = useStrategyVisualizationStore();
 
   const { data, isLoading } = useQuery({
     queryKey: ['tradeVisualization', executionId],
@@ -212,19 +180,7 @@ export const StrategyInfoPopover = memo(({
       hoverTimeoutRef.current = null;
     }
     setIsOpen(false);
-    clear();
-  }, [clear]);
-
-  const handleOpenChange = useCallback((details: { open: boolean }) => {
-    if (details.open && data) {
-      setActiveStrategy(setupType, executionId, data);
-      if (data.triggerKlineIndex !== undefined) {
-        highlightCandlesFromData(data, data.triggerKlineIndex);
-      }
-    } else {
-      clear();
-    }
-  }, [data, setupType, executionId, setActiveStrategy, highlightCandlesFromData, clear]);
+  }, []);
 
   return (
     <Box
@@ -235,7 +191,6 @@ export const StrategyInfoPopover = memo(({
       <Popover
         trigger={<Box cursor="pointer">{children}</Box>}
         open={isOpen}
-        onOpenChange={handleOpenChange}
         width="360px"
         positioning={{ placement: 'right-start' }}
       >

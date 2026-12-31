@@ -20,22 +20,6 @@ const stringifyValue = (value: unknown): string => {
 };
 
 export const preferencesRouter = router({
-  get: protectedProcedure
-    .input(z.object({
-      category: categorySchema,
-      key: z.string().min(1).max(100),
-    }))
-    .query(async ({ ctx, input }) => {
-      const pref = await ctx.db.query.userPreferences.findFirst({
-        where: and(
-          eq(userPreferences.userId, ctx.user.id),
-          eq(userPreferences.category, input.category),
-          eq(userPreferences.key, input.key),
-        ),
-      });
-
-      return pref ? parseJsonValue(pref.value) : null;
-    }),
 
   getByCategory: protectedProcedure
     .input(z.object({ category: categorySchema }))
@@ -151,15 +135,6 @@ export const preferencesRouter = router({
           eq(userPreferences.userId, ctx.user.id),
           eq(userPreferences.category, input.category),
         ));
-
-      return { success: true };
-    }),
-
-  clearAll: protectedProcedure
-    .mutation(async ({ ctx }) => {
-      await ctx.db
-        .delete(userPreferences)
-        .where(eq(userPreferences.userId, ctx.user.id));
 
       return { success: true };
     }),

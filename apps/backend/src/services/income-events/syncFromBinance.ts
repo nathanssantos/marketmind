@@ -358,4 +358,3 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
 };
 
 
-export const runIncomeSyncOnce = async (): Promise<WalletSyncResult[]> => syncAllWalletsIncome();

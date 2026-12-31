@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, lte, min, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lte, min, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions } from '../../db/schema';
@@ -70,57 +70,6 @@ const readFirstIncomeTime = async (walletId: string): Promise<Date | null> => {
 };
 
 export const tradeProcedures = {
-  getTradeHistory: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        status: z.enum(['open', 'closed', 'cancelled']).optional(),
-        startDate: z.string().optional(),
-        endDate: z.string().optional(),
-        limit: z.number().min(1).max(1000).default(100),
-        offset: z.number().min(0).default(0),
-      })
-    )
-    .query(async ({ input, ctx }) => {
-      const whereConditions = [
-        eq(tradeExecutions.walletId, input.walletId),
-        eq(tradeExecutions.userId, ctx.user.id),
-      ];
-
-      if (input.status) {
-        whereConditions.push(eq(tradeExecutions.status, input.status));
-      }
-
-      if (input.startDate) {
-        whereConditions.push(gte(tradeExecutions.openedAt, new Date(input.startDate)));
-      }
-
-      if (input.endDate) {
-        whereConditions.push(
-          sql`${tradeExecutions.openedAt} <= ${new Date(input.endDate)}`
-        );
-      }
-
-      const trades = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(...whereConditions))
-        .orderBy(desc(tradeExecutions.openedAt))
-        .limit(input.limit)
-        .offset(input.offset);
-
-      const [countResult] = await ctx.db
-        .select({ count: sql<number>`count(*)` })
-        .from(tradeExecutions)
-        .where(and(...whereConditions));
-
-      return {
-        trades,
-        total: Number(countResult?.count ?? 0),
-        limit: input.limit,
-        offset: input.offset,
-      };
-    }),
 
   getPerformance: protectedProcedure
     .input(

@@ -1,12 +1,9 @@
-import { AUTO_TRADING_CONFIG } from '@marketmind/types';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { pairMaintenanceLog } from '../../db/schema';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { prefetchKlines, runBatchBackfill } from '../../services/kline-prefetch';
-import { logger } from '../../services/logger';
-import { getOpportunityScoringService } from '../../services/opportunity-scoring';
+import { prefetchKlines } from '../../services/kline-prefetch';
 import { protectedProcedure } from '../../trpc';
 import { intervalSchema, marketTypeSchema } from './shared';
 import { CHART_INITIAL_KLINES } from '../../constants';
@@ -37,33 +34,6 @@ export const maintenanceProcedures = {
         totalInDb: result.totalInDb,
         gaps: result.gaps,
         alreadyComplete: result.alreadyComplete,
-      };
-    }),
-
-  auditAndRepair: protectedProcedure
-    .input(
-      z.object({
-        symbol: z.string(),
-        interval: intervalSchema,
-        marketType: marketTypeSchema,
-        limit: z.number().min(1).max(500).default(100),
-        autoFix: z.boolean().default(false),
-      })
-    )
-    .mutation(async ({ input }) => {
-      const gapFiller = getKlineMaintenance();
-      const marketType = input.marketType;
-
-      const result = await gapFiller.forceCheckSymbol(
-        input.symbol,
-        input.interval,
-        marketType
-      );
-
-      return {
-        success: true,
-        gapsFilled: result.gapsFilled,
-        corruptedFixed: result.corruptedFixed,
       };
     }),
 
@@ -125,22 +95,4 @@ export const maintenanceProcedures = {
     await db.delete(pairMaintenanceLog);
     return { success: true };
   }),
-
-  backfillTopSymbols: protectedProcedure
-    .input(z.object({
-      walletId: z.string(),
-      limit: z.number().min(1).max(500).default(AUTO_TRADING_CONFIG.TARGET_COUNT.MAX),
-      interval: intervalSchema.default('1h'),
-      marketType: marketTypeSchema,
-    }))
-    .mutation(async ({ input }) => {
-      const scoringService = getOpportunityScoringService();
-      const symbols = await scoringService.getTopSymbolsByScore(input.marketType, input.limit);
-
-      runBatchBackfill(input.walletId, symbols, input.interval, input.marketType).catch(err => {
-        logger.error({ error: err }, 'Batch backfill failed');
-      });
-
-      return { symbolCount: symbols.length };
-    }),
 };

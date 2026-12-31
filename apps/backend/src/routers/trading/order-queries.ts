@@ -9,7 +9,7 @@ import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
 import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
-import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
+import { badRequest, internalServerError } from '../../utils/trpc-errors';
 
 export const orderQueriesRouter = router({
   getOrders: protectedProcedure
@@ -41,31 +41,6 @@ export const orderQueriesRouter = router({
         .offset(input.offset);
 
       return userOrders;
-    }),
-
-  getOrderById: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        orderId: z.string(),
-      })
-    )
-    .query(async ({ input, ctx }) => {
-      const [order] = await ctx.db
-        .select()
-        .from(orders)
-        .where(
-          and(
-            eq(orders.orderId, input.orderId),
-            eq(orders.userId, ctx.user.id),
-            eq(orders.walletId, input.walletId)
-          )
-        )
-        .limit(1);
-
-      if (!order) throw notFound('Order');
-
-      return order;
     }),
 
   syncOrders: protectedProcedure

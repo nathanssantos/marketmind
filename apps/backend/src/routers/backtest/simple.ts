@@ -1,10 +1,8 @@
 import type { BacktestConfig, SimpleBacktestInput } from '@marketmind/types';
 import { simpleBacktestInputSchema } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
-import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { DEFAULT_ENABLED_SETUPS } from '../../constants';
-import { backtestRuns } from '../../db/schema';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { BacktestProgressReporter } from '../../services/backtesting/BacktestProgressReporter';
 import { logger } from '../../services/logger';
@@ -170,34 +168,4 @@ export const simpleProcedures = {
 
     return results;
   }),
-
-  delete: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const userId = String(ctx.user.id);
-
-      // If the run is still going, let the IIFE settle (cache write +
-      // DB persistence) before we try to delete — otherwise a delete
-      // racing with persistence leaves an orphaned DB row.
-      const inflight = inFlightRuns.get(input.id);
-      if (inflight) {
-        await inflight.catch(() => {});
-      }
-
-      const cacheDeleted = backtestResults.delete(input.id);
-
-      const dbResult = await ctx.db
-        .delete(backtestRuns)
-        .where(and(eq(backtestRuns.id, input.id), eq(backtestRuns.userId, userId)))
-        .returning({ id: backtestRuns.id });
-
-      if (!cacheDeleted && dbResult.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Backtest result not found',
-        });
-      }
-
-      return { success: true };
-    }),
 };

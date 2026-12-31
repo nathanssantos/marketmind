@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance-kline-stream';
 import { getWebSocketService } from '../../services/websocket';
 import { demoOrProtectedProcedure } from '../../trpc';
 import { intervalSchema, marketTypeSchema, subscribeToStream, unsubscribeFromStream } from './shared';
@@ -55,16 +54,6 @@ export const subscriptionProcedures = {
     .mutation(async ({ input }) => {
       unsubscribeFromStream(input.symbol, input.interval, input.marketType);
       return { success: true, message: `Unsubscribed from real-time stream ${input.symbol}@${input.interval} (${input.marketType})` };
-    }),
-
-  getActiveStreams: demoOrProtectedProcedure
-    .query(async () => {
-      const spotStreams = binanceKlineStreamService.getActiveSubscriptions();
-      const futuresStreams = binanceFuturesKlineStreamService.getActiveSubscriptions();
-      return {
-        streams: spotStreams,
-        futuresStreams,
-      };
     }),
 
   getActiveSymbols: demoOrProtectedProcedure.query(() => {

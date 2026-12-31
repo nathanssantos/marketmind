@@ -90,50 +90,6 @@ describe('Trading Profiles Router', () => {
     });
   });
 
-  describe('get', () => {
-    it('should return profile when it belongs to user', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const created = await caller.tradingProfiles.create({
-        name: 'Test Profile',
-        enabledSetupTypes: ['larry-williams-9-1'],
-      });
-
-      const result = await caller.tradingProfiles.get({ id: created.id });
-
-      expect(result.id).toBe(created.id);
-      expect(result.name).toBe('Test Profile');
-      expect(result.enabledSetupTypes).toEqual(['larry-williams-9-1']);
-    });
-
-    it('should throw NOT_FOUND when profile belongs to another user', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      const profile = await caller1.tradingProfiles.create({
-        name: 'User1 Profile',
-        enabledSetupTypes: ['larry-williams-9-1'],
-      });
-
-      await expect(caller2.tradingProfiles.get({ id: profile.id })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
-
-    it('should throw NOT_FOUND for non-existent profile', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(caller.tradingProfiles.get({ id: 'non-existent' })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
-  });
-
   describe('create', () => {
     it('should create a profile with required fields', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -170,30 +126,6 @@ describe('Trading Profiles Router', () => {
       expect(result.maxPositionSize).toBe(15);
       expect(result.maxConcurrentPositions).toBe(5);
       expect(result.isDefault).toBe(true);
-    });
-
-    it('should unset previous default when creating new default profile', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const first = await caller.tradingProfiles.create({
-        name: 'First Default',
-        enabledSetupTypes: ['larry-williams-9-1'],
-        isDefault: true,
-      });
-
-      expect(first.isDefault).toBe(true);
-
-      const second = await caller.tradingProfiles.create({
-        name: 'Second Default',
-        enabledSetupTypes: ['larry-williams-9-2'],
-        isDefault: true,
-      });
-
-      expect(second.isDefault).toBe(true);
-
-      const firstUpdated = await caller.tradingProfiles.get({ id: first.id });
-      expect(firstUpdated.isDefault).toBe(false);
     });
 
     it('should generate unique profile IDs', async () => {
@@ -267,18 +199,6 @@ describe('Trading Profiles Router', () => {
       expect(updated.maxConcurrentPositions).toBe(3);
     });
 
-    it('clears an override that is sent as null', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-      const overrides = { maxPositionSize: 20, maxConcurrentPositions: 3, useCooldown: true, cooldownMinutes: 45, positionSizePercent: 8 };
-      const { id } = await caller.tradingProfiles.create({ name: 'Test Profile', enabledSetupTypes: ['larry-williams-9-1'], ...overrides });
-      const cleared = Object.fromEntries(Object.keys(overrides).map((key) => [key, null]));
-
-      await caller.tradingProfiles.update({ id, ...cleared });
-
-      expect(await caller.tradingProfiles.get({ id })).toMatchObject(cleared);
-    });
-
     it('should throw NOT_FOUND for profile belonging to another user', async () => {
       const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
       const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
@@ -298,23 +218,6 @@ describe('Trading Profiles Router', () => {
   });
 
   describe('delete', () => {
-    it('should delete profile', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const profile = await caller.tradingProfiles.create({
-        name: 'To Delete',
-        enabledSetupTypes: ['larry-williams-9-1'],
-      });
-
-      const result = await caller.tradingProfiles.delete({ id: profile.id });
-
-      expect(result.success).toBe(true);
-
-      await expect(caller.tradingProfiles.get({ id: profile.id })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
 
     it('should throw NOT_FOUND when profile belongs to another user', async () => {
       const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });

@@ -1,6 +1,5 @@
 import { multiWatcherBacktestInputSchema } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
-import { z } from 'zod';
 import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatcherBacktestEngine';
 import { BacktestProgressReporter } from '../../services/backtesting/BacktestProgressReporter';
 import { buildMultiWatcherConfigFromWatchers, loadMultiWatcherConfigFromAutoTrading } from '../../services/backtesting/configLoader';
@@ -156,20 +155,5 @@ export const multiProcedures = {
       })();
 
       return { backtestId };
-    }),
-
-  getMultiWatcherResult: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .query(async ({ input }) => {
-      const result = multiWatcherResults.get(input.id);
-
-      if (!result) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Multi-watcher backtest result not found',
-        });
-      }
-
-      return result.data;
     }),
 };

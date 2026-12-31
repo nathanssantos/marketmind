@@ -1,6 +1,6 @@
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { HighlightedCandle, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import type { MutableRefObject } from 'react';
 import type { AdvancedControlsConfig } from '../AdvancedControls';
 import { useGridRenderer } from '../useGridRenderer';
@@ -19,7 +19,6 @@ export interface UseChartBaseRenderersProps {
   showCurrentPriceLine: boolean;
   showCrosshair: boolean;
   hoveredKlineIndexRef: MutableRefObject<number | undefined>;
-  highlightedCandlesRef: React.MutableRefObject<HighlightedCandle[]>;
   mousePositionRef: React.MutableRefObject<{ x: number; y: number } | null>;
   timeframe: string;
   symbol?: string;
@@ -45,7 +44,6 @@ export const useChartBaseRenderers = ({
   showCurrentPriceLine,
   showCrosshair,
   hoveredKlineIndexRef,
-  highlightedCandlesRef,
   mousePositionRef,
   timeframe,
   symbol,
@@ -71,7 +69,6 @@ export const useChartBaseRenderers = ({
       klineWickWidth: advancedConfig.klineWickWidth,
     }),
     hoveredKlineIndexRef,
-    highlightedCandlesRef,
   });
 
   const { render: renderLineChart } = useLineChartRenderer({

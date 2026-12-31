@@ -214,9 +214,3 @@ export class SetupDetectionService {
     return { ...this.config };
   }
 }
-
-export const createDefaultSetupDetectionConfig = (): SetupDetectionConfig => ({
-  setupCooldownPeriod: DEFAULT_SETUP_COOLDOWN,
-  minConfidence: DEFAULT_MIN_CONFIDENCE,
-  minRiskReward: DEFAULT_MIN_RISK_REWARD,
-});

@@ -25,13 +25,4 @@ export const marketDataRouter = router({
         throw mapBinanceErrorToTRPC(error);
       }
     }),
-
-  getExchangeInfo: protectedProcedure.query(async () => {
-    try {
-      const dataService = getBinanceFuturesDataService();
-      return await dataService.getExchangeInfo();
-    } catch (error) {
-      throw mapBinanceErrorToTRPC(error);
-    }
-  }),
 });

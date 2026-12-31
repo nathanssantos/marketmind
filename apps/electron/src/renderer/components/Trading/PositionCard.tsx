@@ -79,7 +79,6 @@ const PositionCardComponent = ({ position, currency, onNavigateToSymbol }: Posit
           {position.setupType && (
             position.isAutoTrade ? (
               <StrategyInfoPopover
-                setupType={position.setupType}
                 executionId={position.id}
                 symbol={position.symbol}
               >

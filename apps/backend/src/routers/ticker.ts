@@ -5,25 +5,6 @@ import { getDailyCandles } from '../services/daily-candle';
 const marketTypeSchema = z.enum(['SPOT', 'FUTURES']).default('FUTURES');
 
 export const tickerRouter = router({
-  getDaily: publicProcedure
-    .input(
-      z.object({
-        symbol: z.string().min(1),
-        marketType: marketTypeSchema,
-      }),
-    )
-    .query(async ({ input }) => {
-      const upperSymbol = input.symbol.toUpperCase();
-      const candles = await getDailyCandles([upperSymbol], input.marketType);
-      const candle = candles.get(upperSymbol);
-      if (!candle) return null;
-      return {
-        symbol: candle.symbol,
-        dailyOpen: candle.open,
-        lastPrice: candle.close,
-        openTime: candle.openTime,
-      };
-    }),
 
   getDailyBatch: publicProcedure
     .input(

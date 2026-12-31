@@ -368,21 +368,6 @@ describe('Kline Router', () => {
     });
   });
 
-  describe('getActiveStreams', () => {
-    it('should return active subscriptions for both markets', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      vi.mocked(binanceKlineStreamService.getActiveSubscriptions).mockReturnValue([{ symbol: 'BTCUSDT', interval: '1h', clients: 1 }, { symbol: 'ETHUSDT', interval: '1h', clients: 1 }]);
-      vi.mocked(binanceFuturesKlineStreamService.getActiveSubscriptions).mockReturnValue([{ symbol: 'BTCUSDT', interval: '15m', clients: 1 }]);
-
-      const result = await caller.kline.getActiveStreams();
-
-      expect(result.streams).toEqual([{ symbol: 'BTCUSDT', interval: '1h', clients: 1 }, { symbol: 'ETHUSDT', interval: '1h', clients: 1 }]);
-      expect(result.futuresStreams).toEqual([{ symbol: 'BTCUSDT', interval: '15m', clients: 1 }]);
-    });
-  });
-
   describe('count', () => {
     it('should return count of klines', async () => {
       const { user, session } = await createAuthenticatedUser();

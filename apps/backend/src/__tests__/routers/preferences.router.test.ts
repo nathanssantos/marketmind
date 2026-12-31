@@ -32,96 +32,12 @@ describe('Preferences Router', () => {
       expect(result.id).toBeDefined();
     });
 
-    it('should update an existing preference', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await caller.preferences.set({
-        category: 'ui',
-        key: 'theme',
-        value: 'light',
-      });
-
-      await caller.preferences.set({
-        category: 'ui',
-        key: 'theme',
-        value: 'dark',
-      });
-
-      const stored = await caller.preferences.get({ category: 'ui', key: 'theme' });
-      expect(stored).toBe('dark');
-    });
-
-    it('should store complex JSON values', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const complexValue = {
-        sidebar: { collapsed: true, width: 250 },
-        panels: ['chart', 'orders', 'positions'],
-        settings: { autoSave: true },
-      };
-
-      await caller.preferences.set({
-        category: 'ui',
-        key: 'layout',
-        value: complexValue,
-      });
-
-      const stored = await caller.preferences.get({ category: 'ui', key: 'layout' });
-      expect(stored).toEqual(complexValue);
-    });
-
     it('should require authentication', async () => {
       const caller = createUnauthenticatedCaller();
 
       await expect(
         caller.preferences.set({ category: 'ui', key: 'theme', value: 'dark' })
       ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('get', () => {
-    it('should return null for non-existing preference', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.preferences.get({ category: 'ui', key: 'nonexistent' });
-
-      expect(result).toBeNull();
-    });
-
-    it('should return the stored value', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await caller.preferences.set({
-        category: 'trading',
-        key: 'defaultQuantity',
-        value: 100,
-      });
-
-      const result = await caller.preferences.get({ category: 'trading', key: 'defaultQuantity' });
-
-      expect(result).toBe(100);
-    });
-
-    it('should not return preferences from another user', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      await caller1.preferences.set({
-        category: 'ui',
-        key: 'theme',
-        value: 'dark',
-      });
-
-      const result = await caller2.preferences.get({ category: 'ui', key: 'theme' });
-
-      expect(result).toBeNull();
     });
   });
 
@@ -199,19 +115,6 @@ describe('Preferences Router', () => {
   });
 
   describe('delete', () => {
-    it('should delete an existing preference', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await caller.preferences.set({ category: 'ui', key: 'theme', value: 'dark' });
-
-      const result = await caller.preferences.delete({ category: 'ui', key: 'theme' });
-
-      expect(result.success).toBe(true);
-
-      const stored = await caller.preferences.get({ category: 'ui', key: 'theme' });
-      expect(stored).toBeNull();
-    });
 
     it('should succeed even if preference does not exist', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -220,21 +123,6 @@ describe('Preferences Router', () => {
       const result = await caller.preferences.delete({ category: 'ui', key: 'nonexistent' });
 
       expect(result.success).toBe(true);
-    });
-
-    it('should not delete preferences from another user', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      await caller1.preferences.set({ category: 'ui', key: 'theme', value: 'dark' });
-
-      await caller2.preferences.delete({ category: 'ui', key: 'theme' });
-
-      const stored = await caller1.preferences.get({ category: 'ui', key: 'theme' });
-      expect(stored).toBe('dark');
     });
   });
 
@@ -333,43 +221,6 @@ describe('Preferences Router', () => {
 
       expect(result1).toEqual({});
       expect(result2).toEqual({ theme: 'light' });
-    });
-  });
-
-  describe('clearAll', () => {
-    it('should delete all preferences for the user', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await caller.preferences.set({ category: 'ui', key: 'theme', value: 'dark' });
-      await caller.preferences.set({ category: 'trading', key: 'quantity', value: 100 });
-      await caller.preferences.set({ category: 'chart', key: 'interval', value: '1h' });
-
-      const result = await caller.preferences.clearAll();
-
-      expect(result.success).toBe(true);
-
-      const allPrefs = await caller.preferences.getAll();
-      expect(allPrefs).toEqual({});
-    });
-
-    it('should not delete other users preferences', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      await caller1.preferences.set({ category: 'ui', key: 'theme', value: 'dark' });
-      await caller2.preferences.set({ category: 'ui', key: 'theme', value: 'light' });
-
-      await caller1.preferences.clearAll();
-
-      const result1 = await caller1.preferences.getAll();
-      const result2 = await caller2.preferences.getAll();
-
-      expect(result1).toEqual({});
-      expect(result2).toEqual({ ui: { theme: 'light' } });
     });
   });
 

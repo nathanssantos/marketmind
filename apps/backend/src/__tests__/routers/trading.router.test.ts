@@ -227,43 +227,6 @@ describe('Trading Router', () => {
     });
   });
 
-  describe('getOrderById', () => {
-    it('should return specific order', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const created = await caller.trading.createOrder({
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'BUY',
-        type: 'MARKET',
-        quantity: '0.001',
-      });
-
-      const order = await caller.trading.getOrderById({
-        walletId: wallet.id,
-        orderId: created.orderId,
-      });
-
-      expect(order.orderId).toBe(created.orderId);
-      expect(order.symbol).toBe('BTCUSDT');
-    });
-
-    it('should throw NOT_FOUND for non-existent order', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.trading.getOrderById({
-          walletId: wallet.id,
-          orderId: '999999999',
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-  });
-
   describe('cancelOrder', () => {
     it('should cancel a pending order for paper wallet', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -508,54 +471,6 @@ describe('Trading Router', () => {
           exitPrice: '56000',
         })
       ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('setFuturesLeverage', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesLeverage({
-          walletId: 'wallet-id',
-          symbol: 'BTCUSDT',
-          leverage: 10,
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('setFuturesMarginType', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesMarginType({
-          walletId: 'wallet-id',
-          symbol: 'BTCUSDT',
-          marginType: 'ISOLATED',
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('getFuturesAccountInfo', () => {
-    it('should return simulated info for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({
-        userId: user.id,
-        walletType: 'paper',
-        initialBalance: '10000',
-      });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.getFuturesAccountInfo({
-        walletId: wallet.id,
-      });
-
-      expect(parseFloat(result.totalWalletBalance as string)).toBe(10000);
-      expect(parseFloat(result.availableBalance as string)).toBe(10000);
-      expect(result.positions).toEqual([]);
     });
   });
 
@@ -902,54 +817,6 @@ describe('Trading Router', () => {
           stopLoss: 45000,
         })
       ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('getTickerPrices', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.getTickerPrices({ symbols: ['BTCUSDT'] })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should return ticker prices for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.getTickerPrices({
-        symbols: ['BTCUSDT', 'ETHUSDT'],
-      });
-
-      expect(result).toEqual({ BTCUSDT: '95000.00', ETHUSDT: '3500.00' });
-    });
-  });
-
-  describe('setFuturesPositionMode', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesPositionMode({
-          walletId: 'wallet-id',
-          dualSidePosition: true,
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should set position mode for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.setFuturesPositionMode({
-        walletId: wallet.id,
-        dualSidePosition: true,
-      });
-
-      expect(result.success).toBe(true);
     });
   });
 

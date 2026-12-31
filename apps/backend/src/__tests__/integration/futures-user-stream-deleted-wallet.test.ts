@@ -2,7 +2,7 @@ import { USDMClient, WebsocketClient } from 'binance';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
-import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
+import { createAuthenticatedCaller } from '../helpers/test-caller';
 
 vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
@@ -61,10 +61,8 @@ const createOwnerWithLiveFuturesWallets = async (count: number) => {
   return { caller: createAuthenticatedCaller(user, session), wallets };
 };
 
-const readUserStreamWalletIds = async (): Promise<string[]> => {
-  const streams = await createUnauthenticatedCaller().health.streams();
-  return streams.userStream.wallets.map((wallet) => wallet.walletId);
-};
+const readUserStreamWalletIds = (): string[] =>
+  binanceFuturesUserStreamService.getHealthSnapshot().map(({ walletId }) => walletId);
 
 describe('futures user stream of a wallet deleted while the sweep subscribes', () => {
   beforeAll(async () => {
@@ -102,7 +100,7 @@ describe('futures user stream of a wallet deleted while the sweep subscribes', (
     await sweeping;
 
     expect(binanceFuturesUserStreamService.isWalletSubscribed(wallet!.id)).toBe(false);
-    expect(await readUserStreamWalletIds()).toEqual([]);
+    expect(readUserStreamWalletIds()).toEqual([]);
     expect(closeAll).toHaveBeenCalledWith(true);
   });
 
@@ -118,7 +116,7 @@ describe('futures user stream of a wallet deleted while the sweep subscribes', (
     listenKey.grant();
     await sweeping;
 
-    expect(await readUserStreamWalletIds()).toEqual([subscribingFirst.id]);
+    expect(readUserStreamWalletIds()).toEqual([subscribingFirst.id]);
     expect(binanceFuturesUserStreamService.isWalletSubscribed(stillWaitingItsTurn.id)).toBe(false);
   });
 
@@ -128,6 +126,6 @@ describe('futures user stream of a wallet deleted while the sweep subscribes', (
 
     await binanceFuturesUserStreamService.start();
 
-    expect(await readUserStreamWalletIds()).toEqual([wallet!.id]);
+    expect(readUserStreamWalletIds()).toEqual([wallet!.id]);
   });
 });

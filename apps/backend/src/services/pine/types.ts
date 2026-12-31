@@ -13,7 +13,6 @@ export interface PineStrategyMetadata {
   filters: PineStrategyFilters;
   recommendedTimeframes?: PineRecommendedTimeframes;
   backtestSummary?: Record<string, unknown>;
-  education?: Record<string, unknown>;
   /**
    * Higher timeframes this strategy reads via `request.security(...)`.
    * Parsed from the `@requires-tf 4h, 1d` metadata header. Used by:

@@ -104,14 +104,6 @@ describe('Backtest Router', () => {
         caller.backtest.getResult({ id: 'test-id' })
       ).rejects.toThrow('UNAUTHORIZED');
     });
-
-    it('should reject unauthenticated access to delete', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.backtest.delete({ id: 'test-id' })
-      ).rejects.toThrow('UNAUTHORIZED');
-    });
   });
 
   describe('run', () => {
@@ -410,39 +402,6 @@ describe('Backtest Router', () => {
     });
   });
 
-  describe('delete', () => {
-    it('should delete backtest result', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const runResult = await caller.backtest.run({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        startDate: '2024-01-01',
-        endDate: '2024-01-31',
-        initialCapital: 10000,
-      });
-
-      await flushBackground();
-
-      const deleteResult = await caller.backtest.delete({ id: runResult.backtestId });
-      expect(deleteResult.success).toBe(true);
-
-      await expect(
-        caller.backtest.getResult({ id: runResult.backtestId })
-      ).rejects.toThrow('Backtest result not found');
-    });
-
-    it('should throw NOT_FOUND for non-existent result', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.backtest.delete({ id: 'non-existent-id' })
-      ).rejects.toThrow('Backtest result not found');
-    });
-  });
-
   describe('DB persistence (V1_5 E.8)', () => {
     it('mirrors a completed run into backtest_runs after the void IIFE settles', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -551,27 +510,6 @@ describe('Backtest Router', () => {
       // u2 also can't getResult u1's run.
       await expect(c2.backtest.getResult({ id: r1.backtestId }))
         .rejects.toThrow('Backtest result not found');
-    });
-
-    it('delete removes both cache + DB row', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-      const { backtestRuns } = await import('../../db/schema');
-      const { getTestDatabase } = await import('../helpers/test-db');
-      const { eq } = await import('drizzle-orm');
-
-      const run = await caller.backtest.run({
-        symbol: 'BTCUSDT', interval: '1h',
-        startDate: '2024-01-01', endDate: '2024-01-31',
-        initialCapital: 10000,
-      });
-      await flushBackground();
-
-      await caller.backtest.delete({ id: run.backtestId });
-
-      const db = getTestDatabase();
-      const rows = await db.select().from(backtestRuns).where(eq(backtestRuns.id, run.backtestId));
-      expect(rows).toHaveLength(0);
     });
   });
 

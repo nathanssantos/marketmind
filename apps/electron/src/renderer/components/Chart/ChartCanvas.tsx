@@ -14,7 +14,6 @@ import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
 import { useSetupStore } from '@renderer/store';
 import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { subscribeToPrice, usePriceStore } from '@renderer/store/priceStore';
-import { useStrategyVisualizationStore } from '@renderer/store/strategyVisualizationStore';
 import { makeChartKey, useChartHoverStore } from '@renderer/store/chartHoverStore';
 import { CHART_CONFIG } from '@shared/constants';
 import { getKlineClose } from '@shared/utils';
@@ -148,18 +147,6 @@ const ChartCanvasInternal = ({
   const hasDrawings = useDrawingStore((s) => (s.drawingsByKey[drawingKey]?.length ?? 0) > 0);
 
   useDrawingHistoryShortcuts({ symbol: symbol ?? '', interval: timeframe, panelId, enabled: !!symbol });
-
-  const highlightedCandlesRef = useRef(useStrategyVisualizationStore.getState().highlightedCandles);
-  useEffect(() => {
-    const unsubscribe = useStrategyVisualizationStore.subscribe(
-      (state) => state.highlightedCandles,
-      (highlightedCandles) => {
-        perfMonitor.recordStoreWake('strategyVisualizationStore', 'highlightedCandles');
-        highlightedCandlesRef.current = highlightedCandles;
-      },
-    );
-    return () => unsubscribe();
-  }, []);
 
   const tradingMarketType = useTradingMarketType(marketType);
   const tradingData = useChartTradingData({ symbol, marketType: tradingMarketType });
@@ -378,7 +365,7 @@ const ChartCanvasInternal = ({
   const { renderGrid, renderKlines, renderLineChart, renderCurrentPriceLine_Line, renderCurrentPriceLine_Label, renderCrosshairPriceLine, renderWatermark } = useChartBaseRenderers({
     manager, colors, chartType, advancedConfig,
     showGrid, showCurrentPriceLine, showCrosshair,
-    hoveredKlineIndexRef, highlightedCandlesRef, mousePositionRef,
+    hoveredKlineIndexRef, mousePositionRef,
     timeframe, symbol, marketType,
   });
 

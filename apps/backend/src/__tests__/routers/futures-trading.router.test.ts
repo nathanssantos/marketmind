@@ -356,48 +356,6 @@ describe('Futures Trading Router', () => {
     });
   });
 
-  describe('getPosition', () => {
-    it('should return null when position does not exist', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const position = await caller.futuresTrading.getPosition({
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-      });
-
-      expect(position).toBeNull();
-    });
-
-    it('should return position for specific symbol', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      await db.insert(schema.positions).values({
-        id: generateEntityId(),
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        entryQty: '0.1',
-        status: 'open',
-        marketType: 'FUTURES',
-      });
-
-      const position = await caller.futuresTrading.getPosition({
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-      });
-
-      expect(position).toBeDefined();
-      expect(position!.symbol).toBe('BTCUSDT');
-      expect((position as { side: string }).side).toBe('LONG');
-    });
-  });
-
   describe('createPosition', () => {
     it('should create position with leverage and liquidation price', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -802,18 +760,6 @@ describe('Futures Trading Router', () => {
       expect(fundingRate).toBeDefined();
       expect((fundingRate as unknown as { symbol: string }).symbol).toBe('BTCUSDT');
       expect((fundingRate as unknown as { fundingRate: string }).fundingRate).toBe('0.0001');
-    });
-  });
-
-  describe('getExchangeInfo', () => {
-    it('should return exchange info', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const exchangeInfo = await caller.futuresTrading.getExchangeInfo();
-
-      expect(exchangeInfo).toBeDefined();
-      expect(exchangeInfo).toHaveProperty('symbols');
     });
   });
 

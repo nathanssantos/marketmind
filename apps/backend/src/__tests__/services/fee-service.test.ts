@@ -37,7 +37,6 @@ import {
   clearFeeCache,
   fetchSpotFees,
   fetchAllFees,
-  getBacktestFee,
   type CachedFees,
 } from '../../services/fee-service';
 
@@ -286,32 +285,6 @@ describe('FeeService', () => {
 
       expect(mockGetTradeFee).toHaveBeenCalled();
       expect(mockGetAccountCommissionRate).toHaveBeenCalled();
-    });
-  });
-
-  describe('getBacktestFee', () => {
-    it('should return default taker fee', () => {
-      const fee = getBacktestFee('FUTURES');
-      expect(fee).toBeGreaterThan(0);
-    });
-
-    it('should return maker fee when specified', () => {
-      const takerFee = getBacktestFee('FUTURES', 'TAKER');
-      const makerFee = getBacktestFee('FUTURES', 'MAKER');
-
-      expect(makerFee).toBeLessThanOrEqual(takerFee);
-    });
-
-    it('should apply BNB discount when enabled', () => {
-      const regularFee = getBacktestFee('FUTURES', 'TAKER', false);
-      const discountedFee = getBacktestFee('FUTURES', 'TAKER', true);
-
-      expect(discountedFee).toBeLessThan(regularFee);
-    });
-
-    it('should return spot fees', () => {
-      const fee = getBacktestFee('SPOT', 'TAKER');
-      expect(fee).toBeGreaterThan(0);
     });
   });
 });

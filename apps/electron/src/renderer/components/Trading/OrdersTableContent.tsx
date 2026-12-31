@@ -186,7 +186,6 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
             <TradingTableCell>
               {order.setupType && order.isAutoTrade && order.id && order.symbol ? (
                 <StrategyInfoPopover
-                  setupType={order.setupType}
                   executionId={order.id}
                   symbol={order.symbol}
                 >

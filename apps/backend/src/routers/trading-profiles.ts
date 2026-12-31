@@ -119,13 +119,6 @@ export const tradingProfilesRouter = router({
     return profiles.map(transformTradingProfile);
   }),
 
-  get: protectedProcedure
-    .input(z.object({ id: z.string() }))
-    .query(async ({ ctx, input }) => {
-      const profile = await tradingProfileQueries.getByIdAndUser(input.id, ctx.user.id);
-      return transformTradingProfile(profile);
-    }),
-
   getDefaultConfluenceTemplate: protectedProcedure.query(async ({ ctx }) => {
     return materializeDefaultConfluence(ctx.user.id);
   }),

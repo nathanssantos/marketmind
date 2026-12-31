@@ -73,26 +73,6 @@ export const customSymbolRouter = router({
     }));
   }),
 
-  computeWeights: protectedProcedure
-    .input(z.object({
-      components: z.array(z.object({ coingeckoId: z.string(), symbol: z.string() })),
-      method: weightingMethodSchema,
-      capPercent: z.number().optional(),
-    }))
-    .query(async ({ input }) => {
-      const coingeckoIds = input.components.map(c => c.coingeckoId);
-      const caps = await fetchMarketCaps(coingeckoIds);
-      const orderedCaps = input.components.map(c => caps.get(c.coingeckoId) ?? 0);
-      const weights = computeWeights(input.method, orderedCaps, input.capPercent);
-
-      return input.components.map((c, i) => ({
-        symbol: c.symbol,
-        coingeckoId: c.coingeckoId,
-        weight: weights[i]!,
-        marketCap: orderedCaps[i]!,
-      }));
-    }),
-
   create: protectedProcedure
     .input(z.object({
       symbol: z.string().min(2).max(30).toUpperCase(),

@@ -2,17 +2,11 @@ import { EXCHANGE_IDS } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { symbolTrailingStopOverrides } from '../../db/schema';
-import {
-  createBinanceClientForPrices,
-  createBinanceFuturesClientForPrices,
-} from '../../services/binance-client';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
 import { placementColumnsAfter, withPlacementsInForce } from '../../services/trailing-stop-placement';
 import { protectedProcedure, router } from '../../trpc';
-import { serializeError } from '../../utils/errors';
-import { badRequest, internalServerError } from '../../utils/trpc-errors';
+import { badRequest } from '../../utils/trpc-errors';
 import { intervalSchema } from '../kline/shared';
 
 const PRICE_DECIMALS_STORED = 8;
@@ -28,83 +22,6 @@ const refuseActivationPriceThatCannotBeStored = (price: string | null | undefine
 const STOCK_SYMBOL_FILTERS = { minNotional: 1, minQty: 1, stepSize: 1, tickSize: 0.01 } as const;
 
 export const marketDataRouter = router({
-  getTickerPrices: protectedProcedure
-    .input(
-      z.object({
-        symbols: z.array(z.string()),
-        marketType: z.enum(['SPOT', 'FUTURES']).default('FUTURES'),
-        exchange: z.enum(['BINANCE', 'INTERACTIVE_BROKERS']).default('BINANCE'),
-      })
-    )
-    .query(async ({ input }) => {
-      if (input.symbols.length === 0) return {};
-
-      if (input.exchange === 'INTERACTIVE_BROKERS') return {};
-
-      const MAX_RETRIES = 3;
-      const RETRY_DELAY_MS = 1000;
-
-      const fetchPrices = async (attempt: number): Promise<Record<string, string>> => {
-        try {
-          const prices: Record<string, string> = {};
-
-          if (input.marketType === 'FUTURES') {
-            const client = createBinanceFuturesClientForPrices();
-            const tickers = await client.getSymbolPriceTicker();
-            const tickersArray = Array.isArray(tickers) ? tickers : [tickers];
-
-            for (const symbol of input.symbols) {
-              const ticker = tickersArray.find((t) => t.symbol === symbol);
-              if (ticker?.price) prices[symbol] = ticker.price.toString();
-            }
-
-            return prices;
-          }
-
-          const client = createBinanceClientForPrices();
-          const tickers = await client.getSymbolPriceTicker();
-          const tickersArray = Array.isArray(tickers) ? tickers : [tickers];
-
-          for (const symbol of input.symbols) {
-            const ticker = tickersArray.find((t) => t.symbol === symbol);
-            if (ticker?.price) prices[symbol] = ticker.price.toString();
-          }
-
-          return prices;
-        } catch (error) {
-          const errorMessage = serializeError(error);
-          const isRetryable = errorMessage.includes('ETIMEDOUT') ||
-            errorMessage.includes('ECONNRESET') ||
-            errorMessage.includes('ENOTFOUND') ||
-            errorMessage.includes('socket hang up');
-
-          if (isRetryable && attempt < MAX_RETRIES) {
-            logger.warn({
-              attempt,
-              maxRetries: MAX_RETRIES,
-              errorMessage,
-              symbols: input.symbols,
-            }, 'Retrying ticker price fetch after network error');
-            await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
-            return fetchPrices(attempt + 1);
-          }
-
-          throw error;
-        }
-      };
-
-      try {
-        return await fetchPrices(1);
-      } catch (error) {
-        const errorMessage = serializeError(error);
-        logger.error({
-          errorMessage,
-          symbols: input.symbols,
-          marketType: input.marketType,
-        }, 'Failed to fetch ticker prices from Binance after retries');
-        throw internalServerError(`Failed to fetch ticker prices: ${errorMessage}`, error);
-      }
-    }),
 
   getSymbolTrailingConfig: protectedProcedure
     .input(

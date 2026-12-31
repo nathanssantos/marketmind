@@ -5,7 +5,7 @@ import { incomeEvents, tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
-import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
+import { createAuthenticatedCaller } from '../helpers/test-caller';
 
 const createTestTradeExecution = async (options: {
   userId: string;
@@ -78,128 +78,6 @@ describe('Analytics Router', () => {
 
   beforeEach(async () => {
     await cleanupTables();
-  });
-
-  describe('getTradeHistory', () => {
-    it('should return trade history for wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      await createTestTradeExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        status: 'closed',
-      });
-
-      await createTestTradeExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'ETHUSDT',
-        status: 'closed',
-      });
-
-      const result = await caller.analytics.getTradeHistory({
-        walletId: wallet.id,
-      });
-
-      expect(result.trades.length).toBe(2);
-      expect(result.total).toBe(2);
-    });
-
-    it('should filter by status', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      await createTestTradeExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        status: 'closed',
-      });
-
-      await createTestTradeExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        status: 'open',
-        pnl: undefined,
-      });
-
-      const closedTrades = await caller.analytics.getTradeHistory({
-        walletId: wallet.id,
-        status: 'closed',
-      });
-
-      const openTrades = await caller.analytics.getTradeHistory({
-        walletId: wallet.id,
-        status: 'open',
-      });
-
-      expect(closedTrades.trades.length).toBe(1);
-      expect(openTrades.trades.length).toBe(1);
-    });
-
-    it('should respect limit and offset', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      for (let i = 0; i < 10; i++) {
-        await createTestTradeExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          status: 'closed',
-        });
-      }
-
-      const page1 = await caller.analytics.getTradeHistory({
-        walletId: wallet.id,
-        limit: 5,
-        offset: 0,
-      });
-
-      const page2 = await caller.analytics.getTradeHistory({
-        walletId: wallet.id,
-        limit: 5,
-        offset: 5,
-      });
-
-      expect(page1.trades.length).toBe(5);
-      expect(page2.trades.length).toBe(5);
-      expect(page1.total).toBe(10);
-    });
-
-    it('should not return trades from other users', async () => {
-      const { user: user1, session: _session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const wallet1 = await createTestWallet({ userId: user1.id, walletType: 'paper' });
-      await createTestWallet({ userId: user2.id, walletType: 'paper' });
-
-      await createTestTradeExecution({
-        userId: user1.id,
-        walletId: wallet1.id,
-        status: 'closed',
-      });
-
-      const caller2 = createAuthenticatedCaller(user2, session2);
-      const result = await caller2.analytics.getTradeHistory({
-        walletId: wallet1.id,
-      });
-
-      expect(result.trades.length).toBe(0);
-    });
-
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.analytics.getTradeHistory({
-          walletId: 'wallet-id',
-        })
-      ).rejects.toThrow(TRPCError);
-    });
   });
 
   describe('getPerformance', () => {

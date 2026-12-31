@@ -83,7 +83,6 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
             )}
             {order.setupType && order.isAutoTrade && order.id && order.symbol && (
               <StrategyInfoPopover
-                setupType={order.setupType}
                 executionId={order.id}
                 symbol={order.symbol}
               >

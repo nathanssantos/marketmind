@@ -178,52 +178,7 @@ export interface KlineAvailabilityResult {
   apiExhausted: boolean;
 }
 
-const SCANNER_BACKFILL_TARGET = 2_000;
-const SYMBOL_TIMEOUT_MS = 90_000;
 
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
-  Promise.race([
-    promise,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Symbol backfill timeout')), ms)),
-  ]);
-
-export const runBatchBackfill = async (
-  walletId: string,
-  symbols: string[],
-  interval: string,
-  marketType: MarketType = 'FUTURES'
-): Promise<void> => {
-  const { getWebSocketService } = await import('./websocket');
-  const ws = getWebSocketService();
-  const total = symbols.length;
-  const BATCH_SIZE = 3;
-
-  for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
-    if (binanceApiCache.isBanned()) {
-      ws?.emitBackfillProgress(walletId, { completed: total, total, currentSymbol: '', status: 'error', error: 'IP banned' });
-      return;
-    }
-
-    const batch = symbols.slice(i, i + BATCH_SIZE);
-    await Promise.allSettled(
-      batch.map(symbol =>
-        withTimeout(
-          prefetchKlines({ symbol, interval, marketType, silent: true, targetCount: SCANNER_BACKFILL_TARGET }),
-          SYMBOL_TIMEOUT_MS,
-        )
-      )
-    );
-
-    const completed = Math.min(i + BATCH_SIZE, total);
-    const currentSymbol = batch[batch.length - 1] ?? '';
-    ws?.emitBackfillProgress(walletId, {
-      completed,
-      total,
-      currentSymbol,
-      status: completed >= total ? 'completed' : 'in_progress',
-    });
-  }
-};
 
 export const checkKlineAvailability = async (
   symbol: string,

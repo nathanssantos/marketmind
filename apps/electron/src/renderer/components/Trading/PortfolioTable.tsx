@@ -149,7 +149,6 @@ const PortfolioTableComponent = ({ positions, currency, walletBalance, onNavigat
               {position.setupType ? (
                 position.isAutoTrade ? (
                   <StrategyInfoPopover
-                    setupType={position.setupType}
                     executionId={position.id}
                     symbol={position.symbol}
                   >

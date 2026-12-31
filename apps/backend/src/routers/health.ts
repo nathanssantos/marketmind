@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import { publicProcedure, router } from '../trpc';
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../services/binance-kline-stream';
-import { binanceFuturesUserStreamService } from '../services/binance-futures-user-stream';
 
 export const healthRouter = router({
   check: publicProcedure.query(() => ({
@@ -16,21 +14,4 @@ export const healthRouter = router({
       pong: true,
       echo: input.message ?? 'No message provided',
     })),
-
-  streams: publicProcedure.query(() => {
-    const spotKlineSubs = binanceKlineStreamService.getActiveSubscriptions();
-    const futuresKlineSubs = binanceFuturesKlineStreamService.getActiveSubscriptions();
-    const userStreamWallets = binanceFuturesUserStreamService.getHealthSnapshot();
-
-    return {
-      timestamp: new Date().toISOString(),
-      kline: {
-        spot: spotKlineSubs,
-        futures: futuresKlineSubs,
-      },
-      userStream: {
-        wallets: userStreamWallets,
-      },
-    };
-  }),
 });

@@ -961,26 +961,6 @@ describe('Auto-Trading Router', () => {
     });
   });
 
-  describe('getTopSymbols', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.autoTrading.getTopSymbols({ limit: 10 })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should return symbols list', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.autoTrading.getTopSymbols({ limit: 10 });
-
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toContain('BTCUSDT');
-    });
-  });
-
   describe('startWatchersBulk', () => {
     it('should require authentication', async () => {
       const caller = createUnauthenticatedCaller();

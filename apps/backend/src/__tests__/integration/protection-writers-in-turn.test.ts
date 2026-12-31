@@ -43,7 +43,6 @@ vi.mock('../../services/websocket', () => {
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
-import { positionMonitorService } from '../../services/position-monitor';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
 import type { ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
 import { closeExecutionAndBroadcast } from '../../services/wallet-broadcast';
@@ -319,20 +318,6 @@ describe('changes of the stop and target of one live trade at the same time', ()
     await moving.settled;
     answer.release();
     await Promise.all([trailing, moving.change]);
-
-    await expectOneOrderPerLeg({ stopLoss: HAND.stopLoss }, SIZE);
-  });
-
-  it('a hand move that starts while a missing stop is being added wins', async () => {
-    await caller.trading.cancelIndividualProtectionOrder({ executionIds: [execution.id], type: 'stopLoss' });
-    vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(Number(ENTRY_PRICE));
-    const answer = holdNextAnswer(STOP.orderType);
-    const adding = caller.autoTrading.recoverUnprotectedPosition({ executionId: execution.id });
-    await answer.reached;
-    const moving = finishedOrWaitingItsTurn(() => moveByHand(STOP, HAND.stopLoss));
-    await moving.settled;
-    answer.release();
-    await Promise.all([adding, moving.change]);
 
     await expectOneOrderPerLeg({ stopLoss: HAND.stopLoss }, SIZE);
   });

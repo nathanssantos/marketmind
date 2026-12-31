@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { signalSuggestions } from '../db/schema';
@@ -120,34 +120,6 @@ export const signalSuggestionsRouter = router({
         .update(signalSuggestions)
         .set({ status: 'rejected', updatedAt: new Date() })
         .where(eq(signalSuggestions.id, input.id));
-
-      return { success: true };
-    }),
-
-  expireStale: protectedProcedure.mutation(async ({ ctx }) => {
-    const now = new Date();
-
-    await db
-      .update(signalSuggestions)
-      .set({ status: 'expired', updatedAt: now })
-      .where(and(
-        eq(signalSuggestions.userId, ctx.user.id),
-        eq(signalSuggestions.status, 'pending'),
-        lt(signalSuggestions.expiresAt, now),
-      ));
-
-    return { success: true };
-  }),
-
-  clearAll: protectedProcedure
-    .input(z.object({ walletId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      await db
-        .delete(signalSuggestions)
-        .where(and(
-          eq(signalSuggestions.userId, ctx.user.id),
-          eq(signalSuggestions.walletId, input.walletId),
-        ));
 
       return { success: true };
     }),

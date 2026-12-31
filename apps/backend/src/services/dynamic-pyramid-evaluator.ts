@@ -159,32 +159,3 @@ export const calculateLeverageAdjustedScaleFactor = (
   const adjusted = baseScaleFactor * (1 / Math.sqrt(leverage));
   return Math.max(0.1, Math.min(1.0, adjusted));
 };
-
-export const getCurrentIndicatorValues = async (
-  klines: Kline[]
-): Promise<{ atr: number | null; adx: number | null; rsi: number | null; plusDI: number | null; minusDI: number | null }> => {
-  if (klines.length < 30) {
-    return { atr: null, adx: null, rsi: null, plusDI: null, minusDI: null };
-  }
-
-  const pineService = new PineIndicatorService();
-  const [atrValues, dmiResult, rsiValues] = await Promise.all([
-    pineService.compute('atr', klines, { period: DEFAULT_ATR_PERIOD }),
-    pineService.computeMulti('dmi', klines, { period: DEFAULT_ADX_PERIOD }),
-    pineService.compute('rsi', klines, { period: DEFAULT_RSI_PERIOD }),
-  ]);
-
-  const validAtr = atrValues.filter((v): v is number => v !== null && !isNaN(v) && v > 0);
-  const validAdx = (dmiResult['adx'] ?? []).filter((v): v is number => v !== null);
-  const validRsi = rsiValues.filter((v): v is number => v !== null);
-  const validPlusDI = (dmiResult['plusDI'] ?? []).filter((v): v is number => v !== null);
-  const validMinusDI = (dmiResult['minusDI'] ?? []).filter((v): v is number => v !== null);
-
-  return {
-    atr: validAtr.length > 0 ? (validAtr[validAtr.length - 1] ?? null) : null,
-    adx: validAdx.length > 0 ? (validAdx[validAdx.length - 1] ?? null) : null,
-    rsi: validRsi.length > 0 ? (validRsi[validRsi.length - 1] ?? null) : null,
-    plusDI: validPlusDI.length > 0 ? (validPlusDI[validPlusDI.length - 1] ?? null) : null,
-    minusDI: validMinusDI.length > 0 ? (validMinusDI[validMinusDI.length - 1] ?? null) : null,
-  };
-};

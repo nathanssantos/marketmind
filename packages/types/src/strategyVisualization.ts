@@ -1,30 +1,3 @@
-type CandleRole = 'reference' | 'confirmation' | 'trigger' | 'context';
-
-interface StrategyCandleEducation {
-  offset: number;
-  role: CandleRole;
-  descriptionKey: string;
-}
-
-interface StrategyCandlePattern {
-  lookback: number;
-  candles: StrategyCandleEducation[];
-  indicatorsToShow: string[];
-}
-
-interface StrategyHowItWorks {
-  summaryKey: string;
-  entryKey: string;
-  exitKey: string;
-}
-
-export interface StrategyEducation {
-  origin: string;
-  createdYear?: number;
-  candlePattern: StrategyCandlePattern;
-  howItWorks: StrategyHowItWorks;
-}
-
 export interface TriggerCandleSnapshot {
   offset: number;
   openTime: number;
@@ -87,13 +60,6 @@ export interface StrategyVisualizationData {
   triggerOpenTime: number;
   patternCandles: TriggerCandleSnapshot[];
   indicatorValues: TriggerIndicatorValues;
-  education: StrategyEducation | null;
   performance: StrategyPerformanceStats | null;
-}
-
-export interface HighlightedCandle {
-  index: number;
-  offset: number;
-  role: CandleRole;
 }
 

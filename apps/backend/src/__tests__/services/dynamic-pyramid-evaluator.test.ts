@@ -12,12 +12,7 @@ vi.mock('../../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import {
-  evaluateDynamicConditions,
-  calculateLeverageAdjustedScaleFactor,
-  getCurrentIndicatorValues,
-  type DynamicPyramidConfig,
-} from '../../services/dynamic-pyramid-evaluator';
+import { evaluateDynamicConditions, calculateLeverageAdjustedScaleFactor, type DynamicPyramidConfig } from '../../services/dynamic-pyramid-evaluator';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -434,74 +429,5 @@ describe('calculateLeverageAdjustedScaleFactor', () => {
   it('should apply sqrt formula correctly for leverage 25', () => {
     const result = calculateLeverageAdjustedScaleFactor(0.8, 25, true);
     expect(result).toBeCloseTo(0.8 * (1 / 5), 4);
-  });
-});
-
-describe('getCurrentIndicatorValues', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should return nulls when klines are insufficient', async () => {
-    const klines = createKlines(20);
-    const result = await getCurrentIndicatorValues(klines);
-
-    expect(result.atr).toBeNull();
-    expect(result.adx).toBeNull();
-    expect(result.rsi).toBeNull();
-    expect(result.plusDI).toBeNull();
-    expect(result.minusDI).toBeNull();
-  });
-
-  it('should return all indicator values for sufficient klines', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [1.5, 2.0, 2.5], adx: [25.0, 30.0], plusDI: [20.0, 22.0], minusDI: [15.0, 12.0], rsi: [55.0, 60.0] });
-
-    const result = await getCurrentIndicatorValues(klines);
-
-    expect(result.atr).toBe(2.5);
-    expect(result.adx).toBe(30.0);
-    expect(result.rsi).toBe(60.0);
-    expect(result.plusDI).toBe(22.0);
-    expect(result.minusDI).toBe(12.0);
-  });
-
-  it('should return null for indicators with no valid values', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [NaN, 0, NaN], adx: [null, null], plusDI: [null], minusDI: [null], rsi: [null, null] });
-
-    const result = await getCurrentIndicatorValues(klines);
-
-    expect(result.atr).toBeNull();
-    expect(result.adx).toBeNull();
-    expect(result.rsi).toBeNull();
-    expect(result.plusDI).toBeNull();
-    expect(result.minusDI).toBeNull();
-  });
-
-  it('should return last valid value for each indicator', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [0, NaN, 3.0, 0, 4.0], adx: [null, 25.0, null, 28.0], plusDI: [null, 18.0, null, 20.0], minusDI: [null, 14.0, null, 11.0], rsi: [null, 45.0, null, 55.0] });
-
-    const result = await getCurrentIndicatorValues(klines);
-
-    expect(result.atr).toBe(4.0);
-    expect(result.adx).toBe(28.0);
-    expect(result.rsi).toBe(55.0);
-    expect(result.plusDI).toBe(20.0);
-    expect(result.minusDI).toBe(11.0);
-  });
-
-  it('should return all required fields', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [1.0], adx: [25.0], plusDI: [20.0], minusDI: [15.0], rsi: [50.0] });
-
-    const result = await getCurrentIndicatorValues(klines);
-
-    expect(result).toHaveProperty('atr');
-    expect(result).toHaveProperty('adx');
-    expect(result).toHaveProperty('rsi');
-    expect(result).toHaveProperty('plusDI');
-    expect(result).toHaveProperty('minusDI');
   });
 });
