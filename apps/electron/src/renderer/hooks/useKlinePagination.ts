@@ -12,7 +12,6 @@ interface UseKlinePaginationProps {
 
 interface UseKlinePaginationReturn {
   allKlines: Kline[];
-  isLoadingMore: boolean;
   hasMore: boolean;
   loadOlderKlines: () => Promise<void>;
   isInitialLoading: boolean;
@@ -59,9 +58,9 @@ export const useKlinePagination = ({
   enabled,
 }: UseKlinePaginationProps): UseKlinePaginationReturn => {
   const [olderKlines, setOlderKlines] = useState<Kline[]>([]);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const loadingRef = useRef(false);
+  const seriesRef = useRef(0);
   const utils = trpc.useUtils();
 
   const initialQuery = trpc.kline.list.useQuery(
@@ -70,10 +69,10 @@ export const useKlinePagination = ({
   );
 
   useEffect(() => {
+    seriesRef.current += 1;
     void utils.kline.list.invalidate({ symbol, interval, marketType });
     setOlderKlines([]);
     setHasMore(true);
-    setIsLoadingMore(false);
     loadingRef.current = false;
   }, [symbol, interval, marketType, utils.kline.list]);
 
@@ -88,46 +87,30 @@ export const useKlinePagination = ({
   );
 
   const loadOlderKlines = useCallback(async () => {
-    if (loadingRef.current || !hasMore || allKlines.length === 0) return;
+    const [oldestKline] = allKlines;
+    if (loadingRef.current || !hasMore || !oldestKline) return;
 
+    const requestedSeries = seriesRef.current;
     loadingRef.current = true;
-    setIsLoadingMore(true);
-
     try {
-      const oldestKline = allKlines[0];
-      if (!oldestKline) return;
-
-      const endTime = new Date(oldestKline.openTime - 1);
-
-      const result = await utils.kline.list.fetch({
+      const older = await utils.kline.list.fetch({
         symbol,
         interval,
         marketType,
-        endTime,
+        endTime: new Date(oldestKline.openTime - 1),
         limit: CHART_PAGE_SIZE,
       });
+      if (seriesRef.current !== requestedSeries) return;
 
-      if (result.length === 0) {
-        setHasMore(false);
-        return;
-      }
-
-      const mapped = result.map(mapToKline);
-
-      setOlderKlines(prev => [...mapped, ...prev]);
-
-      if (result.length < CHART_PAGE_SIZE) {
-        setHasMore(false);
-      }
+      setOlderKlines((current) => [...older.map(mapToKline), ...current]);
+      if (older.length < CHART_PAGE_SIZE) setHasMore(false);
     } finally {
-      loadingRef.current = false;
-      setIsLoadingMore(false);
+      if (seriesRef.current === requestedSeries) loadingRef.current = false;
     }
   }, [allKlines, hasMore, symbol, interval, marketType, utils.kline.list]);
 
   return {
     allKlines,
-    isLoadingMore,
     hasMore,
     loadOlderKlines,
     isInitialLoading: initialQuery.isLoading,
