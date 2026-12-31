@@ -55,33 +55,5 @@ export interface FibonacciResolverResult {
   source: 'fibonacci' | 'fallback-1.618' | 'none';
 }
 
-interface HistoricalStats {
-  winRate: number;
-  avgWinPercent: number;
-  avgLossPercent: number;
-}
 
-export interface UnifiedPositionSizeInput {
-  equity: number;
-  entryPrice: number;
-  stopLoss?: number;
-  method: 'fixed-fractional' | 'risk-based' | 'kelly' | 'volatility';
-  maxPositionSizePercent: number;
-  riskPerTrade?: number;
-  kellyFraction?: number;
-  klines?: Kline[];
-  klineIndex?: number;
-  historicalStats?: HistoricalStats;
-  applyVolatilityAdjustment?: boolean;
-  minPositionPercent?: number;
-  atr?: number;
-}
 
-export interface UnifiedPositionSizeResult {
-  quantity: number;
-  positionValue: number;
-  positionPercent: number;
-  riskAmount: number;
-  volatilityFactor: number;
-  rationale: string;
-}

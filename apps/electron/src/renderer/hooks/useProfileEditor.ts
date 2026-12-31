@@ -1,4 +1,4 @@
-import type { CreateTradingProfileInput, ProfileConfigOverrides, TradingProfile, UpdateTradingProfileInput } from '@marketmind/types';
+import type { CreateTradingProfileInput, ProfileConfigOverrides, UpdateTradingProfileInput } from '@marketmind/types';
 import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
 import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { useMemo } from 'react';
@@ -33,53 +33,6 @@ export interface ProfileEditorState {
   configOverrides: Record<string, unknown>;
 }
 
-const extractConfigOverrides = (profile: TradingProfile): Record<string, unknown> => {
-  const overrides: Record<string, unknown> = {};
-  for (const key of PROFILE_CONFIG_KEYS) {
-    const value = profile[key];
-    if (value !== null && value !== undefined) {
-      overrides[key] = value;
-    }
-  }
-  return overrides;
-};
-
-export const getInitialState = (profile: TradingProfile | null): ProfileEditorState => {
-  if (profile) {
-    return {
-      name: profile.name,
-      description: profile.description ?? '',
-      enabledSetupTypes: profile.enabledSetupTypes,
-      maxPositionSize: profile.maxPositionSize ?? undefined,
-      maxConcurrentPositions: profile.maxConcurrentPositions ?? undefined,
-      isDefault: profile.isDefault,
-      overridePositionSize: profile.maxPositionSize !== null && profile.maxPositionSize !== undefined,
-      overrideConcurrentPositions: profile.maxConcurrentPositions !== null && profile.maxConcurrentPositions !== undefined,
-      configOverrides: extractConfigOverrides(profile),
-    };
-  }
-  return {
-    name: '',
-    description: '',
-    enabledSetupTypes: [],
-    maxPositionSize: undefined,
-    maxConcurrentPositions: undefined,
-    isDefault: false,
-    overridePositionSize: false,
-    overrideConcurrentPositions: false,
-    configOverrides: {},
-  };
-};
-
-export const toggleSetup = (currentSetups: string[], setupId: string): string[] => {
-  return currentSetups.includes(setupId)
-    ? currentSetups.filter((id) => id !== setupId)
-    : [...currentSetups, setupId];
-};
-
-export const canSubmitProfile = (state: ProfileEditorState, isSubmitting: boolean): boolean => {
-  return state.name.trim().length > 0 && state.enabledSetupTypes.length > 0 && !isSubmitting;
-};
 
 const withinSizeLimit = ({ configOverrides, overridePositionSize, maxPositionSize }: ProfileEditorState): Record<string, unknown> => {
   const { positionSizePercent } = configOverrides;

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  startOfDayAgoInTz,
-  startOfDayInTz,
-  startOfMonthAgoInTz,
-  startOfMonthInTz,
-} from './tz-bucket';
+import { startOfDayAgoInTz, startOfDayInTz } from './tz-bucket';
 
 describe('startOfDayInTz', () => {
   it('UTC: returns same calendar day at 00:00Z', () => {
@@ -76,40 +71,5 @@ describe('startOfDayAgoInTz', () => {
     expect(startOfDayAgoInTz(5, 'America/Sao_Paulo', now).toISOString()).toBe(
       '2026-04-27T03:00:00.000Z',
     );
-  });
-});
-
-describe('startOfMonthInTz', () => {
-  it('UTC: returns first of month at 00:00Z', () => {
-    const result = startOfMonthInTz(new Date('2026-05-15T15:00:00Z'), 'UTC');
-    expect(result.toISOString()).toBe('2026-05-01T00:00:00.000Z');
-  });
-
-  it('BRT (UTC-3): returns first of month at 03:00Z', () => {
-    const result = startOfMonthInTz(new Date('2026-05-15T15:00:00Z'), 'America/Sao_Paulo');
-    expect(result.toISOString()).toBe('2026-05-01T03:00:00.000Z');
-  });
-
-  it('BRT: instant just before BRT month boundary rolls back', () => {
-    // May 1 02:00 UTC = April 30 23:00 BRT → April month
-    const result = startOfMonthInTz(new Date('2026-05-01T02:00:00Z'), 'America/Sao_Paulo');
-    expect(result.toISOString()).toBe('2026-04-01T03:00:00.000Z');
-  });
-});
-
-describe('startOfMonthAgoInTz', () => {
-  it('monthsAgo=0 returns this month start in tz', () => {
-    const now = new Date('2026-05-15T15:00:00Z');
-    expect(startOfMonthAgoInTz(0, 'UTC', now).toISOString()).toBe('2026-05-01T00:00:00.000Z');
-  });
-
-  it('monthsAgo=1 returns previous month start', () => {
-    const now = new Date('2026-05-15T15:00:00Z');
-    expect(startOfMonthAgoInTz(1, 'UTC', now).toISOString()).toBe('2026-04-01T00:00:00.000Z');
-  });
-
-  it('handles year boundary (Jan → Dec previous year)', () => {
-    const now = new Date('2026-01-15T15:00:00Z');
-    expect(startOfMonthAgoInTz(1, 'UTC', now).toISOString()).toBe('2025-12-01T00:00:00.000Z');
   });
 });

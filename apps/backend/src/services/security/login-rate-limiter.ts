@@ -196,12 +196,6 @@ export const resetRegisterAttempts = (ip: string): void => {
   registerAttempts.delete(ip);
 };
 
-export const getLoginAttemptsRemaining = (ip: string, email: string): number => {
-  const key = createKey(ip, email.toLowerCase());
-  const result = checkRateLimit(loginAttempts, key, LOGIN_RATE_LIMIT);
-  return result.remainingAttempts;
-};
-
 export const checkPasswordResetRateLimit = (
   email: string,
   metadata: { userAgent?: string; ip?: string } = {}

@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TRADING_DEFAULTS } from '@marketmind/types';
-import {
-  createDefaultSetupDetectionConfig,
-  getRegisteredSetupKeys,
-  getSetupDefaultConfig,
-  mergeSetupConfigs,
-  SETUP_CONFIG_VERSION,
-} from './setupConfig';
+import { createDefaultSetupDetectionConfig, mergeSetupConfigs } from './setupConfig';
 
 describe('setupConfig', () => {
-  describe('SETUP_CONFIG_VERSION', () => {
-    it('should have correct version', () => {
-      expect(SETUP_CONFIG_VERSION).toBe(4);
-    });
-  });
 
   describe('createDefaultSetupDetectionConfig', () => {
     it('should create default config', () => {
@@ -65,20 +54,6 @@ describe('setupConfig', () => {
       expect(result.enabledStrategies).toEqual(['test-strategy']);
       expect(result.minConfidence).toBe(80);
       expect(result.minRiskReward).toBe(2.5);
-    });
-  });
-
-  describe('getRegisteredSetupKeys', () => {
-    it('should return empty array', () => {
-      const keys = getRegisteredSetupKeys();
-      expect(keys).toEqual([]);
-    });
-  });
-
-  describe('getSetupDefaultConfig', () => {
-    it('should return null for any key', () => {
-      expect(getSetupDefaultConfig('any-key')).toBeNull();
-      expect(getSetupDefaultConfig('another-key')).toBeNull();
     });
   });
 });

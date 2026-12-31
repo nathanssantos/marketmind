@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INDICATOR_CATALOG } from '../../indicators/catalog';
-import {
-  THRESHOLD_PARAM_KEYS,
-  getEffectiveOscillatorThresholds,
-  hasOscillatorThresholds,
-} from '../../indicators/thresholds';
+import { THRESHOLD_PARAM_KEYS, getEffectiveOscillatorThresholds } from '../../indicators/thresholds';
 
 const RSI = INDICATOR_CATALOG['rsi']!;
 const ADX = INDICATOR_CATALOG['adx']!;
@@ -85,19 +81,5 @@ describe('getEffectiveOscillatorThresholds', () => {
     // user_indicators rows would silently lose their threshold overrides.
     expect(THRESHOLD_PARAM_KEYS.oversold).toBe('_thresholdOversold');
     expect(THRESHOLD_PARAM_KEYS.overbought).toBe('_thresholdOverbought');
-  });
-});
-
-describe('hasOscillatorThresholds', () => {
-  it('true when both oversold and overbought are defined', () => {
-    expect(hasOscillatorThresholds(RSI)).toBe(true);
-  });
-
-  it('false when only one of the pair is defined (e.g. ADX with gt only)', () => {
-    expect(hasOscillatorThresholds(ADX)).toBe(false);
-  });
-
-  it('false when no defaultThresholds at all', () => {
-    expect(hasOscillatorThresholds(EMA)).toBe(false);
   });
 });

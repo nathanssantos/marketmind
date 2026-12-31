@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkMarketRegime, getSetupStrategyType, MARKET_REGIME_FILTER } from '../utils/filters';
+import { checkMarketRegime, getSetupStrategyType } from '../utils/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({
@@ -113,14 +113,6 @@ describe('Market Regime Filter', () => {
         expect(result).toHaveProperty('recommendedStrategy');
         expect(result).toHaveProperty('reason');
       });
-    });
-  });
-
-  describe('MARKET_REGIME_FILTER constants', () => {
-    it('should have correct default values', () => {
-      expect(MARKET_REGIME_FILTER.ADX_PERIOD).toBe(14);
-      expect(MARKET_REGIME_FILTER.STRONG_TREND_THRESHOLD).toBe(25);
-      expect(MARKET_REGIME_FILTER.WEAK_TREND_THRESHOLD).toBe(20);
     });
   });
 });

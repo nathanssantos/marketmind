@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkSessionCondition, SESSION_FILTER } from '../utils/filters/session-filter';
+import { checkSessionCondition } from '../utils/filters/session-filter';
 
 const utcTimestamp = (hour: number, minute = 0): number => {
   const date = new Date();
@@ -124,13 +124,6 @@ describe('checkSessionCondition', () => {
       const result = checkSessionCondition(utcTimestamp(14));
 
       expect(result.reason).toContain('14:00 UTC');
-    });
-  });
-
-  describe('SESSION_FILTER constants', () => {
-    it('should export correct default values', () => {
-      expect(SESSION_FILTER.DEFAULT_START_UTC).toBe(13);
-      expect(SESSION_FILTER.DEFAULT_END_UTC).toBe(16);
     });
   });
 });

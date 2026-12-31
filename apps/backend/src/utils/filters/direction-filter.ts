@@ -6,13 +6,6 @@ const SLOPE_LOOKBACK = 20;
 const MIN_KLINES_REQUIRED = EMA_PERIOD + SLOPE_LOOKBACK - 1;
 const SLOPE_THRESHOLD = 0.001;
 
-export const DIRECTION_FILTER = {
-  EMA_PERIOD,
-  MIN_KLINES_REQUIRED,
-  SLOPE_LOOKBACK,
-  SLOPE_THRESHOLD,
-} as const;
-
 export type { DirectionFilterConfig, DirectionFilterResult };
 
 const getKlineClose = (kline: Kline | undefined): number => {

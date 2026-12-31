@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  calculateATRPercent,
-  getVolatilityProfile,
-  getVolatilityAdjustedMultiplier,
-} from './profile';
+import { calculateATRPercent, getVolatilityProfile } from './profile';
 
 describe('volatility-profile', () => {
   describe('calculateATRPercent', () => {
@@ -97,38 +93,6 @@ describe('volatility-profile', () => {
       expect(getVolatilityProfile(3.0).level).toBe('VERY_HIGH');
       expect(getVolatilityProfile(3.99).level).toBe('VERY_HIGH');
       expect(getVolatilityProfile(4.0).level).toBe('EXTREME');
-    });
-  });
-
-  describe('getVolatilityAdjustedMultiplier', () => {
-    it('should maintain 1:1 ratio for LOW volatility (baseline)', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(2.0, 0.5);
-      expect(adjusted).toBe(2.0);
-    });
-
-    it('should increase multiplier by 1.25x for MEDIUM volatility', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(2.0, 1.5);
-      expect(adjusted).toBe(2.5);
-    });
-
-    it('should increase multiplier by 1.5x for HIGH volatility', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(2.0, 2.5);
-      expect(adjusted).toBe(3.0);
-    });
-
-    it('should increase multiplier by 1.75x for VERY_HIGH volatility', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(2.0, 3.5);
-      expect(adjusted).toBe(3.5);
-    });
-
-    it('should scale any base multiplier proportionally', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(1.5, 2.5);
-      expect(adjusted).toBe(2.25);
-    });
-
-    it('should handle EXTREME volatility correctly', () => {
-      const adjusted = getVolatilityAdjustedMultiplier(2.0, 5.0);
-      expect(adjusted).toBeCloseTo(4.25, 2);
     });
   });
 

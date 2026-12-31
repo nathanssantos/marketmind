@@ -42,13 +42,7 @@ vi.mock('../../logger', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-import {
-  log,
-  yieldToEventLoop,
-  getPollingIntervalForTimeframe,
-  getRotationAnticipationMs,
-  getCandleCloseTime,
-} from '../utils';
+import { log, yieldToEventLoop, getRotationAnticipationMs, getCandleCloseTime } from '../utils';
 
 describe('log', () => {
   beforeEach(() => {
@@ -76,22 +70,6 @@ describe('log', () => {
 describe('yieldToEventLoop', () => {
   it('should resolve', async () => {
     await expect(yieldToEventLoop()).resolves.toBeUndefined();
-  });
-});
-
-describe('getPollingIntervalForTimeframe', () => {
-  it('should return interval ms for known intervals', () => {
-    expect(getPollingIntervalForTimeframe('1h')).toBe(3_600_000);
-    expect(getPollingIntervalForTimeframe('4h')).toBe(14_400_000);
-  });
-
-  it('should clamp minimum to 1 minute', () => {
-    expect(getPollingIntervalForTimeframe('1m')).toBe(60_000);
-  });
-
-  it('should return 1 minute for unknown intervals', () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    expect(getPollingIntervalForTimeframe('unknown')).toBe(60_000);
   });
 });
 

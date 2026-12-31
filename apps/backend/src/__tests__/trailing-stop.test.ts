@@ -11,10 +11,6 @@ import {
     TrailingStopService,
     type TrailingStopInput,
 } from '../services/trailing-stop';
-import {
-    getFibonacciLevelPrice,
-    hasReachedFibonacciLevel,
-} from '../services/trailing-stop-core';
 
 describe('Trailing Stop Pure Functions', () => {
   describe('calculateProfitPercent', () => {
@@ -846,48 +842,6 @@ describe('TrailingStopService', () => {
         ],
       };
     };
-
-    describe('getFibonacciLevelPrice', () => {
-      it('should return price for existing Fibonacci level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(getFibonacciLevelPrice(fib, 1.0)).toBe(100);
-        expect(getFibonacciLevelPrice(fib, 1.272)).toBeCloseTo(102.72, 2);
-      });
-
-      it('should return null for non-existent level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(getFibonacciLevelPrice(fib, 0.786)).toBeNull();
-      });
-
-      it('should return null for null/undefined projection', () => {
-        expect(getFibonacciLevelPrice(null, 1.0)).toBeNull();
-        expect(getFibonacciLevelPrice(undefined, 1.0)).toBeNull();
-      });
-    });
-
-    describe('hasReachedFibonacciLevel', () => {
-      it('should return true for LONG when price reaches level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(hasReachedFibonacciLevel(100, fib, 1.0, true)).toBe(true);
-        expect(hasReachedFibonacciLevel(105, fib, 1.0, true)).toBe(true);
-      });
-
-      it('should return false for LONG when price below level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(hasReachedFibonacciLevel(99, fib, 1.0, true)).toBe(false);
-      });
-
-      it('should return true for SHORT when price reaches level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(hasReachedFibonacciLevel(90, fib, 1.0, false)).toBe(true);
-        expect(hasReachedFibonacciLevel(85, fib, 1.0, false)).toBe(true);
-      });
-
-      it('should return false for SHORT when price above level', () => {
-        const fib = createFibonacciProjection(90, 100);
-        expect(hasReachedFibonacciLevel(95, fib, 1.0, false)).toBe(false);
-      });
-    });
 
     describe('computeTrailingStop with Fibonacci thresholds', () => {
       it('should not trigger trailing if price below activation Fibo level', () => {

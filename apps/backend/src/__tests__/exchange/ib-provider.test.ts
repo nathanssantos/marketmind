@@ -3,12 +3,9 @@ import { IBExchangeProvider } from '../../exchange/interactive-brokers/provider'
 import {
   IB_PORTS,
   IB_ACCOUNT_SUMMARY_TAGS,
-  IB_ORDER_TYPES,
-  IB_BAR_SIZES,
   US_STOCK_MARKET_HOURS,
   US_MARKET_REGULAR_SESSION,
   IB_COMMISSION_RATES,
-  IB_MARGIN_REQUIREMENTS,
 } from '../../exchange/interactive-brokers/constants';
 
 describe('Interactive Brokers Integration', () => {
@@ -96,28 +93,6 @@ describe('Interactive Brokers Integration', () => {
         expect(IB_ACCOUNT_SUMMARY_TAGS.length).toBe(16);
       });
     });
-
-    describe('Order Types', () => {
-      it('should have correct IB order type mappings', () => {
-        expect(IB_ORDER_TYPES.MARKET).toBe('MKT');
-        expect(IB_ORDER_TYPES.LIMIT).toBe('LMT');
-        expect(IB_ORDER_TYPES.STOP).toBe('STP');
-        expect(IB_ORDER_TYPES.STOP_LIMIT).toBe('STP LMT');
-        expect(IB_ORDER_TYPES.TRAILING_STOP).toBe('TRAIL');
-        expect(IB_ORDER_TYPES.TRAILING_STOP_LIMIT).toBe('TRAIL LIMIT');
-      });
-    });
-
-    describe('Bar Sizes', () => {
-      it('should map intervals to IB bar size strings', () => {
-        expect(IB_BAR_SIZES['1m']).toBe('1 min');
-        expect(IB_BAR_SIZES['5m']).toBe('5 mins');
-        expect(IB_BAR_SIZES['15m']).toBe('15 mins');
-        expect(IB_BAR_SIZES['1h']).toBe('1 hour');
-        expect(IB_BAR_SIZES['1d']).toBe('1 day');
-        expect(IB_BAR_SIZES['1w']).toBe('1 week');
-      });
-    });
   });
 
   describe('Market Hours Configuration', () => {
@@ -154,23 +129,6 @@ describe('Interactive Brokers Integration', () => {
 
     it('should have zero commission for IBKR Lite', () => {
       expect(IB_COMMISSION_RATES.LITE.US_STOCKS).toBe(0);
-    });
-  });
-
-  describe('Margin Requirements', () => {
-    it('should have correct Reg-T margin requirements', () => {
-      expect(IB_MARGIN_REQUIREMENTS.INITIAL_MARGIN_LONG).toBe(0.5);
-      expect(IB_MARGIN_REQUIREMENTS.MAINTENANCE_MARGIN_LONG).toBe(0.25);
-      expect(IB_MARGIN_REQUIREMENTS.INITIAL_MARGIN_SHORT).toBe(0.5);
-      expect(IB_MARGIN_REQUIREMENTS.MAINTENANCE_MARGIN_SHORT).toBe(0.3);
-    });
-
-    it('should have correct PDT minimum equity', () => {
-      expect(IB_MARGIN_REQUIREMENTS.PDT_MINIMUM_EQUITY).toBe(25_000);
-    });
-
-    it('should have correct day trading margin', () => {
-      expect(IB_MARGIN_REQUIREMENTS.DAY_TRADING_MARGIN).toBe(0.25);
     });
   });
 });

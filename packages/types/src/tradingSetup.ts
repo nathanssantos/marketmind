@@ -81,10 +81,4 @@ export interface PivotPoint {
   type: 'high' | 'low';
 }
 
-export interface VolumeCluster {
-  price: number;
-  totalVolume: number;
-  avgVolume: number;
-  count: number;
-}
 

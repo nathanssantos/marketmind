@@ -153,17 +153,3 @@ export const evaluateFiboPyramidTrigger = (
     reason: `Waiting for Fibonacci ${nextLevel} level (${nextLevelPrice?.toFixed(4) ?? 'N/A'})`,
   };
 };
-
-export const getFiboLevelsWithPrices = (
-  entryPrice: number,
-  stopLoss: number,
-  direction: PositionSide,
-  enabledLevels: FiboLevel[]
-): { level: FiboLevel; price: number; percentFromEntry: number }[] => {
-  return enabledLevels.map((level) => {
-    const price = calculateFiboTargetPrice(entryPrice, stopLoss, direction, level);
-    const percentFromEntry = Math.abs((price - entryPrice) / entryPrice) * 100;
-
-    return { level, price, percentFromEntry };
-  });
-};

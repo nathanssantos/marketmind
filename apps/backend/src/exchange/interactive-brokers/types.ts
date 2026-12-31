@@ -1,5 +1,3 @@
-import type { SecType } from '@stoqey/ib';
-import type { IB_ORDER_TYPES, IB_ORDER_ACTIONS, IB_TIME_IN_FORCE } from './constants';
 
 export interface IBConnectionConfig {
   host: string;
@@ -17,36 +15,7 @@ export interface IBConnectionState {
   serverVersion?: number;
 }
 
-type IBOrderType = (typeof IB_ORDER_TYPES)[keyof typeof IB_ORDER_TYPES];
-type IBOrderAction = (typeof IB_ORDER_ACTIONS)[keyof typeof IB_ORDER_ACTIONS];
-type IBTimeInForce = (typeof IB_TIME_IN_FORCE)[keyof typeof IB_TIME_IN_FORCE];
 
-export interface IBStockContract {
-  symbol: string;
-  secType: SecType;
-  exchange: string;
-  primaryExchange?: string;
-  currency: string;
-  conId?: number;
-}
-
-export interface IBOrderParams {
-  contract: IBStockContract;
-  action: IBOrderAction;
-  orderType: IBOrderType;
-  totalQuantity: number;
-  lmtPrice?: number;
-  auxPrice?: number;
-  tif?: IBTimeInForce;
-  outsideRth?: boolean;
-  trailingPercent?: number;
-  trailStopPrice?: number;
-  whatIf?: boolean;
-  ocaGroup?: string;
-  ocaType?: number;
-  parentId?: number;
-  transmit?: boolean;
-}
 
 export interface IBAccountSummary {
   netLiquidation: number;
@@ -78,34 +47,7 @@ export interface ShortabilityInfo {
   rebateRate?: number;
 }
 
-type GapType =
-  | 'OVERNIGHT'
-  | 'WEEKEND'
-  | 'HOLIDAY'
-  | 'EARLY_CLOSE'
-  | 'UNEXPECTED';
 
-export interface GapInfo {
-  type: GapType;
-  start: Date;
-  end: Date;
-  durationMs: number;
-  expectedKlines: number;
-  isLegitimate: boolean;
-}
-
-export interface MarginSafetyConfig {
-  minCushion: number;
-  maxLeverage: number;
-  warnDayTradesRemaining: number;
-  blockWhenMarginCall: boolean;
-}
-
-export interface MarginValidationResult {
-  safe: boolean;
-  issues: string[];
-  canTrade: boolean;
-}
 
 export interface MarketSession {
   name: string;

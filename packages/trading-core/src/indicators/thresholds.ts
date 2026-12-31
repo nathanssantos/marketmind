@@ -51,13 +51,3 @@ export const getEffectiveOscillatorThresholds = (
     overbought: userOverbought ?? catalogOverbought,
   };
 };
-
-/**
- * True when the catalog definition exposes both oversold AND overbought
- * defaults — used by the indicator config UI to decide whether to render
- * the threshold inputs at all (single-threshold indicators like ADX
- * don't fit the oversold/overbought UI shape).
- */
-export const hasOscillatorThresholds = (definition: IndicatorDefinition): boolean =>
-  typeof definition.defaultThresholds?.oversold === 'number' &&
-  typeof definition.defaultThresholds?.overbought === 'number';

@@ -50,23 +50,6 @@ export const calculateTieredCommission = (
   };
 };
 
-export const calculateRoundTripCommission = (
-  shares: number,
-  entryPrice: number,
-  exitPrice: number,
-  monthlyVolume = 0,
-  accountType: IBAccountType = 'PRO'
-): { entry: IBCommissionResult; exit: IBCommissionResult; total: number } => {
-  const entry = calculateTieredCommission(shares, entryPrice, monthlyVolume, accountType);
-  const exit = calculateTieredCommission(shares, exitPrice, monthlyVolume + shares, accountType);
-
-  return {
-    entry,
-    exit,
-    total: entry.commission + exit.commission,
-  };
-};
-
 export const estimateCommissionRate = (
   monthlyVolume = 0,
   accountType: IBAccountType = 'PRO'

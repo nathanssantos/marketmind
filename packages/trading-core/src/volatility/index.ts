@@ -1,9 +1,2 @@
-export {
-  calculateATRPercent,
-  getVolatilityProfile,
-  getVolatilityAdjustedMultiplier,
-  isHighVolatility,
-  isExtremeVolatility,
-  getVolatilityReductionFactor,
-} from './profile';
+export { calculateATRPercent, getVolatilityProfile } from './profile';
 export { resolveTrailingDistances } from './trailing-distances';

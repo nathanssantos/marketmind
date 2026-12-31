@@ -52,7 +52,3 @@ export const BUILTIN_PATTERNS: readonly PatternDefinition[] = [
   RISING_THREE_METHODS,
   FALLING_THREE_METHODS,
 ] as const;
-
-export const BUILTIN_PATTERN_MAP: Readonly<Record<string, PatternDefinition>> = Object.fromEntries(
-  BUILTIN_PATTERNS.map((p) => [p.id, p]),
-);

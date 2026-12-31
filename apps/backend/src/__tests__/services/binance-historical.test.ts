@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   backfillHistoricalKlines,
-  calculateStartTime,
   fetchHistoricalKlinesFromAPI,
   fetchFuturesKlinesFromAPI,
   getIntervalMilliseconds,
@@ -94,32 +93,6 @@ describe('BinanceHistorical Service', () => {
 
     it('should return correct milliseconds for 1s interval', () => {
       expect(getIntervalMilliseconds('1s')).toBe(1000);
-    });
-  });
-
-  describe('calculateStartTime', () => {
-    it('should calculate start time for 100 periods of 1h', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1h', 100);
-      const expected = new Date(now - 100 * 3600000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
-    });
-
-    it('should calculate start time for 50 periods of 1d', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1d', 50);
-      const expected = new Date(now - 50 * 86400000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
-    });
-
-    it('should calculate start time for 1000 periods of 1m', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1m', 1000);
-      const expected = new Date(now - 1000 * 60000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
     });
   });
 

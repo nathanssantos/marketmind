@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVolumeCondition, getSetupVolumeType, VOLUME_FILTER } from '../utils/filters';
+import { checkVolumeCondition, getSetupVolumeType } from '../utils/filters';
 
 const createKline = (close: number, volume: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -144,14 +144,6 @@ describe('Volume Filter', () => {
         expect(result).toHaveProperty('obvTrend');
         expect(result).toHaveProperty('reason');
       });
-    });
-  });
-
-  describe('VOLUME_FILTER constants', () => {
-    it('should have correct default values', () => {
-      expect(VOLUME_FILTER.VOLUME_AVG_PERIOD).toBe(20);
-      expect(VOLUME_FILTER.BREAKOUT_MULTIPLIER).toBe(1.5);
-      expect(VOLUME_FILTER.PULLBACK_MULTIPLIER).toBe(1.0);
     });
   });
 });

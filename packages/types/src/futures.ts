@@ -205,22 +205,6 @@ export const calculateLiquidationPrice = (params: LiquidationPriceParams): numbe
   return liquidationPrice > 0 ? liquidationPrice : 0;
 };
 
-export const calculateLeveragedPnl = (
-  entryPrice: number,
-  exitPrice: number,
-  leverage: number,
-  side: PositionSide
-): { pnlPercent: number; leveragedPnlPercent: number } => {
-  const pnlPercent = side === 'LONG'
-    ? ((exitPrice - entryPrice) / entryPrice) * 100
-    : ((entryPrice - exitPrice) / entryPrice) * 100;
-
-  return {
-    pnlPercent,
-    leveragedPnlPercent: pnlPercent * leverage,
-  };
-};
-
 export const calculateFundingPayment = (
   positionValue: number,
   fundingRate: number,
@@ -228,14 +212,4 @@ export const calculateFundingPayment = (
 ): number => {
   const payment = positionValue * (fundingRate / 100);
   return side === 'LONG' ? -payment : payment;
-};
-
-export const wouldLiquidate = (
-  currentPrice: number,
-  liquidationPrice: number,
-  side: PositionSide
-): boolean => {
-  return side === 'LONG'
-    ? currentPrice <= liquidationPrice
-    : currentPrice >= liquidationPrice;
 };

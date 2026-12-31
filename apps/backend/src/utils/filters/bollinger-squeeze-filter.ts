@@ -6,13 +6,6 @@ const DEFAULT_BB_STD_DEV = 2;
 const DEFAULT_SQUEEZE_THRESHOLD = 0.1;
 const WIDTH_LOOKBACK = 100;
 
-export const BOLLINGER_SQUEEZE_FILTER = {
-  DEFAULT_PERIOD: DEFAULT_BB_PERIOD,
-  DEFAULT_STD_DEV: DEFAULT_BB_STD_DEV,
-  DEFAULT_THRESHOLD: DEFAULT_SQUEEZE_THRESHOLD,
-  WIDTH_LOOKBACK,
-} as const;
-
 export type { BollingerSqueezeFilterResult };
 
 const asPercent = (share: number): string => `${(share * 100).toFixed(2)}%`;

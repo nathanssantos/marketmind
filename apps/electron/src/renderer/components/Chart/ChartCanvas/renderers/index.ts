@@ -42,9 +42,6 @@ const CUSTOM_RENDERER_REGISTRY: Record<string, GenericRenderer> = {
   volumeProfile: renderVolumeProfile,
 };
 
-export const isGenericRenderKind = (kind: string): kind is keyof typeof RENDERER_REGISTRY =>
-  Boolean(RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY]);
-
 export const getRenderer = (kind: string): GenericRenderer | undefined =>
   RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY];
 

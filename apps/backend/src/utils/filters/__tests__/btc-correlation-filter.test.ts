@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { Kline } from '@marketmind/types';
 import {
-  getBtcTrendInfo,
   getBtcTrendEmaInfo,
   getBtcTrendEmaInfoWithHistory,
   getEma21Direction,
-  checkEma21Alignment,
   isBtcPair,
-  BTC_CORRELATION_FILTER,
 } from '../btc-correlation-filter';
 
 const createKline = (close: number, index: number): Kline => ({
@@ -45,71 +42,6 @@ describe('btc-correlation-filter extended', () => {
 
     it('should not identify BTCETH as BTC pair', () => {
       expect(isBtcPair('BTCETH')).toBe(false);
-    });
-  });
-
-  describe('getBtcTrendInfo', () => {
-    it('should return NEUTRAL with insufficient klines', async () => {
-      const klines = createBullishKlines(10);
-      const result = await getBtcTrendInfo(klines);
-
-      expect(result.trend).toBe('NEUTRAL');
-      expect(result.strength).toBe('WEAK');
-      expect(result.score).toBe(50);
-      expect(result.canLong).toBe(true);
-      expect(result.canShort).toBe(true);
-      expect(result.btcPrice).toBeNull();
-      expect(result.btcEma21).toBeNull();
-    });
-
-    it('should detect BULLISH trend with rising prices', async () => {
-      const klines = createBullishKlines(50);
-      const result = await getBtcTrendInfo(klines);
-
-      expect(result.trend).toBe('BULLISH');
-      expect(result.score).toBeGreaterThan(50);
-      expect(result.btcPrice).toBeGreaterThan(0);
-      expect(result.btcEma21).toBeGreaterThan(0);
-    });
-
-    it('should detect BEARISH trend with falling prices', async () => {
-      const klines = createBearishKlines(50);
-      const result = await getBtcTrendInfo(klines);
-
-      expect(result.trend).toBe('BEARISH');
-      expect(result.score).toBeLessThan(50);
-    });
-
-    it('should set canLong based on LONG_BLOCK_SCORE threshold', async () => {
-      const klines = createBearishKlines(50);
-      const result = await getBtcTrendInfo(klines);
-
-      if (result.score < BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE) {
-        expect(result.canLong).toBe(false);
-      } else {
-        expect(result.canLong).toBe(true);
-      }
-    });
-
-    it('should set canShort based on SHORT_BLOCK_SCORE threshold', async () => {
-      const klines = createBullishKlines(50);
-      const result = await getBtcTrendInfo(klines);
-
-      if (result.score > BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE) {
-        expect(result.canShort).toBe(false);
-      } else {
-        expect(result.canShort).toBe(true);
-      }
-    });
-
-    it('should return score bounded between 0 and 100', async () => {
-      const bullish = await getBtcTrendInfo(createBullishKlines(50));
-      const bearish = await getBtcTrendInfo(createBearishKlines(50));
-
-      expect(bullish.score).toBeGreaterThanOrEqual(0);
-      expect(bullish.score).toBeLessThanOrEqual(100);
-      expect(bearish.score).toBeGreaterThanOrEqual(0);
-      expect(bearish.score).toBeLessThanOrEqual(100);
     });
   });
 
@@ -227,59 +159,6 @@ describe('btc-correlation-filter extended', () => {
 
       expect(result.direction).toBe('BEARISH');
       expect(result.price!).toBeLessThan(result.ema21!);
-    });
-  });
-
-  describe('checkEma21Alignment', () => {
-    it('should return aligned when both are BULLISH', async () => {
-      const btcKlines = createBullishKlines(50, 40000);
-      const assetKlines = createBullishKlines(50, 100);
-      const result = await checkEma21Alignment(btcKlines, assetKlines);
-
-      expect(result.isAligned).toBe(true);
-      expect(result.btcDirection).toBe('BULLISH');
-      expect(result.assetDirection).toBe('BULLISH');
-      expect(result.reason).toContain('Aligned');
-    });
-
-    it('should return aligned when both are BEARISH', async () => {
-      const btcKlines = createBearishKlines(50, 50000);
-      const assetKlines = createBearishKlines(50, 200);
-      const result = await checkEma21Alignment(btcKlines, assetKlines);
-
-      expect(result.isAligned).toBe(true);
-      expect(result.btcDirection).toBe('BEARISH');
-      expect(result.assetDirection).toBe('BEARISH');
-      expect(result.reason).toContain('Aligned');
-    });
-
-    it('should return misaligned when directions differ', async () => {
-      const btcKlines = createBullishKlines(50, 40000);
-      const assetKlines = createBearishKlines(50, 200);
-      const result = await checkEma21Alignment(btcKlines, assetKlines);
-
-      expect(result.isAligned).toBe(false);
-      expect(result.reason).toContain('Misaligned');
-    });
-
-    it('should allow when BTC data is insufficient', async () => {
-      const btcKlines = createBullishKlines(5);
-      const assetKlines = createBullishKlines(50, 100);
-      const result = await checkEma21Alignment(btcKlines, assetKlines);
-
-      expect(result.isAligned).toBe(true);
-      expect(result.btcDirection).toBe('NEUTRAL');
-      expect(result.reason).toContain('Insufficient data');
-    });
-
-    it('should allow when asset data is insufficient', async () => {
-      const btcKlines = createBullishKlines(50, 40000);
-      const assetKlines = createBullishKlines(5, 100);
-      const result = await checkEma21Alignment(btcKlines, assetKlines);
-
-      expect(result.isAligned).toBe(true);
-      expect(result.assetDirection).toBe('NEUTRAL');
-      expect(result.reason).toContain('Insufficient data');
     });
   });
 });

@@ -904,8 +904,6 @@ export const INDICATOR_CATALOG: Record<string, IndicatorDefinition> = Object.fro
   entries.map((e) => [e.type, e]),
 );
 
-export const INDICATOR_TYPES: string[] = entries.map((e) => e.type);
-
 export const INDICATORS_BY_CATEGORY: Record<IndicatorCategory, IndicatorDefinition[]> = entries.reduce(
   (acc, def) => {
     if (!acc[def.category]) acc[def.category] = [];
@@ -914,9 +912,6 @@ export const INDICATORS_BY_CATEGORY: Record<IndicatorCategory, IndicatorDefiniti
   },
   {} as Record<IndicatorCategory, IndicatorDefinition[]>,
 );
-
-export const getIndicatorDefinition = (type: string): IndicatorDefinition | undefined =>
-  INDICATOR_CATALOG[type];
 
 export const getDefaultParamsForType = (type: string): Record<string, IndicatorParamValue> => {
   const def = INDICATOR_CATALOG[type];

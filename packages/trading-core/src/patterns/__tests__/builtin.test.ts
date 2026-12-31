@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Kline } from '@marketmind/types';
-import { BUILTIN_PATTERNS, BUILTIN_PATTERN_MAP } from '../builtin';
+import { BUILTIN_PATTERNS } from '../builtin';
 import { compilePattern, detectPatterns } from '../detect';
 
 const k = (open: number, high: number, low: number, close: number): Kline => ({
@@ -9,7 +9,7 @@ const k = (open: number, high: number, low: number, close: number): Kline => ({
 });
 
 const detect = (id: string, bars: Kline[]): number =>
-  detectPatterns([...bars, k(100, 101, 99, 100)], [compilePattern(BUILTIN_PATTERN_MAP[id]!)])
+  detectPatterns([...bars, k(100, 101, 99, 100)], [compilePattern(BUILTIN_PATTERNS.find((pattern) => pattern.id === id)!)])
     .filter((h) => h.patternId === id).length;
 
 describe('BUILTIN_PATTERNS', () => {
@@ -174,29 +174,5 @@ describe('detection — five-bar continuation patterns', () => {
       k(106, 107, 99, 100),
     ];
     expect(detect('falling-three-methods', bars)).toBe(1);
-  });
-});
-
-describe('detect()', () => {
-  it('skips the in-flight (last) bar', () => {
-    // A clear hammer placed at the very last index should NOT be detected.
-    const bars = [k(100, 102, 90, 101)];
-    const compiled = [compilePattern(BUILTIN_PATTERN_MAP['hammer']!)];
-    expect(detectPatterns(bars, compiled)).toEqual([]);
-  });
-
-  it('returns hits sorted by index', () => {
-    const bars = [
-      k(100, 106, 90, 105),       // hammer @ 0
-      k(102, 108, 92, 107),       // hammer @ 1
-      k(100, 100.1, 90, 100),     // dragonfly-doji @ 2
-      k(100, 101, 99, 100),       // in-flight, skipped
-    ];
-    const compiled = [
-      compilePattern(BUILTIN_PATTERN_MAP['hammer']!),
-      compilePattern(BUILTIN_PATTERN_MAP['dragonfly-doji']!),
-    ];
-    const hits = detectPatterns(bars, compiled);
-    expect(hits.map((h) => h.index)).toEqual([0, 1, 2]);
   });
 });

@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateFiboTargetPrice,
   evaluateFiboPyramidTrigger,
-  getFiboLevelsWithPrices,
   storedFiboLevels,
   usedFiboLevels,
   type FiboPyramidConfig,
-  type FiboLevel,
 } from '../../services/fibonacci-pyramid-evaluator';
 
 const defaultFiboConfig: FiboPyramidConfig = {
@@ -319,52 +317,6 @@ describe('evaluateFiboPyramidTrigger', () => {
 
     expect(result.canPyramid).toBe(false);
     expect(result.reason).toBe('All enabled Fibonacci levels have been triggered');
-  });
-});
-
-describe('getFiboLevelsWithPrices', () => {
-  it('should return level prices for LONG direction', () => {
-    const levels = getFiboLevelsWithPrices(100, 90, 'LONG', ['1', '1.272', '1.618']);
-
-    expect(levels).toHaveLength(3);
-    expect(levels[0]?.level).toBe('1');
-    expect(levels[0]?.price).toBe(110);
-    expect(levels[1]?.level).toBe('1.272');
-    expect(levels[1]?.price).toBeCloseTo(112.72, 2);
-    expect(levels[2]?.level).toBe('1.618');
-    expect(levels[2]?.price).toBeCloseTo(116.18, 2);
-  });
-
-  it('should return level prices for SHORT direction', () => {
-    const levels = getFiboLevelsWithPrices(100, 110, 'SHORT', ['1', '1.618']);
-
-    expect(levels).toHaveLength(2);
-    expect(levels[0]?.level).toBe('1');
-    expect(levels[0]?.price).toBe(90);
-    expect(levels[1]?.level).toBe('1.618');
-    expect(levels[1]?.price).toBeCloseTo(83.82, 2);
-  });
-
-  it('should calculate percentFromEntry correctly', () => {
-    const levels = getFiboLevelsWithPrices(100, 90, 'LONG', ['1']);
-
-    expect(levels[0]?.percentFromEntry).toBe(10);
-  });
-
-  it('should return empty array for empty levels', () => {
-    const levels = getFiboLevelsWithPrices(100, 90, 'LONG', []);
-    expect(levels).toEqual([]);
-  });
-
-  it('should handle all available extension levels', () => {
-    const allLevels: FiboLevel[] = ['1', '1.272', '1.382', '1.618', '2', '2.618', '3', '3.618', '4.236'];
-    const levels = getFiboLevelsWithPrices(100, 90, 'LONG', allLevels);
-
-    expect(levels).toHaveLength(9);
-    levels.forEach((level) => {
-      expect(level.price).toBeGreaterThan(100);
-      expect(level.percentFromEntry).toBeGreaterThan(0);
-    });
   });
 });
 

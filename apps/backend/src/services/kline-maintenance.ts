@@ -1,10 +1,4 @@
-export {
-  getKlineMaintenance,
-  initializeKlineMaintenance,
-  getKlineGapFiller,
-  initializeKlineGapFiller,
-  KlineMaintenance,
-} from './kline-maintenance/index';
+export { getKlineMaintenance, KlineMaintenance } from './kline-maintenance/index';
 
 export type {
   ActivePair,

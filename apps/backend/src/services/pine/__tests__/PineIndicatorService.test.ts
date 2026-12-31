@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Kline } from '@marketmind/types';
-import { calculateSMA, calculateEMA, calculateRSI, calculateATR, calculateMACD } from '@marketmind/trading-core';
+import { calculateRSI, calculateATR } from '@marketmind/trading-core';
 import { PineIndicatorService } from '../PineIndicatorService';
 
 const makeKlines = (count: number, base = 50000, amplitude = 5000): Kline[] =>
@@ -50,17 +50,6 @@ describe('PineIndicatorService', () => {
   const klines = makeKlines(200);
 
   describe('parity with @marketmind/indicators', () => {
-    it('SMA matches', async () => {
-      const pine = await service.computeSMA(klines, 20);
-      const legacy = calculateSMA(klines, 20);
-      comparePineVsLegacy(pine, legacy, 'SMA(20)');
-    });
-
-    it('EMA matches', async () => {
-      const pine = await service.computeEMA(klines, 20);
-      const legacy = calculateEMA(klines, 20);
-      comparePineVsLegacy(pine, legacy, 'EMA(20)');
-    });
 
     it('RSI matches', async () => {
       const pine = await service.computeRSI(klines, 14);
@@ -72,13 +61,6 @@ describe('PineIndicatorService', () => {
       const pine = await service.computeATR(klines, 14);
       const legacy = calculateATR(klines, 14);
       comparePineVsLegacy(pine, legacy, 'ATR(14)');
-    });
-
-    it('MACD matches', async () => {
-      const pine = await service.computeMACD(klines);
-      const legacy = calculateMACD(klines, 12, 26, 9);
-      comparePineVsLegacy(pine['line']!, legacy.macd, 'MACD line');
-      comparePineVsLegacy(pine['signal']!, legacy.signal, 'MACD signal');
     });
   });
 

@@ -1,4 +1,4 @@
-import type { Kline, PositionSide } from '@marketmind/types';
+import type { Kline } from '@marketmind/types';
 import { logger } from './logger';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 
@@ -149,25 +149,6 @@ export const evaluateDynamicConditions = async (
   };
 };
 
-export interface PyramidCandidate {
-  symbol: string;
-  direction: PositionSide;
-  adxValue: number | null;
-  currentPrice: number;
-  profitPercent: number;
-  suggestedSize: number;
-  entryCount: number;
-}
-
-export const prioritizePyramidCandidates = (
-  candidates: PyramidCandidate[]
-): PyramidCandidate[] => {
-  return [...candidates].sort((a, b) => {
-    const adxA = a.adxValue ?? 0;
-    const adxB = b.adxValue ?? 0;
-    return adxB - adxA;
-  });
-};
 
 export const calculateLeverageAdjustedScaleFactor = (
   baseScaleFactor: number,
@@ -177,27 +158,6 @@ export const calculateLeverageAdjustedScaleFactor = (
   if (!leverageAware || leverage <= 1) return baseScaleFactor;
   const adjusted = baseScaleFactor * (1 / Math.sqrt(leverage));
   return Math.max(0.1, Math.min(1.0, adjusted));
-};
-
-export const calculateAtrAdjustedMinDistance = async (
-  baseMinDistance: number,
-  klines: Kline[]
-): Promise<number> => {
-  if (klines.length < 30) return baseMinDistance;
-
-  const pineService = new PineIndicatorService();
-  const atrValues = await pineService.compute('atr', klines, { period: DEFAULT_ATR_PERIOD });
-  const validAtrValues = atrValues.filter((v): v is number => v !== null && !isNaN(v) && v > 0);
-
-  if (validAtrValues.length < 2) return baseMinDistance;
-
-  const currentAtr = validAtrValues[validAtrValues.length - 1] ?? 0;
-  const avgAtr = validAtrValues.slice(-DEFAULT_ATR_PERIOD).reduce((a, b) => a + b, 0) / Math.min(validAtrValues.length, DEFAULT_ATR_PERIOD);
-
-  const atrRatio = avgAtr > 0 ? currentAtr / avgAtr : 1;
-  const clampedRatio = Math.max(0.5, Math.min(2.0, atrRatio));
-
-  return baseMinDistance * clampedRatio;
 };
 
 export const getCurrentIndicatorValues = async (

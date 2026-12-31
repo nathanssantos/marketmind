@@ -43,8 +43,6 @@ const hashSessionId = (sessionId: string): number => {
 export const orbColorForSession = (sessionId: string): string =>
   ORB_PALETTE[hashSessionId(sessionId) % ORB_PALETTE.length]!;
 
-export const ORB_PALETTE_COLORS: readonly string[] = ORB_PALETTE;
-
 export interface ORBZone {
   sessionId: string;
   high: number;

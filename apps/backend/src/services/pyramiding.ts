@@ -406,7 +406,6 @@ export {
   calculateTotalExposure,
   calculateBaseSize,
   roundQuantity,
-  calculatePyramidProfitPercent,
   DEFAULT_PYRAMIDING_CONFIG,
 } from './pyramid-calculations';
 export type { ExecutionLike, PyramidEvaluation, PyramidConfig } from './pyramid-calculations';

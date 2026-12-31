@@ -12,15 +12,6 @@ export const IB_DEFAULT_CLIENT_ID = 1;
 export const IB_CONNECTION_TIMEOUT_MS = 5000;
 export const IB_RECONNECT_DELAY_MS = 5000;
 
-export const IB_RATE_LIMITS = {
-  GLOBAL_REQUESTS_PER_10_MIN: 58,
-  GLOBAL_WINDOW_MS: 600_000,
-  PER_CONTRACT_REQUESTS_PER_2_SEC: 5,
-  PER_CONTRACT_WINDOW_MS: 2_000,
-  MAX_CONCURRENT_REQUESTS: 45,
-  PACING_VIOLATION_DELAY_MS: 15_000,
-  IDENTICAL_REQUEST_COOLDOWN_MS: 15_000,
-} as const;
 
 export const IB_ACCOUNT_SUMMARY_TAGS = [
   'NetLiquidation',
@@ -41,43 +32,7 @@ export const IB_ACCOUNT_SUMMARY_TAGS = [
   'FullExcessLiquidity',
 ] as const;
 
-export const IB_ORDER_TYPES = {
-  MARKET: 'MKT',
-  LIMIT: 'LMT',
-  STOP: 'STP',
-  STOP_LIMIT: 'STP LMT',
-  TRAILING_STOP: 'TRAIL',
-  TRAILING_STOP_LIMIT: 'TRAIL LIMIT',
-} as const;
 
-export const IB_ORDER_ACTIONS = {
-  BUY: 'BUY',
-  SELL: 'SELL',
-  SSHORT: 'SSHORT',
-} as const;
-
-export const IB_TIME_IN_FORCE = {
-  DAY: 'DAY',
-  GTC: 'GTC',
-  IOC: 'IOC',
-  FOK: 'FOK',
-  OPG: 'OPG',
-  GTD: 'GTD',
-  DTC: 'DTC',
-} as const;
-
-export const IB_BAR_SIZES = {
-  '1m': '1 min',
-  '5m': '5 mins',
-  '15m': '15 mins',
-  '30m': '30 mins',
-  '1h': '1 hour',
-  '2h': '2 hours',
-  '4h': '4 hours',
-  '1d': '1 day',
-  '1w': '1 week',
-  '1M': '1 month',
-} as const;
 
 export const IB_OPTIMAL_DURATION = {
   '1m': '1 D',
@@ -154,15 +109,6 @@ export const NYSE_EARLY_CLOSES = new Map([
   ...NYSE_EARLY_CLOSES_2025,
   ...NYSE_EARLY_CLOSES_2026,
 ]);
-
-export const IB_MARGIN_REQUIREMENTS = {
-  INITIAL_MARGIN_LONG: 0.5,
-  MAINTENANCE_MARGIN_LONG: 0.25,
-  INITIAL_MARGIN_SHORT: 0.5,
-  MAINTENANCE_MARGIN_SHORT: 0.3,
-  DAY_TRADING_MARGIN: 0.25,
-  PDT_MINIMUM_EQUITY: 25_000,
-} as const;
 
 export const IB_COMMISSION_RATES = {
   TIERED: {

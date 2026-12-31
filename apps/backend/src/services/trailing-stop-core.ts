@@ -128,28 +128,6 @@ export const findBestSwingStop = (
 const TP_PROGRESS_THRESHOLD_LONG = TRAILING_STOP.TP_PROGRESS_THRESHOLD_LONG;
 const TP_PROGRESS_THRESHOLD_SHORT = TRAILING_STOP.TP_PROGRESS_THRESHOLD_SHORT;
 
-export const getFibonacciLevelPrice = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  level: number
-): number | null => {
-  if (!fibonacciProjection?.levels) return null;
-  const levelData = fibonacciProjection.levels.find(
-    (l) => Math.abs(l.level - level) < 0.001
-  );
-  return levelData?.price ?? null;
-};
-
-export const hasReachedFibonacciLevel = (
-  currentPrice: number,
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  level: number,
-  isLong: boolean
-): boolean => {
-  const levelPrice = calculateFibonacciPriceAtLevel(fibonacciProjection, level, isLong);
-  if (levelPrice === null) return false;
-  return isLong ? currentPrice >= levelPrice : currentPrice <= levelPrice;
-};
-
 export const calculateTPProgress = (
   entryPrice: number,
   currentPrice: number,
@@ -164,20 +142,6 @@ export const calculateTPProgress = (
   return Math.max(0, currentDistance / totalDistance);
 };
 
-const DEFAULT_FIB_TARGET_LONG = 1.618;
-const DEFAULT_FIB_TARGET_SHORT = 1.272;
-
-export const getImpliedTakeProfit = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  isLong: boolean
-): number | null => {
-  if (!fibonacciProjection?.levels?.length) return null;
-  const defaultLevel = isLong ? DEFAULT_FIB_TARGET_LONG : DEFAULT_FIB_TARGET_SHORT;
-  const levelData = fibonacciProjection.levels.find(
-    (l) => Math.abs(l.level - defaultLevel) < 0.001
-  );
-  return levelData?.price ?? null;
-};
 
 export const hasReachedTPProgressThreshold = (
   entryPrice: number,

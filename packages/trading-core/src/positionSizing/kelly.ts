@@ -1,5 +1,4 @@
 import { KELLY_CRITERION } from '../constants';
-import type { HistoricalStats, KellyResult } from './types';
 
 export const calculateKellyPercentage = (
   winRate: number,
@@ -10,39 +9,6 @@ export const calculateKellyPercentage = (
   const b = avgRiskReward;
 
   return ((p * b - q) / b) * 100;
-};
-
-export const calculateKellyCriterion = (
-  stats?: HistoricalStats,
-  kellyFraction: number = KELLY_CRITERION.FRACTIONAL_KELLY
-): KellyResult => {
-  const winRate = stats?.winRate ?? KELLY_CRITERION.DEFAULT_WIN_RATE;
-  const avgRR = stats?.avgRiskReward ?? KELLY_CRITERION.DEFAULT_AVG_RR;
-  const tradeCount = stats?.tradeCount ?? 0;
-
-  const hasEnoughTrades = tradeCount >= KELLY_CRITERION.MIN_TRADES_FOR_STATS;
-
-  const effectiveWinRate = hasEnoughTrades ? winRate : KELLY_CRITERION.DEFAULT_WIN_RATE;
-  const effectiveRR = hasEnoughTrades ? avgRR : KELLY_CRITERION.DEFAULT_AVG_RR;
-
-  const rawKelly = calculateKellyPercentage(effectiveWinRate, effectiveRR);
-
-  const constrainedKelly = Math.max(0, Math.min(rawKelly, KELLY_CRITERION.MAX_KELLY_FRACTION * 100));
-  const fractionalKelly = constrainedKelly * kellyFraction;
-
-  const isValid = rawKelly > 0;
-
-  const rationale = hasEnoughTrades
-    ? `Kelly: WR=${(effectiveWinRate * 100).toFixed(1)}%, R:R=${effectiveRR.toFixed(2)}, Raw=${rawKelly.toFixed(1)}%, Adjusted=${fractionalKelly.toFixed(1)}% (${kellyFraction}x Kelly)`
-    : `Using default Kelly values (${tradeCount}/${KELLY_CRITERION.MIN_TRADES_FOR_STATS} trades)`;
-
-  return {
-    kellyPercent: fractionalKelly,
-    fractionalKelly,
-    rawKelly,
-    isValid,
-    rationale,
-  };
 };
 
 export const calculateOptimalKellyFraction = (

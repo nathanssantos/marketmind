@@ -56,67 +56,6 @@ export const drawText = (
   ctx.restore();
 };
 
-export const drawKline = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  openY: number,
-  closeY: number,
-  highY: number,
-  lowY: number,
-  width: number,
-  wickWidth: number,
-  bullishColor: string,
-  bearishColor: string,
-  isHighlighted = false,
-  isBullish?: boolean,
-): void => {
-  const bullish = isBullish ?? closeY < openY;
-  const color = bullish ? bullishColor : bearishColor;
-
-  const bodyTop = Math.min(openY, closeY);
-  const bodyBottom = Math.max(openY, closeY);
-  const bodyHeight = bodyBottom - bodyTop;
-
-  const wickTop = Math.min(highY, lowY);
-  const wickBottom = Math.max(highY, lowY);
-
-  ctx.save();
-
-  if (isHighlighted) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 8;
-  }
-
-  if (wickTop < bodyTop) {
-    drawLine(ctx, x + width / 2, wickTop, x + width / 2, bodyTop, color, wickWidth);
-  }
-
-  if (wickBottom > bodyBottom) {
-    drawLine(ctx, x + width / 2, bodyBottom, x + width / 2, wickBottom, color, wickWidth);
-  }
-  
-  ctx.restore();
-
-  ctx.save();
-  
-  if (isHighlighted) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 8;
-  }
-
-  // Near-doji bodies (open ≈ close, sub-pixel delta) become an
-  // invisible sliver if drawn at their true height. Render any body
-  // thinner than the wick as a wick-thick line so the candle's body
-  // remains perceptible — matches TradingView/Binance doji rendering.
-  if (bodyHeight >= wickWidth) {
-    drawRect(ctx, x, bodyTop, width, bodyHeight, color);
-  } else {
-    drawLine(ctx, x, openY, x + width, openY, color, wickWidth);
-  }
-
-  ctx.restore();
-};
-
 export const setupCanvas = (
   canvas: HTMLCanvasElement,
   devicePixelRatio: number = window.devicePixelRatio || 1,

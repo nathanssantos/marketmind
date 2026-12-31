@@ -4,11 +4,6 @@ import type { Kline, PositionSide, SupertrendFilterResult, SupertrendTrend } fro
 const DEFAULT_PERIOD = 10;
 const DEFAULT_MULTIPLIER = 3;
 
-export const SUPERTREND_FILTER = {
-  DEFAULT_PERIOD,
-  DEFAULT_MULTIPLIER,
-} as const;
-
 export type { SupertrendFilterResult };
 
 export const checkSupertrendCondition = async (

@@ -57,21 +57,3 @@ export const getVolatilityProfile = (
     minTrailingDistance: 0.007,
   };
 };
-
-export const getVolatilityAdjustedMultiplier = (
-  baseMultiplier: number,
-  atrPercent: number
-): number => {
-  const profile = getVolatilityProfile(atrPercent);
-  const adjustmentRatio = profile.atrMultiplier / 2.0;
-  return baseMultiplier * adjustmentRatio;
-};
-
-export const isHighVolatility = (atrPercent: number): boolean => atrPercent >= 3.0;
-export const isExtremeVolatility = (atrPercent: number): boolean => atrPercent >= 4.0;
-
-export const getVolatilityReductionFactor = (atrPercent: number): number => {
-  if (atrPercent >= 4.0) return 0.5;
-  if (atrPercent >= 3.0) return 0.7;
-  return 1.0;
-};

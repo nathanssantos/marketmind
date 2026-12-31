@@ -15,11 +15,6 @@ export interface PositionLike {
   quantity: number;
 }
 
-export interface OrderSizeValidation {
-  isValid: boolean;
-  reason?: string;
-  maxAllowed: number;
-}
 
 export interface RiskValidationResult {
   isValid: boolean;

@@ -5,12 +5,6 @@ const EMA_SHORT_PERIOD = 50;
 const EMA_LONG_PERIOD = 200;
 const MIN_KLINES_FOR_EMA200 = EMA_LONG_PERIOD;
 
-export const MTF_FILTER = {
-  EMA_SHORT_PERIOD,
-  EMA_LONG_PERIOD,
-  MIN_KLINES_FOR_EMA200,
-} as const;
-
 export type {  MtfFilterResult };
 
 const HTF_MAPPING: Record<string, Interval> = {

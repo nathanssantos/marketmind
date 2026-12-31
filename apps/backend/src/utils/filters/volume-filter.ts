@@ -8,13 +8,6 @@ const BREAKOUT_MULTIPLIER = 1.5;
 const PULLBACK_MULTIPLIER = 1.0;
 const MIN_KLINES_REQUIRED = 25;
 
-export const VOLUME_FILTER = {
-  VOLUME_AVG_PERIOD,
-  BREAKOUT_MULTIPLIER,
-  PULLBACK_MULTIPLIER,
-  MIN_KLINES_REQUIRED,
-} as const;
-
 export type {  SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
 
 const OBV_DEFAULTS: Record<PositionSide, { useObv: boolean; obvLookback: number }> = {

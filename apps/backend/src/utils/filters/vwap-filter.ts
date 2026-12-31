@@ -3,10 +3,6 @@ import type { Kline, PositionSide, VwapFilterResult } from '@marketmind/types';
 
 const MIN_KLINES_REQUIRED = 5;
 
-export const VWAP_FILTER = {
-  MIN_KLINES_REQUIRED,
-} as const;
-
 export type {  VwapFilterResult };
 
 export const checkVwapCondition = async (

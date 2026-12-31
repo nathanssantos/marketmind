@@ -1,10 +1,5 @@
 import { TRADING_DEFAULTS } from '@marketmind/types';
 
-export const SETUP_CONFIG_VERSION = 4;
-
-export interface BaseSetupConfig {
-  enabled: boolean;
-}
 
 export interface SetupDetectionConfig {
   enabledStrategies: string[];
@@ -30,8 +25,4 @@ export const mergeSetupConfigs = (
     minRiskReward: persisted.minRiskReward ?? defaults.minRiskReward,
   };
 };
-
-export const getRegisteredSetupKeys = (): string[] => [];
-
-export const getSetupDefaultConfig = (_key: string): BaseSetupConfig | null => null;
 

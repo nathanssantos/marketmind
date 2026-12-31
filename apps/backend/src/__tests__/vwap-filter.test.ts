@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVwapCondition, VWAP_FILTER } from '../utils/filters/vwap-filter';
+import { checkVwapCondition } from '../utils/filters/vwap-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -158,12 +158,6 @@ describe('checkVwapCondition', () => {
       const result = await checkVwapCondition(createKlines(10, 100), 'LONG');
 
       expect(result.priceVsVwap).toBe('BELOW');
-    });
-  });
-
-  describe('VWAP_FILTER constants', () => {
-    it('should have correct default value', () => {
-      expect(VWAP_FILTER.MIN_KLINES_REQUIRED).toBe(5);
     });
   });
 });

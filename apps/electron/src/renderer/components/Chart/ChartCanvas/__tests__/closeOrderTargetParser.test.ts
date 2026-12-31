@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeSltpTarget, parseCloseTarget } from '../closeOrderTargetParser';
+import { parseCloseTarget } from '../closeOrderTargetParser';
 
 describe('parseCloseTarget', () => {
   it('null → modal-clear (used to dismiss the modal without acting)', () => {
@@ -101,31 +101,5 @@ describe('parseCloseTarget', () => {
         rawId: 'exchange-order-',
       });
     });
-  });
-});
-
-describe('encodeSltpTarget (round-trip with parseCloseTarget)', () => {
-  it('encodes a single execution', () => {
-    const encoded = encodeSltpTarget('stopLoss', ['exec-1']);
-    expect(encoded).toBe('sltp:stopLoss:exec-1');
-    expect(parseCloseTarget(encoded)).toMatchObject({
-      kind: 'sltp',
-      sltpType: 'stopLoss',
-      executionIds: ['exec-1'],
-    });
-  });
-
-  it('encodes multiple executions joined by commas', () => {
-    const encoded = encodeSltpTarget('takeProfit', ['a', 'b', 'c']);
-    expect(encoded).toBe('sltp:takeProfit:a,b,c');
-    expect(parseCloseTarget(encoded)).toMatchObject({
-      kind: 'sltp',
-      sltpType: 'takeProfit',
-      executionIds: ['a', 'b', 'c'],
-    });
-  });
-
-  it('handles empty list', () => {
-    expect(encodeSltpTarget('stopLoss', [])).toBe('sltp:stopLoss:');
   });
 });

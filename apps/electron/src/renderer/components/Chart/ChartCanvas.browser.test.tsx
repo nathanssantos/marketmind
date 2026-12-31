@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { Kline, Viewport } from '../../../shared/types';
 import { CanvasManager } from '../../utils/canvas/CanvasManager';
 import { calculateBounds, priceToY, yToPrice } from '../../utils/canvas/coordinateSystem';
-import { clearCanvas, drawKline, drawLine, drawRect, drawText } from '../../utils/canvas/drawingUtils';
+import { clearCanvas, drawLine, drawRect, drawText } from '../../utils/canvas/drawingUtils';
 
 describe('Canvas Manager - Real Browser Tests', () => {
     let canvas: HTMLCanvasElement;
@@ -166,28 +166,6 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
         const metrics = ctx.measureText('Test Text');
         expect(metrics.width).toBeGreaterThan(0);
-    });
-
-    test('drawKline renders bullish kline correctly', () => {
-        const openY = 400;
-        const closeY = 300;
-        const highY = 250;
-        const lowY = 450;
-
-        expect(() => {
-            drawKline(ctx, 100, openY, closeY, highY, lowY, 10, 1, '#26a69a', '#ef5350', false);
-        }).not.toThrow();
-    });
-
-    test('drawKline renders bearish kline correctly', () => {
-        const openY = 300;
-        const closeY = 400;
-        const highY = 250;
-        const lowY = 450;
-
-        expect(() => {
-            drawKline(ctx, 200, openY, closeY, highY, lowY, 10, 1, '#26a69a', '#ef5350', false);
-        }).not.toThrow();
     });
 
     test('Canvas rendering methods chain correctly', () => {
@@ -356,33 +334,6 @@ describe('Canvas Advanced Features - Real Browser Tests', () => {
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
             ctx.stroke();
-        }).not.toThrow();
-    });
-
-    test('Canvas can render multiple klines', () => {
-        const klines = [
-            { x: 100, open: 400, close: 300, high: 250, low: 450 },
-            { x: 150, open: 300, close: 350, high: 280, low: 380 },
-            { x: 200, open: 350, close: 280, high: 260, low: 400 },
-            { x: 250, open: 280, close: 320, high: 270, low: 330 },
-        ];
-
-        expect(() => {
-            klines.forEach(kline => {
-                drawKline(
-                    ctx,
-                    kline.x,
-                    getKlineOpen(kline),
-                    getKlineClose(kline),
-                    getKlineHigh(kline),
-                    getKlineLow(kline),
-                    10,
-                    1,
-                    '#26a69a',
-                    '#ef5350',
-                    false
-                );
-            });
         }).not.toThrow();
     });
 });

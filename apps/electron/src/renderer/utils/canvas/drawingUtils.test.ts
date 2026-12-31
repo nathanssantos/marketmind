@@ -1,14 +1,13 @@
  
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    clearCanvas,
-    drawCandleLabel,
-    drawGrid,
-    drawKline,
-    drawLine,
-    drawRect,
-    drawText,
-    setupCanvas,
+  clearCanvas,
+  drawCandleLabel,
+  drawGrid,
+  drawLine,
+  drawRect,
+  drawText,
+  setupCanvas,
 } from './drawingUtils';
 
 describe('drawingUtils', () => {
@@ -100,153 +99,6 @@ describe('drawingUtils', () => {
       expect(ctx.textAlign).toBe('center');
       expect(ctx.textBaseline).toBe('middle');
       expect(ctx.fillText).toHaveBeenCalledWith('World', 50, 100);
-    });
-  });
-
-  describe('drawKline', () => {
-    it('should draw bullish kline', () => {
-      const x = 100;
-      const openY = 200;
-      const closeY = 150;
-      const highY = 140;
-      const lowY = 210;
-      const width = 10;
-      const wickWidth = 1;
-      const bullishColor = '#00ff00';
-      const bearishColor = '#ff0000';
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, bullishColor, bearishColor);
-      
-      expect(ctx.fillStyle).toContain('00ff00');
-    });
-
-    it('should draw bearish kline', () => {
-      const x = 100;
-      const openY = 150;
-      const closeY = 200;
-      const highY = 140;
-      const lowY = 210;
-      const width = 10;
-      const wickWidth = 1;
-      const bullishColor = '#00ff00';
-      const bearishColor = '#ff0000';
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, bullishColor, bearishColor);
-      
-      expect(ctx.fillStyle).toContain('ff0000');
-    });
-
-    it('should draw doji kline (open equals close)', () => {
-      const x = 100;
-      const openY = 175;
-      const closeY = 175;
-      const highY = 150;
-      const lowY = 200;
-      const width = 10;
-      const wickWidth = 1;
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, '#00ff00', '#ff0000');
-
-      expect(ctx.stroke).toHaveBeenCalled();
-    });
-
-    it('renders near-doji bodies (sub-pixel delta) as a wick-thick line, not an invisible sliver', () => {
-      // open ≈ close, with a 0.4px delta — fillRect at 0.4px height
-      // is rounded to either 0 or 1 device pixel and visually disappears.
-      // Behavior should match true-doji: draw a horizontal line at the
-      // body's mid Y with thickness = wickWidth.
-      const x = 100;
-      const openY = 175;
-      const closeY = 175.4;
-      const highY = 150;
-      const lowY = 200;
-      const width = 10;
-      const wickWidth = 2;
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, '#00ff00', '#ff0000');
-
-      // Body must NOT be drawn as a 0.4px-tall fillRect.
-      expect(ctx.fillRect).not.toHaveBeenCalledWith(x, expect.any(Number), width, 0.4);
-      // The fallback path uses stroke for the body line.
-      expect(ctx.stroke).toHaveBeenCalled();
-    });
-
-    it('should apply shadow effect when kline is highlighted', () => {
-      const mockCtx = {
-        ...ctx,
-        shadowColor: '',
-        shadowBlur: 0,
-      } as CanvasRenderingContext2D;
-
-      const x = 100;
-      const openY = 200;
-      const closeY = 150;
-      const highY = 140;
-      const lowY = 210;
-      const width = 10;
-      const wickWidth = 1;
-      const bullishColor = '#00ff00';
-      const bearishColor = '#ff0000';
-      const isHighlighted = true;
-
-      drawKline(mockCtx, x, openY, closeY, highY, lowY, width, wickWidth, bullishColor, bearishColor, isHighlighted);
-
-      expect(mockCtx.save).toHaveBeenCalled();
-      expect(mockCtx.restore).toHaveBeenCalled();
-    });
-
-    it('uses isBullish parameter when provided (does not infer from screen Y)', () => {
-      const x = 100;
-      const openY = 150;
-      const closeY = 200;
-      const highY = 140;
-      const lowY = 210;
-      const width = 10;
-      const wickWidth = 1;
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, '#00ff00', '#ff0000', false, true);
-      expect(ctx.fillStyle).toContain('00ff00');
-    });
-
-    it('preserves color when chart is flipped (Y axis inverted)', () => {
-      const x = 100;
-      const openY = 150;
-      const closeY = 100;
-      const highY = 220;
-      const lowY = 80;
-      const width = 10;
-      const wickWidth = 1;
-
-      drawKline(ctx, x, openY, closeY, highY, lowY, width, wickWidth, '#00ff00', '#ff0000', false, false);
-      expect(ctx.fillStyle).toContain('ff0000');
-    });
-
-    it('draws both wicks when chart is flipped (highY > lowY in screen space)', () => {
-      const ctxSpy = {
-        ...ctx,
-        moveTo: vi.fn(),
-        lineTo: vi.fn(),
-        beginPath: vi.fn(),
-        stroke: vi.fn(),
-        fillRect: vi.fn(),
-        save: vi.fn(),
-        restore: vi.fn(),
-      } as unknown as CanvasRenderingContext2D;
-
-      const x = 100;
-      const openY = 160;
-      const closeY = 200;
-      const highY = 250;
-      const lowY = 100;
-      const width = 10;
-      const wickWidth = 1;
-
-      drawKline(ctxSpy, x, openY, closeY, highY, lowY, width, wickWidth, '#00ff00', '#ff0000', false, true);
-
-      const moveCalls = (ctxSpy.moveTo as ReturnType<typeof vi.fn>).mock.calls;
-      const wickEndpoints = moveCalls.map((c) => c[1]);
-      expect(wickEndpoints).toContain(100);
-      expect(wickEndpoints.some((y) => y === 200 || y === 160)).toBe(true);
     });
   });
 

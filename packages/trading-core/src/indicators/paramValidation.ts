@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { INDICATOR_CATALOG } from './catalog';
 import type { IndicatorParamValue, ParamSchema } from './types';
 
@@ -89,30 +88,4 @@ export const sanitizeIndicatorParams = (
     }
   }
   return { params, errors };
-};
-
-export const validateIndicatorParams = (
-  catalogType: string,
-  raw: Record<string, unknown>,
-): Record<string, IndicatorParamValue> => {
-  const { params, errors } = sanitizeIndicatorParams(catalogType, raw);
-  if (errors.length > 0) {
-    const detail = errors.map((e) => `${e.field}: ${e.message}`).join('; ');
-    throw new Error(`Invalid params for ${catalogType}: ${detail}`);
-  }
-  return params;
-};
-
-export const buildIndicatorParamSchema = (
-  catalogType: string,
-): z.ZodType<Record<string, IndicatorParamValue>> => {
-  return z
-    .record(z.string(), z.unknown())
-    .transform((raw, ctx) => {
-      const { params, errors } = sanitizeIndicatorParams(catalogType, raw);
-      for (const e of errors) {
-        ctx.addIssue({ code: 'custom', message: e.message, path: [e.field] });
-      }
-      return params;
-    });
 };

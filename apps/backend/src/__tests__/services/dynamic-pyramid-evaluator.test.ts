@@ -14,12 +14,9 @@ vi.mock('../../services/pine/PineIndicatorService', () => ({
 
 import {
   evaluateDynamicConditions,
-  prioritizePyramidCandidates,
   calculateLeverageAdjustedScaleFactor,
-  calculateAtrAdjustedMinDistance,
   getCurrentIndicatorValues,
   type DynamicPyramidConfig,
-  type PyramidCandidate,
 } from '../../services/dynamic-pyramid-evaluator';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({
@@ -401,61 +398,6 @@ describe('evaluateDynamicConditions', () => {
   });
 });
 
-describe('prioritizePyramidCandidates', () => {
-  it('should sort candidates by ADX value descending', () => {
-    const candidates: PyramidCandidate[] = [
-      { symbol: 'BTCUSDT', direction: 'LONG', adxValue: 20, currentPrice: 50000, profitPercent: 0.02, suggestedSize: 0.1, entryCount: 1 },
-      { symbol: 'ETHUSDT', direction: 'LONG', adxValue: 35, currentPrice: 3000, profitPercent: 0.03, suggestedSize: 1, entryCount: 1 },
-      { symbol: 'SOLUSDT', direction: 'SHORT', adxValue: 28, currentPrice: 100, profitPercent: 0.015, suggestedSize: 10, entryCount: 2 },
-    ];
-
-    const sorted = prioritizePyramidCandidates(candidates);
-
-    expect(sorted[0]?.symbol).toBe('ETHUSDT');
-    expect(sorted[1]?.symbol).toBe('SOLUSDT');
-    expect(sorted[2]?.symbol).toBe('BTCUSDT');
-  });
-
-  it('should treat null ADX as 0', () => {
-    const candidates: PyramidCandidate[] = [
-      { symbol: 'BTCUSDT', direction: 'LONG', adxValue: null, currentPrice: 50000, profitPercent: 0.02, suggestedSize: 0.1, entryCount: 1 },
-      { symbol: 'ETHUSDT', direction: 'LONG', adxValue: 10, currentPrice: 3000, profitPercent: 0.03, suggestedSize: 1, entryCount: 1 },
-    ];
-
-    const sorted = prioritizePyramidCandidates(candidates);
-
-    expect(sorted[0]?.symbol).toBe('ETHUSDT');
-    expect(sorted[1]?.symbol).toBe('BTCUSDT');
-  });
-
-  it('should return empty array for empty input', () => {
-    expect(prioritizePyramidCandidates([])).toEqual([]);
-  });
-
-  it('should not mutate the original array', () => {
-    const candidates: PyramidCandidate[] = [
-      { symbol: 'BTCUSDT', direction: 'LONG', adxValue: 20, currentPrice: 50000, profitPercent: 0.02, suggestedSize: 0.1, entryCount: 1 },
-      { symbol: 'ETHUSDT', direction: 'LONG', adxValue: 35, currentPrice: 3000, profitPercent: 0.03, suggestedSize: 1, entryCount: 1 },
-    ];
-
-    const original = [...candidates];
-    prioritizePyramidCandidates(candidates);
-
-    expect(candidates[0]?.symbol).toBe(original[0]?.symbol);
-    expect(candidates[1]?.symbol).toBe(original[1]?.symbol);
-  });
-
-  it('should handle single candidate', () => {
-    const candidates: PyramidCandidate[] = [
-      { symbol: 'BTCUSDT', direction: 'LONG', adxValue: 30, currentPrice: 50000, profitPercent: 0.02, suggestedSize: 0.1, entryCount: 1 },
-    ];
-
-    const sorted = prioritizePyramidCandidates(candidates);
-    expect(sorted).toHaveLength(1);
-    expect(sorted[0]?.symbol).toBe('BTCUSDT');
-  });
-});
-
 describe('calculateLeverageAdjustedScaleFactor', () => {
   it('should return base scale factor when leverageAware is false', () => {
     expect(calculateLeverageAdjustedScaleFactor(0.8, 10, false)).toBe(0.8);
@@ -492,58 +434,6 @@ describe('calculateLeverageAdjustedScaleFactor', () => {
   it('should apply sqrt formula correctly for leverage 25', () => {
     const result = calculateLeverageAdjustedScaleFactor(0.8, 25, true);
     expect(result).toBeCloseTo(0.8 * (1 / 5), 4);
-  });
-});
-
-describe('calculateAtrAdjustedMinDistance', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should return base distance when klines are insufficient', async () => {
-    const klines = createKlines(20);
-    expect(await calculateAtrAdjustedMinDistance(0.005, klines)).toBe(0.005);
-  });
-
-  it('should return base distance when klines length is exactly 29', async () => {
-    const klines = createKlines(29);
-    expect(await calculateAtrAdjustedMinDistance(0.005, klines)).toBe(0.005);
-  });
-
-  it('should return base distance when fewer than 2 valid ATR values', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [NaN, 0, NaN] });
-
-    expect(await calculateAtrAdjustedMinDistance(0.005, klines)).toBe(0.005);
-  });
-
-  it('should adjust distance based on ATR ratio', async () => {
-    const klines = createKlines(50);
-    const atrValues = Array.from({ length: 50 }, () => 1.0);
-    atrValues[atrValues.length - 1] = 1.5;
-    setupMocks({ atr: atrValues });
-
-    const result = await calculateAtrAdjustedMinDistance(0.005, klines);
-    expect(result).toBeGreaterThan(0.005);
-  });
-
-  it('should clamp ratio between 0.5 and 2.0', async () => {
-    const klines = createKlines(50);
-    const atrValues = Array.from({ length: 50 }, () => 1.0);
-    atrValues[atrValues.length - 1] = 100.0;
-    setupMocks({ atr: atrValues });
-
-    const result = await calculateAtrAdjustedMinDistance(0.005, klines);
-    expect(result).toBeLessThanOrEqual(0.005 * 2.0);
-    expect(result).toBeGreaterThanOrEqual(0.005 * 0.5);
-  });
-
-  it('should handle avgAtr of 0', async () => {
-    const klines = createKlines(50);
-    setupMocks({ atr: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.0, 2.0] });
-
-    const result = await calculateAtrAdjustedMinDistance(0.005, klines);
-    expect(result).toBeGreaterThan(0);
   });
 });
 

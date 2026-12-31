@@ -27,7 +27,6 @@ interface OrderLike {
   [key: string]: unknown;
 }
 
-const OPEN_ORDER_STATUSES = new Set(['NEW', 'PARTIALLY_FILLED']);
 
 const hasChange = <T extends Record<string, unknown>>(
   existing: T,
@@ -137,10 +136,6 @@ export const mergeOrderCancelled = <T extends OrderLike>(
   next.splice(idx, 1);
   return next;
 };
-
-/** Returns true iff the order is in an actively-open state. */
-export const isOpenOrder = (order: { status?: string }): boolean =>
-  Boolean(order.status && OPEN_ORDER_STATUSES.has(order.status));
 
 interface WalletLike {
   id: string;

@@ -346,13 +346,5 @@ export const getKlineMaintenance = (): KlineMaintenance => {
   return klineMaintenanceInstance;
 };
 
-export const initializeKlineMaintenance = (): KlineMaintenance => {
-  klineMaintenanceInstance = new KlineMaintenance();
-  return klineMaintenanceInstance;
-};
-
-export const getKlineGapFiller = getKlineMaintenance;
-export const initializeKlineGapFiller = initializeKlineMaintenance;
-
 export { KlineMaintenance };
 export type { ActivePair, GapInfo, KlineMaintenanceStartOptions };

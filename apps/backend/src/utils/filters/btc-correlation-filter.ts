@@ -140,65 +140,6 @@ const computeIndicators = async (btcKlines: Kline[]) => {
   return { ema21Values, macdResult, rsiValues };
 };
 
-export const getBtcTrendInfo = async (btcKlines: Kline[]): Promise<BtcTrendInfo> => {
-  const { ASYMMETRIC_THRESHOLDS } = BTC_CORRELATION_FILTER;
-
-  if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return {
-      trend: 'NEUTRAL',
-      strength: 'WEAK',
-      score: 50,
-      canLong: true,
-      canShort: true,
-      btcPrice: null,
-      btcEma21: null,
-    };
-  }
-
-  const { ema21Values, macdResult, rsiValues } = await computeIndicators(btcKlines);
-  const histogramValues = macdResult['histogram'] ?? [];
-
-  const lastIndex = btcKlines.length - 1;
-  const btcEma21 = ema21Values[lastIndex] ?? null;
-  const btcMacdHistogram = histogramValues[lastIndex] ?? null;
-  const lastKline = btcKlines[lastIndex];
-  const { momentum: btcRsiMomentum, currentRsi: btcRsi } = getRsiMomentum(rsiValues, lastIndex);
-
-  if (!lastKline || btcEma21 === null) {
-    return {
-      trend: 'NEUTRAL',
-      strength: 'WEAK',
-      score: 50,
-      canLong: true,
-      canShort: true,
-      btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
-      btcEma21,
-    };
-  }
-
-  const btcPrice = parseFloat(String(lastKline.close));
-  const priceAboveEma = btcPrice > btcEma21;
-  const macdBullish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram > 0;
-  const macdBearish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram < 0;
-
-  const score = calculateCorrelationScore(priceAboveEma, macdBullish, macdBearish, btcRsiMomentum, btcRsi);
-  const strength = getStrength(score);
-
-  let trend: BtcTrend = 'NEUTRAL';
-  if (score >= 60) trend = 'BULLISH';
-  else if (score <= 40) trend = 'BEARISH';
-
-  return {
-    trend,
-    strength,
-    score,
-    canLong: score >= ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE,
-    canShort: score <= ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE,
-    btcPrice,
-    btcEma21,
-  };
-};
-
 type Ema21Direction = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 
 export interface Ema21TrendResult {
@@ -207,12 +148,6 @@ export interface Ema21TrendResult {
   ema21: number | null;
 }
 
-export interface Ema21AlignmentResult {
-  isAligned: boolean;
-  btcDirection: Ema21Direction;
-  assetDirection: Ema21Direction;
-  reason: string;
-}
 
 export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResult> => {
   if (klines.length < MIN_KLINES_REQUIRED) {
@@ -232,36 +167,6 @@ export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResu
   const direction: Ema21Direction = price > ema21 ? 'BULLISH' : 'BEARISH';
 
   return { direction, price, ema21 };
-};
-
-export const checkEma21Alignment = async (
-  btcKlines: Kline[],
-  assetKlines: Kline[]
-): Promise<Ema21AlignmentResult> => {
-  const [btcTrend, assetTrend] = await Promise.all([
-    getEma21Direction(btcKlines),
-    getEma21Direction(assetKlines),
-  ]);
-
-  if (btcTrend.direction === 'NEUTRAL' || assetTrend.direction === 'NEUTRAL') {
-    return {
-      isAligned: true,
-      btcDirection: btcTrend.direction,
-      assetDirection: assetTrend.direction,
-      reason: 'Insufficient data - allowing',
-    };
-  }
-
-  const isAligned = btcTrend.direction === assetTrend.direction;
-
-  return {
-    isAligned,
-    btcDirection: btcTrend.direction,
-    assetDirection: assetTrend.direction,
-    reason: isAligned
-      ? `Aligned: both ${btcTrend.direction}`
-      : `Misaligned: BTC ${btcTrend.direction}, Asset ${assetTrend.direction}`,
-  };
 };
 
 interface BtcTrendHistoryPoint {

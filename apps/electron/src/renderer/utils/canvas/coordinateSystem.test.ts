@@ -2,15 +2,13 @@ import type { Kline, Viewport } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { describe, expect, it } from 'vitest';
 import {
-    calculateBounds,
-    clampViewport,
-    indexToX,
-    priceToY,
-    volumeToHeight,
-    xToIndex,
-    yToPrice,
-    type Bounds,
-    type Dimensions,
+  calculateBounds,
+  clampViewport,
+  priceToY,
+  volumeToHeight,
+  yToPrice,
+  type Bounds,
+  type Dimensions,
 } from './coordinateSystem';
 
 const createViewport = (start: number, end: number): Viewport => ({
@@ -162,31 +160,6 @@ describe('coordinateSystem', () => {
       const height = volumeToHeight(1500, zeroBounds, mockDimensions);
 
       expect(height).toBe(0);
-    });
-  });
-
-  describe('indexToX and xToIndex', () => {
-    it('should convert index to X and back', () => {
-      const originalIndex = 5.5;
-      const x = indexToX(originalIndex, createViewport(0, 10), mockDimensions.chartWidth);
-      const recoveredIndex = xToIndex(x, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(recoveredIndex).toBeCloseTo(originalIndex, 2);
-    });
-
-    it('should handle index at start', () => {
-      const x = indexToX(0, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(x).toBe(0);
-    });
-
-    it('should handle fractional indices', () => {
-      const x1 = indexToX(5, createViewport(0, 10), mockDimensions.chartWidth);
-      const x2 = indexToX(5.5, createViewport(0, 10), mockDimensions.chartWidth);
-      const x3 = indexToX(6, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(x2).toBeGreaterThan(x1);
-      expect(x2).toBeLessThan(x3);
     });
   });
 

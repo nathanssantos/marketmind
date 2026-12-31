@@ -1,7 +1,7 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { MARKET_SESSIONS } from '@shared/constants/marketSessions';
 import { describe, expect, it, vi } from 'vitest';
-import { mergeORBZones, orbColorForSession, ORB_PALETTE_COLORS, renderORB, type ORBZone } from './renderORB';
+import { mergeORBZones, orbColorForSession, renderORB, type ORBZone } from './renderORB';
 import type { GenericRendererCtx, GenericRendererInput } from './types';
 
 const makeZone = (overrides: Partial<ORBZone>): ORBZone => ({
@@ -65,20 +65,6 @@ describe('mergeORBZones', () => {
 
     expect(merged[0]!.orbEndTimestamp).toBe(1_000);
     expect(merged[0]!.sessionCloseTimestamp).toBe(6_000);
-  });
-});
-
-describe('orbColorForSession', () => {
-  it('never returns red or green so ORB cannot be confused with FVG', () => {
-    const forbidden = new Set(['#ef4444', '#22c55e', '#16a34a', '#ff0000', '#00ff00']);
-    for (const color of ORB_PALETTE_COLORS) {
-      expect(forbidden.has(color.toLowerCase())).toBe(false);
-    }
-  });
-
-  it('is deterministic per session id', () => {
-    expect(orbColorForSession('tse')).toBe(orbColorForSession('tse'));
-    expect(ORB_PALETTE_COLORS).toContain(orbColorForSession('nyse'));
   });
 });
 

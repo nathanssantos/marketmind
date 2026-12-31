@@ -3,11 +3,6 @@ import type { SessionFilterResult } from '@marketmind/types';
 const DEFAULT_SESSION_START_UTC = 13;
 const DEFAULT_SESSION_END_UTC = 16;
 
-export const SESSION_FILTER = {
-  DEFAULT_START_UTC: DEFAULT_SESSION_START_UTC,
-  DEFAULT_END_UTC: DEFAULT_SESSION_END_UTC,
-} as const;
-
 export type { SessionFilterResult };
 
 export const checkSessionCondition = (

@@ -9,15 +9,6 @@ const WEAK_TREND_THRESHOLD = 20;
 const ATR_LOOKBACK = 100;
 const MIN_KLINES_REQUIRED = 35;
 
-export const MARKET_REGIME_FILTER = {
-  ADX_PERIOD,
-  ATR_PERIOD,
-  STRONG_TREND_THRESHOLD,
-  WEAK_TREND_THRESHOLD,
-  ATR_LOOKBACK,
-  MIN_KLINES_REQUIRED,
-} as const;
-
 type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
 export type StrategyType = SetupStrategyType;
 type VolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';

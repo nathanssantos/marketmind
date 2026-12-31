@@ -6,7 +6,6 @@ import {
   mergePositionClosed,
   mergePositionUpdate,
   mergeWalletBalanceUpdate,
-  isOpenOrder,
 } from './socketCacheMerge';
 
 interface Exec {
@@ -173,14 +172,6 @@ describe('mergeOrderCancelled', () => {
   it('handles undefined cache', () => {
     expect(mergeOrderCancelled(undefined, '1')).toEqual([]);
   });
-});
-
-describe('isOpenOrder', () => {
-  it('NEW is open', () => expect(isOpenOrder({ status: 'NEW' })).toBe(true));
-  it('PARTIALLY_FILLED is open', () => expect(isOpenOrder({ status: 'PARTIALLY_FILLED' })).toBe(true));
-  it('FILLED is not open', () => expect(isOpenOrder({ status: 'FILLED' })).toBe(false));
-  it('CANCELED is not open', () => expect(isOpenOrder({ status: 'CANCELED' })).toBe(false));
-  it('undefined status is not open', () => expect(isOpenOrder({})).toBe(false));
 });
 
 describe('mergeWalletBalanceUpdate', () => {

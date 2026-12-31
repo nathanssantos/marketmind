@@ -1,4 +1,4 @@
-import type { PositionSide, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import type { TradeExecution } from '../db/schema';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
@@ -108,16 +108,6 @@ export const roundQuantity = (quantity: number): number => {
     return Math.floor(quantity * 1000) / 1000;
   }
   return Math.floor(quantity * 100) / 100;
-};
-
-export const calculatePyramidProfitPercent = (
-  avgEntryPrice: number,
-  currentPrice: number,
-  direction: PositionSide
-): number => {
-  return direction === 'LONG'
-    ? (currentPrice - avgEntryPrice) / avgEntryPrice
-    : (avgEntryPrice - currentPrice) / avgEntryPrice;
 };
 
 export const logPyramidDecision = (

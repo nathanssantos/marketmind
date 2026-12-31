@@ -63,27 +63,6 @@ export const pointInRect = (
   return px >= minX && px <= maxX && py >= minY && py <= maxY;
 };
 
-export const pointNearRectBorder = (
-  px: number, py: number,
-  x1: number, y1: number,
-  x2: number, y2: number,
-  threshold: number = HIT_THRESHOLD,
-): boolean => {
-  const minX = Math.min(x1, x2);
-  const maxX = Math.max(x1, x2);
-  const minY = Math.min(y1, y2);
-  const maxY = Math.max(y1, y2);
-
-  if (px < minX - threshold || px > maxX + threshold || py < minY - threshold || py > maxY + threshold) return false;
-
-  const nearTop = Math.abs(py - minY) <= threshold && px >= minX - threshold && px <= maxX + threshold;
-  const nearBottom = Math.abs(py - maxY) <= threshold && px >= minX - threshold && px <= maxX + threshold;
-  const nearLeft = Math.abs(px - minX) <= threshold && py >= minY - threshold && py <= maxY + threshold;
-  const nearRight = Math.abs(px - maxX) <= threshold && py >= minY - threshold && py <= maxY + threshold;
-
-  return nearTop || nearBottom || nearLeft || nearRight;
-};
-
 export const pointNearPath = (
   px: number, py: number,
   points: { x: number; y: number }[],

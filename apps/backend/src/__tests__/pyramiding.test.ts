@@ -4,7 +4,6 @@ import {
   calculateTotalExposure,
   calculateBaseSize,
   roundQuantity,
-  calculatePyramidProfitPercent,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../services/pyramiding';
@@ -119,29 +118,6 @@ describe('Pyramiding Pure Functions', () => {
       expect(roundQuantity(0.999999999)).toBe(0.99999);
       expect(roundQuantity(5.9999)).toBe(5.999);
       expect(roundQuantity(99.999)).toBe(99.99);
-    });
-  });
-
-  describe('calculatePyramidProfitPercent', () => {
-    it('should calculate positive profit for LONG when price increases', () => {
-      expect(calculatePyramidProfitPercent(100, 110, 'LONG')).toBe(0.1);
-    });
-
-    it('should calculate negative profit for LONG when price decreases', () => {
-      expect(calculatePyramidProfitPercent(100, 90, 'LONG')).toBe(-0.1);
-    });
-
-    it('should calculate positive profit for SHORT when price decreases', () => {
-      expect(calculatePyramidProfitPercent(100, 90, 'SHORT')).toBe(0.1);
-    });
-
-    it('should calculate negative profit for SHORT when price increases', () => {
-      expect(calculatePyramidProfitPercent(100, 110, 'SHORT')).toBe(-0.1);
-    });
-
-    it('should return 0 when price equals entry', () => {
-      expect(calculatePyramidProfitPercent(100, 100, 'LONG')).toBe(0);
-      expect(calculatePyramidProfitPercent(100, 100, 'SHORT')).toBe(0);
     });
   });
 

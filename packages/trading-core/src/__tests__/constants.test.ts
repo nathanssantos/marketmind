@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   KELLY_CRITERION,
-  VOLATILITY_ADJUSTMENT,
   TIMING,
   LIQUIDATION_THRESHOLDS,
   AUTO_TRADING_CACHE,
@@ -11,7 +10,6 @@ import {
   AUTO_TRADING_ORDER,
   AUTO_TRADING_RETRY,
   PROTECTION_ORDER_RETRY,
-  TRADING_CORE_CONSTANTS,
 } from '../constants';
 
 describe('Trading Core Constants', () => {
@@ -30,16 +28,6 @@ describe('Trading Core Constants', () => {
 
     it('should have minimum trades for stats', () => {
       expect(KELLY_CRITERION.MIN_TRADES_FOR_STATS).toBe(20);
-    });
-  });
-
-  describe('VOLATILITY_ADJUSTMENT', () => {
-    it('should have high volatility reduction factor', () => {
-      expect(VOLATILITY_ADJUSTMENT.HIGH_VOLATILITY_REDUCTION_FACTOR).toBe(0.7);
-    });
-
-    it('should have ATR high threshold', () => {
-      expect(VOLATILITY_ADJUSTMENT.ATR_HIGH_THRESHOLD).toBe(3.0);
     });
   });
 
@@ -159,15 +147,6 @@ describe('Trading Core Constants', () => {
 
     it('should have valid delay range', () => {
       expect(PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS).toBeLessThan(PROTECTION_ORDER_RETRY.MAX_DELAY_MS);
-    });
-  });
-
-  describe('TRADING_CORE_CONSTANTS', () => {
-    it('should aggregate all constants', () => {
-      expect(TRADING_CORE_CONSTANTS.KELLY).toBe(KELLY_CRITERION);
-      expect(TRADING_CORE_CONSTANTS.VOLATILITY).toBe(VOLATILITY_ADJUSTMENT);
-      expect(TRADING_CORE_CONSTANTS.TIMING).toBe(TIMING);
-      expect(TRADING_CORE_CONSTANTS.LIQUIDATION).toBe(LIQUIDATION_THRESHOLDS);
     });
   });
 });

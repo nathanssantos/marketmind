@@ -16,11 +16,8 @@ import {
   calculateProgressiveFloor,
   calculateATRTrailingStop,
   findBestSwingStop,
-  getFibonacciLevelPrice,
   calculateFibonacciPriceAtLevel,
-  hasReachedFibonacciLevel,
   calculateTPProgress,
-  getImpliedTakeProfit,
   interpolateActivationPrice,
   hasReachedTPProgressThreshold,
   shouldUpdateStopLoss,
@@ -204,36 +201,6 @@ describe('trailing-stop-core', () => {
     });
   });
 
-  describe('getFibonacciLevelPrice', () => {
-    const fibProjection = makeFibProjection(90, 110, [
-      { level: 0.618, price: 102.36, label: '61.8%' },
-      { level: 1.0, price: 110, label: '100%' },
-      { level: 1.272, price: 115.44, label: '127.2%' },
-      { level: 1.618, price: 122.36, label: '161.8%' },
-    ]);
-
-    it('should return price for existing level', () => {
-      expect(getFibonacciLevelPrice(fibProjection, 1.618)).toBe(122.36);
-    });
-
-    it('should return null for non-existing level', () => {
-      expect(getFibonacciLevelPrice(fibProjection, 2.0)).toBeNull();
-    });
-
-    it('should return null for null projection', () => {
-      expect(getFibonacciLevelPrice(null, 1.0)).toBeNull();
-    });
-
-    it('should return null for undefined projection', () => {
-      expect(getFibonacciLevelPrice(undefined, 1.0)).toBeNull();
-    });
-
-    it('should match level within 0.001 tolerance', () => {
-      expect(getFibonacciLevelPrice(fibProjection, 1.6179)).toBe(122.36);
-      expect(getFibonacciLevelPrice(fibProjection, 1.6181)).toBe(122.36);
-    });
-  });
-
   describe('calculateFibonacciPriceAtLevel', () => {
     const fibProjection = makeFibProjection(100, 120);
 
@@ -272,32 +239,6 @@ describe('trailing-stop-core', () => {
     });
   });
 
-  describe('hasReachedFibonacciLevel', () => {
-    const fibProjection = makeFibProjection(100, 120);
-
-    it('should return true for LONG when price is at or above level', () => {
-      expect(hasReachedFibonacciLevel(115, fibProjection, 0.5, true)).toBe(true);
-      expect(hasReachedFibonacciLevel(110, fibProjection, 0.5, true)).toBe(true);
-    });
-
-    it('should return false for LONG when price is below level', () => {
-      expect(hasReachedFibonacciLevel(109, fibProjection, 0.5, true)).toBe(false);
-    });
-
-    it('should return true for SHORT when price is at or below level', () => {
-      expect(hasReachedFibonacciLevel(105, fibProjection, 0.5, false)).toBe(true);
-      expect(hasReachedFibonacciLevel(110, fibProjection, 0.5, false)).toBe(true);
-    });
-
-    it('should return false for SHORT when price is above level', () => {
-      expect(hasReachedFibonacciLevel(111, fibProjection, 0.5, false)).toBe(false);
-    });
-
-    it('should return false for null projection', () => {
-      expect(hasReachedFibonacciLevel(110, null, 0.5, true)).toBe(false);
-    });
-  });
-
   describe('calculateTPProgress', () => {
     it('should return 0.5 at midpoint for LONG', () => {
       expect(calculateTPProgress(100, 110, 120, true)).toBeCloseTo(0.5, 6);
@@ -328,38 +269,6 @@ describe('trailing-stop-core', () => {
 
     it('should return values above 1.0 when beyond take profit', () => {
       expect(calculateTPProgress(100, 130, 120, true)).toBeCloseTo(1.5, 6);
-    });
-  });
-
-  describe('getImpliedTakeProfit', () => {
-    it('should return price at 1.618 level for LONG', () => {
-      const fibProjection = makeFibProjection(100, 120, [
-        { level: 1.618, price: 132.36, label: '161.8%' },
-      ]);
-      expect(getImpliedTakeProfit(fibProjection, true)).toBe(132.36);
-    });
-
-    it('should return price at 1.272 level for SHORT', () => {
-      const fibProjection = makeFibProjection(100, 120, [
-        { level: 1.272, price: 94.56, label: '127.2%' },
-      ]);
-      expect(getImpliedTakeProfit(fibProjection, false)).toBe(94.56);
-    });
-
-    it('should return null when levels array is empty', () => {
-      const fibProjection = makeFibProjection(100, 120, []);
-      expect(getImpliedTakeProfit(fibProjection, true)).toBeNull();
-    });
-
-    it('should return null for null projection', () => {
-      expect(getImpliedTakeProfit(null, true)).toBeNull();
-    });
-
-    it('should return null when target level is not present', () => {
-      const fibProjection = makeFibProjection(100, 120, [
-        { level: 0.5, price: 110, label: '50%' },
-      ]);
-      expect(getImpliedTakeProfit(fibProjection, true)).toBeNull();
     });
   });
 

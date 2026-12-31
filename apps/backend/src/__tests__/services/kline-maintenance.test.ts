@@ -160,9 +160,6 @@ vi.mock('../../constants', () => ({
 const {
   KlineMaintenance,
   getKlineMaintenance,
-  initializeKlineMaintenance,
-  getKlineGapFiller,
-  initializeKlineGapFiller,
 } = await import('../../services/kline-maintenance');
 
 type KlineMaintenanceInstance = InstanceType<typeof KlineMaintenance>;
@@ -2301,21 +2298,6 @@ describe('Module exports', () => {
     const instance1 = getKlineMaintenance();
     const instance2 = getKlineMaintenance();
     expect(instance1).toBe(instance2);
-  });
-
-  it('should create a new instance from initializeKlineMaintenance', () => {
-    const instance1 = getKlineMaintenance();
-    const instance2 = initializeKlineMaintenance();
-    expect(instance2).toBeInstanceOf(KlineMaintenance);
-    expect(instance2).not.toBe(instance1);
-  });
-
-  it('should alias getKlineGapFiller to getKlineMaintenance', () => {
-    expect(getKlineGapFiller).toBe(getKlineMaintenance);
-  });
-
-  it('should alias initializeKlineGapFiller to initializeKlineMaintenance', () => {
-    expect(initializeKlineGapFiller).toBe(initializeKlineMaintenance);
   });
 
   it('should export KlineMaintenance class', () => {

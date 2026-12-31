@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   pointToLineDistance,
   pointInRect,
-  pointNearRectBorder,
   pointNearPath,
   pointNearHandle,
   hitTestDrawing,
@@ -76,20 +75,6 @@ describe('pointInRect', () => {
 
   it('handles inverted coordinates', () => {
     expect(pointInRect(5, 5, 10, 10, 0, 0)).toBe(true);
-  });
-});
-
-describe('pointNearRectBorder', () => {
-  it('returns true near top edge', () => {
-    expect(pointNearRectBorder(50, 2, 0, 0, 100, 100, 5)).toBe(true);
-  });
-
-  it('returns false far from edges', () => {
-    expect(pointNearRectBorder(50, 50, 0, 0, 100, 100, 5)).toBe(false);
-  });
-
-  it('returns true near corner', () => {
-    expect(pointNearRectBorder(1, 1, 0, 0, 100, 100, 5)).toBe(true);
   });
 });
 

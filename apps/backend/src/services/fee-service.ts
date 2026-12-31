@@ -2,7 +2,7 @@ import { getFuturesClient, getSpotClient } from '../exchange';
 import { logger, serializeError } from './logger';
 import type { Wallet } from '../db/schema';
 import type { MarketType, FeeOrderType, MarketFees } from '@marketmind/types';
-import { BINANCE_FEES, getDefaultFee, applyBnbDiscount, getFeeRateForVipLevel, getFuturesVIPLevelFromRates } from '@marketmind/types';
+import { BINANCE_FEES, applyBnbDiscount, getFeeRateForVipLevel, getFuturesVIPLevelFromRates } from '@marketmind/types';
 import { TIME_MS } from '../constants';
 import { KeyedCache } from '../utils/cache';
 
@@ -22,14 +22,6 @@ const MAX_FEE_CACHE_SIZE = 100;
 // Shared KeyedCache (TTL + FIFO size cap) instead of a bespoke Map — same
 // 1-day TTL and 100-wallet bound as before, now via the common util.
 const feeCache = new KeyedCache<CachedFees>(CACHE_DURATION_MS, MAX_FEE_CACHE_SIZE);
-
-export const getDefaultFees = (): CachedFees => ({
-  spot: { ...BINANCE_FEES.SPOT.VIP_0 },
-  futures: { ...BINANCE_FEES.FUTURES.VIP_0 },
-  vipLevel: 0,
-  hasBnbDiscount: false,
-  lastUpdated: new Date(),
-});
 
 export const getCachedFees = (walletId: string): CachedFees | null => feeCache.get(walletId);
 
@@ -133,11 +125,6 @@ const fetchFuturesFeesWithAccountInfo = async (wallet: Wallet): Promise<FuturesA
   }
 };
 
-export const fetchFuturesFees = async (wallet: Wallet): Promise<MarketFees> => {
-  const result = await fetchFuturesFeesWithAccountInfo(wallet);
-  return result.fees;
-};
-
 export const fetchAllFees = async (wallet: Wallet): Promise<CachedFees> => {
   const cached = getCachedFees(wallet.id);
   if (cached) return cached;
@@ -171,21 +158,6 @@ export const fetchAllFees = async (wallet: Wallet): Promise<CachedFees> => {
   return fees;
 };
 
-export const getEffectiveFee = (
-  marketType: MarketType,
-  orderType: FeeOrderType = 'TAKER',
-  cachedFees?: CachedFees | null
-): number => {
-  if (!cachedFees) {
-    return getDefaultFee(marketType, orderType);
-  }
-
-  const fees = marketType === 'FUTURES' ? cachedFees.futures : cachedFees.spot;
-  const baseFee = orderType === 'MAKER' ? fees.maker : fees.taker;
-
-  return cachedFees.hasBnbDiscount ? applyBnbDiscount(baseFee) : baseFee;
-};
-
 export const getBacktestFee = (
   marketType: MarketType,
   orderType: FeeOrderType = 'TAKER',
@@ -194,25 +166,6 @@ export const getBacktestFee = (
 ): number => {
   const baseFee = getFeeRateForVipLevel(marketType, vipLevel, orderType);
   return useBnbDiscount ? applyBnbDiscount(baseFee) : baseFee;
-};
-
-export const calculateTradeFees = (
-  positionValue: number,
-  marketType: MarketType,
-  orderType: FeeOrderType = 'TAKER',
-  cachedFees?: CachedFees | null
-): { entryFee: number; exitFee: number; totalFees: number; feePercent: number } => {
-  const feeRate = getEffectiveFee(marketType, orderType, cachedFees);
-  const entryFee = positionValue * feeRate;
-  const exitFee = positionValue * feeRate;
-  const totalFees = entryFee + exitFee;
-
-  return {
-    entryFee,
-    exitFee,
-    totalFees,
-    feePercent: feeRate * 2 * 100,
-  };
 };
 
 

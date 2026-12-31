@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  calculateTieredCommission,
-  calculateRoundTripCommission,
-  estimateCommissionRate,
-} from '../../exchange/interactive-brokers/fee-calculator';
+import { calculateTieredCommission, estimateCommissionRate } from '../../exchange/interactive-brokers/fee-calculator';
 import { IB_COMMISSION_RATES } from '../../exchange/interactive-brokers/constants';
 
 describe('IB Fee Calculator', () => {
@@ -76,31 +72,6 @@ describe('IB Fee Calculator', () => {
       expect(result.tradeValue).toBe(0);
       expect(result.effectiveRate).toBe(0);
       expect(result.commission).toBe(0.35);
-    });
-  });
-
-  describe('calculateRoundTripCommission', () => {
-    it('should calculate entry and exit commissions', () => {
-      const result = calculateRoundTripCommission(100, 150, 155);
-
-      expect(result.entry.commission).toBeGreaterThan(0);
-      expect(result.exit.commission).toBeGreaterThan(0);
-      expect(result.total).toBe(result.entry.commission + result.exit.commission);
-    });
-
-    it('should account for volume increase on exit', () => {
-      const result = calculateRoundTripCommission(100, 150, 155, 299_900);
-
-      expect(result.entry.tier).toBe('TIER_1');
-      expect(result.exit.tier).toBe('TIER_2');
-    });
-
-    it('should return zero total for LITE accounts', () => {
-      const result = calculateRoundTripCommission(100, 150, 155, 0, 'LITE');
-
-      expect(result.total).toBe(0);
-      expect(result.entry.commission).toBe(0);
-      expect(result.exit.commission).toBe(0);
     });
   });
 

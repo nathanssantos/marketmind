@@ -125,28 +125,6 @@ export interface ClampViewportOptions {
   futureExtension?: number;
 }
 
-export const indexToX = (
-  index: number,
-  viewport: Viewport,
-  chartWidth: number,
-): number => {
-  const visibleRange = viewport.end - viewport.start;
-  if (visibleRange === 0) return 0;
-  const ratio = (index - viewport.start) / visibleRange;
-  return ratio * chartWidth;
-};
-
-export const xToIndex = (
-  x: number,
-  viewport: Viewport,
-  chartWidth: number,
-): number => {
-  const visibleRange = viewport.end - viewport.start;
-  if (visibleRange === 0) return viewport.start;
-  const ratio = x / chartWidth;
-  return viewport.start + ratio * visibleRange;
-};
-
 export const clampViewport = (
   viewport: Viewport,
   klineCount: number,

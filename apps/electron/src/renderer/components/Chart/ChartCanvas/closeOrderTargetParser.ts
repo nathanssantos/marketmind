@@ -41,12 +41,3 @@ export const parseCloseTarget = (id: string | null): CloseTarget => {
 
   return { kind: 'execution', executionId: id };
 };
-
-/**
- * Inverse of parseCloseTarget for the SL/TP case — used by the renderer to
- * encode a click on a SL or TP price line into a target string.
- */
-export const encodeSltpTarget = (
-  sltpType: 'stopLoss' | 'takeProfit',
-  executionIds: string[],
-): string => `sltp:${sltpType}:${executionIds.join(',')}`;

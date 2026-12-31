@@ -24,7 +24,6 @@ import {
   calculateTotalExposure,
   calculateBaseSize,
   roundQuantity,
-  calculatePyramidProfitPercent,
   logPyramidDecision,
   getExposureSummary,
   calculateInitialPositionSize,
@@ -152,29 +151,6 @@ describe('roundQuantity', () => {
   it('should handle boundary values', () => {
     expect(roundQuantity(1.0)).toBe(1.0);
     expect(roundQuantity(10.0)).toBe(10.0);
-  });
-});
-
-describe('calculatePyramidProfitPercent', () => {
-  it('should calculate positive profit for LONG when price is above entry', () => {
-    expect(calculatePyramidProfitPercent(100, 110, 'LONG')).toBeCloseTo(0.1);
-  });
-
-  it('should calculate negative profit for LONG when price is below entry', () => {
-    expect(calculatePyramidProfitPercent(100, 90, 'LONG')).toBeCloseTo(-0.1);
-  });
-
-  it('should calculate positive profit for SHORT when price is below entry', () => {
-    expect(calculatePyramidProfitPercent(100, 90, 'SHORT')).toBeCloseTo(0.1);
-  });
-
-  it('should calculate negative profit for SHORT when price is above entry', () => {
-    expect(calculatePyramidProfitPercent(100, 110, 'SHORT')).toBeCloseTo(-0.1);
-  });
-
-  it('should return 0 when current price equals entry', () => {
-    expect(calculatePyramidProfitPercent(100, 100, 'LONG')).toBe(0);
-    expect(calculatePyramidProfitPercent(100, 100, 'SHORT')).toBe(0);
   });
 });
 

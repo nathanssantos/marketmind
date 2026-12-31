@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkDirectionFilter, DIRECTION_FILTER } from '../utils/filters/direction-filter';
+import { checkDirectionFilter } from '../utils/filters/direction-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -44,7 +44,7 @@ const createKlinesPrev = (count: number, prevClose: number, lastClose = prevClos
 
 const buildEmaArray = (length: number, lastValue: number, slopeDirection: 'up' | 'down' | 'flat' = 'flat'): (number | null)[] => {
   const arr: (number | null)[] = new Array(length).fill(null);
-  const lookback = DIRECTION_FILTER.SLOPE_LOOKBACK;
+  const lookback = 20;
   const startIdx = length - lookback;
 
   for (let i = 0; i < lookback; i++) {
@@ -227,15 +227,6 @@ describe('checkDirectionFilter', () => {
       const result = await checkDirectionFilter(klines, 'LONG');
 
       expect(result.currentPrice).toBe(110);
-    });
-  });
-
-  describe('DIRECTION_FILTER constants', () => {
-    it('should export correct default values', () => {
-      expect(DIRECTION_FILTER.EMA_PERIOD).toBe(200);
-      expect(DIRECTION_FILTER.MIN_KLINES_REQUIRED).toBe(219);
-      expect(DIRECTION_FILTER.SLOPE_LOOKBACK).toBe(20);
-      expect(DIRECTION_FILTER.SLOPE_THRESHOLD).toBe(0.001);
     });
   });
 });

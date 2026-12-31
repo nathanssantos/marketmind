@@ -24,18 +24,6 @@ import { logger } from './logger';
 import { walletLockService } from './wallet-lock';
 import { getWebSocketService } from './websocket';
 
-export type { ExposureInfo, RiskValidationResult, DailyPnLInfo, PositionLike } from '@marketmind/risk';
-
-export {
-  calculatePositionExposure,
-  calculateMaxPositionValue,
-  calculateMaxTotalExposure,
-  calculateMaxDailyLoss,
-  calculateDrawdownPercent,
-  validateOrderSizePure,
-  calculateExposureUtilization,
-} from '@marketmind/risk';
-
 interface DbPositionLike {
   entryPrice: string;
   quantity: string;

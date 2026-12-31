@@ -1,6 +1,6 @@
 import type { Interval, MarketType } from '@marketmind/types';
 import { alignToIntervalStart, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
-import { BINANCE_NATIVE_INTERVALS, INTERVAL_MS } from '@marketmind/types';
+import { INTERVAL_MS } from '@marketmind/types';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES, AUTO_TRADING_API, AUTO_TRADING_BATCH } from '../constants';
 import { db } from '../db';
@@ -124,12 +124,6 @@ export const backfillHistoricalKlines = async (
 };
 
 export const getIntervalMilliseconds = (interval: Interval): number => INTERVAL_MS[interval] ?? 60_000;
-
-export const calculateStartTime = (interval: Interval, periodsBack: number): Date => {
-  const now = Date.now();
-  const intervalMs = getIntervalMilliseconds(interval);
-  return new Date(now - intervalMs * periodsBack);
-};
 
 export const fetchHistoricalKlinesFromAPI = async (
   symbol: string,
@@ -502,6 +496,3 @@ export const aggregateYearlyKlines = async (
 
   return aggregatedKlines.reverse();
 };
-
-export const isNativeBinanceInterval = (interval: Interval): boolean =>
-  BINANCE_NATIVE_INTERVALS.includes(interval);

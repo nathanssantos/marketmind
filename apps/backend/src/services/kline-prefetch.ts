@@ -171,22 +171,6 @@ export const prefetchKlinesAsync = (options: PrefetchOptions): void => {
   prefetchKlines(options).catch(() => {});
 };
 
-export const hasSufficientKlines = (totalInDb: number, minRequired = 50): boolean =>
-  totalInDb >= minRequired;
-
-export const meetsKlineRequirementWithTolerance = (
-  totalInDb: number,
-  required: number,
-  apiExhausted: boolean
-): boolean => {
-  if (totalInDb >= required) return true;
-  if (apiExhausted) {
-    const toleranceThreshold = Math.floor(required * KLINE_TOLERANCE_PERCENT);
-    return totalInDb >= toleranceThreshold;
-  }
-  return false;
-};
-
 export interface KlineAvailabilityResult {
   hasSufficient: boolean;
   totalAvailable: number;
