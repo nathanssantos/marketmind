@@ -14,6 +14,7 @@ import { db } from '../../db/client';
 import { klines as klinesTable } from '../../db/schema';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import { get24hrTickerData, type Ticker24hr } from '../binance/binance-exchange-info';
+import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
 import { smartBackfillKlines } from '../binance/binance-historical';
 import {
   evaluatePreviousScreenerIndicator,
@@ -43,6 +44,7 @@ interface MarketData {
   coins: Map<string, TopCoin>;
   tickers: Map<string, Ticker24hr>;
   btcKlines: Kline[];
+  fundingRates: Map<string, number>;
 }
 
 interface KlineSource {
@@ -170,7 +172,7 @@ const scanSymbol = async (symbol: string, klines: Kline[], market: MarketData, s
   const extra: ScreenerExtraData = {
     marketCapRank: coin?.marketCapRank ?? null,
     btcKlines: market.btcKlines,
-    fundingRate: null,
+    fundingRate: market.fundingRates.get(symbol) ?? null,
   };
 
   const values = await evaluateScreenerIndicators(requests, klines, ticker, extra);
@@ -201,8 +203,15 @@ const fetchBtcKlines = async (interval: Interval, marketType: MarketType): Promi
   return fetchKlinesFromDb(BTC_SYMBOL, interval, marketType, SCREENER.MIN_KLINES_REQUIRED);
 };
 
+const fetchFundingRates = async ({ filters }: ScreenerConfig, marketType: MarketType): Promise<Map<string, number>> => {
+  const isFilteredByFunding = filters.some(({ indicator, compareIndicator }) => [indicator, compareIndicator].includes('FUNDING_RATE'));
+  if (!isFilteredByFunding || marketType !== 'FUTURES') return new Map();
+  const markPrices = await getBinanceFuturesDataService().getAllMarkPrices();
+  return new Map(markPrices.map(({ symbol, lastFundingRate }) => [symbol, lastFundingRate]));
+};
+
 const fetchMarketData = async (config: ScreenerConfig, limit: number, { isInteractiveBrokers, interval, marketType }: KlineSource): Promise<MarketData> => {
-  if (isInteractiveBrokers) return { symbols: [], coins: new Map(), tickers: new Map(), btcKlines: [] };
+  if (isInteractiveBrokers) return { symbols: [], coins: new Map(), tickers: new Map(), btcKlines: [], fundingRates: new Map() };
 
   const topCoins = await getMarketCapDataService().getTopCoinsByMarketCap(Math.min(limit * 2, SCREENER.MAX_SYMBOLS_PER_SCAN), marketType);
   const symbols = topCoins.map(({ binanceSymbol }) => binanceSymbol);
@@ -214,6 +223,7 @@ const fetchMarketData = async (config: ScreenerConfig, limit: number, { isIntera
     coins: new Map(topCoins.map((coin) => [coin.binanceSymbol, coin])),
     tickers: symbols.length > 0 ? await get24hrTickerData(symbols, marketType) : new Map<string, Ticker24hr>(),
     btcKlines,
+    fundingRates: await fetchFundingRates(config, marketType),
   };
 };
 

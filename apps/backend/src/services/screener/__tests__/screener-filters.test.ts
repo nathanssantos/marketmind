@@ -1,7 +1,7 @@
 import type { Kline, ScreenerConfig, ScreenerFilterCondition } from '@marketmind/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { storedKlines } = vi.hoisted(() => ({ storedKlines: vi.fn() }));
+const { storedKlines, getAllMarkPrices } = vi.hoisted(() => ({ storedKlines: vi.fn(), getAllMarkPrices: vi.fn() }));
 
 vi.mock('../../../db/client', () => {
   const query = { from: () => query, where: () => query, orderBy: () => query, limit: storedKlines };
@@ -15,6 +15,7 @@ vi.mock('../../market-data/market-cap-data', () => ({
 }));
 vi.mock('../../binance/binance-exchange-info', () => ({ get24hrTickerData: () => Promise.resolve(new Map()) }));
 vi.mock('../../binance/binance-historical', () => ({ smartBackfillKlines: vi.fn() }));
+vi.mock('../../binance/binance-futures-data', () => ({ getBinanceFuturesDataService: () => ({ getAllMarkPrices }) }));
 vi.mock('../../klines/ib-historical', () => ({ smartBackfillIBKlines: vi.fn() }));
 
 import { ScreenerService } from '../screener-service';
@@ -53,6 +54,10 @@ describe('screener filters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     storedKlines.mockResolvedValue(candlesClosingAt(rising));
+    getAllMarkPrices.mockResolvedValue([
+      { symbol: 'AAAUSDT', lastFundingRate: 0.05 },
+      { symbol: 'BBBUSDT', lastFundingRate: -0.02 },
+    ]);
   });
 
   describe('comparing an indicator with itself at another period', () => {
@@ -97,5 +102,21 @@ describe('screener filters', () => {
     const { results } = await scan([{ indicator: 'RSI', indicatorParams: { period: 7 }, operator: 'ABOVE', value: 50 }]);
     expect(Object.keys(results[0]?.indicators ?? {}).sort()).toEqual(['ADX', 'ATR_PERCENT', 'RSI', 'VOLUME_RATIO']);
     expect(results[0]?.indicators['RSI']).toBeGreaterThan(50);
+  });
+
+  describe('funding rate', () => {
+    const positiveFunding = { indicator: 'FUNDING_RATE', operator: 'ABOVE', value: 0 } as const;
+
+    it('reads the rate of every future in one request when a filter asks for it', async () => {
+      const { results } = await scan([positiveFunding]);
+      expect(results.map(({ symbol }) => symbol)).toEqual(['AAAUSDT']);
+      expect(getAllMarkPrices).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not read when no filter asks for it or outside futures', async () => {
+      await scan([{ indicator: 'RSI', operator: 'ABOVE', value: 50 }]);
+      expect((await scan([positiveFunding], { marketType: 'SPOT' })).results).toEqual([]);
+      expect(getAllMarkPrices).not.toHaveBeenCalled();
+    });
   });
 });
