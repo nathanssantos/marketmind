@@ -1,12 +1,18 @@
-import { LOG_SANITIZER } from './log-config';
+import { LOG_SANITIZER } from '../constants/logging';
 
 const { REDACTED, MAX_DEPTH, MAX_ARRAY_ITEMS, MAX_STRING_LENGTH } = LOG_SANITIZER;
 
-const SECRET_KEY =
-  /^(x-mbx-apikey|(binance|resend|encrypted)?[-_]?api[-_]?(key|secret)([-_]?encrypted)?|secret|signature|listen[-_]?key|password|(session|access|refresh|auth)?[-_]?token|session[-_]?(id|secret)|(set-)?cookie|authorization|encryption[-_]?key)$/i;
+const SECRET_KEYS = [
+  /^(x-mbx-apikey|secret|signature|password|authorization)$/i,
+  /^(binance|resend|encrypted)?[-_]?api[-_]?(key|secret)([-_]?encrypted)?$/i,
+  /^(session|access|refresh|auth)?[-_]?token$/i,
+  /^session[-_]?(id|secret)$/i,
+  /^(set-)?cookie$/i,
+  /^(listen|encryption)[-_]?key$/i,
+];
 
 const SECRET_IN_TEXT = /\b(signature|listenKey|api_?key|api_?secret|token|password)=[^&\s"'\\]+/gi;
-const SECRET_HEADER_IN_TEXT = /(x-mbx-apikey\\?["']?\s*[:=]\s*\\?["']?)[A-Za-z0-9]+/gi;
+const SECRET_HEADER_IN_TEXT = /(x-mbx-apikey\\?["']?\s*[:=]\s*\\?["']?)[a-z0-9]+/gi;
 const SECRET_IN_JSON_TEXT =
   /("(?:signature|listenKey|api_?key|api_?secret|token|password|sessionId|x-mbx-apikey)\\*"\s*:\s*\\*")[^"\\]+/gi;
 const QUERY_VALUES_IN_TEXT = /(Failed query:[\s\S]*?\bparams: )[\s\S]*?(?=\n\s+at |$)/g;
@@ -42,7 +48,7 @@ const hasToJson = (value: object): value is { toJSON: () => unknown } =>
 
 const isSecret = (owner: object, key: string, item: unknown): boolean => {
   if (item === null || item === undefined) return false;
-  return SECRET_KEY.test(key) || (key === 'params' && 'query' in owner);
+  return SECRET_KEYS.some((secretKey) => secretKey.test(key)) || (key === 'params' && 'query' in owner);
 };
 
 const sanitizeEntries = (value: object, ancestors: object[]): Record<string, unknown> =>
@@ -64,8 +70,10 @@ const sanitizeError = (error: Error, ancestors: object[]): Record<string, unknow
   message: cleanText(error.message),
   stack: error.stack ? cleanText(error.stack) : undefined,
   ...(error.cause === undefined ? {} : { cause: sanitizeValue(error.cause, ancestors) }),
-  ...sanitizeEntries({ ...error }, ancestors),
+  ...sanitizeEntries(Object.fromEntries(Object.entries(error)), ancestors),
 });
+
+const classNameOf = ({ constructor }: { constructor?: { name?: string } }): string => constructor?.name ?? 'Object';
 
 const sanitizeObject = (value: object, parents: object[]): unknown => {
   if (parents.includes(value)) return '[Circular]';
@@ -84,7 +92,7 @@ const sanitizeObject = (value: object, parents: object[]): unknown => {
   if (hasToJson(value)) return sanitizeValue(value.toJSON(), ancestors);
   const httpMessage = describeHttpMessage(value);
   if (httpMessage) return httpMessage;
-  return `[${value.constructor?.name ?? 'Object'}]`;
+  return `[${classNameOf(value)}]`;
 };
 
 const sanitizeValue = (value: unknown, parents: object[]): unknown => {
