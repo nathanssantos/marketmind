@@ -6,7 +6,7 @@ import { trpc } from '@renderer/utils/trpc';
 import type { BtcTrendStatus } from './DirectionBadge';
 import { COUNT_DEBOUNCE_MS, MARKET_CONDITIONS_STALE_MS } from './WatcherManager/constants';
 
-type AutoTradingConfig = RouterOutputs['autoTrading']['getConfig'];
+export type AutoTradingConfig = RouterOutputs['autoTrading']['getConfig'];
 
 interface QuickStartSymbolsInput {
   walletId: string;
@@ -17,7 +17,7 @@ interface QuickStartSymbolsInput {
   followsBtcTrend: boolean;
 }
 
-interface QuickStartSymbols {
+export interface QuickStartSymbols {
   symbols: string[];
   effectiveMax: number;
   isLoading: boolean;

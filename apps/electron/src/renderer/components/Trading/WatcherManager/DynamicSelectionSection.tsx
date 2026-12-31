@@ -3,7 +3,8 @@ import { Button, Callout, FormRow, FormSection, Switch } from '@renderer/compone
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChartBar, LuRefreshCw, LuZap } from 'react-icons/lu';
-import { QuickStartSection, type QuickStartSectionProps } from './QuickStartSection';
+import type { QuickStart } from '../useQuickStart';
+import { QuickStartSection } from './QuickStartSection';
 
 interface RotationStatus {
   isActive: boolean;
@@ -11,7 +12,8 @@ interface RotationStatus {
 }
 
 export interface DynamicSelectionSectionProps {
-  quickStart: QuickStartSectionProps;
+  quickStart: QuickStart;
+  isStarting: boolean;
   isAutoRotationEnabled: boolean;
   onAutoRotationToggle: (value: boolean) => void;
   rotationStatus?: RotationStatus;
@@ -43,6 +45,7 @@ const RotationStatusLine = ({ isLoading, status }: { isLoading: boolean; status?
 
 export const DynamicSelectionSection = ({
   quickStart,
+  isStarting,
   isAutoRotationEnabled,
   onAutoRotationToggle,
   rotationStatus,
@@ -72,7 +75,7 @@ export const DynamicSelectionSection = ({
       description={t('tradingProfiles.dynamicSelection.description')}
     >
       <Stack gap={4}>
-        <QuickStartSection {...quickStart} />
+        <QuickStartSection quickStart={quickStart} isStarting={isStarting} />
 
         <FormRow
           label={t('tradingProfiles.dynamicSelection.autoRotation')}

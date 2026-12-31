@@ -7,6 +7,7 @@ interface MarketTypeToggleProps {
   value: MarketType;
   onChange: (marketType: MarketType) => void;
   size: 'xs' | 'sm';
+  flex?: string;
 }
 
 const MARKETS: { marketType: MarketType; label: string }[] = [
@@ -14,8 +15,8 @@ const MARKETS: { marketType: MarketType; label: string }[] = [
   { marketType: 'FUTURES', label: 'Futures' },
 ];
 
-export const MarketTypeToggle = ({ value, onChange, size }: MarketTypeToggleProps): ReactElement => (
-  <Group attached flex="0 0 180px">
+export const MarketTypeToggle = ({ value, onChange, size, flex }: MarketTypeToggleProps): ReactElement => (
+  <Group attached flex={flex}>
     {MARKETS.map(({ marketType, label }) => (
       <Button
         key={marketType}

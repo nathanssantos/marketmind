@@ -1,168 +1,76 @@
-import { Box, Group, HStack, Stack, Text } from '@chakra-ui/react';
-import type { DialogControlProps, MarketType, TradingProfile } from '@marketmind/types';
-import { Button, Callout, Checkbox, Field, FormDialog, Select } from '@renderer/components/ui';
-import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
-import { useState } from 'react';
+import { Group, HStack, Stack } from '@chakra-ui/react';
+import type { DialogControlProps, TradingProfile } from '@marketmind/types';
+import { Button, Callout, Field, FormDialog } from '@renderer/components/ui';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
-import { type Timeframe, TimeframeSelector } from '../Chart/TimeframeSelector';
+import { TimeframeSelector } from '../Chart/TimeframeSelector';
 import { SymbolSelector } from '../SymbolSelector/SymbolSelector';
 import { BulkSymbolSelector } from './BulkSymbolSelector';
+import { useAddWatcherForm } from './useAddWatcherForm';
+import { WatcherProfileChoice } from './WatcherProfileChoice';
 
 interface AddWatcherDialogProps extends DialogControlProps {
   walletId: string;
   profiles: TradingProfile[];
 }
 
-export const AddWatcherDialog = ({
-  isOpen,
-  onClose,
-  walletId,
-  profiles,
-}: AddWatcherDialogProps) => {
+export const AddWatcherDialog = ({ isOpen, onClose, walletId, profiles }: AddWatcherDialogProps): ReactElement => {
   const { t } = useTranslation();
-  const { startWatcher, startWatchersBulk, isStartingWatcher, isStartingWatchersBulk } = useBackendAutoTrading(walletId);
+  const { form, change, isStarting, canSubmit, submit, close } = useAddWatcherForm({ walletId, onClose });
+  const { isBulkMode, symbol, bulkSymbols, interval, marketType } = form;
 
-  const [isBulkMode, setIsBulkMode] = useState(false);
-  const [symbol, setSymbol] = useState('BTCUSDT');
-  const [selectedSymbols, setSelectedSymbols] = useState<string[]>([]);
-  const [interval, setInterval] = useState<Timeframe>(DEFAULT_TIMEFRAME);
-  const [profileId, setProfileId] = useState<string | null>(null);
-  const [useDefault, setUseDefault] = useState(true);
-  const [marketType, setMarketType] = useState<MarketType>('FUTURES');
-
-  const handleSymbolChange = (newSymbol: string, newMarketType?: MarketType) => {
-    setSymbol(newSymbol);
-    if (newMarketType) setMarketType(newMarketType);
-  };
-
-  const handleMarketTypeChange = (newMarketType: MarketType) => {
-    setMarketType(newMarketType);
-    setSelectedSymbols([]);
-  };
-
-  const handleSubmit = async () => {
-    if (isBulkMode) {
-      if (selectedSymbols.length === 0) return;
-      await startWatchersBulk(
-        selectedSymbols,
-        interval,
-        useDefault ? undefined : profileId ?? undefined,
-        marketType
-      );
-    } else {
-      if (!symbol.trim()) return;
-      await startWatcher(
-        symbol.trim().toUpperCase(),
-        interval,
-        useDefault ? undefined : profileId ?? undefined,
-        marketType
-      );
-    }
-    onClose();
-    resetForm();
-  };
-
-  const resetForm = () => {
-    setSymbol('BTCUSDT');
-    setSelectedSymbols([]);
-    setInterval('1h');
-    setProfileId(null);
-    setUseDefault(true);
-    setMarketType('FUTURES');
-    setIsBulkMode(false);
-  };
-
-  const handleClose = () => {
-    onClose();
-    resetForm();
-  };
-
-  const isLoading = isStartingWatcher || isStartingWatchersBulk;
-  const canSubmit = isBulkMode
-    ? selectedSymbols.length > 0 && !isLoading
-    : symbol.trim().length > 0 && !isLoading;
-
-  const profileOptions = [
-    { value: '', label: t('tradingProfiles.watchers.selectProfile') },
-    ...profiles.map((p) => ({
-      value: p.id,
-      label: p.isDefault ? `${p.name} (${t('common.default')})` : p.name,
-    })),
-  ];
-
-  const submitLabel = isBulkMode
-    ? t('tradingProfiles.watchers.startBulk', { count: selectedSymbols.length })
-    : t('tradingProfiles.watchers.start');
+  const intervalField = (
+    <Field label={t('tradingProfiles.watchers.interval')}>
+      <TimeframeSelector selectedTimeframe={interval} onTimeframeChange={(chosen) => change({ interval: chosen })} />
+    </Field>
+  );
 
   return (
     <FormDialog
       isOpen={isOpen}
-      onClose={handleClose}
+      onClose={close}
       title={t('tradingProfiles.watchers.addTitle')}
       size="md"
-      onSubmit={() => void handleSubmit()}
-      submitLabel={submitLabel}
+      onSubmit={() => void submit()}
+      submitLabel={isBulkMode
+        ? t('tradingProfiles.watchers.startBulk', { count: bulkSymbols.length })
+        : t('tradingProfiles.watchers.start')}
       submitColorPalette="green"
       submitDisabled={!canSubmit}
-      isLoading={isLoading}
+      isLoading={isStarting}
     >
       <Stack gap={3}>
         <Group attached>
-          <Button
-            size="xs"
-            variant={!isBulkMode ? 'solid' : 'outline'}
-            onClick={() => setIsBulkMode(false)}
-            flex={1}
-          >
+          <Button size="xs" variant={isBulkMode ? 'outline' : 'solid'} onClick={() => change({ isBulkMode: false })} flex={1}>
             {t('tradingProfiles.watchers.singleMode')}
           </Button>
-          <Button
-            size="xs"
-            variant={isBulkMode ? 'solid' : 'outline'}
-            onClick={() => setIsBulkMode(true)}
-            flex={1}
-          >
+          <Button size="xs" variant={isBulkMode ? 'solid' : 'outline'} onClick={() => change({ isBulkMode: true })} flex={1}>
             {t('tradingProfiles.watchers.bulkMode')}
           </Button>
         </Group>
 
-        {!isBulkMode ? (
+        {isBulkMode ? (
+          <Stack gap={3}>
+            {intervalField}
+            <BulkSymbolSelector
+              selectedSymbols={bulkSymbols}
+              onSymbolsChange={(chosen) => change({ bulkSymbols: chosen })}
+              marketType={marketType}
+              onMarketTypeChange={(chosen) => change({ marketType: chosen, bulkSymbols: [] })}
+            />
+          </Stack>
+        ) : (
           <HStack gap={3} align="flex-end">
             <Field label={t('tradingProfiles.watchers.symbol')} required>
               <SymbolSelector
                 value={symbol}
-                onChange={handleSymbolChange}
+                onChange={(chosen, chosenMarket) => change({ symbol: chosen, marketType: chosenMarket })}
                 marketType={marketType}
-                onMarketTypeChange={setMarketType}
+                onMarketTypeChange={(chosen) => change({ marketType: chosen })}
               />
             </Field>
-
-            <Field label={t('tradingProfiles.watchers.interval')}>
-              <TimeframeSelector
-                selectedTimeframe={interval}
-                onTimeframeChange={setInterval}
-              />
-            </Field>
+            {intervalField}
           </HStack>
-        ) : (
-          <Stack gap={3}>
-            <Field label={t('tradingProfiles.watchers.interval')}>
-              <TimeframeSelector
-                selectedTimeframe={interval}
-                onTimeframeChange={setInterval}
-              />
-            </Field>
-
-            <BulkSymbolSelector
-              selectedSymbols={selectedSymbols}
-              onSymbolsChange={setSelectedSymbols}
-              marketType={marketType}
-              onMarketTypeChange={handleMarketTypeChange}
-              limit={50}
-              maxHeight="200px"
-            />
-          </Stack>
         )}
 
         {marketType === 'FUTURES' && (
@@ -171,31 +79,7 @@ export const AddWatcherDialog = ({
           </Callout>
         )}
 
-        <Box>
-          <HStack mb={2}>
-            <Checkbox checked={useDefault} onCheckedChange={setUseDefault} />
-            <Text fontSize="xs">{t('tradingProfiles.watchers.useWalletDefault')}</Text>
-          </HStack>
-
-          {!useDefault && (
-            <Field label={t('tradingProfiles.watchers.profile')}>
-              <Select
-                value={profileId ?? ''}
-                onChange={(value) => setProfileId(value || null)}
-                options={profileOptions}
-                size="sm"
-              />
-            </Field>
-          )}
-
-          {!useDefault && profiles.length === 0 && (
-            <Box mt={2}>
-              <Callout tone="warning" compact>
-                {t('tradingProfiles.watchers.noProfiles')}
-              </Callout>
-            </Box>
-          )}
-        </Box>
+        <WatcherProfileChoice form={form} change={change} profiles={profiles} />
 
         <Callout tone="info" compact>
           {t('tradingProfiles.watchers.info')}
