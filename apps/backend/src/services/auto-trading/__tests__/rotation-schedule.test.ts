@@ -115,7 +115,7 @@ describe('when the coins rotate', () => {
 
     await checkAt('08:00:05');
 
-    expect(executeRotation).toHaveBeenCalledWith(WALLET, USER, expect.objectContaining({
+    expect(executeRotation).toHaveBeenCalledWith(WALLET, expect.objectContaining({
       excludedSymbols: ['DOGEUSDT'], directionMode: 'short_only', orderBudget: { walletBalance: 250, positionSizePercent: 20 },
     }));
   });
