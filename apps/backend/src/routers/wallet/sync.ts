@@ -1,137 +1,44 @@
 import { DEFAULT_CURRENCY } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { wallets, tradeExecutions } from '../../db/schema';
+import { wallets } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance/binance-client';
-import { getFuturesClient, getSpotClient } from '../../exchange';
-import { createBinanceFuturesClient, getPositions as getFuturesPositions } from '../../services/binance/binance-futures-client';
+import { walletQueries } from '../../services/database/walletQueries';
 import { refreshSpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
 import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
-import { getWebSocketService } from '../../services/websocket';
-import { logger } from '../../logging/logger';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
-import { internalServerError, notFound } from '../../utils/trpc-errors';
+import { internalServerError } from '../../utils/trpc-errors';
+import { syncExchangeBalance } from './sync-exchange-balance';
+
+interface FullAudit {
+  success: boolean;
+  incomeFetched: number;
+  incomeInserted: number;
+  auditFixed: number;
+  auditWarnings: string[];
+  message?: string;
+}
+
+const NOTHING_AUDITED: FullAudit = { success: true, incomeFetched: 0, incomeInserted: 0, auditFixed: 0, auditWarnings: [] };
 
 export const walletSyncRouter = router({
   syncBalance: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      const [wallet] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!wallet) throw notFound('Wallet');
-
-      if (isPaperWallet(wallet)) {
-        return {
-          currentBalance: wallet.currentBalance ?? '0',
-          currency: wallet.currency ?? DEFAULT_CURRENCY,
-          walletType: 'paper' as const,
-        };
-      }
+      const wallet = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
+      const currency = wallet.currency ?? DEFAULT_CURRENCY;
+      if (isPaperWallet(wallet)) return { currentBalance: wallet.currentBalance ?? '0', currency, walletType: 'paper' as const };
 
       try {
         if (isLiveBinanceSpotWallet(wallet)) {
           const balance = await refreshSpotWalletBalance(wallet);
-          return { ...balance, currency: wallet.currency ?? DEFAULT_CURRENCY, walletType: wallet.walletType, debug: {} };
+          return { ...balance, currency, walletType: wallet.walletType, debug: {} };
         }
 
-        let currentBalance = 0;
-        let debugInfo: Record<string, string> = {};
-
-        let walletBalance = 0;
-
-        if (wallet.marketType === 'FUTURES') {
-          const client = getFuturesClient(wallet);
-          const accountInfo = await client.getAccountInfo();
-          const usdtAsset = accountInfo.assets?.find((a) => a.asset === 'USDT');
-          currentBalance = usdtAsset?.marginBalance
-            ? parseFloat(String(usdtAsset.marginBalance))
-            : 0;
-          walletBalance = usdtAsset?.walletBalance
-            ? parseFloat(String(usdtAsset.walletBalance))
-            : 0;
-
-          debugInfo = {
-            totalWalletBalance: String(accountInfo.totalWalletBalance ?? '0'),
-            totalUnrealizedProfit: String(accountInfo.totalUnrealizedProfit ?? '0'),
-            totalMarginBalance: String(accountInfo.totalMarginBalance ?? '0'),
-            availableBalance: String(accountInfo.availableBalance ?? '0'),
-            usdtWalletBalance: String(usdtAsset?.walletBalance ?? '0'),
-            usdtUnrealizedProfit: String(usdtAsset?.unrealizedProfit ?? '0'),
-            usdtMarginBalance: String(usdtAsset?.marginBalance ?? '0'),
-            storedInitialBalance: wallet.initialBalance ?? '0',
-          };
-
-        } else {
-          const client = getSpotClient(wallet);
-          const accountInfo = await client.getAccountInfo();
-          const usdtBalance = accountInfo.balances?.find((b) => b.asset === 'USDT');
-          currentBalance = usdtBalance?.free
-            ? parseFloat(usdtBalance.free.toString())
-            : 0;
-          walletBalance = currentBalance;
-        }
-
-        await ctx.db
-          .update(wallets)
-          .set({
-            currentBalance: currentBalance.toString(),
-            totalWalletBalance: walletBalance > 0 ? walletBalance.toString() : null,
-            updatedAt: new Date(),
-          })
-          .where(eq(wallets.id, input.id));
-
-        if (wallet.marketType === 'FUTURES') {
-          try {
-            const binanceClient = createBinanceFuturesClient(wallet);
-            const exchangePositions = await getFuturesPositions(binanceClient);
-
-            const openExecutions = await ctx.db
-              .select({ id: tradeExecutions.id, symbol: tradeExecutions.symbol })
-              .from(tradeExecutions)
-              .where(
-                and(
-                  eq(tradeExecutions.walletId, input.id),
-                  eq(tradeExecutions.status, 'open'),
-                  eq(tradeExecutions.marketType, 'FUTURES'),
-                )
-              );
-
-            for (const exec of openExecutions) {
-              const pos = exchangePositions.find((p) => p.symbol === exec.symbol);
-              if (!pos) continue;
-              await ctx.db
-                .update(tradeExecutions)
-                .set({ liquidationPrice: pos.liquidationPrice })
-                .where(eq(tradeExecutions.id, exec.id));
-            }
-          } catch (e) {
-            logger.warn({ error: e }, 'Failed to sync liquidation prices');
-          }
-        }
-
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitWalletUpdate(input.id, {
-            id: wallet.id,
-            name: wallet.name,
-            currentBalance: currentBalance.toString(),
-            totalWalletBalance: walletBalance > 0 ? walletBalance.toString() : null,
-          });
-        }
-
-        return {
-          currentBalance: currentBalance.toString(),
-          totalWalletBalance: walletBalance > 0 ? walletBalance.toString() : null,
-          currency: wallet.currency ?? DEFAULT_CURRENCY,
-          walletType: wallet.walletType,
-          debug: debugInfo,
-        };
+        const { debug, ...balance } = await syncExchangeBalance(ctx.db, wallet);
+        return { ...balance, currency, walletType: wallet.walletType, debug };
       } catch (error) {
         throw internalServerError(
           `Failed to sync balance from Binance ${wallet.walletType}: ${serializeError(error)}`,
@@ -143,14 +50,7 @@ export const walletSyncRouter = router({
   syncTransfers: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      const [wallet] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!wallet) throw notFound('Wallet');
-
+      const wallet = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
       if (isPaperWallet(wallet)) {
         return {
           success: true,
@@ -187,27 +87,13 @@ export const walletSyncRouter = router({
   fullResyncIncome: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      const [wallet] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!wallet) throw notFound('Wallet');
-
-      if (isPaperWallet(wallet)) {
-        return { success: true, fetched: 0, inserted: 0, message: 'Paper wallet — no income to sync' };
-      }
+      const wallet = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
+      if (isPaperWallet(wallet)) return { success: true, fetched: 0, inserted: 0, message: 'Paper wallet — no income to sync' };
 
       try {
         const { syncWalletIncome } = await import('../../services/income-events');
-        const result = await syncWalletIncome(wallet, { startTime: 0 });
-        return {
-          success: true,
-          fetched: result.fetched,
-          inserted: result.inserted,
-          linked: result.linked,
-        };
+        const { fetched, inserted, linked } = await syncWalletIncome(wallet, { startTime: 0 });
+        return { success: true, fetched, inserted, linked };
       } catch (error) {
         throw internalServerError(`Failed to backfill income: ${serializeError(error)}`, error);
       }
@@ -215,46 +101,29 @@ export const walletSyncRouter = router({
 
   runFullAudit: protectedProcedure
     .input(z.object({ id: z.string() }))
-    .mutation(async ({ input, ctx }) => {
-      const [wallet] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!wallet) throw notFound('Wallet');
-
-      if (isPaperWallet(wallet)) {
-        return {
-          success: true,
-          incomeFetched: 0,
-          incomeInserted: 0,
-          auditFixed: 0,
-          auditWarnings: [] as string[],
-          message: 'Paper wallet — nothing to reconcile',
-        };
-      }
+    .mutation(async ({ input, ctx }): Promise<FullAudit> => {
+      const wallet = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
+      if (isPaperWallet(wallet)) return { ...NOTHING_AUDITED, message: 'Paper wallet — nothing to reconcile' };
 
       try {
         if (isLiveBinanceSpotWallet(wallet)) {
           await syncSpotOrders(wallet);
           await refreshSpotWalletBalance(wallet);
-          return { success: true, incomeFetched: 0, incomeInserted: 0, auditFixed: 0, auditWarnings: [] as string[] };
+          return NOTHING_AUDITED;
         }
 
         const { syncWalletIncome } = await import('../../services/income-events');
-        const incomeResult = await syncWalletIncome(wallet, { startTime: 0 });
+        const income = await syncWalletIncome(wallet, { startTime: 0 });
 
         const { runStartupAudit } = await import('../../services/startup-audit');
-        const auditSummaries = await runStartupAudit({ walletId: wallet.id });
-        const auditSummary = auditSummaries[0];
+        const [audit] = await runStartupAudit({ walletId: wallet.id });
 
         return {
           success: true,
-          incomeFetched: incomeResult.fetched,
-          incomeInserted: incomeResult.inserted,
-          auditFixed: auditSummary?.fixed ?? 0,
-          auditWarnings: auditSummary?.warnings ?? [],
+          incomeFetched: income.fetched,
+          incomeInserted: income.inserted,
+          auditFixed: audit?.fixed ?? 0,
+          auditWarnings: audit?.warnings ?? [],
         };
       } catch (error) {
         throw internalServerError(`Full audit failed: ${serializeError(error)}`, error);

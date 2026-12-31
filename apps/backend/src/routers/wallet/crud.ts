@@ -15,7 +15,7 @@ import { generateEntityId } from '../../utils/id';
 import { badRequest, notFound, preconditionFailed, refused } from '../../utils/trpc-errors';
 import { doesExchangeRefuseKeyOf } from './exchange-key-check';
 import { openBinanceWallet, openBinanceWalletWithKeyOf } from './open-binance-wallet';
-import { WALLET_SAFE_COLUMNS } from './shared';
+import { WALLET_SAFE_COLUMNS, walletName } from './shared';
 
 const IB_CURRENCY = 'USD';
 const IB_GATEWAY_CREDENTIAL = 'ib-gateway';
@@ -110,7 +110,7 @@ export const walletCrudRouter = router({
   createPaper: protectedProcedure
     .input(
       z.object({
-        name: z.string().min(1).max(255),
+        name: walletName,
         initialBalance: z.string().default('10000'),
         currency: z.string().default(DEFAULT_CURRENCY),
         marketType: z.enum(['SPOT', 'FUTURES']).default('FUTURES'),
@@ -160,7 +160,7 @@ export const walletCrudRouter = router({
   create: protectedProcedure
     .input(
       z.object({
-        name: z.string().min(1).max(255),
+        name: walletName,
         apiKey: z.string().min(1),
         apiSecret: z.string().min(1),
         walletType: z.enum(['live', 'testnet']).default('testnet'),
@@ -177,7 +177,7 @@ export const walletCrudRouter = router({
     .input(
       z.object({
         sourceWalletId: z.string(),
-        name: z.string().min(1).max(255),
+        name: walletName,
         marketType: z.enum(['SPOT', 'FUTURES']),
       })
     )
@@ -190,7 +190,7 @@ export const walletCrudRouter = router({
     .input(
       z.object({
         id: z.string(),
-        name: z.string().min(1).max(255).optional(),
+        name: walletName.optional(),
         isActive: z.boolean().optional(),
         agentTradingEnabled: z.boolean().optional(),
       })
