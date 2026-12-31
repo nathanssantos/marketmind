@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { LuArrowUpDown, LuX } from 'react-icons/lu';
 
 const PRICE_GIVEN_BY_THE_EXCHANGE = '0';
+const DISABLED_OPACITY = 0.4;
 
 interface PositionLike {
   id?: string;
@@ -43,7 +44,7 @@ const ActionItem = ({ icon, label, onClick, disabled, loading }: ActionItemProps
     px={3}
     py={2}
     cursor={disabled || loading ? 'not-allowed' : 'pointer'}
-    opacity={disabled ? 0.4 : 1}
+    opacity={disabled ? DISABLED_OPACITY : 1}
     aria-disabled={disabled ? true : undefined}
     _hover={disabled || loading ? {} : { bg: 'bg.muted' }}
     onClick={disabled || loading ? undefined : onClick}
@@ -79,7 +80,7 @@ export const PositionActionsPopover = memo(({
 
   const isDisabled = !currentPosition;
   const isClosing = isClosingPositionAndCancellingOrders || isClosingExecution || isCancellingAllOrders;
-  const positionSide = currentPosition?.side ? String(currentPosition.side).toUpperCase() : '';
+  const positionSide = currentPosition?.side?.toUpperCase() ?? '';
   const positionQty = currentPosition?.quantity ?? '0';
   const entriesToClose = currentPosition?.entriesToClose ?? 1;
   const closeDescription = t('futures.closePositionConfirmDescription', {
@@ -106,7 +107,7 @@ export const PositionActionsPopover = memo(({
         symbol,
         positionId: currentPosition.id,
       });
-      if (result && 'success' in result && !result.success) {
+      if ('success' in result && !result.success) {
         const errorMsg = 'error' in result && typeof result.error === 'string' ? result.error : undefined;
         toastError(t('futures.reverseFailed'), errorMsg);
         setShowReverseConfirm(false);

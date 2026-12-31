@@ -1,12 +1,13 @@
 import { OPEN_EXECUTIONS_QUERY_INPUT } from '@renderer/hooks/useSymbolOpenPosition';
 import { useOpenPositionPrices } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { usePortfolioFilters } from '@renderer/hooks/usePortfolioFilters';
+import { usePortfolioFilters, type PortfolioStats } from '@renderer/hooks/usePortfolioFilters';
 import { trpc } from '@renderer/utils/trpc';
+import { walletAmountsOf, type WalletAmounts } from '@renderer/utils/walletAmounts';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { QUERY_CONFIG } from '@shared/constants';
 import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
-import { useUIStore } from '@renderer/store/uiStore';
+import { useUIStore, type PortfolioFilterOption, type PortfolioSortOption } from '@renderer/store/uiStore';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { PortfolioPosition } from './portfolioTypes';
@@ -21,42 +22,63 @@ import {
   computeTotalMargin,
   computeTpProjectedProfit,
   hasLeveragedPosition,
+  type StopProtectedPnl,
+  type TpProjectedProfit,
 } from './portfolioPositionMath';
+import { useTodayPnl, type TodayPnl } from './useTodayPnl';
+import type { ViewMode } from './ViewModeToggle';
 
 const PUBLISHED_VIP_LEVEL = 0;
 
-export const usePortfolioData = () => {
-  const { activeWallet: rawActiveWallet, wallets: backendWallets } = useActiveWallet();
-  const activeWalletId = rawActiveWallet?.id;
-  const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
-  const dailyPerformancePolling = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
-  const tickerPrices = useOpenPositionPrices(activeWalletId ?? '');
-  const { data: openTradeExecutions } = trpc.trading.getTradeExecutions.useQuery(
-    { walletId: activeWalletId ?? '', ...OPEN_EXECUTIONS_QUERY_INPUT },
-    { enabled: !!activeWalletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
+export interface PortfolioWallet extends WalletAmounts {
+  id: string;
+  walletType: 'paper' | 'testnet' | 'live';
+}
+
+export interface PortfolioTotals {
+  stopProtectedPnl: StopProtectedPnl;
+  tpProjectedProfit: TpProjectedProfit;
+  totalExposure: number;
+  totalMargin: number;
+  totalFees: number;
+  totalFunding: number;
+  hasLeverage: boolean;
+}
+
+interface PortfolioListOptions {
+  filterOption: PortfolioFilterOption;
+  setFilterOption: (filter: PortfolioFilterOption) => void;
+  sortBy: PortfolioSortOption;
+  setSortBy: (sort: PortfolioSortOption) => void;
+  viewMode: ViewMode;
+  setViewMode: (mode: ViewMode) => void;
+}
+
+export interface PortfolioData extends PortfolioListOptions, PortfolioTotals {
+  activeWallet: PortfolioWallet | undefined;
+  positions: PortfolioPosition[];
+  filteredPositions: PortfolioPosition[];
+  stats: PortfolioStats;
+  todayPnl: TodayPnl | undefined;
+  effectiveCapital: number;
+}
+
+const useOpenPositions = (walletId: string): PortfolioPosition[] => {
+  const refetchInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
+  const prices = useOpenPositionPrices(walletId);
+  const { data: executions } = trpc.trading.getTradeExecutions.useQuery(
+    { walletId, ...OPEN_EXECUTIONS_QUERY_INPUT },
+    { enabled: !!walletId, refetchInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST },
   );
-  const tradeExecutions = openTradeExecutions ?? [];
+  return useMemo(() => buildPortfolioPositions(executions ?? [], prices, prices), [executions, prices]);
+};
 
+export const usePortfolioData = (): PortfolioData => {
+  const { activeWallet: storedWallet } = useActiveWallet();
+  const positions = useOpenPositions(storedWallet?.id ?? '');
+  const todayPnl = useTodayPnl(storedWallet?.id);
 
-  const now = new Date();
-  const utcIso = now.toISOString();
-  const utcYear = parseInt(utcIso.slice(0, 4), 10);
-  const utcMonth = parseInt(utcIso.slice(5, 7), 10);
-  const todayKey = utcIso.slice(0, 10);
-  const { data: dailyPerformance } = trpc.analytics.getDailyPerformance.useQuery(
-    { walletId: activeWalletId ?? '', year: utcYear, month: utcMonth, tz: 'UTC' },
-    { enabled: !!activeWalletId, staleTime: QUERY_CONFIG.STALE_TIME.FAST, refetchInterval: dailyPerformancePolling }
-  );
-  const todayPnl = dailyPerformance?.find((d) => d.date === todayKey);
-
-  const {
-    filterOption,
-    setFilterOption,
-    sortBy,
-    setSortBy,
-    viewMode,
-    setViewMode,
-  } = useUIStore(useShallow((s) => ({
+  const listOptions = useUIStore(useShallow((s): PortfolioListOptions => ({
     filterOption: s.portfolioFilterOption,
     setFilterOption: s.setPortfolioFilterOption,
     sortBy: s.portfolioSortBy,
@@ -65,60 +87,41 @@ export const usePortfolioData = () => {
     setViewMode: s.setPortfolioViewMode,
   })));
 
-  const positions: PortfolioPosition[] = useMemo(
-    () => buildPortfolioPositions(tradeExecutions, tickerPrices, tickerPrices),
-    [tradeExecutions, tickerPrices],
-  );
+  const { positions: filteredPositions, stats } = usePortfolioFilters(positions, listOptions.filterOption, listOptions.sortBy);
 
-  const wallets = backendWallets.map((w) => ({
-    id: w.id,
-    name: w.name,
-    balance: parseFloat(w.currentBalance ?? '0'),
-    walletBalance: parseFloat(w.totalWalletBalance ?? w.currentBalance ?? '0'),
-    initialBalance: parseFloat(w.initialBalance ?? '0'),
-    totalDeposits: parseFloat(w.totalDeposits ?? '0'),
-    totalWithdrawals: parseFloat(w.totalWithdrawals ?? '0'),
-    currency: (w.currency ?? 'USDT'),
-    walletType: w.walletType ?? 'paper',
-    createdAt: new Date(w.createdAt),
-  }));
+  const takerRate = getFeeRateForVipLevel(storedWallet?.marketType ?? 'FUTURES', PUBLISHED_VIP_LEVEL, 'TAKER');
+  const totals = useMemo((): PortfolioTotals => ({
+    stopProtectedPnl: computeStopProtectedPnl(positions, takerRate),
+    tpProjectedProfit: computeTpProjectedProfit(positions, takerRate),
+    totalExposure: computeTotalExposure(positions),
+    totalMargin: computeTotalMargin(positions),
+    totalFees: computeTotalFees(positions, takerRate),
+    totalFunding: computeTotalFunding(positions),
+    hasLeverage: hasLeveragedPosition(positions),
+  }), [positions, takerRate]);
 
-  const storedWallet = wallets.find((w) => w.id === activeWalletId);
-
-  const { positions: filteredPositions, stats } = usePortfolioFilters(positions, filterOption, sortBy);
-
-  const takerRate = getFeeRateForVipLevel(rawActiveWallet?.marketType ?? 'FUTURES', PUBLISHED_VIP_LEVEL, 'TAKER');
-  const spotHoldingsValue = isBinanceSpotAccount(rawActiveWallet) ? positions.reduce((total, { quantity, currentPrice }) => total + quantity * currentPrice, 0) : 0;
-  const activeWallet = storedWallet && { ...storedWallet, walletBalance: storedWallet.walletBalance + spotHoldingsValue };
-
-  const effectiveCapital = computeEffectiveCapital(activeWallet);
-  const stopProtectedPnl = useMemo(() => computeStopProtectedPnl(positions, takerRate), [positions, takerRate]);
-  const tpProjectedProfit = useMemo(() => computeTpProjectedProfit(positions, takerRate), [positions, takerRate]);
-  const totalExposure = useMemo(() => computeTotalExposure(positions), [positions]);
-  const totalMargin = useMemo(() => computeTotalMargin(positions), [positions]);
-  const totalFees = useMemo(() => computeTotalFees(positions, takerRate), [positions, takerRate]);
-  const totalFunding = useMemo(() => computeTotalFunding(positions), [positions]);
-  const hasLeverage = useMemo(() => hasLeveragedPosition(positions), [positions]);
+  const activeWallet = useMemo((): PortfolioWallet | undefined => {
+    if (!storedWallet) return undefined;
+    const amounts = walletAmountsOf(storedWallet);
+    const spotHoldingsValue = isBinanceSpotAccount(storedWallet)
+      ? positions.reduce((total, { quantity, currentPrice }) => total + quantity * currentPrice, 0)
+      : 0;
+    return {
+      ...amounts,
+      id: storedWallet.id,
+      walletType: storedWallet.walletType ?? 'paper',
+      walletBalance: amounts.walletBalance + spotHoldingsValue,
+    };
+  }, [storedWallet, positions]);
 
   return {
+    ...listOptions,
+    ...totals,
     activeWallet,
     positions,
     filteredPositions,
     stats,
     todayPnl,
-    filterOption,
-    setFilterOption,
-    sortBy,
-    setSortBy,
-    viewMode,
-    setViewMode,
-    effectiveCapital,
-    stopProtectedPnl,
-    tpProjectedProfit,
-    totalExposure,
-    totalMargin,
-    totalFees,
-    totalFunding,
-    hasLeverage,
+    effectiveCapital: computeEffectiveCapital(activeWallet),
   };
 };

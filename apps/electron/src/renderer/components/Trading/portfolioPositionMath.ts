@@ -2,98 +2,96 @@ import type { MarketType, PositionSide } from '@marketmind/types';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import type { PortfolioPosition } from './portfolioTypes';
 
+type StoredNumber = string | number | null;
+
 export interface OpenExecutionInput {
   id: string;
   symbol: string;
   side: PositionSide;
   quantity: string | number;
   entryPrice: string | number;
-  stopLoss?: string | number | null;
-  takeProfit?: string | number | null;
+  stopLoss?: StoredNumber;
+  takeProfit?: StoredNumber;
   setupType?: string | null;
   openedAt: string | Date;
   status: string | null;
   marketType?: MarketType | null;
   leverage?: number | null;
-  entryFee?: string | number | null;
+  entryFee?: StoredNumber;
   commissionAsset?: string | null;
-  accumulatedFunding?: string | number | null;
+  accumulatedFunding?: StoredNumber;
 }
 
-const num = (v: string | number | null | undefined, fallback = 0): number => {
-  if (v === null || v === undefined || v === '') return fallback;
-  const n = typeof v === 'string' ? parseFloat(v) : v;
-  return Number.isFinite(n) ? n : fallback;
+const numberOf = (stored: StoredNumber | undefined): number => {
+  if (stored === null || stored === undefined || stored === '') return 0;
+  const parsed = typeof stored === 'string' ? parseFloat(stored) : stored;
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const optionalNumberOf = (stored: StoredNumber | undefined): number | undefined =>
+  stored === null || stored === undefined ? undefined : numberOf(stored);
+
+const notionalOf = ({ entryPrice, quantity }: OpenExecutionInput): number => numberOf(entryPrice) * numberOf(quantity);
+
+const sumOf = <Item>(items: Item[], valueOf: (item: Item) => number): number =>
+  items.reduce((sum, item) => sum + valueOf(item), 0);
+
+const movedInFavour = ({ side, from, to }: { side: PositionSide; from: number; to: number }): number =>
+  side === 'LONG' ? to - from : from - to;
+
+const groupBySymbolAndSide = (executions: OpenExecutionInput[]): [OpenExecutionInput, ...OpenExecutionInput[]][] => {
+  const groups = new Map<string, [OpenExecutionInput, ...OpenExecutionInput[]]>();
+  for (const execution of executions) {
+    const key = `${execution.symbol}-${execution.side}`;
+    const group = groups.get(key);
+    if (group) group.push(execution);
+    else groups.set(key, [execution]);
+  }
+  return [...groups.values()];
+};
+
+const positionOf = (group: [OpenExecutionInput, ...OpenExecutionInput[]], livePrice: number | undefined): PortfolioPosition => {
+  const [primary] = group;
+  const { id, symbol, side } = primary;
+  const quantity = sumOf(group, (entry) => numberOf(entry.quantity));
+  const avgPrice = sumOf(group, notionalOf) / (quantity || 1);
+  const currentPrice = livePrice ?? avgPrice;
+  const move = movedInFavour({ side, from: avgPrice, to: currentPrice });
+  const leverage = primary.leverage ?? 1;
+
+  return {
+    id,
+    symbol,
+    side,
+    quantity,
+    avgPrice,
+    currentPrice,
+    pnl: move * quantity,
+    pnlPercent: avgPrice > 0 ? (move / avgPrice) * 100 * leverage : 0,
+    stopLoss: optionalNumberOf(primary.stopLoss),
+    takeProfit: optionalNumberOf(primary.takeProfit),
+    setupType: primary.setupType ?? undefined,
+    openedAt: new Date(primary.openedAt),
+    status: 'open',
+    marketType: primary.marketType ?? 'FUTURES',
+    isAutoTrade: !!primary.setupType,
+    count: group.length,
+    leverage,
+    entryFee: sumOf(group.filter(isEntryFeeInQuoteAsset), (entry) => numberOf(entry.entryFee)),
+    notionalWithUnknownEntryFee: sumOf(group.filter((entry) => !isEntryFeeInQuoteAsset(entry)), notionalOf),
+    accumulatedFunding: sumOf(group, (entry) => numberOf(entry.accumulatedFunding)),
+  };
 };
 
 export const buildPortfolioPositions = (
   executions: OpenExecutionInput[],
   centralizedPrices: Record<string, number | undefined>,
-  tickerPrices: Record<string, string | number | undefined>,
-): PortfolioPosition[] => {
-  const open = executions.filter((e) => e.status === 'open');
-  const groups = new Map<string, OpenExecutionInput[]>();
-
-  for (const e of open) {
-    const key = `${e.symbol}-${e.side}`;
-    const group = groups.get(key) ?? [];
-    group.push(e);
-    groups.set(key, group);
-  }
-
-  const out: PortfolioPosition[] = [];
-  for (const group of groups.values()) {
-    const primary = group[0];
-    if (!primary) continue;
-
-    const totalQty = group.reduce((sum, e) => sum + num(e.quantity), 0);
-    const weightedNumerator = group.reduce((sum, e) => sum + num(e.entryPrice) * num(e.quantity), 0);
-    const avgPrice = weightedNumerator / (totalQty || 1);
-    const groupEntryFee = group.filter(isEntryFeeInQuoteAsset).reduce((sum, e) => sum + num(e.entryFee), 0);
-    const notionalWithUnknownEntryFee = group
-      .filter((e) => !isEntryFeeInQuoteAsset(e))
-      .reduce((sum, e) => sum + num(e.entryPrice) * num(e.quantity), 0);
-
-    const centralPrice = centralizedPrices[primary.symbol];
-    const tickerPrice = tickerPrices[primary.symbol];
-    const currentPrice =
-      centralPrice ?? (tickerPrice !== undefined && tickerPrice !== null ? num(tickerPrice) : avgPrice);
-
-    const pnl =
-      primary.side === 'LONG'
-        ? (currentPrice - avgPrice) * totalQty
-        : (avgPrice - currentPrice) * totalQty;
-
-    const leverage = primary.leverage ?? 1;
-    const directionalPnlPct = avgPrice > 0 ? ((currentPrice - avgPrice) / avgPrice) * 100 * leverage : 0;
-    const adjustedPnlPercent = primary.side === 'LONG' ? directionalPnlPct : -directionalPnlPct;
-
-    out.push({
-      id: primary.id,
-      symbol: primary.symbol,
-      side: primary.side,
-      quantity: totalQty,
-      avgPrice,
-      currentPrice,
-      pnl,
-      pnlPercent: adjustedPnlPercent,
-      stopLoss: primary.stopLoss !== null && primary.stopLoss !== undefined ? num(primary.stopLoss) : undefined,
-      takeProfit:
-        primary.takeProfit !== null && primary.takeProfit !== undefined ? num(primary.takeProfit) : undefined,
-      setupType: primary.setupType ?? undefined,
-      openedAt: new Date(primary.openedAt),
-      status: 'open',
-      marketType: primary.marketType ?? 'FUTURES',
-      isAutoTrade: !!primary.setupType,
-      count: group.length,
-      leverage,
-      entryFee: groupEntryFee,
-      notionalWithUnknownEntryFee,
-      accumulatedFunding: group.reduce((sum, e) => sum + num(e.accumulatedFunding), 0),
-    });
-  }
-  return out;
-};
+  tickerPrices: Record<string, StoredNumber | undefined>,
+): PortfolioPosition[] =>
+  groupBySymbolAndSide(executions.filter(({ status }) => status === 'open')).map((group) => {
+    const [{ symbol }] = group;
+    return positionOf(group, centralizedPrices[symbol] ?? optionalNumberOf(tickerPrices[symbol]));
+  });
 
 const entryFeesOf = (pos: PortfolioPosition, takerRate: number): number => {
   const unknownNotional = pos.notionalWithUnknownEntryFee ?? 0;
@@ -102,74 +100,60 @@ const entryFeesOf = (pos: PortfolioPosition, takerRate: number): number => {
   return knownFees + unknownNotional * takerRate;
 };
 
-const positionFeesAtExit = (
-  pos: PortfolioPosition,
-  exitPrice: number,
+const feesOfClosingAt = (pos: PortfolioPosition, exitPrice: number, takerRate: number): number =>
+  entryFeesOf(pos, takerRate) + exitPrice * pos.quantity * takerRate;
+
+const netResultOfClosingAt = (pos: PortfolioPosition, exitPrice: number, takerRate: number): number =>
+  movedInFavour({ side: pos.side, from: pos.avgPrice, to: exitPrice }) * pos.quantity
+  - feesOfClosingAt(pos, exitPrice, takerRate)
+  + (pos.accumulatedFunding ?? 0);
+
+const projectClosing = (
+  positions: PortfolioPosition[],
+  exitPriceOf: (pos: PortfolioPosition) => number | undefined,
   takerRate: number,
-): number => {
-  const exitNotional = exitPrice * pos.quantity;
-  const exitFee = exitNotional * takerRate;
-  return entryFeesOf(pos, takerRate) + exitFee;
+): { total: number; count: number } => {
+  const results = positions.flatMap((pos) => {
+    const exitPrice = exitPriceOf(pos);
+    return exitPrice ? [netResultOfClosingAt(pos, exitPrice, takerRate)] : [];
+  });
+  return { total: sumOf(results, (result) => result), count: results.length };
 };
 
-export const computeStopProtectedPnl = (
-  positions: PortfolioPosition[],
-  takerRate: number,
-): { total: number; positionsWithStops: number } => {
-  let total = 0;
-  let positionsWithStops = 0;
-  for (const pos of positions) {
-    if (!pos.stopLoss) continue;
-    positionsWithStops += 1;
-    const gross = pos.side === 'LONG'
-      ? (pos.stopLoss - pos.avgPrice) * pos.quantity
-      : (pos.avgPrice - pos.stopLoss) * pos.quantity;
-    total += gross - positionFeesAtExit(pos, pos.stopLoss, takerRate) + (pos.accumulatedFunding ?? 0);
-  }
-  return { total, positionsWithStops };
+export interface StopProtectedPnl {
+  total: number;
+  positionsWithStops: number;
+}
+
+export interface TpProjectedProfit {
+  total: number;
+  positionsWithTp: number;
+}
+
+export const computeStopProtectedPnl = (positions: PortfolioPosition[], takerRate: number): StopProtectedPnl => {
+  const { total, count } = projectClosing(positions, ({ stopLoss }) => stopLoss, takerRate);
+  return { total, positionsWithStops: count };
 };
 
-export const computeTpProjectedProfit = (
-  positions: PortfolioPosition[],
-  takerRate: number,
-): { total: number; positionsWithTp: number } => {
-  let total = 0;
-  let positionsWithTp = 0;
-  for (const pos of positions) {
-    if (!pos.takeProfit) continue;
-    positionsWithTp += 1;
-    const gross = pos.side === 'LONG'
-      ? (pos.takeProfit - pos.avgPrice) * pos.quantity
-      : (pos.avgPrice - pos.takeProfit) * pos.quantity;
-    total += gross - positionFeesAtExit(pos, pos.takeProfit, takerRate) + (pos.accumulatedFunding ?? 0);
-  }
-  return { total, positionsWithTp };
+export const computeTpProjectedProfit = (positions: PortfolioPosition[], takerRate: number): TpProjectedProfit => {
+  const { total, count } = projectClosing(positions, ({ takeProfit }) => takeProfit, takerRate);
+  return { total, positionsWithTp: count };
 };
 
 export const computeTotalExposure = (positions: PortfolioPosition[]): number =>
-  positions.reduce((sum, pos) => sum + pos.avgPrice * pos.quantity, 0);
+  sumOf(positions, (pos) => pos.avgPrice * pos.quantity);
 
 export const computeTotalMargin = (positions: PortfolioPosition[]): number =>
-  positions.reduce((sum, pos) => sum + (pos.avgPrice * pos.quantity) / (pos.leverage || 1), 0);
+  sumOf(positions, (pos) => (pos.avgPrice * pos.quantity) / (pos.leverage || 1));
 
 export const hasLeveragedPosition = (positions: PortfolioPosition[]): boolean =>
   positions.some((pos) => pos.leverage > 1);
 
-export const computeTotalFees = (
-  positions: PortfolioPosition[],
-  takerRate: number,
-): number => {
-  let total = 0;
-  for (const pos of positions) {
-    const exitNotional = pos.currentPrice * pos.quantity;
-    const estimatedExitFee = exitNotional * takerRate;
-    total += entryFeesOf(pos, takerRate) + estimatedExitFee;
-  }
-  return total;
-};
+export const computeTotalFees = (positions: PortfolioPosition[], takerRate: number): number =>
+  sumOf(positions, (pos) => feesOfClosingAt(pos, pos.currentPrice, takerRate));
 
 export const computeTotalFunding = (positions: PortfolioPosition[]): number =>
-  positions.reduce((total, { accumulatedFunding }) => total + (accumulatedFunding ?? 0), 0);
+  sumOf(positions, ({ accumulatedFunding }) => accumulatedFunding ?? 0);
 
 export const computeEffectiveCapital = (wallet: {
   initialBalance: number;

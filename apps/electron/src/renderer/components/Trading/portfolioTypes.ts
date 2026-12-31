@@ -1,5 +1,4 @@
 import type { PositionSide, MarketType } from '@marketmind/types';
-import type { ReactNode } from 'react';
 
 export interface PortfolioPosition {
   symbol: string;
@@ -15,8 +14,6 @@ export interface PortfolioPosition {
   openedAt: Date;
   id: string;
   status: 'open' | 'pending';
-  limitEntryPrice?: number;
-  expiresAt?: Date;
   marketType?: MarketType;
   isAutoTrade?: boolean;
   count: number;
@@ -25,9 +22,3 @@ export interface PortfolioPosition {
   notionalWithUnknownEntryFee?: number;
   accumulatedFunding?: number;
 }
-
-export interface PortfolioProps {
-  headerContent?: ReactNode;
-}
-
-export type NavigateToSymbol = (symbol: string, marketType?: MarketType) => void;
