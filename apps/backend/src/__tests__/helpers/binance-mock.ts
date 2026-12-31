@@ -1,11 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
 
-
-
-
-
-
-
 export const createFuturesOrderUpdateEvent = (options: {
   symbol?: string;
   orderId?: number;
@@ -141,7 +135,6 @@ export const createFuturesConfigUpdateEvent = (options: {
     },
   } : {}),
 });
-
 
 export const createFuturesAlgoUpdateEvent = (options: {
   symbol?: string;

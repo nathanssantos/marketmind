@@ -401,8 +401,6 @@ export class PyramidingService {
 
 export const pyramidingService = new PyramidingService();
 
-;
-;
 export {
   calculateWeightedAvgPrice,
   calculateTotalExposure,

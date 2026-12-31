@@ -34,7 +34,6 @@ export {
   calculateDrawdownPercent,
   validateOrderSizePure,
   calculateExposureUtilization,
-  
 } from '@marketmind/risk';
 
 interface DbPositionLike {

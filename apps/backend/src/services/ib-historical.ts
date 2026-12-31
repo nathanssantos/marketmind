@@ -12,8 +12,6 @@ import type { SmartBackfillResult } from './binance-historical';
 
 let sharedConnectionManager: IBConnectionManager | null = null;
 
-
-
 const getIBDuration = (interval: string): string =>
   (IB_OPTIMAL_DURATION as Record<string, string>)[interval] ?? '1 M';
 

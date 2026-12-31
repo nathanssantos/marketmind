@@ -36,6 +36,5 @@ const NATIVE_EVALUATORS: Record<string, NativeEvaluator> = {
   liquidityLevels: renderOnly,
 };
 
-
 export const getNativeEvaluator = (scriptId: string): NativeEvaluator | undefined =>
   NATIVE_EVALUATORS[scriptId];

@@ -6,14 +6,10 @@ export interface FeeParams {
   vipLevel?: number;
 }
 
-
-
-
 export type FeeOrderType = 'MAKER' | 'TAKER';
 
 export interface MarketFees {
   maker: number;
   taker: number;
 }
-
 

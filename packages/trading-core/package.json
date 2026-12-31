@@ -22,6 +22,7 @@
     "dev": "tsc --watch --preserveWatchOutput"
   },
   "dependencies": {
+    "@marketmind/fibonacci": "workspace:*",
     "@marketmind/types": "workspace:*",
     "zod": "^4.6.5"
   },

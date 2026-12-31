@@ -62,5 +62,3 @@ export interface ActiveWatcher {
   marketType?: MarketType;
 }
 
-
-

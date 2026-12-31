@@ -1,5 +1,3 @@
-
-
 export const POPULAR_FUNDING_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT'];
 
 export const TOOLTIP_STYLE = {

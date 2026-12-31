@@ -1,4 +1,3 @@
-
 import type { BacktestTrade } from '@marketmind/types';
 
 export interface MonteCarloConfig {

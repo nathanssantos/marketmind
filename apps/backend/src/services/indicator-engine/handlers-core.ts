@@ -17,7 +17,7 @@ import {
   calculateStochRSI,
   calculateTEMA,
   findPivotPoints,
-} from '../../lib/indicators';
+} from '@marketmind/trading-core';
 
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { toNumber } from './types';

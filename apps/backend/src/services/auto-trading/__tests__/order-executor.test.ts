@@ -109,8 +109,8 @@ vi.mock('../../../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-vi.mock('../../../lib/indicators', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../lib/indicators')>();
+vi.mock('@marketmind/trading-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@marketmind/trading-core')>();
   return {
     ...actual,
     calculateFibonacciProjection: vi.fn(),
@@ -258,7 +258,7 @@ vi.mock('../validation/filter-validator', () => {
 });
 
 import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-executor';
-import { calculateFibonacciProjection } from '../../../lib/indicators';
+import { calculateFibonacciProjection } from '@marketmind/trading-core';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { tradeExecutions, type AutoTradingConfig } from '../../../db/schema';

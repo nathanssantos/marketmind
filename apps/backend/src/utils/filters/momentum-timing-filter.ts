@@ -2,7 +2,7 @@ import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, MomentumTimingResult, PositionSide, SetupMomentumType } from '@marketmind/types';
 import { getStrategyMomentumType } from './strategy-filter-types';
 
-export type { MomentumTimingResult,  };
+export type { MomentumTimingResult };
 
 export const MOMENTUM_TIMING_FILTER = {
   RSI_PERIOD: 14,

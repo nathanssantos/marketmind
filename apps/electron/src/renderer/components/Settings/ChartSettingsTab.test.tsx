@@ -377,7 +377,6 @@ describe('ChartSettingsTab', () => {
         expect(toggle).toBeDefined();
     });
 
-
     it('renders color palette section with all palettes', () => {
         renderWithChakra(
             <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />

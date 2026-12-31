@@ -4,7 +4,6 @@ export interface FibonacciLevelData {
   label: string;
 }
 
-
 export interface SwingPointWithIndex {
   price: number;
   index: number;
@@ -18,7 +17,4 @@ export interface FibonacciProjectionResult {
   direction: 'up' | 'down';
   range: number;
 }
-
-
-
 

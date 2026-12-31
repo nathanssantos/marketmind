@@ -11,7 +11,6 @@ describe('uiStore', () => {
     });
   });
 
-
   describe('activeWalletId', () => {
     it('should initialize with null', () => {
       const state = useUIStore.getState();

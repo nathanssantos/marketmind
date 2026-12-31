@@ -41,9 +41,6 @@ export const CURRENCY_SYMBOLS: Record<WalletCurrency, string> = {
 
 export const DEFAULT_CURRENCY: WalletCurrency = 'USDT';
 
-
-
-
 export interface Order {
   symbol: string;
   orderId: string;
@@ -155,7 +152,4 @@ interface WalletPerformancePoint {
   pnl: number;
   pnlPercent: number;
 }
-
-
-
 

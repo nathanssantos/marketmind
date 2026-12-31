@@ -1,6 +1,6 @@
 import type { BaseFilterResult, Kline, PositionSide } from '@marketmind/types';
 import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
-import { calculateFVG } from '../../lib/indicators/fvg';
+import { calculateFVG } from '@marketmind/trading-core';
 
 const MIN_KLINES_REQUIRED = 4;
 const GAP_LOOKBACK_KLINES = 500;

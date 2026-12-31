@@ -22,4 +22,3 @@ export const createPlatformAdapter = async (): Promise<PlatformAdapter> => {
   return cachedAdapter;
 };
 
-

@@ -49,7 +49,6 @@ const createHighVolumeLastKline = (count: number, volumeMultiplier: number): Kli
 const buildRisingObvArray = (length: number): (number | null)[] =>
   Array.from({ length }, (_, i) => 1000 + i * 100);
 
-
 describe('Volume Filter', () => {
   beforeEach(() => {
     vi.clearAllMocks();

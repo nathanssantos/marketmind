@@ -1,16 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
 export interface BinanceKline {
   openTime: number;
   open: string;
@@ -24,6 +11,4 @@ export interface BinanceKline {
   takerBuyBaseAssetVolume: string;
   takerBuyQuoteAssetVolume: string;
 }
-
-
 

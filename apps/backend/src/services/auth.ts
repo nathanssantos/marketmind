@@ -267,7 +267,6 @@ export const getUserAvatar = async (userId: string) => {
   return { data: row.data, mimeType: row.mimeType };
 };
 
-
 export const cleanupExpiredTokensAndSessions = async () => {
   const now = new Date();
 

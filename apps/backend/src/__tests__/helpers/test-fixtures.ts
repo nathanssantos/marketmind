@@ -79,8 +79,6 @@ export interface CreateActiveWatcherOptions {
   isManual?: boolean;
 }
 
-
-
 export interface CreateOrderOptions {
   userId: string;
   walletId: string;
@@ -412,8 +410,6 @@ export const createTestActiveWatcher = async (options: CreateActiveWatcherOption
 
   return watcher;
 };
-
-
 
 export const createTestAutoTradingConfig = async (options: CreateAutoTradingConfigOptions): Promise<AutoTradingConfig> => {
   const db = getTestDatabase();

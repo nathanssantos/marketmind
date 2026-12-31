@@ -142,8 +142,6 @@ describe('CooldownService', () => {
     });
   });
 
-
-
   describe('cleanupExpired', () => {
     it('should delete expired cooldowns', async () => {
       const mockDelete = vi.fn().mockReturnValue({

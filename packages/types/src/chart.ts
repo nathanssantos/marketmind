@@ -1,6 +1,5 @@
 export type ChartType = 'kline' | 'line';
 
-
 export interface ChartColors {
   bullish: string;
   bearish: string;

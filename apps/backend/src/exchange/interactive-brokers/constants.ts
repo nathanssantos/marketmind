@@ -90,7 +90,6 @@ export const IB_OPTIMAL_DURATION = {
   '1w': '5 Y',
 } as const;
 
-
 export const US_STOCK_MARKET_HOURS: MarketHours = {
   timezone: 'America/New_York',
   is24h: false,
@@ -155,7 +154,6 @@ export const NYSE_EARLY_CLOSES = new Map([
   ...NYSE_EARLY_CLOSES_2025,
   ...NYSE_EARLY_CLOSES_2026,
 ]);
-
 
 export const IB_MARGIN_REQUIREMENTS = {
   INITIAL_MARGIN_LONG: 0.5,

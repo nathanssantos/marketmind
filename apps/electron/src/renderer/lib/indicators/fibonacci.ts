@@ -4,9 +4,6 @@ import {
   calculateFibonacciRetracement as fibCalcRetracement,
 } from '@marketmind/fibonacci';
 
-;
-
-
 interface FibonacciLevel {
   level: number;
   price: number;

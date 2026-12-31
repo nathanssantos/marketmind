@@ -1,9 +1,9 @@
-import type { ComputedIndicator, Kline } from '@marketmind/types';
+import { calculateFibonacciRetracement } from '@marketmind/fibonacci';
+import type { ComputedIndicator, FairValueGap, Kline } from '@marketmind/types';
 
 import {
   calculateDeltaVolume,
   calculateElderRay,
-  calculateFibonacciRetracement,
   calculateFloorPivotSeries,
   calculateFVG,
   calculateGaps,
@@ -14,8 +14,7 @@ import {
   calculateSwingPoints,
   calculateUltimateOscillator,
   calculateVortex,
-  type FairValueGap,
-} from '../../lib/indicators';
+} from '@marketmind/trading-core';
 
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { calculateHighest, calculateLowest } from './indicator-utils';

@@ -98,7 +98,6 @@ function AppContent(): ReactElement {
     [indicatorInstances],
   );
 
-
   const {
     allKlines: paginatedKlines,
     refetch: refetchKlines,

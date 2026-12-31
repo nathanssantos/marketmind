@@ -129,11 +129,6 @@ export interface FuturesLeverage {
   symbol: string;
 }
 
-
-
-
-
-
 export const FUTURES_DEFAULTS = {
   LEVERAGE: 1,
   MARGIN_TYPE: 'ISOLATED' as MarginType,

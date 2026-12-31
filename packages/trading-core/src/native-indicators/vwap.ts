@@ -16,7 +16,6 @@ const getUTCWeekKey = (ts: number): number => {
   return Math.floor((utcMs - day * MS_PER_DAY) / (7 * MS_PER_DAY));
 };
 
-
 const accumulateVWAP = (
   kline: Kline,
   state: { tpv: number; vol: number },
@@ -52,7 +51,6 @@ const calculatePeriodicVWAP = (
 
   return vwap;
 };
-
 
 export const calculateIntradayVWAP = (klines: Kline[]): number[] =>
   calculatePeriodicVWAP(klines, getUTCDayKey);

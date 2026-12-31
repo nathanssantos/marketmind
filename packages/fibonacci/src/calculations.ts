@@ -21,7 +21,6 @@ export const calculateFibonacciRetracement = (
   });
 };
 
-
 export const calculateProjectionLevels = (
   swingLow: SwingPointWithIndex,
   swingHigh: SwingPointWithIndex,

@@ -14,5 +14,3 @@ beforeEach(() => {
 afterEach(() => {
 });
 
-export { };
-

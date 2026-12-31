@@ -3,7 +3,6 @@ import { SecType } from '@stoqey/ib';
 import { IB_ORDER_TYPES, IB_ORDER_ACTIONS, IB_TIME_IN_FORCE } from './constants';
 import type { IBOrderParams, IBStockContract } from './types';
 
-
 export interface CreateTrailingStopParams {
   symbol: string;
   side: PositionSide;

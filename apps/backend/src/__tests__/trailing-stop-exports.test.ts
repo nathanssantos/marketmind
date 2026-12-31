@@ -5,7 +5,7 @@ const { mockComputeTrailingStopCore } = vi.hoisted(() => ({
   mockComputeTrailingStopCore: vi.fn(),
 }));
 
-vi.mock('../lib/indicators', () => ({
+vi.mock('@marketmind/trading-core', () => ({
   calculateATR: vi.fn(() => []),
   calculateSwingPoints: vi.fn(() => ({ swingPoints: [] })),
 }));

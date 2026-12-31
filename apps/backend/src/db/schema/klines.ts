@@ -72,6 +72,5 @@ export type NewKline = typeof klines.$inferInsert;
 export type PairMaintenanceLog = typeof pairMaintenanceLog.$inferSelect;
 export type NewPairMaintenanceLog = typeof pairMaintenanceLog.$inferInsert;
 
-
 export type PriceCache = typeof priceCache.$inferSelect;
 export type NewPriceCache = typeof priceCache.$inferInsert;

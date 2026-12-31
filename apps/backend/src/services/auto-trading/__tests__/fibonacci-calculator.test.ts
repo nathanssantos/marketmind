@@ -11,7 +11,7 @@ vi.mock('../../../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-vi.mock('../../../lib/indicators', () => ({
+vi.mock('@marketmind/trading-core', () => ({
   calculateFibonacciProjection: vi.fn(),
   calculateTimeframeLookback: vi.fn(),
 }));
@@ -41,7 +41,7 @@ import {
   getAdxBasedFibonacciLevel,
   calculateFibonacciTakeProfit,
 } from '../validation/fibonacci-calculator';
-import { calculateFibonacciProjection, calculateTimeframeLookback } from '../../../lib/indicators';
+import { calculateFibonacciProjection, calculateTimeframeLookback } from '@marketmind/trading-core';
 
 const mockedCalculateFibonacciProjection = vi.mocked(calculateFibonacciProjection);
 const mockedCalculateTimeframeLookback = vi.mocked(calculateTimeframeLookback);

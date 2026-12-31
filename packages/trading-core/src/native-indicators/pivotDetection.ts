@@ -4,12 +4,6 @@ import { getKlineHigh, getKlineLow } from '@marketmind/types';
 const DEFAULT_PIVOT_LOOKBACK = 5;
 const DEFAULT_PIVOT_LOOKAHEAD = 2;
 
-
-
-
-
-
-
 const findPivotHighs = (
   klines: Kline[],
   lookback: number = DEFAULT_PIVOT_LOOKBACK,
@@ -120,7 +114,3 @@ export const findPivotPoints = (
 
   return [...highs, ...lows].sort((a, b) => a.index - b.index);
 };
-
-
-
-

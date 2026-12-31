@@ -7,7 +7,7 @@ import {
   type FundingRateData,
   type LiquidationData,
   type OpenInterestData,
-} from '../../lib/indicators';
+} from '@marketmind/trading-core';
 
 import { getBinanceFuturesDataService } from '../binance-futures-data';
 import { getBTCDominanceDataService } from '../btc-dominance-data';

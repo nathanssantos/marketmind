@@ -1,4 +1,3 @@
-
 import type { BacktestConfig, BacktestResult } from '@marketmind/types';
 
 export interface ParameterRange {

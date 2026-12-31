@@ -71,7 +71,6 @@ export const getInitialState = (profile: TradingProfile | null): ProfileEditorSt
   };
 };
 
-
 export const toggleSetup = (currentSetups: string[], setupId: string): string[] => {
   return currentSetups.includes(setupId)
     ? currentSetups.filter((id) => id !== setupId)
@@ -111,5 +110,4 @@ export const buildUpdateInput = (state: ProfileEditorState): UpdateTradingProfil
     ...(nulledOverrides as Partial<ProfileConfigOverrides>),
   };
 };
-
 

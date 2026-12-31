@@ -1,4 +1,3 @@
-
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { wallets, type Wallet } from '../db/schema';

@@ -62,8 +62,6 @@ const startWatcher = async (wallet: Wallet): Promise<void> => {
 const storedWatchersOf = async (walletId: string) =>
   getTestDatabase().select().from(activeWatchers).where(eq(activeWatchers.walletId, walletId));
 
-
-
 const makeUndeletable = async (wallet: Wallet, otherWallet: Wallet): Promise<void> => {
   await recordExitOrder({
     wallet,

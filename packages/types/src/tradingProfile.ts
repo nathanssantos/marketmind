@@ -145,7 +145,6 @@ export interface UpdateTradingProfileInput extends Partial<ProfileConfigOverride
   isDefault?: boolean;
 }
 
-
 export const PROFILE_CONFIG_KEYS: (keyof ProfileConfigOverrides)[] = [
   'tradingMode', 'directionMode', 'positionSizePercent',
   'useTrendFilter', 'useAdxFilter', 'useChoppinessFilter', 'useVwapFilter',

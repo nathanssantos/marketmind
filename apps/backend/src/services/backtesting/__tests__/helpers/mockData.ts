@@ -81,7 +81,6 @@ export function generateTrendingKlines(
   return klines;
 }
 
-
 function getIntervalMs(interval: string): number {
   const value = parseInt(interval);
   const unit = interval.replace(/[0-9]/g, '');

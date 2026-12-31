@@ -18,7 +18,6 @@ export interface DirectionalTrailingConfig {
   stopOffsetPercent?: number;
 }
 
-
 export interface BacktestTradeSetup {
   id: string;
   symbol: string;
@@ -69,10 +68,6 @@ export interface TrailingSimulationResult {
     totalBarsInTrade: number;
   };
 }
-
-
-
-
 
 export interface BacktestProgress {
   currentCombination: number;

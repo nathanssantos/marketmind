@@ -6,8 +6,6 @@ export interface Kline extends Omit<BinanceKline, 'quoteAssetVolume' | 'takerBuy
   takerBuyQuoteVolume: string;
 }
 
-
-
 export type TimeInterval =
   | '1s'
   | '1m'

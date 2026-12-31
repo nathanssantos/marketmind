@@ -23,8 +23,6 @@ type SetupCancellationReason =
   | 'retest-failed'
   | 'manual';
 
-
-
 export type ExitReason =
   | 'TRAILING_STOP'
   | 'TAKE_PROFIT'
@@ -82,8 +80,6 @@ export interface PivotPoint {
   price: number;
   type: 'high' | 'low';
 }
-
-
 
 export interface VolumeCluster {
   price: number;

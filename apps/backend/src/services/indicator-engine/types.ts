@@ -4,7 +4,7 @@ import type {
   Kline,
 } from '@marketmind/types';
 
-import type { FundingRateData, LiquidationData, OpenInterestData } from '../../lib/indicators';
+import type { FundingRateData, LiquidationData, OpenInterestData } from '@marketmind/trading-core';
 
 export interface CryptoData {
   fundingRate: FundingRateData[];
@@ -39,7 +39,6 @@ type CryptoIndicatorHandler = (
   cryptoData: CryptoData,
 ) => ComputedIndicator | null;
 
-
 export const MAX_CACHE_SIZE = 100;
 export const MAX_SINGLE_CACHE_SIZE = 500;
 export const MAX_CRYPTO_CACHE_SIZE = 50;
@@ -53,6 +52,5 @@ export type IndicatorHandlerMap = Record<
   IndicatorType,
   IndicatorComputeHandler
 >;
-
 
 export type CryptoHandlerMap = Partial<Record<IndicatorType, CryptoIndicatorHandler>>;

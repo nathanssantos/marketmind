@@ -35,8 +35,6 @@ const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'FUNDING_RATE', name: 'Funding Rate', category: 'crypto', defaultParams: {}, requiresKlines: false, assetClassRestriction: 'CRYPTO' },
 ];
 
-
-
 export const getIndicatorCatalog = (assetClass?: 'CRYPTO' | 'STOCKS'): IndicatorMeta[] => {
   if (!assetClass) return INDICATOR_CATALOG;
   return INDICATOR_CATALOG.filter(

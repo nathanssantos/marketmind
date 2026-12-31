@@ -415,7 +415,6 @@ describe('CanvasManager', () => {
     });
   });
 
-
   describe('clear and resize', () => {
     it('should clear canvas', () => {
       manager.clear();

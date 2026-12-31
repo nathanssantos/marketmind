@@ -1,4 +1,3 @@
-
 export type IndicatorType =
   | 'sma'
   | 'ema'
@@ -73,54 +72,7 @@ export interface ComputedIndicator {
 
 export type ComputedIndicators = Record<string, ComputedIndicator>;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import type { SetupVolumeType, SetupStrategyType, SetupMomentumType } from './filters';
 
 export type { SetupVolumeType, SetupStrategyType, SetupMomentumType };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

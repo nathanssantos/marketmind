@@ -1,4 +1,3 @@
-
 export interface AdvancedControlsConfig {
   rightMargin: number;
   volumeHeightRatio: number;
@@ -16,5 +15,4 @@ export interface AdvancedControlsConfig {
   paddingLeft: number;
   paddingRight: number;
 }
-
 

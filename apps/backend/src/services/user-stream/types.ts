@@ -129,11 +129,6 @@ export interface FuturesConditionalOrderReject {
   };
 }
 
-
-
-
-
-
 export interface SpotExecutionReport {
   e: 'executionReport';
   E: number;
@@ -183,9 +178,6 @@ export interface SpotBalanceUpdate {
   d: string;
   T: number;
 }
-
-
-
 
 export type ProtectionResize = 'ON_ANY_CHANGE' | 'ON_QUANTITY_CHANGE' | 'NEVER';
 

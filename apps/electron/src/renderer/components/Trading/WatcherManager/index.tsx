@@ -386,6 +386,3 @@ export const WatcherManager = () => {
   );
 };
 
-;
-;
-;

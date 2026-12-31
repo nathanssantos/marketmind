@@ -30,36 +30,6 @@ export const calculateTimeframeLookback = (interval: TimeInterval): number => {
   return Math.max(MIN_LOOKBACK_CANDLES, Math.min(MAX_LOOKBACK_CANDLES, calculatedLookback));
 };
 
-export {
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  calculateFibonacciRetracement,
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  type FibonacciProjectionResult,
-} from '@marketmind/fibonacci';
-
-
-
-
-
 export const calculateFibonacciProjection = (
   klines: Kline[],
   currentIndex: number,

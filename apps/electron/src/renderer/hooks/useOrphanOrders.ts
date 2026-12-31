@@ -9,7 +9,6 @@ import {
 
 const ORPHAN_POLLING_MS = 10_000;
 
-
 export const useOrphanOrders = (
   walletId: string,
   backendExecutions: ExecutionWithOrderIds[],

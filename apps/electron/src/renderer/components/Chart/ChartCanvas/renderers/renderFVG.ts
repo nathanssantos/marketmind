@@ -1,4 +1,4 @@
-import { calculateFVG } from '@renderer/lib/indicators/fvg';
+import { calculateFVG } from '@marketmind/trading-core';
 import { INDICATOR_COLORS } from '@shared/constants';
 import { drawZoneArea } from './drawZoneArea';
 import type { GenericRenderer } from './types';

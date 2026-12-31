@@ -1,6 +1,6 @@
 import { candleColumnsOf } from '@marketmind/trading-core';
 import type { Kline } from '@marketmind/types';
-import { calculateLiquidityLevels, type LiquidityLevel } from '@renderer/lib/indicators/liquidityLevels';
+import { calculateLiquidityLevels, type LiquidityLevel } from '@marketmind/trading-core';
 import { CHART_CONFIG, INDICATOR_COLORS } from '@shared/constants';
 import type { GenericRenderer } from './types';
 

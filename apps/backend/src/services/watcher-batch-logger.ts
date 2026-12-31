@@ -30,19 +30,25 @@ import {
 } from './watcher-batch-formatters';
 
 export {
-    MaintenanceLogBuffer,
-    RotationLogBuffer, StartupLogBuffer, WatcherLogBuffer, type BatchResult, type CorruptionFixEntry,    type MaintenanceResult,  type RestoredWatcherInfo, type RotationResult, type SetupLogEntry,  type WatcherResult
+  MaintenanceLogBuffer,
+  RotationLogBuffer,
+  StartupLogBuffer,
+  WatcherLogBuffer,
+  type BatchResult,
+  type CorruptionFixEntry,
+  type MaintenanceResult,
+  type RestoredWatcherInfo,
+  type RotationResult,
+  type SetupLogEntry,
+  type WatcherResult,
 };
 
 export {
-    formatBatchResults,
-    formatDetailedLogs,
-    formatMaintenanceResults,
-    
-    
-    
-    formatRotationNoChanges,
-    formatRotationResults,
+  formatBatchResults,
+  formatDetailedLogs,
+  formatMaintenanceResults,
+  formatRotationNoChanges,
+  formatRotationResults,
 } from './watcher-batch-formatters';
 
 const STATUS = {

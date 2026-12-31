@@ -1,41 +1,13 @@
-;
+export { getDailyIncomeSum } from './dailyAggregate';
 
-;
+export { synthesizePaperClose } from './synthesizePaperClose';
 
-export {
-  getDailyIncomeSum,
-  
-  
-  
-  
-  
-} from './dailyAggregate';
+export { syncWalletIncome, runIncomeSyncOnce, startIncomeSync } from './syncFromBinance';
 
-export {
-  synthesizePaperClose,
-  
-} from './synthesizePaperClose';
+export { emitPositionClose } from './emitPositionClose';
 
-;
+export { computeMaxDrawdown } from './maxDrawdown';
 
-export {
-  syncWalletIncome,
-  
-  runIncomeSyncOnce,
-  startIncomeSync,
-  
-  
-  
-  
-} from './syncFromBinance';
-
-export {
-  emitPositionClose,
-  
-} from './emitPositionClose';
-
-export {  computeMaxDrawdown,  } from './maxDrawdown';
-
-export { listUnrecordedResults,  totalOf,  } from './unrecordedResults';
+export { listUnrecordedResults, totalOf } from './unrecordedResults';
 
 export { getWalletDrawdownPercent, readEquitySteps } from './walletDrawdown';

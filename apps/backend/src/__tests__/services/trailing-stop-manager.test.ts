@@ -37,7 +37,7 @@ const {
 
 vi.stubGlobal('fetch', mockFetch);
 
-vi.mock('../../lib/indicators', () => ({
+vi.mock('@marketmind/trading-core', () => ({
   calculateATR: vi.fn(() => [1.5, 1.6, 1.7]),
   calculateSwingPoints: vi.fn(() => ({
     swingPoints: [
@@ -642,7 +642,6 @@ describe('TrailingStopService - Manager Methods', () => {
         side: 'LONG',
         openedAt: new Date(Date.now() - 86400000),
       });
-
 
       const klineRows = makeKlineRows(30, Date.now() - 86400000 - 3600000);
       mockDbQuery.klines.findMany.mockResolvedValue(klineRows);

@@ -28,8 +28,6 @@ export interface SwingPointsResult {
   swingPoints: SwingPoint[];
 }
 
-
-
 const isFractalHigh = (
   klines: Kline[],
   index: number,
@@ -130,12 +128,6 @@ const findAllFractalLows = (
   return fractals;
 };
 
-
-
-
-
-
-
 export const calculateSwingPoints = (
   klines: Kline[],
   lookback: number = DEFAULT_SWING_LOOKBACK,
@@ -195,7 +187,6 @@ export const calculateSwingPoints = (
 
   return { swingHighs, swingLows, swingPoints };
 };
-
 
 export const findAdaptiveFractalHigh = (
   klines: Kline[],

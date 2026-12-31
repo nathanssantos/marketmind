@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrailingStopOptimizationConfig } from '@marketmind/types';
 
-vi.mock('../../lib/indicators', () => ({
+vi.mock('@marketmind/trading-core', () => ({
   calculateATR: vi.fn(() => []),
   calculateSwingPoints: vi.fn(() => ({ swingPoints: [] })),
 }));

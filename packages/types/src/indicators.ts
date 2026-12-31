@@ -1,4 +1,3 @@
-
 // --- Indicator constants (formerly in indicator-constants.ts) ---
 
 export const INDICATOR_PERIODS = {
@@ -39,33 +38,6 @@ export const FILTER_THRESHOLDS = {
   VERY_HIGH_VOLATILITY_ATR: 4.0,
 } as const;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- fvg.ts ---
 
 export interface FairValueGap {
@@ -82,69 +54,4 @@ export interface FVGResult {
   bullishFVG: (FairValueGap | null)[];
   bearishFVG: (FairValueGap | null)[];
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

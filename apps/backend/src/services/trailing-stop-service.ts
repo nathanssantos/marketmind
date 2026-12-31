@@ -1,4 +1,4 @@
-import { calculateSwingPoints } from '../lib/indicators';
+import { calculateSwingPoints } from '@marketmind/trading-core';
 import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
 import {

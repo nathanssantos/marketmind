@@ -1,11 +1,6 @@
-export { createLogger,     } from './logger';
+export { createLogger } from './logger';
 
-export {
-  
-  colorize,
-  stripAnsi,
-  type ColorName,
-} from './formatters';
+export { colorize, stripAnsi, type ColorName } from './formatters';
 
 export {
   WatcherLogBuffer,
@@ -19,14 +14,12 @@ export {
   type TradeExecutionEntry,
   type ValidationCheck,
   type SetupValidationEntry,
-  
   type WatcherResult,
   type BatchResult,
   type RestoredWatcherInfo,
   type GapFillEntry,
   type CorruptionFixEntry,
   type MaintenanceResult,
-  
   type RotationResult,
   type OHLCMismatchEntry,
   type ReconnectionValidationResult,

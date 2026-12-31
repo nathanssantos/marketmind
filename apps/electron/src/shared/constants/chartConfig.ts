@@ -38,7 +38,6 @@ export const CHART_CONFIG = {
   EVENT_ROW_HEIGHT: 12,
 } as const;
 
-
 export const PANEL_RENDER_ORDER = [
   'rsi',
   'rsi14',
@@ -65,7 +64,6 @@ export const PANEL_RENDER_ORDER = [
 
 export type PanelId = (typeof PANEL_RENDER_ORDER)[number];
 
-
 export const LINE_WIDTHS = {
   HAIRLINE: 0.5,
   THIN: 1,
@@ -88,13 +86,11 @@ export const INDICATOR_LINE_WIDTHS = {
   OBV_SMA: LINE_WIDTHS.THIN,
 } as const;
 
-
 export const OSCILLATOR_CONFIG = {
   LINE_WIDTH: INDICATOR_LINE_WIDTHS.PANEL,
   BAR_WIDTH_RATIO: 0.6,
   ZONE_LINE_DASH: [2, 2] as readonly number[],
 } as const;
-
 
 export const GRID_ORDER_CONFIG = {
   PREVIEW_LINE_WIDTH: 1,

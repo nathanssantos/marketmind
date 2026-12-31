@@ -16,9 +16,6 @@ import {
 } from './auto-trading/index';
 import { createStrategyLibrary } from './pine/strategy-library';
 
-
-;
-
 export class AutoTradingScheduler {
   private cacheManager: CacheManager;
   private btcStreamManager: BtcStreamManager;

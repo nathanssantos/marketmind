@@ -2,7 +2,7 @@ import type {
   FundingRateData,
   OpenInterestData,
   LiquidationData,
-} from '../lib/indicators';
+} from '@marketmind/trading-core';
 import type { FuturesSymbolInfo, FuturesContractType } from '@marketmind/types';
 import { WEBSOCKET_CONFIG } from '../constants';
 import { withRetryFetch } from '../utils/retry';

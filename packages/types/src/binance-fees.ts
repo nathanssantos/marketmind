@@ -53,8 +53,6 @@ const BINANCE_FUTURES_VIP_LEVELS = [
   { level: 9, maker: 0, taker: 0.00017 },
 ] as const;
 
-
-
 /**
  * Reverse-lookup VIP level from observed Futures commission rates.
  * Tolerance is 1e-6 (one ten-thousandth of a basis point) to absorb

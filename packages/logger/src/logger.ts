@@ -120,4 +120,3 @@ export const createLogger = (prefix: string, options: LoggerOptions = {}): Logge
 };
 
 
-;

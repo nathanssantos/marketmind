@@ -48,9 +48,6 @@ export interface IBOrderParams {
   transmit?: boolean;
 }
 
-
-
-
 export interface IBAccountSummary {
   netLiquidation: number;
   buyingPower: number;
@@ -69,8 +66,6 @@ export interface IBAccountSummary {
   fullAvailableFunds: number;
   fullExcessLiquidity: number;
 }
-
-
 
 export type ShortDifficulty = 'easy' | 'hard' | 'unavailable';
 
@@ -112,8 +107,6 @@ export interface MarginValidationResult {
   canTrade: boolean;
 }
 
-
-
 export interface MarketSession {
   name: string;
   open: string;
@@ -128,9 +121,6 @@ export interface MarketCalendar {
   earlyCloses: Map<string, string>;
 }
 
-
-
-
 export interface IBSymbolSearchResult {
   conId: number;
   symbol: string;
@@ -140,7 +130,6 @@ export interface IBSymbolSearchResult {
   derivativeSecTypes?: string[];
   description?: string;
 }
-
 
 export interface IBPriceData {
   symbol: string;

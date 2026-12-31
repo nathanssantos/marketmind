@@ -17,7 +17,6 @@ export interface InsertIncomeEventInput {
   incomeTime: Date;
 }
 
-
 const INSERT_CHUNK_SIZE = 500;
 
 export type IncomeEventsWriter = Pick<typeof db, 'insert'>;

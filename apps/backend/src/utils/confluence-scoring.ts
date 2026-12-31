@@ -21,7 +21,7 @@ export const CONFLUENCE_CONFIG = {
   ALIGNMENT_BONUS: 10,
 } as const;
 
-export type { ConfluenceResult,  FilterResults,  };
+export type { ConfluenceResult, FilterResults };
 
 const getRecommendation = (scorePercent: number): RecommendationLevel => {
   if (scorePercent >= 80) return 'STRONG_ENTRY';

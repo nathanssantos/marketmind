@@ -3,8 +3,6 @@ import chalk from 'chalk';
 import * as fs from 'fs';
 import { BUILTIN_STRATEGIES_DIR } from '../../utils/runtime-dirs';
 
-
-
 export class ValidationError extends Error {
   constructor(message: string) {
     super(message);

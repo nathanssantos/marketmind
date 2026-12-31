@@ -1,4 +1,2 @@
 export { BinanceExchangeProvider } from './provider';
-;
-;
 

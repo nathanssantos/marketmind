@@ -24,11 +24,9 @@ export type IncomeType = (typeof INCOME_TYPES)[number];
 
 export const PNL_CONTRIBUTING_TYPES = ['REALIZED_PNL', 'COMMISSION', 'FUNDING_FEE'] as const;
 
-
 const INCOME_SOURCES = ['binance', 'paper', 'manual'] as const;
 
 export type IncomeSource = (typeof INCOME_SOURCES)[number];
-
 
 const TRANSFER_REASONS = [
   'DEPOSIT',

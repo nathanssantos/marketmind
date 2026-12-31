@@ -5,7 +5,7 @@ import {
   calculateChoppiness,
   calculateCMF,
   calculateVolumeRatio,
-} from '../../lib/indicators';
+} from '@marketmind/trading-core';
 
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import type { ScreenerExtraData, ScreenerTickerData } from './types';
@@ -181,9 +181,7 @@ export const SCREENER_KLINE_EVALUATORS: Partial<Record<ScreenerIndicatorId, Scre
   },
 
   CHOPPINESS: async (klines, params) => {
-    const values = calculateChoppiness(klines, params['period'] ?? 14);
-    const lastValid = values.length > 0 ? values[values.length - 1] : null;
-    return lastValid !== undefined && lastValid !== null && !isNaN(lastValid) ? lastValid : null;
+    return calculateChoppiness(klines, params['period'] ?? 14).values.at(-1) ?? null;
   },
 
   TSI: async (klines) => {

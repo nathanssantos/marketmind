@@ -1,7 +1,6 @@
 import type { TimeInterval } from '@marketmind/types';
 import type { SelectOption } from '@renderer/components/ui';
 
-
 const SCANNER_TIMEFRAME_OPTIONS: { value: TimeInterval; label: string }[] = [
   { value: '15m', label: '15m' },
   { value: '30m', label: '30m' },

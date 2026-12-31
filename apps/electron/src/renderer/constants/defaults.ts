@@ -2,7 +2,6 @@ import { INTERVAL_MS } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants/chartConfig';
 import type { AdvancedControlsConfig } from '../components/Chart/AdvancedControls';
 
-;
 export const INTERVAL_MS_MAP = INTERVAL_MS;
 
 export const DEFAULT_TIMEFRAME = '1h' as const;

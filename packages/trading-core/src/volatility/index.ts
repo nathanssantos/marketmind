@@ -5,6 +5,5 @@ export {
   isHighVolatility,
   isExtremeVolatility,
   getVolatilityReductionFactor,
-  
 } from './profile';
-export { resolveTrailingDistances,   } from './trailing-distances';
+export { resolveTrailingDistances } from './trailing-distances';

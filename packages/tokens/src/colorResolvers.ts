@@ -257,7 +257,6 @@ const getTradingColors = (colorMode: 'light' | 'dark') => ({
   short: resolve('trading.short', colorMode),
 });
 
-
 export const getPnLColor = (value: number, colorMode: 'light' | 'dark' = 'dark'): string => {
   const colors = getTradingColors(colorMode);
   if (value > 0) return colors.profit;

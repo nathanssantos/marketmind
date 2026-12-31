@@ -19,7 +19,6 @@ export {
   createBinanceFuturesClientForPrices,
   getWalletType,
   isPaperWallet,
-  
 };
 
 export async function setLeverage(
@@ -418,11 +417,8 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
   }
 }
 
-;
 export type {  FuturesAlgoOrder } from '../exchange/futures-client';
 export type { IncomeHistoryRecord } from '../exchange/futures-client';
-;
-;
 
 export {
     cancelAllFuturesAlgoOrders,

@@ -153,22 +153,16 @@ export const EXIT_CALCULATOR_CONFIG = {
   MAX_FIBONACCI_ENTRY_PROGRESS_PERCENT: 100,
 } as const;
 
-
-
-
 export const WEBSOCKET_CONFIG = {
   RECONNECT_DELAY_MS: 5 * TIME_MS.SECOND,
   PING_INTERVAL_MS: 30 * TIME_MS.SECOND,
   FETCH_TIMEOUT_MS: 15 * TIME_MS.SECOND,
 } as const;
 
-
 export const RISK_MANAGER_CONFIG = {
   MAX_EXPOSURE_PERCENT: 100,
   PERCENT_DIVISOR: 100,
 } as const;
-
-
 
 export const AUTO_TRADING_CONFIG = {
   TARGET_COUNT: {
@@ -214,7 +208,6 @@ export const AUTO_TRADING_CONFIG = {
   MIN_SYMBOL_FETCH: 100,
 } as const;
 
-
 export const ORDER_FLOW_DEFAULTS = {
   LARGE_TRADE_MULTIPLIER: 3.5,
   ABSORPTION_VOLUME_THRESHOLD: 2.5,
@@ -223,9 +216,7 @@ export const ORDER_FLOW_DEFAULTS = {
   METRICS_EMIT_INTERVAL_MS: 200,
 } as const;
 
-
 export const STABLECOINS = ['USDT', 'USDC', 'BUSD', 'DAI', 'TUSD'] as const;
-
 
 export const KLINE_CONFIG = {
   ABSOLUTE_MINIMUM: 2_000,
@@ -248,10 +239,6 @@ const TRADE_STATUS = {
 } as const;
 
 export const ACTIVE_TRADE_STATUSES = [TRADE_STATUS.OPEN, TRADE_STATUS.PENDING] as const;
-
-
-
-
 
 export const EXIT_REASON = {
   STOP_LOSS: 'STOP_LOSS',
@@ -291,7 +278,6 @@ export const RISK_ALERT_LEVELS = {
   DANGER: 'danger',
   CRITICAL: 'critical',
 } as const;
-
 
 export type RiskAlertType = (typeof RISK_ALERT_TYPES)[keyof typeof RISK_ALERT_TYPES];
 export type RiskAlertLevel = (typeof RISK_ALERT_LEVELS)[keyof typeof RISK_ALERT_LEVELS];

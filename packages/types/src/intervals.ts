@@ -30,8 +30,6 @@ export const INTERVAL_MS: Record<TimeInterval, number> = {
   '1y': TIME_MS.YEAR,
 };
 
-
-
 export const UI_INTERVALS: TimeInterval[] = [
   '1m',
   '3m',
@@ -104,7 +102,6 @@ export const BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1d',
 ];
 
-
 export const BATCH_BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1m',
   '5m',
@@ -115,7 +112,6 @@ export const BATCH_BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1d',
   '1w',
 ];
-
 
 const DAYS_PER_WEEK = 7;
 const DAYS_FROM_MONDAY_TO_SUNDAY = 6;

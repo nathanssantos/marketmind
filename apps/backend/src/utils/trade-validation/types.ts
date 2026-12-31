@@ -40,8 +40,6 @@ interface FibonacciProjectionData {
   primaryLevel: number;
 }
 
-;
-
 export interface FibonacciResolverInput {
   fibonacciProjection: FibonacciProjectionData | null | undefined;
   entryPrice: number;
@@ -56,7 +54,6 @@ export interface FibonacciResolverResult {
   level: number | null;
   source: 'fibonacci' | 'fallback-1.618' | 'none';
 }
-
 
 interface HistoricalStats {
   winRate: number;

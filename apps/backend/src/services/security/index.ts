@@ -1,19 +1,10 @@
-export {
-  
-  SecurityEvent,
-  logSecurityEvent,
-  extractRequestMetadata,
-  
-} from './audit-logger';
+export { SecurityEvent, logSecurityEvent, extractRequestMetadata } from './audit-logger';
 
 export {
   checkLoginRateLimit,
   recordLoginAttempt,
   checkRegisterRateLimit,
   recordRegisterAttempt,
-  
-  
-  
   checkPasswordResetRateLimit,
   recordPasswordResetAttempt,
   checkEmailVerificationRateLimit,

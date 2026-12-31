@@ -1,13 +1,4 @@
-export type {
-  
-  
-  
-  
-  
-  
-  AdaptiveConditions,
-  
-} from './types';
+export type { AdaptiveConditions } from './types';
 
 export {
   calculateKellyPercentage,
@@ -20,14 +11,9 @@ export {
   calculateFixedPositionSize,
   calculateRiskBasedPositionSize,
   calculateMaxPositionValue,
-  
 } from './simple';
 
-export {
-  calculateVolatilityAdjustment,
-  applyVolatilityAdjustment,
-  
-} from './volatilityAdjusted';
+export { calculateVolatilityAdjustment, applyVolatilityAdjustment } from './volatilityAdjusted';
 
 export { calculateAdaptiveSize } from './adaptive';
 

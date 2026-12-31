@@ -1,20 +1,5 @@
-import type { Kline } from '@marketmind/types';
+import type { FairValueGap, FVGResult, Kline } from '@marketmind/types';
 import { getKlineHigh, getKlineLow } from '@marketmind/types';
-
-export interface FairValueGap {
-  index: number;
-  type: 'bullish' | 'bearish';
-  high: number;
-  low: number;
-  filled: boolean;
-  timestamp: number;
-}
-
-export interface FVGResult {
-  gaps: FairValueGap[];
-  bullishFVG: (FairValueGap | null)[];
-  bearishFVG: (FairValueGap | null)[];
-}
 
 export const calculateFVG = (klines: Kline[]): FVGResult => {
   if (klines.length < 3) return { gaps: [], bullishFVG: [], bearishFVG: [] };

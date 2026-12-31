@@ -1,4 +1,3 @@
-
 import type { Kline, TimeInterval } from '@marketmind/types';
 import chalk from 'chalk';
 import ora from 'ora';

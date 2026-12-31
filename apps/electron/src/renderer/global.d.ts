@@ -10,4 +10,3 @@ declare global {
   var __canvasManagerInstances: Set<CanvasManager> | undefined;
 }
 
-export { };

@@ -164,7 +164,6 @@ export const INDICATOR_COLORS = {
   ORDERBOOK_ASK: 'rgba(239, 83, 80, 1)',
 } as const;
 
-
 export const PANEL_COLORS = {
   BACKGROUND: 'transparent',
   ZONE_FILL: 'rgba(128, 128, 128, 0.08)',
@@ -172,7 +171,6 @@ export const PANEL_COLORS = {
   LABEL_TEXT: 'rgba(128, 128, 128, 0.5)',
   SCALE_LABEL_TEXT: 'rgba(128, 128, 128, 0.6)',
 } as const;
-
 
 export const ORDER_LINE_COLORS = {
   PROFIT_AREA: 'rgba(34, 197, 94, 0.08)',

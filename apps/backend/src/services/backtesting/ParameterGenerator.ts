@@ -1,4 +1,3 @@
-
 export type ParameterGrid = Record<string, number[]>;
 
 export type ParameterCombination = Record<string, number>;

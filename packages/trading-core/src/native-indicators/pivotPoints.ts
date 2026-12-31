@@ -24,7 +24,6 @@ export interface PivotDetectionConfig {
   minPriceDistancePercent?: number;
 }
 
-
 const calculateAverageVolume = (
   klines: Kline[],
   endIndex: number,
@@ -221,5 +220,4 @@ export const findEnhancedPivotLows = (
 
   return pivots;
 };
-
 

@@ -17,15 +17,7 @@ import { renderVolume } from './renderVolume';
 import { renderVolumeProfile } from './renderVolumeProfile';
 import type { GenericRenderer, RendererRegistry } from './types';
 
-export type {
-  GenericRenderer,
-  
-  GenericRendererExternal,
-  
-  
-  RendererRegistry,
-} from './types';
-;
+export type { GenericRenderer, GenericRendererExternal, RendererRegistry } from './types';
 
 export const RENDERER_REGISTRY: RendererRegistry = {
   'overlay-line': renderOverlayLine,
@@ -49,8 +41,6 @@ const CUSTOM_RENDERER_REGISTRY: Record<string, GenericRenderer> = {
   volume: renderVolume,
   volumeProfile: renderVolumeProfile,
 };
-
-;
 
 export const isGenericRenderKind = (kind: string): kind is keyof typeof RENDERER_REGISTRY =>
   Boolean(RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY]);

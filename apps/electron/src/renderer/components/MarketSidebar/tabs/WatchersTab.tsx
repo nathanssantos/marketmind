@@ -209,7 +209,6 @@ SuggestionsSection.displayName = 'SuggestionsSection';
 
 type Suggestion = NonNullable<ReturnType<typeof useSignalSuggestions>['suggestions']>[number];
 
-
 interface SuggestionCardProps {
   suggestion: Suggestion;
   onAccept: (id: string, positionSizePercent?: number) => Promise<unknown>;
