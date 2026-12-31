@@ -68,6 +68,8 @@ import { Button } from '../ui/button';
 import { Button, Badge, Tabs, Menu } from '@renderer/components/ui';
 ```
 
+ESLint refuses these imports outside `components/ui/`.
+
 ---
 
 ## Theming Rules

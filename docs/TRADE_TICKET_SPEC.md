@@ -37,7 +37,7 @@
 
 **Summary.** Always visible: total, margin and liquidation (futures only), **Risk** = loss if the SL fires including the account's real fees, and R:R when SL and TP are on. Estimated fee and break-even price appear in the confirm dialog.
 
-**Action button.** One button with side, quantity and price; green for Buy, red for Sell. Disabled with a short reason underneath (no wallet, no price, quantity below minimum, SL on the wrong side, leverage loading). With an open position on the opposite side the label becomes "Close 0.011 BTC" (equal quantity), "Reduce 0.005 BTC" (smaller) or "Reverse to Short 0.004" (larger). A PAPER or LIVE badge sits on the button.
+**Action button.** One button with side, quantity and price; green for Buy, red for Sell. Disabled with the reason in a tooltip (no wallet, no price, quantity below minimum, SL on the wrong side, leverage loading). With an open position on the opposite side the label becomes "Close 0.011 BTC" (equal quantity), "Reduce 0.005 BTC" (smaller) or "Reverse to Short 0.004" (larger). A PAPER or LIVE badge sits on the button.
 
 **Confirm dialog.** Same summary plus estimated entry fee and break-even price, and "Protection: OCO / Independent" when both SL and TP are set. Preference to skip confirmation for market orders (default: ask).
 
@@ -47,7 +47,7 @@
 
 | | Spot | Futures |
 |---|---|---|
-| Sides | Buy / Sell (Sell only with holdings) | Buy/Long · Sell/Short |
+| Sides | Buy / Sell (Sell only with holdings) | Long · Short |
 | Leverage | none | 1–125x with Binance brackets |
 | Margin and liquidation | none | both |
 | Quantity | symbol step (0.001 BTC) | symbol step |
