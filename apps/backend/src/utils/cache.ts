@@ -7,7 +7,7 @@ interface CacheEntry<T> {
 
 export class SimpleCache<T> {
   private entry: CacheEntry<T> | null = null;
-  private ttl: number;
+  private readonly ttl: number;
 
   constructor(ttlMs: number = DEFAULT_TTL_MS) {
     this.ttl = ttlMs;
@@ -27,10 +27,6 @@ export class SimpleCache<T> {
     this.entry = null;
   }
 
-  setTTL(ttlMs: number): void {
-    this.ttl = ttlMs;
-  }
-
   isValid(): boolean {
     if (!this.entry) return false;
     return Date.now() - this.entry.timestamp < this.ttl;
@@ -39,7 +35,7 @@ export class SimpleCache<T> {
 
 export class KeyedCache<T> {
   private entries = new Map<string, CacheEntry<T>>();
-  private ttl: number;
+  private readonly ttl: number;
   private readonly maxEntries: number;
 
   constructor(ttlMs: number = DEFAULT_TTL_MS, maxEntries = 0) {
@@ -71,10 +67,6 @@ export class KeyedCache<T> {
 
   clear(): void {
     this.entries.clear();
-  }
-
-  setTTL(ttlMs: number): void {
-    this.ttl = ttlMs;
   }
 
   has(key: string): boolean {

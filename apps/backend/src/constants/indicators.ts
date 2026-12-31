@@ -21,7 +21,6 @@ export const ORDER_BOOK = {
   IMBALANCE_NEUTRAL_THRESHOLD: 0.2,
   MAX_WALLS_RETURNED: 3,
   BATCH_DELAY_MS: 100,
-  VALID_LIMITS: [5, 10, 20, 50, 100, 500, 1000, 5000] as const,
 } as const;
 
 export const ADX_TREND = {

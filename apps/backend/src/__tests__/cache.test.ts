@@ -50,15 +50,6 @@ describe('SimpleCache', () => {
     expect(cache.get()).toBeNull();
   });
 
-  it('should update TTL with setTTL', () => {
-    const cache = new SimpleCache<string>(10000);
-    cache.set('hello');
-    cache.setTTL(500);
-
-    vi.advanceTimersByTime(500);
-    expect(cache.get()).toBeNull();
-  });
-
   it('should report validity correctly', () => {
     const cache = new SimpleCache<string>(1000);
 
@@ -140,15 +131,6 @@ describe('KeyedCache', () => {
     expect(cache.get('a')).toBeNull();
     expect(cache.get('b')).toBeNull();
     expect(cache.size()).toBe(0);
-  });
-
-  it('should update TTL with setTTL', () => {
-    const cache = new KeyedCache<string>(10000);
-    cache.set('key', 'value');
-    cache.setTTL(500);
-
-    vi.advanceTimersByTime(500);
-    expect(cache.get('key')).toBeNull();
   });
 
   it('should report has correctly for valid entries', () => {
