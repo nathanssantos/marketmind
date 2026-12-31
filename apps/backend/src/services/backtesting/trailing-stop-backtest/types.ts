@@ -41,8 +41,7 @@ interface StopLossHistoryEntry {
 export interface TrailingSimulationState {
   isActivated: boolean;
   activatedAt: number | null;
-  highestPrice: number;
-  lowestPrice: number;
+  extremePrice: number;
   currentStopLoss: number;
   stopLossHistory: StopLossHistoryEntry[];
 }

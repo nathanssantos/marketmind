@@ -32,8 +32,7 @@ describe('calculateProgressiveFloor', () => {
   const floorOf = (isLong: boolean, extremePrice: number | undefined, trailingDistancePercent?: number) =>
     calculateProgressiveFloor({
       entryPrice: ENTRY_PRICE,
-      highestPrice: isLong ? extremePrice : undefined,
-      lowestPrice: isLong ? undefined : extremePrice,
+      extremePrice,
       isLong,
       trailingDistancePercent,
     });
@@ -125,10 +124,10 @@ describe('shouldUpdateStopLoss', () => {
 
 describe('computeTrailingStop', () => {
   const LONG: TrailingStopInput = {
-    side: 'LONG', entryPrice: ENTRY_PRICE, currentPrice: 118, currentStopLoss: null, takeProfit: LONG_TAKE_PROFIT, highestPrice: 119,
+    side: 'LONG', entryPrice: ENTRY_PRICE, currentPrice: 118, currentStopLoss: null, takeProfit: LONG_TAKE_PROFIT, extremePrice: 119,
   };
   const SHORT: TrailingStopInput = {
-    side: 'SHORT', entryPrice: ENTRY_PRICE, currentPrice: 82, currentStopLoss: null, takeProfit: SHORT_TAKE_PROFIT, lowestPrice: 81,
+    side: 'SHORT', entryPrice: ENTRY_PRICE, currentPrice: 82, currentStopLoss: null, takeProfit: SHORT_TAKE_PROFIT, extremePrice: 81,
   };
 
   it.each<[string, TrailingStopInput, TrailingStopConfig, string, number]>([
@@ -142,8 +141,8 @@ describe('computeTrailingStop', () => {
     ['the ATR stop of a SHORT', { ...SHORT, atr: 1, swingPoints: highs(86) }, {}, 'atr_trail', 83],
     ['the floor of a LONG above the ATR stop', { ...LONG, atr: 4 }, {}, 'progressive_trail', 111.4],
     ['the ATR stop at the configured multiple', { ...LONG, atr: 1.5 }, { atrMultiplier: 1 }, 'atr_trail', 117.5],
-    ['the swing when there is no recorded high', { ...LONG, highestPrice: undefined, atr: 1, swingPoints: lows(112) }, {}, 'swing_trail', 111.776],
-    ['the swing at the configured distance', { ...LONG, highestPrice: undefined, swingPoints: lows(112) }, { minTrailingDistancePercent: 0.01 }, 'swing_trail', 110.88],
+    ['the swing when there is no recorded high', { ...LONG, extremePrice: undefined, atr: 1, swingPoints: lows(112) }, {}, 'swing_trail', 111.776],
+    ['the swing at the configured distance', { ...LONG, extremePrice: undefined, swingPoints: lows(112) }, { minTrailingDistancePercent: 0.01 }, 'swing_trail', 110.88],
     ['the floor when the ATR is negative', { ...LONG, atr: -1 }, {}, 'progressive_trail', 111.4],
     ['the floor at the distance common to both sides', SHORT, { trailingDistancePercent: 0.5 }, 'progressive_trail', 90.5],
   ])('trails at %s', (_stop, input, config, reason, newStopLoss) => {
@@ -153,8 +152,8 @@ describe('computeTrailingStop', () => {
   it.each<[string, TrailingStopInput]>([
     ['a LONG whose stop is already higher', { ...LONG, currentStopLoss: 112 }],
     ['a SHORT whose stop is already lower', { ...SHORT, currentStopLoss: 86 }],
-    ['a LONG with nothing to trail from', { ...LONG, highestPrice: undefined, atr: 1 }],
-    ['a SHORT with nothing to trail from', { ...SHORT, lowestPrice: undefined, atr: 1 }],
+    ['a LONG with nothing to trail from', { ...LONG, extremePrice: undefined, atr: 1 }],
+    ['a SHORT with nothing to trail from', { ...SHORT, extremePrice: undefined, atr: 1 }],
   ])('gives no stop to %s', (_trade, input) => {
     expect(computeTrailingStop(input, {})).toBeNull();
     expect(computeTrailingStop(input, { forceActivated: true })).toBeNull();
@@ -202,8 +201,7 @@ const trailsAt = (price: number, { side, entryPrice, takeProfit, fibonacciProjec
       takeProfit,
       swingPoints: [],
       atr,
-      highestPrice: side === 'LONG' ? price : undefined,
-      lowestPrice: side === 'SHORT' ? price : undefined,
+      extremePrice: price,
       fibonacciProjection,
     },
     config,

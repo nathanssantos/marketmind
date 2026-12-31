@@ -61,8 +61,7 @@ export const computeTrailingCandidate = (
     takeProfit: numberOrNull(execution.takeProfit),
     swingPoints: swingPoints.map(({ price, type }) => ({ price, type })),
     atr,
-    highestPrice: currentExtremePrice,
-    lowestPrice: currentExtremePrice,
+    extremePrice: currentExtremePrice,
     fibonacciProjection,
   }, config);
   if (!result) return null;

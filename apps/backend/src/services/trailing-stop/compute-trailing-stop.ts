@@ -22,8 +22,7 @@ export interface TrailingStopInput {
   takeProfit?: number | null;
   swingPoints?: { price: number; type: 'high' | 'low' }[];
   atr?: number;
-  highestPrice?: number;
-  lowestPrice?: number;
+  extremePrice?: number;
   fibonacciProjection?: FibonacciProjectionData | null;
 }
 
@@ -53,20 +52,17 @@ export const calculateProfitPercent = (
 
 interface ProfitFloorInputs {
   entryPrice: number;
-  highestPrice: number | undefined;
-  lowestPrice: number | undefined;
+  extremePrice: number | undefined;
   isLong: boolean;
   trailingDistancePercent?: number;
 }
 
 export const calculateProgressiveFloor = ({
   entryPrice,
-  highestPrice,
-  lowestPrice,
+  extremePrice,
   isLong,
   trailingDistancePercent = DEFAULT_TRAILING_DISTANCE_PERCENT,
 }: ProfitFloorInputs): number | null => {
-  const extremePrice = isLong ? highestPrice : lowestPrice;
   if (extremePrice === undefined) return null;
 
   const peakProfit = calculateProfitPercent(entryPrice, extremePrice, isLong);
@@ -154,11 +150,10 @@ const defaultTrailingDistanceOf = (isLong: boolean): number =>
   isLong ? DEFAULT_TRAILING_DISTANCE_PERCENT_LONG : DEFAULT_TRAILING_DISTANCE_PERCENT_SHORT;
 
 const atrStopOf = (
-  { side, atr, highestPrice, lowestPrice, currentStopLoss }: TrailingStopInput,
+  { side, atr, extremePrice, currentStopLoss }: TrailingStopInput,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
 ): number | null => {
   const isLong = side === 'LONG';
-  const extremePrice = isLong ? highestPrice : lowestPrice;
   if (!atr || atr < 0 || extremePrice === undefined) return null;
 
   const atrStop = calculateATRTrailingStop({ extremePrice, atr, isLong, atrMultiplier });
@@ -171,13 +166,13 @@ export const computeTrailingStop = (
 ): TrailingStopResult | null => {
   if (!hasActivated(input, config)) return null;
 
-  const { entryPrice, currentPrice, currentStopLoss, swingPoints = [], highestPrice, lowestPrice } = input;
+  const { entryPrice, currentPrice, currentStopLoss, swingPoints = [], extremePrice } = input;
   const isLong = input.side === 'LONG';
   const minTrailingDistancePercent = config.minTrailingDistancePercent ?? DEFAULT_MIN_TRAILING_DISTANCE_PERCENT;
 
   const stops: { price: number | null; reason: TrailingStopReason }[] = [
     {
-      price: calculateProgressiveFloor({ entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent: config.trailingDistancePercent ?? defaultTrailingDistanceOf(isLong) }),
+      price: calculateProgressiveFloor({ entryPrice, extremePrice, isLong, trailingDistancePercent: config.trailingDistancePercent ?? defaultTrailingDistanceOf(isLong) }),
       reason: 'progressive_trail',
     },
     { price: findBestSwingStop({ swingPoints, currentPrice, entryPrice, isLong, minDistancePercent: minTrailingDistancePercent }), reason: 'swing_trail' },

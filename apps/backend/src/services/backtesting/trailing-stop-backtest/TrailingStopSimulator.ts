@@ -39,8 +39,7 @@ const candlePricesOf = ({ high, low, close }: Kline): Record<'high' | 'low' | 'c
 const initialStateOf = ({ entryPrice, stopLoss }: BacktestTradeSetup): TrailingSimulationState => ({
   isActivated: false,
   activatedAt: null,
-  highestPrice: entryPrice,
-  lowestPrice: entryPrice,
+  extremePrice: entryPrice,
   currentStopLoss: stopLoss,
   stopLossHistory: [],
 });
@@ -90,8 +89,7 @@ export class TrailingStopSimulator {
       const exit = exitOf(trade, state, { high, low, time: kline.closeTime });
       if (exit) return this.createResult(trade, state, exit, path);
 
-      if (trade.side === 'LONG') state.highestPrice = Math.max(state.highestPrice, high);
-      else state.lowestPrice = Math.min(state.lowestPrice, low);
+      state.extremePrice = trade.side === 'LONG' ? Math.max(state.extremePrice, high) : Math.min(state.extremePrice, low);
       if (this.config.trailingStopEnabled) this.processTrailingStop(kline, close, trade, state);
     }
 
@@ -140,8 +138,7 @@ export class TrailingStopSimulator {
       side: trade.side,
       takeProfit: trade.takeProfit,
       atr: trade.atr,
-      highestPrice: state.highestPrice,
-      lowestPrice: state.lowestPrice,
+      extremePrice: state.extremePrice,
       fibonacciProjection: trade.fibonacciProjection,
     };
 

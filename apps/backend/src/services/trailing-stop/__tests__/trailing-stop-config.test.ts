@@ -128,10 +128,10 @@ describe('resolveTrailingStopConfig', () => {
 
 describe('computeTrailingStop', () => {
   const LONG: TrailingStopInput = {
-    side: 'LONG', entryPrice: 100, currentPrice: 118, currentStopLoss: null, takeProfit: 120, swingPoints: [], highestPrice: 119, lowestPrice: 80,
+    side: 'LONG', entryPrice: 100, currentPrice: 118, currentStopLoss: null, takeProfit: 120, swingPoints: [], extremePrice: 119,
   };
   const SHORT: TrailingStopInput = {
-    side: 'SHORT', entryPrice: 100, currentPrice: 82, currentStopLoss: null, takeProfit: 80, swingPoints: [], highestPrice: 120, lowestPrice: 81,
+    side: 'SHORT', entryPrice: 100, currentPrice: 82, currentStopLoss: null, takeProfit: 80, swingPoints: [], extremePrice: 81,
   };
   const PROJECTION: FibonacciProjectionData = {
     swingLow: { price: 90, index: 0, timestamp: 0 },
@@ -140,7 +140,7 @@ describe('computeTrailingStop', () => {
     primaryLevel: 1.618,
     levels: [{ level: 1, price: 100, label: '100%' }],
   };
-  const BELOW_THE_TARGET_SHARE = { ...LONG, currentPrice: 105, highestPrice: 105 };
+  const BELOW_THE_TARGET_SHARE = { ...LONG, currentPrice: 105, extremePrice: 105 };
 
   it.each<[string, TrailingStopInput, Partial<TrailingStopOptimizationConfig>, string, number]>([
     ['the configured share of the gain of a LONG', LONG, { trailingDistancePercent: 0.5 }, 'progressive_trail', 109.5],
@@ -148,7 +148,7 @@ describe('computeTrailingStop', () => {
     ['the configured multiple of the ATR', { ...LONG, atr: 1 }, { atrMultiplier: 3 }, 'atr_trail', 116],
     ['the configured distance from the swing', { ...LONG, swingPoints: [{ price: 115, type: 'low' }] }, { minTrailingDistancePercent: 0.01 }, 'swing_trail', 113.85],
     ['the floor of a LONG that reaches its own activation', BELOW_THE_TARGET_SHARE, { activationPercentLong: 0.25, activationPercentShort: 0.9 }, 'progressive_trail', 103],
-    ['the floor of a SHORT that reaches its own activation', { ...SHORT, currentPrice: 95, lowestPrice: 95 }, { activationPercentLong: 0.9, activationPercentShort: 0.25 }, 'progressive_trail', 97],
+    ['the floor of a SHORT that reaches its own activation', { ...SHORT, currentPrice: 95, extremePrice: 95 }, { activationPercentLong: 0.9, activationPercentShort: 0.25 }, 'progressive_trail', 97],
     ['the floor of a trade activated by hand', { ...BELOW_THE_TARGET_SHARE, takeProfit: null }, { forceActivated: true }, 'progressive_trail', 103],
     ['the floor of a trade past its Fibonacci level', { ...BELOW_THE_TARGET_SHARE, fibonacciProjection: PROJECTION }, { useFibonacciThresholds: true }, 'progressive_trail', 103],
   ])('trails at %s', (_stop, input, config, reason, newStopLoss) => {
