@@ -20,6 +20,7 @@ interface Comparison {
   threshold: number | null;
   upperThreshold: number | null;
   previous: number | null;
+  previousThreshold: number | null;
 }
 
 const COMPARISONS: Record<ScreenerOperator, (comparison: Comparison) => boolean> = {
@@ -27,10 +28,10 @@ const COMPARISONS: Record<ScreenerOperator, (comparison: Comparison) => boolean>
   BELOW: ({ value, threshold }) => threshold !== null && value < threshold,
   BETWEEN: ({ value, threshold, upperThreshold }) =>
     threshold !== null && upperThreshold !== null && value >= threshold && value <= upperThreshold,
-  CROSSES_ABOVE: ({ value, threshold, previous }) =>
-    threshold !== null && previous !== null && value > threshold && previous <= threshold,
-  CROSSES_BELOW: ({ value, threshold, previous }) =>
-    threshold !== null && previous !== null && value < threshold && previous >= threshold,
+  CROSSES_ABOVE: ({ value, threshold, previous, previousThreshold }) =>
+    threshold !== null && previous !== null && previousThreshold !== null && value > threshold && previous <= previousThreshold,
+  CROSSES_BELOW: ({ value, threshold, previous, previousThreshold }) =>
+    threshold !== null && previous !== null && previousThreshold !== null && value < threshold && previous >= previousThreshold,
   INCREASING: ({ value, previous }) => previous !== null && value > previous,
   DECREASING: ({ value, previous }) => previous !== null && value < previous,
 };
@@ -60,6 +61,7 @@ export const evaluateFilter = (
     threshold: thresholdOf(condition, indicatorValues),
     upperThreshold: condition.valueMax ?? null,
     previous: previousValues[valueKey] ?? null,
+    previousThreshold: thresholdOf(condition, previousValues),
   });
   return { passed, actualValue: value };
 };

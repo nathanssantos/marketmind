@@ -142,7 +142,7 @@ const isRuledOutByTicker = ({ operator, value: threshold, valueMax }: ScreenerFi
 };
 
 const symbolsAllowedByTicker = ({ symbols, tickers, coins }: MarketData, filters: ScreenerFilterCondition[]): string[] => {
-  const tickerFilters = filters.flatMap((filter) => {
+  const tickerFilters = filters.filter(({ logicGroup }) => !logicGroup).flatMap((filter) => {
     const valueOf = isTickerBasedIndicator(filter.indicator) ? TICKER_VALUES[filter.indicator] : undefined;
     return valueOf ? [{ filter, valueOf }] : [];
   });
@@ -153,9 +153,8 @@ const symbolsAllowedByTicker = ({ symbols, tickers, coins }: MarketData, filters
 const previousValuesOf = async (klines: Kline[], { filters, previousCandles }: Scan): Promise<IndicatorValues | undefined> => {
   if (previousCandles === null || klines.length <= previousCandles) return undefined;
   const previousValues: IndicatorValues = {};
-  for (const { indicator, indicatorParams } of filters.filter(comparesWithPreviousValue)) {
-    const key = indicatorValueKey(indicator, indicatorParams);
-    previousValues[key] = await evaluatePreviousScreenerIndicator(indicator, klines, previousCandles, indicatorParams);
+  for (const { key, id, params } of filters.filter(comparesWithPreviousValue).flatMap(operandsOf)) {
+    previousValues[key] = await evaluatePreviousScreenerIndicator(id, klines, previousCandles, params);
   }
   return previousValues;
 };

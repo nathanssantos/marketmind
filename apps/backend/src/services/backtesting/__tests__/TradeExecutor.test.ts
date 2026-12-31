@@ -123,6 +123,13 @@ describe('TradeExecutor', () => {
       expect(result.takeProfit).toBe(48000);
     });
 
+    it('puts the chosen percentages before the levels of the strategy when the strategy levels are off', () => {
+      const executor = executorOf({ useAlgorithmicLevels: false, stopLossPercent: 1 });
+      const setup = createMockSetup('LONG', { stopLoss: 49000, takeProfit: 52000 });
+
+      expect(executor.resolveStopLossAndTakeProfit(setup, 50000, 1)).toEqual({ stopLoss: 49500, takeProfit: 52000 });
+    });
+
     it('should return undefined when no values available', () => {
       const executor = executorOf({});
       const setup = createMockSetup('LONG');

@@ -39,31 +39,6 @@ const volumeFilterConfigSchema = z.object({
   shortConfig: directionalVolumeConfigSchema.optional(),
 });
 
-const partialExitLevelSchema = z.object({
-  percentage: z.number().min(0).max(100),
-  rMultiple: z.number().min(0),
-});
-
-const fearGreedConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  thresholdLow: z.number().min(0).max(100).optional(),
-  thresholdHigh: z.number().min(0).max(100).optional(),
-  action: z.enum(['block', 'reduce_size', 'warn_only']).optional(),
-  sizeReduction: z.number().min(0).max(100).optional(),
-});
-
-const fundingRateContextConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  threshold: z.number().min(0).optional(),
-  action: z.enum(['block', 'penalize', 'warn_only']).optional(),
-  penalty: z.number().min(0).optional(),
-});
-
-const marketContextConfigSchema = z.object({
-  fearGreed: fearGreedConfigSchema.optional(),
-  fundingRate: fundingRateContextConfigSchema.optional(),
-});
-
 export const simpleBacktestInputSchema = z.object({
   symbol: z.string().min(1),
   interval: z.string().min(1),
@@ -137,13 +112,6 @@ export const simpleBacktestInputSchema = z.object({
   strategyParams: z.record(z.string(), z.number()).optional(),
 
   maxConcurrentPositions: z.number().int().min(1).max(100).optional(),
-
-  usePartialExits: z.boolean().optional(),
-  partialExitLevels: z.array(partialExitLevelSchema).optional(),
-  lockProfitsAfterFirstExit: z.boolean().optional(),
-
-  useMarketContextFilter: z.boolean().optional(),
-  marketContextConfig: marketContextConfigSchema.optional(),
 
   useCooldown: z.boolean().optional(),
   cooldownMinutes: z.number().int().min(0).optional(),

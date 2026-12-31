@@ -72,6 +72,7 @@ export class BacktestSimulation {
       minRiskRewardRatio: this.rules.minRiskRewardRatio,
       minRiskRewardRatioLong: this.rules.minRiskRewardRatioLong,
       minRiskRewardRatioShort: this.rules.minRiskRewardRatioShort,
+      useAlgorithmicLevels: this.rules.useAlgorithmicLevels,
       stopLossPercent: this.rules.stopLossPercent,
       takeProfitPercent: this.rules.takeProfitPercent,
       tpCalculationMode: this.rules.tpCalculationMode,

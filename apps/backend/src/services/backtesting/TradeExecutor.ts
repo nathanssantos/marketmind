@@ -19,6 +19,7 @@ export interface TradeExecutorConfig {
   minRiskRewardRatio?: number;
   minRiskRewardRatioLong?: number;
   minRiskRewardRatioShort?: number;
+  useAlgorithmicLevels?: boolean;
   stopLossPercent?: number;
   takeProfitPercent?: number;
   tpCalculationMode?: 'default' | 'fibonacci';
@@ -50,8 +51,8 @@ export interface TradeResult {
 }
 
 interface Levels {
-  stopLoss: number | undefined;
-  takeProfit: number | undefined;
+  stopLoss?: number;
+  takeProfit?: number;
 }
 
 export interface PositionSizeResult {
@@ -74,9 +75,15 @@ export class TradeExecutor {
 
   resolveStopLossAndTakeProfit(setup: TradingSetup, entryPrice: number, tradesCount: number): Levels {
     const fibonacciTarget = this.config.tpCalculationMode === 'fibonacci' ? this.fibonacciTargetOf(setup, entryPrice) : null;
+    const { useAlgorithmicLevels = true, stopLossPercent = 0, takeProfitPercent = 0 } = this.config;
+    const fixed: Levels = {
+      stopLoss: this.fixedLevel(entryPrice, -stopLossPercent, setup.direction),
+      takeProfit: this.fixedLevel(entryPrice, takeProfitPercent, setup.direction),
+    };
+    const [preferred, fallback]: [Levels, Levels] = useAlgorithmicLevels ? [setup, fixed] : [fixed, setup];
     const levels: Levels = {
-      stopLoss: setup.stopLoss ?? this.fixedLevel(entryPrice, -(this.config.stopLossPercent ?? 0), setup.direction),
-      takeProfit: fibonacciTarget ?? setup.takeProfit ?? this.fixedLevel(entryPrice, this.config.takeProfitPercent ?? 0, setup.direction),
+      stopLoss: preferred.stopLoss ?? fallback.stopLoss,
+      takeProfit: fibonacciTarget ?? preferred.takeProfit ?? fallback.takeProfit,
     };
     if (tradesCount === 0) this.logFirstLevels(setup, entryPrice, levels, fibonacciTarget !== null);
     return levels;
@@ -87,10 +94,10 @@ export class TradeExecutor {
   }
 
   private logFirstLevels(setup: TradingSetup, entryPrice: number, { stopLoss, takeProfit }: Levels, isFibonacci: boolean): void {
-    const sourceOf = (level: number | undefined): string => (level ? '✓ setup-ATR' : '! config-fixed');
-    const takeProfitSource = isFibonacci ? '> fibonacci' : sourceOf(setup.takeProfit);
+    const sourceOf = (level: keyof Levels): string => (setup[level] === { stopLoss, takeProfit }[level] ? '✓ setup-ATR' : '! config-fixed');
+    const takeProfitSource = isFibonacci ? '> fibonacci' : sourceOf('takeProfit');
     console.log(
-      `[TradeExecutor] First Trade SL/TP: ${sourceOf(setup.stopLoss)} ${distancePercent(entryPrice, stopLoss)}% | `
+      `[TradeExecutor] First Trade SL/TP: ${sourceOf('stopLoss')} ${distancePercent(entryPrice, stopLoss)}% | `
       + `${takeProfitSource} ${distancePercent(entryPrice, takeProfit)}%`,
     );
   }

@@ -89,27 +89,6 @@ export interface BacktestConfig {
 
   strategyParams?: Record<string, number>;
 
-  usePartialExits?: boolean;
-  partialExitLevels?: { percentage: number; rMultiple: number }[];
-  lockProfitsAfterFirstExit?: boolean;
-
-  useMarketContextFilter?: boolean;
-  marketContextConfig?: {
-    fearGreed?: {
-      enabled?: boolean;
-      thresholdLow?: number;
-      thresholdHigh?: number;
-      action?: 'block' | 'reduce_size' | 'warn_only';
-      sizeReduction?: number;
-    };
-    fundingRate?: {
-      enabled?: boolean;
-      threshold?: number;
-      action?: 'block' | 'penalize' | 'warn_only';
-      penalty?: number;
-    };
-  };
-
   useCooldown?: boolean;
   cooldownMinutes?: number;
 
