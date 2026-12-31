@@ -7,8 +7,8 @@ import { guardBinanceCall } from '../binance/binance-api-cache';
 import { isOrderNotFound } from '../binance/binance-errors';
 import { cancelAllFuturesAlgoOrders, cancelAllFuturesOrders, getOpenAlgoOrders, getOpenOrders } from '../binance/binance-futures-client';
 import { logger, serializeError } from '../../logging/logger';
-import { getWebSocketService } from '../websocket';
 import { settleCancelledLiveEntry } from './cancelled-live-entry';
+import { cancelPendingEntriesOf, markOrderCancelled } from './cancelled-order-records';
 import { continueWhenRecordsFail } from './emergency-stop-records';
 
 export interface ExchangeAccount {
@@ -92,24 +92,9 @@ const selectEntries = async ({ wallet, openOrders, positions }: EntriesToCancel)
 };
 
 const markPendingEntryCancelled = async (walletId: string, orderId: string, signal: AbortSignal): Promise<void> => {
-  await db
-    .update(orders)
-    .set({ status: 'CANCELED', updateTime: Date.now() })
-    .where(and(eq(orders.walletId, walletId), eq(orders.orderId, orderId)));
+  await markOrderCancelled({ walletId, orderId });
   signal.throwIfAborted();
-  const cancelled = await db
-    .update(tradeExecutions)
-    .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-    .where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.entryOrderId, orderId), eq(tradeExecutions.status, 'pending')))
-    .returning();
-
-  const wsService = getWebSocketService();
-  if (!wsService) return;
-  wsService.emitOrderCancelled(walletId, orderId);
-  for (const execution of cancelled) {
-    wsService.emitOrderUpdate(walletId, { id: execution.id, status: 'cancelled' });
-    wsService.emitPositionUpdate(walletId, execution);
-  }
+  await cancelPendingEntriesOf({ walletId, orderId });
 };
 
 const isPendingEntry = async (walletId: string, orderId: string): Promise<boolean> =>
