@@ -1,5 +1,5 @@
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import type { OHLCSnapIndicator } from '../useDrawingInteraction';
+import type { OHLCSnapIndicator } from '../useDrawingSnap';
 
 const SNAP_INDICATOR_RADIUS = 4;
 const SNAP_LABEL_FONT = '10px sans-serif';

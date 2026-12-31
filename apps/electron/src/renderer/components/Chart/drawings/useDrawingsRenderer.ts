@@ -22,7 +22,7 @@ import { renderDrawing } from './renderers/renderDrawing';
 import { renderHorizontalLineTag } from './renderers/renderHorizontalLine';
 import type { TicketButtonRef } from './renderers/renderPosition';
 import { renderSnapIndicator } from './renderers/renderSnapIndicator';
-import type { OHLCSnapIndicator } from './useDrawingInteraction';
+import type { OHLCSnapIndicator } from './useDrawingSnap';
 
 interface UseDrawingsRendererProps {
   manager: CanvasManager | null;

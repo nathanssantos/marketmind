@@ -5,11 +5,12 @@ import type { RefObject } from 'react';
 import type { EntryAnswer, UnconfirmedEntry } from './unconfirmedEntries';
 
 export interface OptimisticEntryParams {
+  id?: string;
   symbol: string;
   side: PositionSide;
   price: number;
   marketType: MarketType;
-  getOrderQuantity: (price: number) => string;
+  quantity: string;
   rowIdsBefore: ReadonlySet<string>;
   setOptimisticExecutions: React.Dispatch<React.SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: RefObject<Map<string, number>>;
@@ -17,24 +18,23 @@ export interface OptimisticEntryParams {
 }
 
 export const createOptimisticEntry = ({
+  id: optimisticId = `opt-${Date.now()}`,
   symbol,
   side,
   price,
   marketType,
-  getOrderQuantity,
+  quantity,
   rowIdsBefore,
   setOptimisticExecutions,
   orderLoadingMapRef,
   manager,
 }: OptimisticEntryParams): string => {
-  const optimisticId = `opt-${Date.now()}`;
-
   setOptimisticExecutions(prev => [...prev, {
     id: optimisticId,
     symbol,
     side,
     entryPrice: roundTradingPrice(price),
-    quantity: getOrderQuantity(price),
+    quantity,
     stopLoss: null,
     takeProfit: null,
     status: 'pending',

@@ -1,13 +1,9 @@
 import type { MarketType } from '@marketmind/types';
-import { TIME_MS } from '@marketmind/types';
 import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
-import { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
-import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
-import { trpc } from '@renderer/utils/trpc';
+import type { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
-import { QUERY_CONFIG } from '@shared/constants/queryConfig';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendExecution, TrailingStopLine } from '../orderLineTypes';
@@ -21,10 +17,9 @@ import {
   type ActiveExecutionRow,
 } from './tradeRows';
 import { withoutConfirmed, type LiveRow, type UnconfirmedEntry } from './unconfirmedEntries';
+import { useChartTradingQueries } from './useChartTradingQueries';
 import { useOrderFlashesFromSocket } from './useOrderFlashesFromSocket';
 import { useUnconfirmedEntriesExpiry } from './useUnconfirmedEntriesExpiry';
-
-const SYMBOL_FILTERS_STALE_TIME_MS = TIME_MS.HOUR;
 
 export interface UseChartTradingDataProps {
   symbol?: string;
@@ -81,44 +76,10 @@ export const useChartTradingData = ({
 
   const { watcherStatus } = useBackendAutoTrading(backendWalletId ?? '');
 
-  const executionPolling = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
-  const configPolling = usePollingInterval(QUERY_CONFIG.REFETCH_INTERVAL.NORMAL, { wsBacked: true });
-
-  const { data: backendExecutions } = trpc.autoTrading.getActiveExecutions.useQuery(
-    { walletId: backendWalletId ?? '' },
-    {
-      enabled: hasTradingEnabled && Boolean(symbol),
-      refetchInterval: executionPolling,
-      staleTime: QUERY_CONFIG.STALE_TIME.FAST,
-    }
-  );
-
-  const { orphanOrders, trackedOrders, exchangeOpenOrders, exchangeAlgoOrders } = useOrphanOrders(
-    backendWalletId ?? '',
-    backendExecutions ?? [],
-    symbol,
-  );
-
-  const { data: symbolTrailingConfig } = trpc.trading.getSymbolTrailingConfig.useQuery(
-    { walletId: backendWalletId ?? '', symbol: symbol ?? '' },
-    { enabled: hasTradingEnabled && Boolean(symbol), refetchInterval: configPolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
-  );
-
-  const { data: walletAutoTradingConfig } = trpc.autoTrading.getConfig.useQuery(
-    { walletId: backendWalletId ?? '' },
-    { enabled: hasTradingEnabled, refetchInterval: configPolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
-  );
-
-  const { data: tradingProfiles } = trpc.tradingProfiles.list.useQuery(undefined, {
-    enabled: backendExecutions?.some(({ profileId }) => profileId) ?? false,
-    refetchInterval: configPolling,
-    staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM,
-  });
-
-  const { data: symbolFiltersData } = trpc.trading.getSymbolFilters.useQuery(
-    { symbol: symbol ?? '', marketType: chartMarketType },
-    { enabled: Boolean(symbol), staleTime: SYMBOL_FILTERS_STALE_TIME_MS }
-  );
+  const {
+    backendExecutions, orphanOrders, trackedOrders, exchangeOpenOrders, exchangeAlgoOrders,
+    symbolTrailingConfig, walletAutoTradingConfig, tradingProfiles, symbolFiltersData,
+  } = useChartTradingQueries({ walletId: backendWalletId, symbol, marketType: chartMarketType });
 
   const filteredBackendExecutions = useMemo((): BackendExecution[] => {
     if (!backendExecutions || !symbol) return [];

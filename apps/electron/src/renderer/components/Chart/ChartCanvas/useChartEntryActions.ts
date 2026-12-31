@@ -1,5 +1,4 @@
 import type { MarketType, PositionSide } from '@marketmind/types';
-import { roundTradingPrice } from '@marketmind/utils';
 import { totalQuantityOf, type ClosableEntry } from '@renderer/components/Trading/entriesClosedTogether';
 import type { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
@@ -79,7 +78,7 @@ export const useChartEntryActions = ({
       side,
       price,
       marketType,
-      getOrderQuantity: () => quantity,
+      quantity,
       rowIdsBefore: new Set(allExecutions.map(({ id }) => id)),
       setOptimisticExecutions,
       orderLoadingMapRef,
@@ -142,26 +141,9 @@ export const useChartEntryActions = ({
 
   const drawGridEntries = useCallback((entries: GridEntry[], gridSymbol: string, side: PositionSide): void => {
     const rowIdsBefore = new Set(allExecutions.map(({ id }) => id));
-    for (const { id, price, quantity } of entries) {
-      setOptimisticExecutions((previous) => [...previous, {
-        id,
-        symbol: gridSymbol,
-        side,
-        entryPrice: roundTradingPrice(price),
-        quantity,
-        stopLoss: null,
-        takeProfit: null,
-        status: 'pending',
-        setupType: null,
-        marketType,
-        openedAt: new Date(),
-        triggerKlineOpenTime: null,
-        fibonacciProjection: null,
-        rowIdsBefore,
-      }]);
-      orderLoadingMapRef.current.set(id, Date.now());
+    for (const entry of entries) {
+      createOptimisticEntry({ ...entry, symbol: gridSymbol, side, marketType, rowIdsBefore, setOptimisticExecutions, orderLoadingMapRef, manager });
     }
-    manager?.markDirty('overlays');
   }, [allExecutions, marketType, setOptimisticExecutions, orderLoadingMapRef, manager]);
 
   const forgetGridEntries = useCallback((entries: GridEntry[]): void => {
