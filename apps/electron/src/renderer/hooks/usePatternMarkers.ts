@@ -12,7 +12,7 @@ import { usePatternStore } from '../store/patternStore';
 /**
  * Computes pattern hits for a chart panel. Detection only runs on closed
  * bars (the in-flight last candle is skipped — see decision 1 in
- * `docs/CANDLE_PATTERNS_PLAN.md`).
+ * `docs/archive/CANDLE_PATTERNS_PLAN.md`).
  *
  * Memo signature is `(closedKlinesLength, lastClosedClose, enabledKey,
  * definitionsKey)` — a live tick only mutates the in-flight bar (last
