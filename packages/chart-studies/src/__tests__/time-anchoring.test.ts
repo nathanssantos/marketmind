@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolveDrawingIndex } from '../resolveIndex';
 import { hitTestDrawing } from '../hit-testing';
-import { resolveDrawingIndices } from '../resolveIndices';
+import { createDrawingResolver, resolveDrawingIndices } from '../anchors';
 import type { CoordinateMapper, LineDrawing } from '../types';
 
 interface MapperKline { openTime: number }
@@ -116,28 +116,44 @@ describe('hit-testing follows the time-resolved position after array shift', () 
 });
 
 describe('resolveDrawingIndices (bulk-resolve)', () => {
-  // The bulk-resolve in useDrawingsRenderer used to snap silently to bar 0
-  // or N-1 when the stored time was out of range. That snap was the visible
-  // "drift" — the drawing would appear at a wrong bar instead of staying
-  // hidden until its bar paginates in. Now it falls back to the stored
-  // index, which the renderer's per-frame `resolveDrawingIndex` then keeps
-  // intact while time is out of range.
-  it('returns the stored index when the time is older than every loaded kline', () => {
-    const T0 = 1_700_000_000_000;
-    const klines = klinesFrom(T0, 10);
-    const farPast = T0 - 100 * 60_000;
+  const T0 = 1_700_000_000_000;
+  const lineAt = (startBar: number, endBar: number, extra: Partial<LineDrawing> = {}): LineDrawing => ({
+    ...baseDrawing,
+    id: 'line', type: 'line',
+    startIndex: 99, startPrice: 100, startTime: T0 + startBar * 60_000,
+    endIndex: 100, endPrice: 200, endTime: T0 + endBar * 60_000,
+    ...extra,
+  });
 
-    const drawing: LineDrawing = {
-      ...baseDrawing,
-      id: 'old-line', type: 'line',
-      startIndex: 99, startPrice: 100, // sentinel that proves we kept the stored idx
-      endIndex: 100, endPrice: 200,
-      startTime: farPast, endTime: farPast + 60_000,
-    };
+  it('places a drawing older than every loaded kline before the first bar', () => {
+    const resolved = resolveDrawingIndices(lineAt(-100, -99), klinesFrom(T0, 10)) as LineDrawing;
+    expect([resolved.startIndex, resolved.endIndex]).toEqual([-100, -99]);
+  });
 
-    const resolved = resolveDrawingIndices(drawing, klines) as LineDrawing;
-    expect(resolved.startIndex).toBe(99);
-    expect(resolved.endIndex).toBe(100);
+  it('places a point beyond the last bar at the same distance after older bars load', () => {
+    const before = resolveDrawingIndices(lineAt(5, 14), klinesFrom(T0, 10)) as LineDrawing;
+    const after = resolveDrawingIndices(lineAt(5, 14), klinesFrom(T0 - 30 * 60_000, 40)) as LineDrawing;
+    expect([before.startIndex, before.endIndex]).toEqual([5, 14]);
+    expect([after.startIndex, after.endIndex]).toEqual([35, 44]);
+  });
+
+  it('uses the bar that contains the time when the market was closed at that time', () => {
+    const klines = [...klinesFrom(T0, 5), ...klinesFrom(T0 + 100 * 60_000, 5)];
+    expect((resolveDrawingIndices(lineAt(50, 101), klines) as LineDrawing).startIndex).toBe(4);
+    expect((resolveDrawingIndices(lineAt(50, 101), klines) as LineDrawing).endIndex).toBe(6);
+  });
+
+  it('keeps the position inside the bar', () => {
+    const resolved = resolveDrawingIndices(lineAt(2, 3, { startIndex: 10.7 }), klinesFrom(T0, 10)) as LineDrawing;
+    expect(resolved.startIndex).toBeCloseTo(2.7);
+  });
+
+  it('reuses the result until the loaded bars change', () => {
+    const resolve = createDrawingResolver();
+    const line = lineAt(2, 3);
+    const first = resolve(line, klinesFrom(T0, 10));
+    expect(resolve(line, klinesFrom(T0, 10))).toBe(first);
+    expect((resolve(line, klinesFrom(T0 - 60_000, 11)) as LineDrawing).startIndex).toBe(3);
   });
 
   it('resolves correctly when the stored time IS present (exact match)', () => {

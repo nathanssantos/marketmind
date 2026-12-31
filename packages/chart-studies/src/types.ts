@@ -147,8 +147,6 @@ export type Drawing =
 
 export type FilledShapeDrawing = RectangleDrawing | EllipseDrawing | AreaDrawing | PriceRangeDrawing | ChannelDrawing;
 
-export type TwoPointDrawingType = 'line' | 'ruler' | 'rectangle' | 'area' | 'fibonacci' | 'arrow' | 'ray' | 'trendLine' | 'priceRange' | 'ellipse' | 'gannFan';
-
 export interface DrawingHandle {
   drawingId: string;
   handleType: 'start' | 'end' | 'swingLow' | 'swingHigh' | 'body' | 'width';

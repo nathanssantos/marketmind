@@ -5,7 +5,7 @@ import type { Drawing, DrawingType, FilledShapeDrawing } from '../types';
 
 const base = { id: 'd', symbol: 'BTCUSDT', interval: '1h', visible: true, locked: false, zIndex: 0, createdAt: 1, updatedAt: 1 };
 const shape = (type: DrawingType, extra: object = {}): FilledShapeDrawing =>
-  ({ ...base, type, startIndex: 0, startPrice: 1, endIndex: 5, endPrice: 2, ...extra }) as FilledShapeDrawing;
+  ({ ...base, type, startIndex: 0, startPrice: 1, endIndex: 5, endPrice: 2, widthIndex: 3, widthPrice: 4, ...extra }) as FilledShapeDrawing;
 const FILLED: DrawingType[] = ['rectangle', 'ellipse', 'area', 'priceRange', 'channel'];
 
 describe('shape parts', () => {

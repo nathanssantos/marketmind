@@ -1,3 +1,4 @@
+import type { Drawing } from '@marketmind/chart-studies';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getDrawingClipboard, setDrawingClipboard, useDrawingStore } from '@renderer/store/drawingStore';
 import { useEffect, useId } from 'react';
@@ -74,50 +75,28 @@ export const useChartKeyboardShortcuts = ({
     action: () => orderDragHandler.cancelDrag(),
   });
 
-  useKeyboardShortcut(symbol ? {
-    id: 'drawing.delete',
-    keys: 'Delete',
+  const getSelectedDrawing = (): Drawing | undefined => {
+    if (!symbol) return undefined;
+    const { selectedDrawingId, getDrawingsForSymbol } = useDrawingStore.getState();
+    return getDrawingsForSymbol(symbol, timeframe).find(({ id }) => id === selectedDrawingId);
+  };
+
+  const deleteSelectedDrawing = {
     scope: 'when-condition',
     group: 'drawing',
     description: 'Delete selected drawing',
     descriptionKey: 'shortcuts.drawing.delete',
-    when: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return false;
-      const drawings = state.getDrawingsForSymbol(symbol, timeframe);
-      const selected = drawings.find((d) => d.id === state.selectedDrawingId);
-      return !!selected && !selected.locked;
-    },
+    when: () => getSelectedDrawing()?.locked === false,
     action: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return;
-      state.deleteDrawing(state.selectedDrawingId, symbol, timeframe);
+      const selected = getSelectedDrawing();
+      if (!selected) return;
+      useDrawingStore.getState().deleteDrawing(selected.id, selected.symbol, selected.interval);
       manager?.markDirty('overlays');
     },
-  } : null);
+  } as const;
 
-  useKeyboardShortcut(symbol ? {
-    id: 'drawing.deleteBackspace',
-    keys: 'Backspace',
-    scope: 'when-condition',
-    group: 'drawing',
-    description: 'Delete selected drawing (Backspace)',
-    descriptionKey: 'shortcuts.drawing.delete',
-    hidden: true,
-    when: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return false;
-      const drawings = state.getDrawingsForSymbol(symbol, timeframe);
-      const selected = drawings.find((d) => d.id === state.selectedDrawingId);
-      return !!selected && !selected.locked;
-    },
-    action: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return;
-      state.deleteDrawing(state.selectedDrawingId, symbol, timeframe);
-      manager?.markDirty('overlays');
-    },
-  } : null);
+  useKeyboardShortcut(symbol ? { ...deleteSelectedDrawing, id: 'drawing.delete', keys: 'Delete' } : null);
+  useKeyboardShortcut(symbol ? { ...deleteSelectedDrawing, id: 'drawing.deleteBackspace', keys: 'Backspace', hidden: true } : null);
 
   useKeyboardShortcut(symbol ? {
     id: 'drawing.copy',
@@ -126,19 +105,8 @@ export const useChartKeyboardShortcuts = ({
     group: 'drawing',
     description: 'Copy selected drawing',
     descriptionKey: 'shortcuts.drawing.copy',
-    when: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return false;
-      const drawings = state.getDrawingsForSymbol(symbol, timeframe);
-      return drawings.some((d) => d.id === state.selectedDrawingId);
-    },
-    action: () => {
-      const state = useDrawingStore.getState();
-      if (!state.selectedDrawingId) return;
-      const drawings = state.getDrawingsForSymbol(symbol, timeframe);
-      const selected = drawings.find((d) => d.id === state.selectedDrawingId);
-      if (selected) setDrawingClipboard(selected);
-    },
+    when: () => getSelectedDrawing() !== undefined,
+    action: () => setDrawingClipboard(getSelectedDrawing() ?? null),
   } : null);
 
   useKeyboardShortcut(symbol ? {
@@ -156,6 +124,7 @@ export const useChartKeyboardShortcuts = ({
         offsetIndex: 3,
         targetSymbol: symbol,
         targetInterval: timeframe,
+        klines: manager?.getKlines() ?? [],
       });
       manager?.markDirty('overlays');
     },

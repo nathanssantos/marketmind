@@ -1086,7 +1086,8 @@
       "border": "Border",
       "fill": "Background",
       "borderRequired": "Turn the background on before removing the border",
-      "fillRequired": "Turn the border on before removing the background"
+      "fillRequired": "Turn the border on before removing the background",
+      "bars": "bars"
     },
     "drawingProperties": {
       "notImplemented": "No advanced properties for this drawing yet.",

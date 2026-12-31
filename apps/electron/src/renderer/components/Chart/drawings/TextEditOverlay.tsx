@@ -1,4 +1,6 @@
+import { resolveDrawingIndex, TEXT_LINE_HEIGHT } from '@marketmind/chart-studies';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { createDrawingMapper } from '@renderer/utils/canvas/canvasHelpers';
 import { INDICATOR_COLORS } from '@shared/constants';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -68,11 +70,11 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
       }
       setEditing(false);
     }
-  }, [handleBlur]);
+  }, [handleBlur, textDrawing, symbol, interval]);
 
   if (!textDrawing || !editing || !manager) return null;
 
-  const x = manager.indexToCenterX(textDrawing.index);
+  const x = manager.indexToCenterX(resolveDrawingIndex(textDrawing.index, textDrawing.time, createDrawingMapper(manager)));
   const y = manager.priceToY(textDrawing.price);
 
   return (
@@ -85,7 +87,7 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
       style={{
         position: 'absolute',
         left: `${x}px`,
-        top: `${y - textDrawing.fontSize * 1.2}px`,
+        top: `${y - textDrawing.text.split('\n').length * textDrawing.fontSize * TEXT_LINE_HEIGHT}px`,
         minWidth: '120px',
         minHeight: `${textDrawing.fontSize * 1.5}px`,
         font: `${textDrawing.fontWeight} ${textDrawing.fontSize}px sans-serif`,

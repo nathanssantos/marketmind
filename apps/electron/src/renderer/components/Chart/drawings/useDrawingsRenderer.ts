@@ -1,5 +1,5 @@
-import type { CoordinateMapper, Drawing, PencilDrawing, HighlighterDrawing } from '@marketmind/chart-studies';
-import { resolveDrawingIndices } from '@marketmind/chart-studies';
+import type { CoordinateMapper, Drawing, DrawingType, LongPositionDrawing, ShortPositionDrawing } from '@marketmind/chart-studies';
+import { createDrawingResolver } from '@marketmind/chart-studies';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { Kline } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
@@ -7,6 +7,8 @@ import { createDrawingMapper } from '@renderer/utils/canvas/canvasHelpers';
 import { useDrawingStore } from '@renderer/store/drawingStore';
 import type React from 'react';
 import { useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { isDrawingInViewport } from './isDrawingInViewport';
 import { renderLine } from './renderers/renderLine';
 import { renderRectangle } from './renderers/renderRectangle';
 import { renderPencil } from './renderers/renderPencil';
@@ -68,86 +70,60 @@ interface UseDrawingsRendererProps {
   lastSnapRef: React.MutableRefObject<OHLCSnapIndicator | null>;
 }
 
-const renderSingleDrawing = (
-  ctx: CanvasRenderingContext2D,
-  drawing: Drawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartHeight: number,
-  chartWidth: number,
-  colors: { bullish: string; bearish: string; crosshair: string },
-  themeColors: ChartThemeColors,
-  ticketButtonRef?: TicketButtonRef,
-  riskContextProvider?: (entryPrice: number, stopLossPrice: number) => PositionRiskContext | null,
-): void => {
+interface DrawingFrame {
+  ctx: CanvasRenderingContext2D;
+  mapper: CoordinateMapper;
+  chartWidth: number;
+  chartHeight: number;
+  colors: { bullish: string; bearish: string; crosshair: string };
+  themeColors: ChartThemeColors;
+  barsLabel: string;
+  getRiskContext: (entryPrice: number, stopLossPrice: number) => PositionRiskContext | null;
+}
+
+interface DrawingToRender<D extends Drawing = Drawing> extends DrawingFrame {
+  drawing: D;
+  isSelected: boolean;
+  ticketButton?: TicketButtonRef;
+}
+
+type DrawingRenderers = { [T in DrawingType]: (context: DrawingToRender<Extract<Drawing, { type: T }>>) => void };
+
+const renderPositionDrawing = ({ ctx, drawing, mapper, isSelected, chartWidth, ticketButton, getRiskContext }: DrawingToRender<LongPositionDrawing | ShortPositionDrawing>): void =>
+  renderPosition(ctx, drawing, mapper, isSelected, chartWidth, ticketButton, getRiskContext(drawing.entryPrice, drawing.stopLossPrice));
+
+const DRAWING_RENDERERS: DrawingRenderers = {
+  line: ({ ctx, drawing, mapper, isSelected }) => renderLine(ctx, drawing, mapper, isSelected),
+  rectangle: ({ ctx, drawing, mapper, isSelected }) => renderRectangle(ctx, drawing, mapper, isSelected),
+  pencil: ({ ctx, drawing, mapper, isSelected }) => renderPencil(ctx, drawing, mapper, isSelected),
+  highlighter: ({ ctx, drawing, mapper, isSelected }) => renderHighlighter(ctx, drawing, mapper, isSelected),
+  arrow: ({ ctx, drawing, mapper, isSelected }) => renderArrow(ctx, drawing, mapper, isSelected),
+  text: ({ ctx, drawing, mapper, isSelected }) => renderText(ctx, drawing, mapper, isSelected),
+  priceRange: ({ ctx, drawing, mapper, isSelected }) => renderPriceRange(ctx, drawing, mapper, isSelected),
+  ellipse: ({ ctx, drawing, mapper, isSelected }) => renderEllipse(ctx, drawing, mapper, isSelected),
+  ruler: ({ ctx, drawing, mapper, isSelected, colors, themeColors, barsLabel }) =>
+    renderRuler(ctx, drawing, mapper, isSelected, colors, themeColors, barsLabel),
+  area: ({ ctx, drawing, mapper, isSelected, colors, themeColors, barsLabel }) =>
+    renderArea(ctx, drawing, mapper, isSelected, colors, themeColors, barsLabel),
+  fibonacci: ({ ctx, drawing, mapper, isSelected, chartHeight, chartWidth, themeColors }) =>
+    renderFibonacci(ctx, drawing, mapper, isSelected, chartHeight, chartWidth, themeColors),
+  ray: ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }) => renderRay(ctx, drawing, mapper, isSelected, chartWidth, chartHeight),
+  horizontalLine: ({ ctx, drawing, mapper, isSelected, chartWidth }) => renderHorizontalLine(ctx, drawing, mapper, isSelected, chartWidth),
+  verticalLine: ({ ctx, drawing, mapper, isSelected, chartHeight }) => renderVerticalLine(ctx, drawing, mapper, isSelected, chartHeight),
+  channel: ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }) => renderChannel(ctx, drawing, mapper, isSelected, chartWidth, chartHeight),
+  trendLine: ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }) => renderTrendLine(ctx, drawing, mapper, isSelected, chartWidth, chartHeight),
+  pitchfork: ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }) => renderPitchfork(ctx, drawing, mapper, isSelected, chartWidth, chartHeight),
+  gannFan: ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }) => renderGannFan(ctx, drawing, mapper, isSelected, chartWidth, chartHeight),
+  longPosition: renderPositionDrawing,
+  shortPosition: renderPositionDrawing,
+};
+
+const renderSingleDrawing = (context: DrawingToRender): void => {
+  const { ctx, drawing, mapper, isSelected } = context;
   if (!drawing.visible) return;
-
-  switch (drawing.type) {
-    case 'line':
-      renderLine(ctx, drawing, mapper, isSelected);
-      break;
-    case 'rectangle':
-      renderRectangle(ctx, drawing, mapper, isSelected);
-      break;
-    case 'pencil':
-      renderPencil(ctx, drawing, mapper, isSelected);
-      break;
-    case 'ruler':
-      renderRuler(ctx, drawing, mapper, isSelected, colors, themeColors);
-      break;
-    case 'area':
-      renderArea(ctx, drawing, mapper, isSelected, colors, themeColors);
-      break;
-    case 'fibonacci':
-      renderFibonacci(ctx, drawing, mapper, isSelected, chartHeight, chartWidth, themeColors);
-      break;
-    case 'arrow':
-      renderArrow(ctx, drawing, mapper, isSelected);
-      break;
-    case 'ray':
-      renderRay(ctx, drawing, mapper, isSelected, chartWidth, chartHeight);
-      break;
-    case 'text':
-      renderText(ctx, drawing, mapper, isSelected);
-      break;
-    case 'horizontalLine':
-      renderHorizontalLine(ctx, drawing, mapper, isSelected, chartWidth);
-      break;
-    case 'channel':
-      renderChannel(ctx, drawing, mapper, isSelected, chartWidth, chartHeight);
-      break;
-    case 'trendLine':
-      renderTrendLine(ctx, drawing, mapper, isSelected, chartWidth, chartHeight);
-      break;
-    case 'priceRange':
-      renderPriceRange(ctx, drawing, mapper, isSelected);
-      break;
-    case 'verticalLine':
-      renderVerticalLine(ctx, drawing, mapper, isSelected, chartHeight);
-      break;
-    case 'highlighter':
-      renderHighlighter(ctx, drawing, mapper, isSelected);
-      break;
-    case 'ellipse':
-      renderEllipse(ctx, drawing, mapper, isSelected);
-      break;
-    case 'pitchfork':
-      renderPitchfork(ctx, drawing, mapper, isSelected, chartWidth, chartHeight);
-      break;
-    case 'gannFan':
-      renderGannFan(ctx, drawing, mapper, isSelected, chartWidth, chartHeight);
-      break;
-    case 'longPosition':
-    case 'shortPosition': {
-      const risk = riskContextProvider?.(drawing.entryPrice, drawing.stopLossPrice) ?? null;
-      renderPosition(ctx, drawing, mapper, isSelected, chartWidth, ticketButtonRef, risk);
-      break;
-    }
-  }
-
-  if (isSelected) {
-    renderDrawingHandles(ctx, drawing, mapper);
-  }
+  const render = DRAWING_RENDERERS[drawing.type] as (context: DrawingToRender) => void;
+  render(context);
+  if (isSelected) renderDrawingHandles(ctx, drawing, mapper);
 };
 
 const renderSnapIndicator = (ctx: CanvasRenderingContext2D, snap: OHLCSnapIndicator, themeColors?: ChartThemeColors): void => {
@@ -186,9 +162,9 @@ export const useDrawingsRenderer = ({
 }: UseDrawingsRendererProps): UseDrawingsRendererResult => {
   const klinesRef = useRef(klines);
   klinesRef.current = klines;
-  const drawingIndexCache = useRef(new Map<string, Drawing>());
-  const lastKlinesLengthRef = useRef(0);
-  const lastFirstKlineTimeRef = useRef(0);
+  const resolveRef = useRef(createDrawingResolver());
+  const { t } = useTranslation();
+  const barsLabel = t('chart.drawingToolbar.bars');
   // Populated per-frame by the renderer; consumed by `useChartInteraction`
   // through `getClickedTicketButton`. Kept on a ref so the renderer can
   // mutate it without forcing a React re-render — the canvas already
@@ -258,21 +234,17 @@ export const useDrawingsRenderer = ({
     const mapper = createDrawingMapper(manager);
     const viewport = manager.getViewport();
 
-    const sorted = [...rawDrawings].sort((a, b) => a.zIndex - b.zIndex);
-
-    const firstTime = currentKlines[0]?.openTime ?? 0;
-    if (currentKlines.length !== lastKlinesLengthRef.current || firstTime !== lastFirstKlineTimeRef.current) {
-      drawingIndexCache.current.clear();
-      lastKlinesLengthRef.current = currentKlines.length;
-      lastFirstKlineTimeRef.current = firstTime;
-    }
+    const visibleDrawings = [...rawDrawings]
+      .sort((a, b) => a.zIndex - b.zIndex)
+      .map((drawing) => resolveRef.current(drawing, currentKlines))
+      .filter((drawing) => drawing.visible && isDrawingInViewport(drawing, viewport));
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, dimensions.chartWidth, dimensions.chartHeight);
     ctx.clip();
 
-    const riskContextProvider = (entryPrice: number, stopLossPrice: number): PositionRiskContext | null => {
+    const getRiskContext = (entryPrice: number, stopLossPrice: number): PositionRiskContext | null => {
       const { exposurePercent } = computePositionRisk({
         entryPrice,
         stopLossPrice,
@@ -285,58 +257,36 @@ export const useDrawingsRenderer = ({
       return { exposurePercent, warningThresholdPct: warningThresholdRef.current };
     };
 
+    const frame: DrawingFrame = {
+      ctx,
+      mapper,
+      chartWidth: dimensions.chartWidth,
+      chartHeight: dimensions.chartHeight,
+      colors,
+      themeColors,
+      barsLabel,
+      getRiskContext,
+    };
+
     ticketButtonsRef.current = [];
-    for (const raw of sorted) {
-      const cacheKey = `${raw.id}-${raw.updatedAt}`;
-      let drawing = drawingIndexCache.current.get(cacheKey);
-      if (!drawing) {
-        drawing = resolveDrawingIndices(raw, currentKlines);
-        drawingIndexCache.current.set(cacheKey, drawing);
-      }
-      if (!isDrawingInViewport(drawing, viewport.start, viewport.end)) continue;
-      const isPositionDrawing = drawing.type === 'longPosition' || drawing.type === 'shortPosition';
-      const ticketBtn: TicketButtonRef | undefined = isPositionDrawing
-        ? { x: 0, y: 0, width: 0, height: 0 }
-        : undefined;
-      renderSingleDrawing(ctx, drawing, mapper, drawing.id === selectedId, dimensions.chartHeight, dimensions.chartWidth, colors, themeColors, ticketBtn, riskContextProvider);
-      if (ticketBtn && ticketBtn.width > 0) {
-        ticketButtonsRef.current.push({
-          drawingId: drawing.id,
-          rect: { x: ticketBtn.x, y: ticketBtn.y, width: ticketBtn.width, height: ticketBtn.height },
-        });
-      }
+    for (const drawing of visibleDrawings) {
+      const ticketButton: TicketButtonRef = { x: 0, y: 0, width: 0, height: 0 };
+      renderSingleDrawing({ ...frame, drawing, isSelected: drawing.id === selectedId, ticketButton });
+      if (ticketButton.width > 0) ticketButtonsRef.current.push({ drawingId: drawing.id, rect: ticketButton });
     }
 
-    if (pendingDrawing) {
-      renderSingleDrawing(ctx, pendingDrawing, mapper, false, dimensions.chartHeight, dimensions.chartWidth, colors, themeColors, undefined, riskContextProvider);
-    }
+    if (pendingDrawing) renderSingleDrawing({ ...frame, drawing: pendingDrawing, isSelected: false });
 
     ctx.restore();
 
-    // Post-clip pass for elements that need to render past the chart
-    // bounds (e.g. horizontal-line price tags that overlay the price
-    // axis). The drawings layer above is clipped to (0,0,chartWidth,
-    // chartHeight); without this second pass the tag would never
-    // reach the price-scale area where it visually belongs.
-    for (const raw of sorted) {
-      if (raw.type !== 'horizontalLine') continue;
-      const cacheKey = `${raw.id}-${raw.updatedAt}`;
-      const drawing = drawingIndexCache.current.get(cacheKey);
-      if (!drawing?.visible) continue;
-      if (!isDrawingInViewport(drawing, viewport.start, viewport.end)) continue;
-      renderHorizontalLineTag(
-        ctx,
-        drawing as Drawing & { type: 'horizontalLine'; price: number },
-        mapper,
-        dimensions.chartWidth,
-        dimensions.chartHeight,
-      );
+    for (const drawing of visibleDrawings) {
+      if (drawing.type === 'horizontalLine') renderHorizontalLineTag(ctx, drawing, mapper, dimensions.chartWidth, dimensions.chartHeight);
     }
 
     if (snapIndicator) {
       renderSnapIndicator(ctx, snapIndicator, themeColors);
     }
-  }, [manager, symbol, colors, themeColors, pendingDrawingRef, lastSnapRef]);
+  }, [manager, symbol, interval, colors, themeColors, barsLabel, pendingDrawingRef, lastSnapRef]);
 
   const getClickedTicketButton = useCallback(
     (x: number, y: number): { drawingId: string; rect: { x: number; y: number; width: number; height: number } } | null => {
@@ -350,50 +300,4 @@ export const useDrawingsRenderer = ({
   );
 
   return { render, getClickedTicketButton };
-};
-
-const FREEFORM_TYPES = new Set(['pencil', 'highlighter']);
-const BOUNDED_VIEWPORT_TYPES = new Set(['line', 'ruler', 'rectangle', 'area', 'arrow', 'priceRange', 'ellipse']);
-const INFINITE_VIEWPORT_TYPES = new Set(['trendLine', 'gannFan', 'horizontalLine']);
-const SEMI_INFINITE_TYPES = new Set(['ray', 'channel', 'pitchfork', 'longPosition', 'shortPosition']);
-const POINT_VIEWPORT_TYPES = new Set(['text', 'verticalLine']);
-
-const isDrawingInViewport = (drawing: Drawing, viewStart: number, viewEnd: number): boolean => {
-  if (INFINITE_VIEWPORT_TYPES.has(drawing.type)) return true;
-
-  if (BOUNDED_VIEWPORT_TYPES.has(drawing.type)) {
-    const d = drawing as Drawing & { startIndex: number; endIndex: number };
-    const minIdx = Math.min(d.startIndex, d.endIndex);
-    const maxIdx = Math.max(d.startIndex, d.endIndex);
-    return maxIdx >= viewStart && minIdx <= viewEnd;
-  }
-
-  if (SEMI_INFINITE_TYPES.has(drawing.type)) {
-    let idx: number;
-    if ('entryIndex' in drawing) idx = drawing.entryIndex;
-    else if ('startIndex' in drawing && 'endIndex' in drawing) idx = Math.min(drawing.startIndex, drawing.endIndex);
-    else idx = (drawing as Drawing & { index: number }).index;
-    return idx <= viewEnd;
-  }
-
-  if (drawing.type === 'fibonacci') {
-    const minIdx = Math.min(drawing.swingLowIndex, drawing.swingHighIndex);
-    return minIdx <= viewEnd;
-  }
-
-  if (FREEFORM_TYPES.has(drawing.type)) {
-    const d = drawing as PencilDrawing | HighlighterDrawing;
-    if (d.points.length === 0) return false;
-    const indices = d.points.map(p => p.index);
-    const minIdx = Math.min(...indices);
-    const maxIdx = Math.max(...indices);
-    return maxIdx >= viewStart && minIdx <= viewEnd;
-  }
-
-  if (POINT_VIEWPORT_TYPES.has(drawing.type)) {
-    const d = drawing as Drawing & { index: number };
-    return d.index >= viewStart && d.index <= viewEnd;
-  }
-
-  return true;
 };

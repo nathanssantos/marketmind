@@ -36,9 +36,9 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
 
   const selectedDrawing = useMemo(() => drawings?.find(d => d.id === selectedDrawingId) ?? null, [drawings, selectedDrawingId]);
 
-  const updateDrawing = useCallback((updates: Partial<Drawing>) => {
+  const updateDrawing = useCallback((updates: Partial<Drawing>, gesture?: string) => {
     if (!selectedDrawingId) return;
-    useDrawingStore.getState().updateDrawing(selectedDrawingId, updates);
+    useDrawingStore.getState().updateDrawing(selectedDrawingId, updates, { gesture });
     manager?.markDirty('overlays');
   }, [selectedDrawingId, manager]);
 
@@ -99,7 +99,8 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
         <input
           type="color"
           value={selectedDrawing.color ?? '#ffffff'}
-          onChange={(e) => !isLocked && updateDrawing({ color: e.target.value })}
+          aria-label={t('chart.drawingToolbar.color')}
+          onChange={(e) => updateDrawing({ color: e.target.value }, `color-${selectedDrawing.id}`)}
           disabled={isLocked}
           style={{ width: '20px', height: '20px', padding: 0, border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer', background: 'transparent', opacity: isLocked ? 0.4 : 1 }}
         />

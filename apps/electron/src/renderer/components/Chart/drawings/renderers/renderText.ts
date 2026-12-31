@@ -1,9 +1,8 @@
 import type { TextDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
+import { DRAWING_COLORS, TEXT_LINE_HEIGHT } from '@marketmind/chart-studies';
 import { resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
 
 const UNDERLINE_OFFSET = 2;
-const TEXT_LINE_HEIGHT = 1.2;
 
 export const renderText = (
   ctx: CanvasRenderingContext2D,
@@ -21,10 +20,12 @@ export const renderText = (
   ctx.fillStyle = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? DRAWING_COLORS.text);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(drawing.text, x, y);
+  const lines = drawing.text.split('\n');
+  const lineHeight = drawing.fontSize * TEXT_LINE_HEIGHT;
+  lines.forEach((line, i) => ctx.fillText(line, x, y - (lines.length - 1 - i) * lineHeight));
 
   const needsWidth = drawing.textDecoration === 'underline' || isSelected;
-  const textWidth = needsWidth ? ctx.measureText(drawing.text).width : 0;
+  const textWidth = needsWidth ? Math.max(...lines.map((line) => ctx.measureText(line).width)) : 0;
 
   if (drawing.textDecoration === 'underline') {
     ctx.strokeStyle = ctx.fillStyle;
@@ -36,7 +37,7 @@ export const renderText = (
   }
 
   if (isSelected) {
-    const h = drawing.fontSize * TEXT_LINE_HEIGHT;
+    const h = lines.length * lineHeight;
     ctx.strokeStyle = DRAWING_COLORS.selected;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);

@@ -37,6 +37,15 @@ export const extendLineToEdges = (
   return [lx, ly, rx, ry];
 };
 
+export const extendRayToEdge = (
+  startX: number, startY: number, throughX: number, throughY: number,
+  chartWidth: number, chartHeight: number,
+): [number, number] => {
+  const [leftX, leftY, rightX, rightY] = extendLineToEdges(startX, startY, throughX, throughY, chartWidth, chartHeight);
+  const pointsToSecondEdge = throughX === startX ? throughY > startY : throughX > startX;
+  return pointsToSecondEdge ? [rightX, rightY] : [leftX, leftY];
+};
+
 export const hexToRgba = (hex: string, alpha: number): string => {
   if (hex.startsWith('#') && hex.length >= 7) {
     const r = parseInt(hex.slice(1, 3), 16);

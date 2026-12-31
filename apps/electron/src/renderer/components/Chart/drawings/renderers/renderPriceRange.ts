@@ -2,6 +2,7 @@ import type { PriceRangeDrawing, CoordinateMapper } from '@marketmind/chart-stud
 import { showsPart } from '@marketmind/chart-studies';
 import { applyDrawingStyle, hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { FILL_OPACITY, TRADING_COLORS } from '@shared/constants';
+import { formatSignedPercent, percentChangeOf } from './measurement';
 
 const LABEL_FONT = '11px sans-serif';
 
@@ -23,7 +24,6 @@ export const renderPriceRange = (
   if (width === 0 || height === 0) return;
 
   const isLong = drawing.endPrice > drawing.startPrice;
-  const pctChange = ((drawing.endPrice - drawing.startPrice) / drawing.startPrice) * 100;
   const priceDiff = Math.abs(drawing.endPrice - drawing.startPrice);
 
   ctx.save();
@@ -54,9 +54,8 @@ export const renderPriceRange = (
   ctx.textBaseline = 'middle';
 
   const labelX = right + 6;
-  const sign = pctChange >= 0 ? '+' : '';
   ctx.fillStyle = isLong ? TRADING_COLORS.PROFIT : TRADING_COLORS.LOSS;
-  ctx.fillText(`${sign}${pctChange.toFixed(2)}%`, labelX, (y1 + y2) / 2 - 8);
+  ctx.fillText(formatSignedPercent(percentChangeOf(drawing)), labelX, (y1 + y2) / 2 - 8);
   ctx.fillStyle = TRADING_COLORS.LABEL_TEXT;
   ctx.fillText(`${priceDiff.toFixed(2)}`, labelX, (y1 + y2) / 2 + 8);
 
