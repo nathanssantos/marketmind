@@ -11,7 +11,7 @@
 
 ## The 13 dialog rules (v1.6)
 
-These are the contracts every dialog honors. Codified by `scripts/audit/dialog-rules.mjs --strict`:
+These are the contracts every dialog honors. Codified by `scripts/audit/dialog-rules.mjs`:
 
 1. **Creation lives in dedicated dialogs, never in tabs.** A "+ Create X" button in a list view opens a dedicated `<DialogShell>`-based dialog for that one action.
 2. **Settings is for *preferences and account state*, not *records you create*.** Wallets, trading profiles, custom symbols, watchers, screener saved sets — those go in dedicated management surfaces.

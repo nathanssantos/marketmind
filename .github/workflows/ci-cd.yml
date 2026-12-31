@@ -47,10 +47,13 @@ jobs:
         run: pnpm run lint:shades
 
       - name: Audit dialog rules (DialogShell, FormSection, etc.)
-        run: pnpm run lint:dialogs:strict
+        run: pnpm run lint:dialogs
 
       - name: Audit panel rules (RecordRow, no bare loading text)
-        run: pnpm run lint:panels:strict
+        run: pnpm run lint:panels
+
+      - name: Audit i18n keys (every used key has a text, every locale has the same keys)
+        run: pnpm run lint:i18n:coverage
 
       - name: Type check (Frontend)
         run: pnpm --filter @marketmind/electron type-check

@@ -595,7 +595,7 @@ import { RecordRow } from '@renderer/components/ui';
 | `onClick` | optional handler | When set, adds `cursor=pointer` + `_hover={{ bg: 'bg.subtle' }}` (interactive list-item shape) |
 | `data-testid` | string | Forwarded to the root element |
 
-**Don't** hand-roll `<Box borderWidth=1 borderColor=border borderRadius=md p={N}>` — `pnpm lint:panels:strict` (CI gate as of v1.8) catches this.
+**Don't** hand-roll `<Box borderWidth=1 borderColor=border borderRadius=md p={N}>` — `pnpm lint:panels` (CI gate as of v1.8) catches this.
 
 ## TradingSideCard pattern (v1.8+)
 

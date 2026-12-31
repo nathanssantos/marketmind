@@ -66,7 +66,7 @@ These are the rules `<DialogShell>` enforces by default. Don't override them.
 - **Footer**: `borderTop`, right-aligned, Cancel left of primary, primary rightmost. Loading state on primary disables both. Destructive primary uses `colorPalette="red"`.
 - **Esc + click-outside close** — except when `isLoading=true` (mid-mutation), which blocks both.
 
-Audit gate: `pnpm lint:dialogs:strict` enforces all of the above.
+Audit gate: `pnpm lint:dialogs` enforces all of the above.
 
 ---
 
