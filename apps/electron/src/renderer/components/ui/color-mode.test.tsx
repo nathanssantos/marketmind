@@ -2,7 +2,8 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, beforeEach } from 'vitest';
-import { ColorModeProvider, useColorMode } from './color-mode';
+import { ColorModeProvider } from './color-mode';
+import { useColorMode } from './useColorMode';
 
 const TestConsumer = () => {
   const { colorMode, toggleColorMode, setColorMode } = useColorMode();
@@ -28,10 +29,7 @@ describe('ColorModeProvider', () => {
     document.documentElement.classList.remove('light', 'dark');
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.style.colorScheme = '';
-    try {
-      localStorage.removeItem('chakra-ui-color-mode');
-    } catch {
-    }
+    localStorage.removeItem('chakra-ui-color-mode');
   });
 
   it('should render children', () => {

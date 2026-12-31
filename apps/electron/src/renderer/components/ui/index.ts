@@ -94,7 +94,8 @@ export {
   type TradingSideCardProps,
 } from '@marketmind/ui';
 
-export { ColorModeProvider, useColorMode } from './color-mode';
+export { ColorModeProvider } from './color-mode';
+export { useColorMode } from './useColorMode';
 export { ConfirmationDialog } from './ConfirmationDialog';
 export { CryptoIcon } from './CryptoIcon';
 export { DialogShell, type DialogShellProps, type DialogSize } from './dialog-shell';

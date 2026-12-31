@@ -3,6 +3,11 @@ import { Box, HStack, Text, Stack } from '@chakra-ui/react';
 import { Button, ProgressRoot, ProgressBar } from '@renderer/components/ui';
 import { useTranslation } from 'react-i18next';
 import { useAutoUpdate } from '@renderer/hooks/useAutoUpdate';
+import { BYTES_PER_MB } from '@renderer/utils/byteSize';
+
+const toMegabytes = (bytes: number): string => (bytes / BYTES_PER_MB).toFixed(2);
+const formatBytes = (bytes: number): string => `${toMegabytes(bytes)} MB`;
+const formatSpeed = (bytesPerSecond: number): string => `${toMegabytes(bytesPerSecond)} MB/s`;
 
 export const UpdateNotification = () => {
   const { t } = useTranslation();
@@ -24,16 +29,6 @@ export const UpdateNotification = () => {
   }, [status]);
 
   if (!isVisible) return null;
-
-  const formatBytes = (bytes: number): string => {
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(2)} MB`;
-  };
-
-  const formatSpeed = (bytesPerSecond: number): string => {
-    const mbps = bytesPerSecond / (1024 * 1024);
-    return `${mbps.toFixed(2)} MB/s`;
-  };
 
   const handleDownload = () => {
     void downloadUpdate();

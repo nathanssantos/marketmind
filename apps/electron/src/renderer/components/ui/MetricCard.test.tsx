@@ -74,7 +74,7 @@ describe('MetricCard', () => {
     );
 
     const icons = container.querySelectorAll('svg');
-    expect(icons.length).toBe(0);
+    expect(icons).toHaveLength(0);
   });
 
   it('should render help text when provided', () => {

@@ -300,33 +300,9 @@ describe('Select', () => {
   });
 
   describe('Size and Variant Props', () => {
-    it('should apply xs size styles', () => {
+    it.each(['xs', 'sm', 'md', 'lg'] as const)('should show the chosen option at size %s', (size) => {
       renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="xs" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply sm size styles', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="sm" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply md size styles (default)', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="md" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply lg size styles', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="lg" />
+        <Select value="1" options={mockOptions} onChange={vi.fn()} size={size} />
       );
 
       expect(screen.getByText('Option 1')).toBeInTheDocument();

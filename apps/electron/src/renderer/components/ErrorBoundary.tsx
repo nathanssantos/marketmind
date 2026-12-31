@@ -5,6 +5,8 @@ import { useCallback, useState } from 'react';
 import { ErrorBoundary as ReactErrorBoundary } from 'react-error-boundary';
 import type { FallbackProps } from 'react-error-boundary';
 
+const STACK_LINES_SHOWN = 5;
+
 interface Props {
   children: ReactNode;
   fallback?: ReactNode;
@@ -52,7 +54,7 @@ const ErrorFallback = ({ error, resetErrorBoundary }: FallbackProps) => {
             </Text>
             {err.stack && (
               <Text color="fg.muted" fontSize="xs" fontFamily="mono" mt={2}>
-                {err.stack.split('\n').slice(0, 5).join('\n')}
+                {err.stack.split('\n').slice(0, STACK_LINES_SHOWN).join('\n')}
               </Text>
             )}
           </Box>

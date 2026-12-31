@@ -22,7 +22,7 @@ interface GridWindowProps {
   editMode?: boolean;
 }
 
-function GridWindowComponent({
+export const GridWindow = memo(({
   id,
   windowState,
   isFocused,
@@ -35,7 +35,7 @@ function GridWindowComponent({
   onRestore,
   onClose,
   editMode = false,
-}: GridWindowProps) {
+}: GridWindowProps) => {
   const isMaximized = windowState === 'maximized';
 
   const handleFocus = useCallback(() => onFocus(id), [onFocus, id]);
@@ -101,6 +101,6 @@ function GridWindowComponent({
       )}
     </Flex>
   );
-}
+});
 
-export const GridWindow = memo(GridWindowComponent);
+GridWindow.displayName = 'GridWindow';

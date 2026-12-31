@@ -108,6 +108,6 @@ describe('EmptyState', () => {
     const { container } = renderWithChakra(<EmptyState title="No items" />);
     const root = container.firstChild as HTMLElement;
     const style = window.getComputedStyle(root);
-    expect(style.borderStyle === 'dashed').toBe(false);
+    expect(style.borderStyle).not.toBe('dashed');
   });
 });
