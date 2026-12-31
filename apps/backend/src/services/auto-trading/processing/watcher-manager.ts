@@ -62,8 +62,6 @@ const storeWatcher = async (row: NewWatcherRow): Promise<void> => {
 
 export class WatcherManager {
   private activeWatchers = new Map<string, ActiveWatcher>();
-  private configCache = new Map<string, { data: typeof autoTradingConfig.$inferSelect; timestamp: number }>();
-  private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
   private warmUps: Promise<void> = Promise.resolve();
   private readonly wokenByStream = new WeakSet<KlineStreamSubscriber>();
 
@@ -351,10 +349,7 @@ export class WatcherManager {
         .from(autoTradingConfig)
         .where(inArray(autoTradingConfig.walletId, walletIds));
 
-      for (const config of configs) {
-        this.configCache.set(config.walletId, { data: config, timestamp: Date.now() });
-        this.configCacheMetrics.preloads++;
-      }
+      this.deps.preloadConfigs(configs);
       startupBuffer.setPreloadedConfigs(configs.length, walletIds.length);
     }
 
@@ -412,30 +407,5 @@ export class WatcherManager {
       }
     }
     return count;
-  }
-
-  getManualWatcherCount(walletId: string): number {
-    let count = 0;
-    for (const watcher of this.activeWatchers.values()) {
-      if (watcher.walletId === walletId && watcher.isManual) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  getConfigCacheStats(): { size: number; hits: number; misses: number; preloads: number; hitRate: number } {
-    const total = this.configCacheMetrics.hits + this.configCacheMetrics.misses;
-    return {
-      size: this.configCache.size,
-      hits: this.configCacheMetrics.hits,
-      misses: this.configCacheMetrics.misses,
-      preloads: this.configCacheMetrics.preloads,
-      hitRate: total > 0 ? this.configCacheMetrics.hits / total : 0,
-    };
-  }
-
-  resetCacheMetrics(): void {
-    this.configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
   }
 }

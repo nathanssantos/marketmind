@@ -41,10 +41,12 @@ export interface RotationPendingWatcher {
   targetCandleClose: number;
 }
 
-export interface CacheMetrics {
+export interface ConfigCacheStats {
+  size: number;
   hits: number;
   misses: number;
   preloads: number;
+  hitRate: number;
 }
 
 export interface WatcherKey {
@@ -56,7 +58,6 @@ export interface WatcherKey {
 
 export const createWatcherId = (key: WatcherKey): string =>
   `${key.walletId}-${key.symbol}-${key.interval}-${key.marketType}`;
-
 
 export const getRotationStateKey = (walletId: string, interval: string): string =>
   `${walletId}:${interval}`;
@@ -71,6 +72,7 @@ export interface WatcherManagerDeps {
   queueWatcherProcessing: (watcherId: string) => void;
   ensureBtcKlineStream: (walletId: string, userId: string, interval: string, marketType: MarketType) => Promise<void>;
   cleanupBtcKlineStreamIfNeeded: (interval: string, marketType: MarketType) => Promise<void>;
+  preloadConfigs: (configs: AutoTradingConfig[]) => void;
   clearCaches: () => void;
 }
 
@@ -96,7 +98,7 @@ export interface SignalProcessorDeps {
   deleteRotationPendingWatcher: (watcherId: string) => void;
   incrementBarsForOpenTrades: (symbol: string, interval: string, currentPrice: number) => Promise<void>;
   checkAllRotationsOnce: () => Promise<string[]>;
-  getConfigCacheStats: () => { size: number; hits: number; misses: number; preloads: number; hitRate: number };
+  getConfigCacheStats: () => ConfigCacheStats;
 }
 
 export interface FilterValidatorConfig {

@@ -17,6 +17,7 @@ import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidati
 import { logger, serializeError } from '../../logging/logger';
 import { appendToTradingEngineLog } from '../../logging/trading-engine-log';
 import { priceCache } from '../market-data/price-cache';
+import type { ConfigCacheStats } from './types';
 import {
     formatBatchResults,
     formatDetailedLogs,
@@ -64,14 +65,6 @@ const writeToFile = (content: string): void => {
     logger.warn({ error: serializeError(error) }, 'Could not write to the trading engine log');
   }
 };
-
-export interface ConfigCacheStats {
-  size: number;
-  hits: number;
-  misses: number;
-  preloads: number;
-  hitRate: number;
-}
 
 const formatPriceCacheStats = (): string => {
   const { size, metrics: { hits, misses, hitRate, apiFetches, websocketUpdates } } = priceCache.getStats();

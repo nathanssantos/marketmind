@@ -8,7 +8,7 @@ import { EXTERNAL_KLINES_NEEDED } from '../filters/external-klines';
 import type { StoredSeries } from '../klines/stored-candle-repair';
 import { readFilledKlines } from './entry-filter-klines';
 import { SharedReadCache } from './shared-read-cache';
-import type { CacheEntry, CacheMetrics, HtfKlinesRequest } from './types';
+import type { CacheEntry, ConfigCacheStats, HtfKlinesRequest } from './types';
 
 const CACHE_TTL_MS = AUTO_TRADING_CACHE.DEFAULT_TTL_MS;
 const CONFIG_CACHE_TTL_MS = AUTO_TRADING_CACHE.CONFIG_TTL_MS;
@@ -44,7 +44,7 @@ export class CacheManager {
   private klinesCache = new SharedReadCache<Kline[]>();
   private fundingRateCache = new SharedReadCache<number | null>();
   private configCache = new Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>>();
-  private configCacheMetrics: CacheMetrics = { hits: 0, misses: 0, preloads: 0 };
+  private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
 
   isCacheValid<T>(cache: CacheEntry<T> | undefined, ttlMs: number = CACHE_TTL_MS): cache is CacheEntry<T> {
     if (!cache) return false;
@@ -104,9 +104,11 @@ export class CacheManager {
     return config ?? null;
   }
 
-  preloadConfig(walletId: string, config: typeof autoTradingConfig.$inferSelect): void {
-    this.configCache.set(walletId, { data: config, timestamp: Date.now() });
-    this.configCacheMetrics.preloads++;
+  preloadConfigs(configs: (typeof autoTradingConfig.$inferSelect)[]): void {
+    for (const config of configs) {
+      this.configCache.set(config.walletId, { data: config, timestamp: Date.now() });
+      this.configCacheMetrics.preloads++;
+    }
   }
 
   invalidateConfig(walletId: string): void {
@@ -119,8 +121,10 @@ export class CacheManager {
     this.configCache.clear();
   }
 
-  getMetrics(): CacheMetrics {
-    return { ...this.configCacheMetrics };
+  getConfigCacheStats(): ConfigCacheStats {
+    const { hits, misses, preloads } = this.configCacheMetrics;
+    const total = hits + misses;
+    return { size: this.configCache.size, hits, misses, preloads, hitRate: total > 0 ? hits / total : 0 };
   }
 }
 
