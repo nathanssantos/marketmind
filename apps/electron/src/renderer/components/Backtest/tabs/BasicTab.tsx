@@ -21,7 +21,8 @@ export const BasicTab = ({ state, setField, fieldErrors }: BasicTabProps) => {
   const { t } = useTranslation();
 
   const intervalOptions = BACKTEST_TIMEFRAMES.map((iv) => ({ value: iv, label: iv }));
-  const isFutures = (state.marketType ?? 'FUTURES') === 'FUTURES';
+  const marketType = state.marketType ?? 'FUTURES';
+  const isFutures = marketType === 'FUTURES';
 
   return (
     <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={4}>
@@ -29,20 +30,19 @@ export const BasicTab = ({ state, setField, fieldErrors }: BasicTabProps) => {
         <Field label={t('backtest.basic.symbol')} invalid={!!fieldErrors['symbol']} errorText={fieldErrors['symbol']}>
           <SymbolSelector
             value={state.symbol}
-            onChange={(symbol, marketType) => {
+            onChange={(symbol, listedOn) => {
               setField('symbol', symbol);
-              if (marketType) setField('marketType', marketType);
+              setField('marketType', listedOn);
             }}
-            marketType={state.marketType}
-            onMarketTypeChange={(marketType) => setField('marketType', marketType)}
-            showMarketTypeToggle
+            marketType={marketType}
+            onMarketTypeChange={(value) => setField('marketType', value)}
           />
         </Field>
       </GridItem>
 
       <Field label={t('backtest.basic.marketType')}>
         <Select
-          value={state.marketType ?? 'FUTURES'}
+          value={marketType}
           options={MARKET_TYPE_OPTIONS}
           onChange={(value) => setField('marketType', value as MarketType)}
         />

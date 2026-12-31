@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from 'react';
-import type { ExchangeId } from '@marketmind/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '../store/uiStore';
 import { useBackendWallet, type BackendWallet } from './useBackendWallet';
@@ -8,8 +7,6 @@ export interface ActiveWallet {
   activeWallet: BackendWallet | null;
   activeWalletId: string | null;
   setActiveWalletId: (id: string | null) => void;
-  isIB: boolean;
-  exchangeId: ExchangeId;
   wallets: BackendWallet[];
   isLoading: boolean;
 }
@@ -27,8 +24,6 @@ export const useActiveWallet = (): ActiveWallet => {
     [wallets, activeWalletId]
   );
 
-  const exchangeId = (activeWallet?.exchange ?? 'BINANCE') as ExchangeId;
-
   useEffect(() => {
     if (!activeWalletId && wallets.length > 0 && wallets[0]) setActiveWalletId(wallets[0].id);
   }, [wallets, activeWalletId, setActiveWalletId]);
@@ -37,8 +32,6 @@ export const useActiveWallet = (): ActiveWallet => {
     activeWallet,
     activeWalletId,
     setActiveWalletId,
-    isIB: exchangeId === 'INTERACTIVE_BROKERS',
-    exchangeId,
     wallets,
     isLoading,
   };

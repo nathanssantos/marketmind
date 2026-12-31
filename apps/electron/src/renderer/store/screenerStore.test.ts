@@ -15,7 +15,6 @@ describe('screenerStore', () => {
       isScreenerOpen: false,
       activePresetId: null,
       customFilters: [],
-      assetClass: 'CRYPTO',
       marketType: 'FUTURES',
       interval: '30m',
       sortBy: 'compositeScore',
@@ -123,11 +122,9 @@ describe('screenerStore', () => {
   describe('hydrate', () => {
     it('applies only the keys that are present in the input', () => {
       useScreenerStore.getState().hydrate({
-        screenerAssetClass: 'STOCKS',
         screenerInterval: '1h',
       });
       const state = useScreenerStore.getState();
-      expect(state.assetClass).toBe('STOCKS');
       expect(state.interval).toBe('1h');
       expect(state.marketType).toBe('FUTURES');
     });
@@ -136,7 +133,6 @@ describe('screenerStore', () => {
       const before = useScreenerStore.getState();
       useScreenerStore.getState().hydrate({});
       const after = useScreenerStore.getState();
-      expect(after.assetClass).toBe(before.assetClass);
       expect(after.marketType).toBe(before.marketType);
       expect(after.interval).toBe(before.interval);
       expect(after.sortBy).toBe(before.sortBy);
@@ -150,11 +146,6 @@ describe('screenerStore', () => {
   });
 
   describe('header selectors', () => {
-    it('setAssetClass updates assetClass', () => {
-      useScreenerStore.getState().setAssetClass('STOCKS');
-      expect(useScreenerStore.getState().assetClass).toBe('STOCKS');
-    });
-
     it('setMarketType updates marketType', () => {
       useScreenerStore.getState().setMarketType('SPOT');
       expect(useScreenerStore.getState().marketType).toBe('SPOT');

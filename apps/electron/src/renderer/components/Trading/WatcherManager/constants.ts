@@ -1,4 +1,3 @@
-export const UNAVAILABLE_OPACITY = 0.45;
 export const DISABLED_OPACITY = 0.6;
 
 export const QUICK_START_COUNT = 20;

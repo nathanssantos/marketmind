@@ -11,7 +11,6 @@ export const WALLET_SAFE_COLUMNS = {
   walletType: wallets.walletType,
   marketType: wallets.marketType,
   currency: wallets.currency,
-  exchange: wallets.exchange,
   initialBalance: wallets.initialBalance,
   currentBalance: wallets.currentBalance,
   totalWalletBalance: wallets.totalWalletBalance,

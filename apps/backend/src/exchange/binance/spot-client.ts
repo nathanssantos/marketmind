@@ -1,21 +1,18 @@
-import type { MainClient, OrderListResponse } from 'binance';
+import type { MainClient } from 'binance';
 import type {
   CancelOrderResult,
   IExchangeSpotClient,
-  OcoOrderParams,
-  OcoOrderResult,
   SpotAccountInfo,
   SpotOrderParams,
   SpotOrderResult,
   SpotTradeFees,
 } from '../spot-client';
-import type { ExchangeCredentials, ExchangeId } from '../types';
+import type { ExchangeCredentials } from '../types';
 import { createBinanceSpotClientFromCredentials } from '../../services/binance/binance-client';
 import { toNewSpotOrderParams, toSpotOrder, toSubmittedSpotOrder } from '../../services/binance/binance-spot-order-shapes';
 import { guardBinanceCall } from '../../services/binance/binance-api-cache';
 
 export class BinanceSpotExchangeClient implements IExchangeSpotClient {
-  readonly exchangeId: ExchangeId = 'BINANCE';
   private client: MainClient;
 
   constructor(credentials: ExchangeCredentials) {
@@ -46,30 +43,6 @@ export class BinanceSpotExchangeClient implements IExchangeSpotClient {
   async getAllOrders(symbol: string, limit = 100): Promise<SpotOrderResult[]> {
     const orders = await guardBinanceCall(() => this.client.getAllOrders({ symbol, limit }));
     return orders.map(toSpotOrder);
-  }
-
-  async submitOcoOrder(params: OcoOrderParams): Promise<OcoOrderResult> {
-    const result = await guardBinanceCall((): Promise<OrderListResponse> => this.client.submitNewOCO({
-      symbol: params.symbol,
-      side: params.side,
-      quantity: params.quantity,
-      price: params.price,
-      stopPrice: params.stopPrice,
-      stopLimitPrice: params.stopLimitPrice,
-      stopLimitTimeInForce: params.stopLimitTimeInForce,
-    }));
-    return {
-      orderListId: String(result.orderListId),
-      contingencyType: result.contingencyType,
-      listStatusType: result.listStatusType,
-      listOrderStatus: result.listOrderStatus,
-      symbol: result.symbol,
-      orders: result.orders.map((o) => ({
-        symbol: o.symbol,
-        orderId: String(o.orderId),
-        clientOrderId: o.clientOrderId,
-      })),
-    };
   }
 
   async getAccountInfo(): Promise<SpotAccountInfo> {

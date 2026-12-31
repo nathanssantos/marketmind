@@ -1,4 +1,4 @@
-import type { EntryOrderType, ExchangeId, MarketType, PositionSide, ProtectionMode } from '@marketmind/types';
+import type { EntryOrderType, MarketType, PositionSide, ProtectionMode } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PAPER_TRADING } from '../../constants/paper-trading';
 import { db } from '../../db';
@@ -10,7 +10,6 @@ import { generateEntityId } from '../../utils/id';
 import { isPositive } from '../../utils/is-positive';
 import { badRequest } from '../../utils/trpc-errors';
 import { withWriteLock } from '../executions/write-op-mutex';
-import { priceCache } from '../market-data/price-cache';
 import { getCurrentPrice } from '../position-monitor/price-service';
 import { getWebSocketService } from '../websocket';
 import { applyPaperFill, findOpenExecutions, formatQuantity, isAboveZero, oppositeOf, toPositionSide, totalQuantity, type OrderSide } from './paper-fill';
@@ -26,7 +25,6 @@ export interface PaperOrderRequest {
   type: string;
   quantity: string;
   marketType: MarketType;
-  exchange?: ExchangeId | null;
   price?: string;
   stopPrice?: string;
   reduceOnly?: boolean;
@@ -75,19 +73,11 @@ const ENTRY_ORDER_TYPE_BY_TRIGGER_KIND: Record<TriggerKind, EntryOrderType> = {
 
 const DEFAULT_PROTECTION_MODE: ProtectionMode = 'OCO';
 
-const getPaperMarketPrice = async (symbol: string, marketType: MarketType, exchange: ExchangeId | null | undefined): Promise<number> => {
-  if (exchange !== 'INTERACTIVE_BROKERS') return getCurrentPrice(symbol, marketType);
-  const stockPrice = priceCache.getPrice(symbol, 'SPOT');
-  if (stockPrice === null) throw badRequest(`No market price for ${symbol}: Interactive Brokers Gateway is not connected`);
-  return stockPrice;
-};
-
 interface IndependentProtectionRequest {
   userId: string;
   walletId: string;
   symbol: string;
   marketType: MarketType;
-  exchange?: ExchangeId | null;
   positionSide: PositionSide;
   quantity: string;
   stopLoss?: string | null;
@@ -131,7 +121,6 @@ const placeIndependentProtection = async (request: IndependentProtectionRequest)
     walletId: request.walletId,
     symbol: request.symbol,
     marketType: request.marketType,
-    exchange: request.exchange,
     side: closeSide,
     quantity: request.quantity,
     reduceOnly: true,
@@ -195,7 +184,7 @@ const attachedLevelsOf = ({ protectionMode, stopLoss, takeProfit }: RequestedPro
   protectionMode === 'OCO' ? { stopLoss, takeProfit } : {};
 
 const fillAtMarket = async ({ request, orderId, quantity, price, leverage, protection }: PlacedPaperOrder): Promise<void> => {
-  const { userId, walletId, symbol, side, marketType, exchange, setupId, setupType } = request;
+  const { userId, walletId, symbol, side, marketType, setupId, setupType } = request;
   await applyPaperFill({
     userId,
     walletId,
@@ -224,7 +213,6 @@ const fillAtMarket = async ({ request, orderId, quantity, price, leverage, prote
     quantity: request.quantity,
     stopLoss: protection.stopLoss,
     takeProfit: protection.takeProfit,
-    exchange,
   });
 };
 
@@ -265,7 +253,7 @@ export const placePaperOrder = async (request: PaperOrderRequest): Promise<Paper
   const quantity = parseFloat(request.quantity);
   if (!isAboveZero(quantity)) throw badRequest('Order quantity must be positive');
 
-  const marketPrice = await getPaperMarketPrice(symbol, marketType, request.exchange);
+  const marketPrice = await getCurrentPrice(symbol, marketType);
   if (!isPositive(marketPrice)) throw badRequest(`No market price available for ${symbol}`);
 
   const positionSide = toPositionSide(side);
@@ -335,10 +323,6 @@ const settlePendingOrder = async (order: OrderRow, status: 'FILLED' | 'CANCELED'
   getWebSocketService()?.emitOrderUpdate(order.walletId, { orderId: order.orderId, symbol: order.symbol, status, executedQty });
 };
 
-interface PendingPaperOrder extends OrderRow {
-  walletExchange: ExchangeId | null;
-}
-
 const readTrigger = ({ type, price, origQty }: OrderRow): { triggerKind: TriggerKind; triggerPrice: number; quantity: number } | null => {
   const triggerKind = TRIGGER_KIND_BY_ORDER_TYPE[type];
   const triggerPrice = parseFloat(price ?? '0');
@@ -356,7 +340,7 @@ const statusWhenItCannotFill = async (
   return reducible.length === 0 ? 'EXPIRED' : null;
 };
 
-const placeProtectionOfTheTicket = async (order: PendingPaperOrder, marketType: MarketType, quantity: number): Promise<void> => {
+const placeProtectionOfTheTicket = async (order: OrderRow, marketType: MarketType, quantity: number): Promise<void> => {
   if (order.protectionMode !== 'INDEPENDENT' || (!order.stopLossIntent && !order.takeProfitIntent)) return;
 
   await placeIndependentProtection({
@@ -368,7 +352,6 @@ const placeProtectionOfTheTicket = async (order: PendingPaperOrder, marketType: 
     quantity: order.origQty ?? formatQuantity(quantity),
     stopLoss: order.stopLossIntent,
     takeProfit: order.takeProfitIntent,
-    exchange: order.walletExchange,
   });
 };
 
@@ -389,14 +372,12 @@ const announceFilledOrder = (order: OrderRow, fillPrice: number, executionId: st
 };
 
 const processPendingPaperOrder = async (orderId: string): Promise<void> => {
-  const [pendingRow] = await db
-    .select({ order: orders, walletExchange: wallets.exchange })
+  const [order] = await db
+    .select()
     .from(orders)
-    .innerJoin(wallets, eq(orders.walletId, wallets.id))
     .where(and(eq(orders.orderId, orderId), eq(orders.status, 'NEW')))
     .limit(1);
-  if (!pendingRow) return;
-  const order: PendingPaperOrder = { ...pendingRow.order, walletExchange: pendingRow.walletExchange as ExchangeId | null };
+  if (!order) return;
 
   const marketType: MarketType = order.marketType === 'SPOT' ? 'SPOT' : 'FUTURES';
   const trigger = readTrigger(order);
@@ -406,7 +387,7 @@ const processPendingPaperOrder = async (orderId: string): Promise<void> => {
   }
 
   const { triggerKind, triggerPrice, quantity } = trigger;
-  const marketPrice = await getPaperMarketPrice(order.symbol, marketType, order.walletExchange);
+  const marketPrice = await getCurrentPrice(order.symbol, marketType);
   if (!isTriggered(triggerKind, order.side, triggerPrice, marketPrice)) return;
 
   const reduceOnly = order.reduceOnly ?? false;

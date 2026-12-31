@@ -41,7 +41,6 @@ export interface PyramidingSectionProps {
   onConfigUpdate: (updates: Partial<WatcherConfig>) => void;
   onFilterToggle: (filterKey: string, value: boolean) => void;
   isPending: boolean;
-  isIB?: boolean;
 }
 
 interface PyramidSettingsProps extends Omit<PyramidingSectionProps, 'config' | 'walletId'> {
@@ -95,7 +94,7 @@ const GeneralSettings = ({ config, onConfigUpdate }: PyramidSettingsProps): Reac
   );
 };
 
-const DynamicSettings = ({ config, onConfigUpdate, onFilterToggle, isPending, isIB = false }: PyramidSettingsProps): ReactElement => {
+const DynamicSettings = ({ config, onConfigUpdate, onFilterToggle, isPending }: PyramidSettingsProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
@@ -143,7 +142,6 @@ const DynamicSettings = ({ config, onConfigUpdate, onFilterToggle, isPending, is
           checked={config.leverageAwarePyramid ?? true}
           onChange={(value) => onFilterToggle('leverageAwarePyramid', value)}
           isDisabled={isPending}
-          isUnavailable={isIB}
         />
       </Stack>
     </Box>

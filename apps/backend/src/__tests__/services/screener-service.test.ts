@@ -44,10 +44,6 @@ vi.mock('../../services/binance/binance-historical', () => ({
   smartBackfillKlines: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../services/klines/ib-historical', () => ({
-  smartBackfillIBKlines: vi.fn().mockResolvedValue(undefined),
-}));
-
 const {
   mockEvaluateScreenerIndicator,
   mockEvaluateScreenerIndicators,
@@ -87,7 +83,6 @@ import { db } from '../../db/client';
 import { getMarketCapDataService, type TopCoin } from '../../services/market-data/market-cap-data';
 import { get24hrTickerData, type Ticker24hr } from '../../services/binance/binance-exchange-info';
 import { smartBackfillKlines } from '../../services/binance/binance-historical';
-import { smartBackfillIBKlines } from '../../services/klines/ib-historical';
 const evaluateIndicator = mockEvaluateScreenerIndicator;
 const evaluateIndicators = mockEvaluateScreenerIndicators;
 const getPreviousValue = mockGetScreenerPreviousValue;
@@ -152,7 +147,6 @@ const makeCondition = (
 });
 
 const makeConfig = (overrides: Partial<ScreenerConfig> = {}): ScreenerConfig => ({
-  assetClass: 'CRYPTO',
   marketType: 'FUTURES',
   interval: '4h',
   filters: [],
@@ -765,27 +759,6 @@ describe('ScreenerService', () => {
       expect(mcService.getTopCoinsByMarketCap).toHaveBeenCalled();
     });
 
-    it('should skip market cap and ticker fetch for IB exchange', async () => {
-      setupMarketData([], new Map());
-      setupDbSelect(makeKlines(5));
-
-      const service = new ScreenerService();
-      const result = await service.runScreener(makeConfig({ exchange: 'INTERACTIVE_BROKERS' }));
-
-      expect(get24hrTickerData).not.toHaveBeenCalled();
-      expect(result.results).toHaveLength(0);
-    });
-
-    it('should skip market cap and ticker fetch for STOCKS asset class', async () => {
-      setupMarketData([], new Map());
-      setupDbSelect(makeKlines(5));
-
-      const service = new ScreenerService();
-      await service.runScreener(makeConfig({ assetClass: 'STOCKS' }));
-
-      expect(get24hrTickerData).not.toHaveBeenCalled();
-    });
-
     it('should fetch BTC klines when BTC_CORRELATION filter is present', async () => {
       const coins = [makeTopCoin('ETHUSDT')];
       setupMarketData(coins, new Map([['ETHUSDT', makeTicker('ETHUSDT')]]));
@@ -944,7 +917,7 @@ describe('ScreenerService', () => {
   });
 
   describe('fetchKlinesBatch', () => {
-    it('should call smartBackfillKlines for crypto symbols', async () => {
+    it('should call smartBackfillKlines for each symbol', async () => {
       const coins = [makeTopCoin('BTCUSDT')];
       setupMarketData(coins, new Map([['BTCUSDT', makeTicker('BTCUSDT')]]));
       setupDbSelect(makeKlines(5));
@@ -953,16 +926,6 @@ describe('ScreenerService', () => {
       await service.runScreener(makeConfig());
 
       expect(smartBackfillKlines).toHaveBeenCalledWith('BTCUSDT', '4h', 200, 'FUTURES');
-    });
-
-    it('should call smartBackfillIBKlines for IB exchange', async () => {
-      setupMarketData([], new Map());
-      setupDbSelect(makeKlines(5));
-
-      const service = new ScreenerService();
-      await service.runScreener(makeConfig({ exchange: 'INTERACTIVE_BROKERS' }));
-
-      expect(smartBackfillIBKlines).not.toHaveBeenCalled();
     });
 
     it('should handle kline fetch errors gracefully', async () => {

@@ -6,8 +6,8 @@ import { logger } from '../../logging/logger';
 import { StoredCandleRepair } from '../klines/stored-candle-repair';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 
-const keyOf = ({ exchange, marketType, symbol, interval }: TrailingKlineStream): string =>
-  `${exchange}:${marketType}:${symbol}:${interval}`;
+const keyOf = ({ marketType, symbol, interval }: TrailingKlineStream): string =>
+  `${marketType}:${symbol}:${interval}`;
 
 export class TrailingStopKlineHolds {
   private held = new Map<string, TrailingKlineStream>();
@@ -29,7 +29,7 @@ export class TrailingStopKlineHolds {
 
   private async wasLost(key: string, stream: TrailingKlineStream): Promise<boolean> {
     try {
-      const streamService = await getKlineStreamService(stream.exchange, stream.marketType);
+      const streamService = await getKlineStreamService(stream.marketType);
       if (streamService.hasSubscription(stream.symbol, stream.interval)) return false;
     } catch (error) {
       logger.error({ ...stream, error: serializeError(error) }, 'Could not check the kline stream a trailing stop reads');
@@ -42,10 +42,9 @@ export class TrailingStopKlineHolds {
 
   private async hold(key: string, stream: TrailingKlineStream): Promise<void> {
     try {
-      const streamService = await getKlineStreamService(stream.exchange, stream.marketType);
+      const streamService = await getKlineStreamService(stream.marketType);
       await streamService.subscribe(stream.symbol, stream.interval);
       this.held.set(key, stream);
-      if (stream.exchange !== 'BINANCE') return;
       await prefetchKlines({
         symbol: stream.symbol,
         interval: stream.interval,
@@ -62,7 +61,7 @@ export class TrailingStopKlineHolds {
   private async release(key: string, stream: TrailingKlineStream): Promise<void> {
     this.held.delete(key);
     try {
-      const streamService = await getKlineStreamService(stream.exchange, stream.marketType);
+      const streamService = await getKlineStreamService(stream.marketType);
       streamService.unsubscribe(stream.symbol, stream.interval);
     } catch (error) {
       logger.error({ ...stream, error: serializeError(error) }, 'Could not release the kline stream a trailing stop read');

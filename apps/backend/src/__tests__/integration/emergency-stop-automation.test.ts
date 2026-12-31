@@ -72,7 +72,7 @@ const enterFromWatcher = async (wallet: Wallet, watcherLog: WatcherLogBuffer): P
     getCachedConfig: async () => config, getWatcherStatus: () => ({ active: true, watchers: 0 }),
   } as unknown as ConstructorParameters<typeof OrderExecutor>[0]);
   const watcher = {
-    walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+    walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
     enabledStrategies: [], isManual: false, lastProcessedTime: 0,
   } as unknown as ActiveWatcher;
   const setup = { ...LONG_SETUP, stopLoss: 49_000, takeProfit: 55_000, riskRewardRatio: 5 } as TradingSetup;

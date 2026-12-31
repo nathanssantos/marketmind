@@ -8,7 +8,7 @@ export interface BacktestSeries {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  period: Pick<BacktestConfig, 'startDate' | 'endDate' | 'exchange'>;
+  period: Pick<BacktestConfig, 'startDate' | 'endDate'>;
 }
 
 export type CandlesByTimeframe = Map<string, Kline[]>;
@@ -24,7 +24,6 @@ export const loadCandles = (series: BacktestSeries, timeframe = series.interval)
     marketType,
     warmupStartOf(series),
     new Date(period.endDate),
-    period.exchange,
   );
 };
 

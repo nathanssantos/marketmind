@@ -154,7 +154,6 @@ trpc.wallet.create.useMutation({
   name: 'My Binance Wallet',
   walletType: 'testnet', // 'live' | 'testnet', default 'testnet'
   marketType: 'FUTURES', // 'SPOT' | 'FUTURES', default 'FUTURES'
-  exchange: 'BINANCE', // default
   apiKey: 'your_api_key',
   apiSecret: 'your_api_secret'
 })

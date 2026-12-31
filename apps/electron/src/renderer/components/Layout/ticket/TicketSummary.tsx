@@ -32,10 +32,10 @@ export const TicketSummary = ({ profile, draft, order }: TicketSummaryProps): Re
   return (
     <VStack gap={0.5} align="stretch" px={0.5}>
       <SummaryRow label={t('chart.quickTrade.totalValue')} value={amount(order.totalValue)} />
-      {profile.showsMargin && (
+      {profile.isFutures && (
         <SummaryRow label={t('chart.quickTrade.margin')} value={amount(order.marginRequired)} />
       )}
-      {profile.showsLiquidation && (
+      {profile.isFutures && (
         <SummaryRow label={t('chart.quickTrade.liquidation')} value={liquidationPrice > 0 ? formatChartPrice(liquidationPrice) : NOTHING_TO_SHOW} valueColor="trading.loss" />
       )}
       {showsRisk && (

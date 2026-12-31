@@ -15,7 +15,7 @@ import type {
   MarginModifyResult,
   OrderEntryFeeResult,
 } from '../futures-client';
-import type { ExchangeCredentials, ExchangeId } from '../types';
+import type { ExchangeCredentials } from '../types';
 import {
   cancelAllFuturesAlgoOrders,
   cancelAllFuturesOrders,
@@ -50,7 +50,6 @@ const MARGIN_MODIFY_TYPE_MAP: Record<string, '0' | '1'> = {
 };
 
 export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
-  readonly exchangeId: ExchangeId = 'BINANCE';
   private client: USDMClient;
 
   constructor(credentials: ExchangeCredentials) {

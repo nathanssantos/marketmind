@@ -1,4 +1,4 @@
-import type { AssetClass, MarketType, ScreenerFilterCondition, ScreenerSortField, TimeInterval } from '@marketmind/types';
+import type { MarketType, ScreenerFilterCondition, ScreenerSortField, TimeInterval } from '@marketmind/types';
 import { create } from 'zustand';
 import { savePreferenceOnceHydrated } from './savePreference';
 
@@ -21,9 +21,6 @@ interface ScreenerState {
   clearFilters: () => void;
   setFilters: (filters: ScreenerFilterCondition[]) => void;
 
-  assetClass: AssetClass;
-  setAssetClass: (assetClass: AssetClass) => void;
-
   marketType: MarketType;
   setMarketType: (marketType: MarketType) => void;
 
@@ -42,7 +39,6 @@ export const useScreenerStore = create<ScreenerState>()(
   (set) => ({
     hydrate: (data) => {
       const updates: Record<string, unknown> = {};
-      if ('screenerAssetClass' in data) updates['assetClass'] = data['screenerAssetClass'];
       if ('screenerMarketType' in data) updates['marketType'] = data['screenerMarketType'];
       if ('screenerInterval' in data) updates['interval'] = data['screenerInterval'];
       if ('screenerSortBy' in data) updates['sortBy'] = data['screenerSortBy'];
@@ -66,9 +62,6 @@ export const useScreenerStore = create<ScreenerState>()(
     removeFilter: (id) => set((s) => ({ customFilters: s.customFilters.filter((f) => f.id !== id) })),
     clearFilters: () => set({ customFilters: [], activePresetId: null }),
     setFilters: (filters) => set({ customFilters: filters }),
-
-    assetClass: 'CRYPTO',
-    setAssetClass: (assetClass) => { set({ assetClass }); saveUI('screenerAssetClass', assetClass); },
 
     marketType: 'FUTURES',
     setMarketType: (marketType) => { set({ marketType }); saveUI('screenerMarketType', marketType); },

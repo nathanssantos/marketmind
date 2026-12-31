@@ -11,7 +11,7 @@ vi.mock('react-i18next', async () => {
   return { useTranslation: () => ({ t: (key: string) => textOf(key) ?? key, i18n: { language: 'en' } }) };
 });
 vi.mock('@renderer/hooks/useActiveWallet', () => ({
-  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' }, exchangeId: 'BINANCE', isIB: false }),
+  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', currency: 'USDT', marketType: 'FUTURES' } }),
 }));
 vi.mock('@renderer/hooks/useBookTicker', () => ({ useBookTicker: () => ({ bidPrice: 49_950, askPrice: 50_050 }) }));
 vi.mock('@renderer/hooks/useBackendFuturesTrading', () => ({ useBackendFuturesTrading: () => ({ cancelAllOrders: vi.fn(), isCancellingAllOrders: false }) }));
@@ -58,11 +58,6 @@ vi.mock('@renderer/utils/trpc', async (importOriginal) => ({
     preferences: {
       getByCategory: { useQuery: () => ({ data: {}, isLoading: false, isSuccess: true, error: null }) },
       set: { useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) },
-    },
-    stocks: {
-      marketStatus: { useQuery: () => ({ data: undefined }) },
-      shortability: { useQuery: () => ({ data: undefined }) },
-      commissionEstimate: { useQuery: () => ({ data: undefined }) },
     },
   },
 }));

@@ -152,7 +152,6 @@ export class BacktestSimulation {
       symbol: config.symbol,
       interval: config.interval,
       marketType: this.marketType,
-      exchange: config.exchange,
       sources: this.entryFilterSources,
       tradesCount: this.trades.length,
     });

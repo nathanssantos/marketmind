@@ -219,8 +219,8 @@ describe('CacheManager', () => {
       storeNewestOpenedAt(0, 4 * HOUR);
       vi.setSystemTime(5 * HOUR);
 
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
     });
@@ -228,8 +228,8 @@ describe('CacheManager', () => {
     it('should use separate keys for different symbols', async () => {
       vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
 
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
-      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
+      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
     });
@@ -241,7 +241,7 @@ describe('CacheManager', () => {
     const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(NEWEST_CLOSED), closeTime: new Date(CLOSE_TIME), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
 
     it.each([
-      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' })],
+      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' })],
       ['BTC', (cache: CacheManager) => cache.getBtcKlines('4h', 'FUTURES')],
     ])('holds the %s read back for the maximum wait only, then the stored candles are read', async (_, read) => {
       vi.setSystemTime(CLOSE_TIME + 3_000);

@@ -374,7 +374,6 @@ const setupDbForPaperTrading = (
     id: 'w1',
     walletType: 'paper',
     isActive: true,
-    exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
   };
@@ -396,7 +395,6 @@ const setupDbForLiveTrading = (
     id: 'w1',
     walletType: 'live',
     isActive: true,
-    exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
   };
@@ -2188,7 +2186,6 @@ describe('OrderExecutor', () => {
         id: 'w1',
         walletType: 'paper',
         isActive: true,
-        exchange: 'BINANCE',
         currentBalance: '10000',
         ...walletOverrides,
       };

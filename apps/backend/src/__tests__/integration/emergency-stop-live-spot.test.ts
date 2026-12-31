@@ -43,7 +43,6 @@ describe('emergency stop of a spot wallet', () => {
   it.each<[string, WalletOptions]>([
     ['live', { walletType: 'live', ...KEYS }],
     ['testnet', { walletType: 'testnet', ...KEYS }],
-    ['Interactive Brokers', { walletType: 'live', exchange: 'INTERACTIVE_BROKERS', ...KEYS }],
   ])('%s: keeps the trade open with its stop, because nothing was sold', async (_kind, walletOptions) => {
     const { result, row, config } = await stopWithOpenTrade(walletOptions);
 

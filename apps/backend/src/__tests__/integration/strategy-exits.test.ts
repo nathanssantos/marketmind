@@ -73,7 +73,6 @@ describe('closing the trades their strategy left', () => {
       symbol: 'BTCUSDT',
       interval: '1d',
       marketType: 'FUTURES',
-      exchange: 'BINANCE',
       enabledStrategies: [],
       stopTimer: () => {},
       lastProcessedTime: 0,

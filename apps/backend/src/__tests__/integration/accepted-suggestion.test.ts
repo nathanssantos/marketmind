@@ -51,7 +51,7 @@ describe('accepting a suggestion of the semi-assisted mode', () => {
       confidence: 80, positionSizePercent: '10', expiresAt: new Date(Date.now() + TIME_MS.HOUR),
     });
     watchers.set(WATCHER, {
-      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
       enabledStrategies: ['hull-ma-trend'], stopTimer: () => {}, lastProcessedTime: 0, isManual: true,
     });
     vi.spyOn(autoTradingScheduler['watcherManager'], 'getActiveWatchersMap').mockReturnValue(watchers);

@@ -8,7 +8,6 @@ import { useWalletFees } from '@renderer/hooks/useWalletFees';
 import { useQuickTradeStore } from '@renderer/store/quickTradeStore';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
-import type { RouterOutputs } from '@renderer/services/trpc';
 import { useTranslation } from 'react-i18next';
 import { ticketBlockReason } from './ticketBlockReason';
 import {
@@ -22,7 +21,6 @@ import {
 } from './ticketOrder';
 import { liquidationOf, NO_LIQUIDATION, riskOf } from './ticketFigures';
 import { roundedSizePercent } from './ticketSize';
-import { useStockCommission, useStockMarket } from './useStockMarket';
 import type { TicketDraft } from './useTicketDraft';
 
 export interface TicketOrder {
@@ -37,7 +35,6 @@ export interface TicketOrder {
   leverage: number;
   brackets: MaintenanceMarginBracket[] | undefined;
   takerFee: number;
-  marketStatus: RouterOutputs['stocks']['marketStatus'] | undefined;
   isStopLossInvalid: boolean;
   isTakeProfitInvalid: boolean;
   blockReason: string | null;
@@ -62,13 +59,13 @@ export const useTicketOrder = (symbol: string, profile: TicketAssetProfile, draf
 
   const { taker: takerFee } = useWalletFees(activeWallet?.id, profile.marketType);
   const { getQuantity, getShareOfHolding, leverage, isReady, notReadyReason, tickSize, stepSize, minNotional, balance } =
-    useOrderQuantity(symbol, profile.marketType, { exchange: profile.exchange, takerFee });
+    useOrderQuantity(symbol, profile.marketType, { takerFee });
   const brackets = useLeverageBrackets(symbol, profile.isFutures);
   const openPosition = useSymbolOpenPosition(symbol, profile.marketType);
 
   const oppositePosition = openPosition && openPosition.side !== toPositionSide(side) ? openPosition : null;
   const reducesPosition = oppositePosition !== null;
-  const sellsHolding = reducesPosition && profile.sellOnlyWhatIsHeld;
+  const sellsHolding = reducesPosition && !profile.isFutures;
   const quantityAtReference = sellsHolding ? getShareOfHolding(oppositePosition.quantity) : getQuantity(referencePrice);
   const { quantity, effect } = sizeAgainstPosition(
     hasReferencePrice ? quantityAtReference : '0',
@@ -83,10 +80,7 @@ export const useTicketOrder = (symbol: string, profile: TicketAssetProfile, draf
   const { isStopLossInvalid, isTakeProfitInvalid } = protection;
 
   const opensShort = side === 'SELL' && !reducesPosition;
-  const { marketStatus, isNotShortable, isMarketClosed } = useStockMarket({
-    symbol, profile, orderType, isSell: side === 'SELL', hasOpenPosition: openPosition !== null, opensShort,
-  });
-  const baseAsset = baseAssetOf(symbol, profile.isStocks);
+  const baseAsset = baseAssetOf(symbol);
   const blockReason = ticketBlockReason({
     hasWallet: !!activeWallet?.id,
     isLiveSpotOff: isLiveSpotOff(activeWallet, profile.marketType),
@@ -101,16 +95,12 @@ export const useTicketOrder = (symbol: string, profile: TicketAssetProfile, draf
     baseAsset,
     quoteCurrency: profile.quoteCurrency,
     reducesPosition,
-    hasNothingToSell: profile.sellOnlyWhatIsHeld && opensShort,
-    isNotShortable,
-    isMarketClosed,
+    hasNothingToSell: !profile.isFutures && opensShort,
     isStopLossInvalid,
     isTakeProfitInvalid,
   }, t);
 
   const totalValue = hasReferencePrice ? quantityNumber * referencePrice : 0;
-  const commission = useStockCommission(quantityNumber, profile.isStocks && hasReferencePrice ? referencePrice : null);
-  const entryFee = profile.isStocks ? commission?.toFixed(2) : formatChartPrice(totalValue * takerFee);
 
   return {
     quantity,
@@ -124,16 +114,15 @@ export const useTicketOrder = (symbol: string, profile: TicketAssetProfile, draf
     leverage,
     brackets,
     takerFee,
-    marketStatus,
     isStopLossInvalid,
     isTakeProfitInvalid,
     blockReason,
     totalValue,
     marginRequired: profile.isFutures ? totalValue / leverage : totalValue,
     liquidationPrice: hasReferencePrice
-      ? liquidationOf({ profile, side, price: referencePrice, quantity: quantityNumber, leverage, brackets })
+      ? liquidationOf({ isFutures: profile.isFutures, side, price: referencePrice, quantity: quantityNumber, leverage, brackets })
       : NO_LIQUIDATION,
     ...riskOf({ protection, hasReferencePrice, price: referencePrice, quantity: quantityNumber, balance, takerFee }),
-    estimatedFeeLabel: entryFee === undefined ? '—' : `${entryFee} ${profile.quoteCurrency}`,
+    estimatedFeeLabel: `${formatChartPrice(totalValue * takerFee)} ${profile.quoteCurrency}`,
   };
 };

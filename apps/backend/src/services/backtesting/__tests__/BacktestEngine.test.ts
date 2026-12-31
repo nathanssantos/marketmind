@@ -22,10 +22,6 @@ vi.mock('../../binance/binance-historical', () => ({
   smartBackfillKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
 }));
 
-vi.mock('../../klines/ib-historical', () => ({
-  smartBackfillIBKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
-}));
-
 vi.mock('../../../db', () => ({
   db: {
     query: {

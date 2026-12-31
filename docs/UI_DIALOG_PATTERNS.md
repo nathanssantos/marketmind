@@ -44,7 +44,7 @@
 |---|---|---|---|
 | Take ONE input (rename, paste blob) | [Single-field input](#single-field-input) | `sm` | SaveScreenerDialog, ImportProfileDialog |
 | Create / edit one record (2–6 fields, no tabs) | [Standard form](#standard-form) | `md` | CreateWalletDialog, AddWatcherDialog |
-| Form whose fields depend on a "type" select | [Conditional form](#conditional-form) | `md` | CreateWalletDialog (paper/testnet/live, Binance/IB) |
+| Form whose fields depend on a "type" select | [Conditional form](#conditional-form) | `md` | CreateWalletDialog (paper/testnet/live) |
 | Multi-step (config → review → run) | [Multi-step flow](#multi-step-flow) | `md` or `lg` | BacktestDialog |
 | Confirm a destructive action | [Destructive confirmation](#destructive-confirmation) | `sm` | ChartCloseDialog (full close), `<ConfirmationDialog>` callsites |
 | Manage a list of records (CRUD inline) | [Object management](#object-management) | `lg` | WalletsDialog, TradingProfilesDialog, CustomSymbolsDialog |

@@ -21,10 +21,9 @@ interface TradingConfigSectionsProps {
   editor: WatcherConfigEditor;
   walletId: string;
   walletType: WalletType | null | undefined;
-  isIB: boolean;
 }
 
-export const TradingConfigSections = ({ editor, walletId, walletType, isIB }: TradingConfigSectionsProps): ReactElement => {
+export const TradingConfigSections = ({ editor, walletId, walletType }: TradingConfigSectionsProps): ReactElement => {
   const {
     config,
     isSaving,
@@ -51,13 +50,11 @@ export const TradingConfigSections = ({ editor, walletId, walletType, isIB }: Tr
     <>
       <SetupToggleSection />
 
-      {!isIB && (
-        <LeverageSettingsSection
-          leverage={config?.leverage ?? 1}
-          onLeverageChange={handleLeverageChange}
-          isPending={isSaving}
-        />
-      )}
+      <LeverageSettingsSection
+        leverage={config?.leverage ?? 1}
+        onLeverageChange={handleLeverageChange}
+        isPending={isSaving}
+      />
 
       <PositionSizeSection
         positionSizePercent={Number(config?.positionSizePercent ?? FILTER_DEFAULTS.positionSizePercent)}
@@ -148,7 +145,6 @@ export const TradingConfigSections = ({ editor, walletId, walletType, isIB }: Tr
         config={config}
         onFilterToggle={handleFilterToggle}
         isPending={isSaving}
-        isIB={isIB}
         confluenceMinScore={config?.confluenceMinScore ?? FILTER_DEFAULTS.confluenceMinScore}
         onConfluenceMinScoreChange={handleConfluenceMinScoreChange}
       />
@@ -168,7 +164,6 @@ export const TradingConfigSections = ({ editor, walletId, walletType, isIB }: Tr
         onConfigUpdate={handleConfigUpdate}
         onFilterToggle={handleFilterToggle}
         isPending={isSaving}
-        isIB={isIB}
       />
     </>
   );

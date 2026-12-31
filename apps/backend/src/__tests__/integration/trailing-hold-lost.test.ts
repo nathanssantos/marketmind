@@ -28,7 +28,7 @@ vi.mock('binance', async () => {
 });
 
 const CHART = { symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES' } as const;
-const READ: TrailingKlineStream[] = [{ exchange: 'BINANCE', ...CHART }];
+const READ: TrailingKlineStream[] = [{ ...CHART }];
 const CANDLE_MS = INTERVAL_MS[CHART.interval];
 const NOW = Date.UTC(2026, 5, 10, 13, 30);
 const FORMING_OPEN_TIME = Date.UTC(2026, 5, 10, 13);

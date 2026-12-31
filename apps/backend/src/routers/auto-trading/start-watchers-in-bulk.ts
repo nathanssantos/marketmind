@@ -1,4 +1,4 @@
-import { AUTO_TRADING_CONFIG, type ExchangeId } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DatabaseType } from '../../db/client';
@@ -64,15 +64,12 @@ interface BulkAnswer {
 interface WatcherStarts {
   userId: string;
   request: BulkRequest;
-  exchange: ExchangeId;
   useDynamicSelection: boolean;
   target: number;
   results: WatcherResult[];
   started: Set<string>;
   attempted: Set<string>;
 }
-
-export const exchangeOf = ({ exchange }: Wallet): ExchangeId => (exchange as ExchangeId | null) ?? 'BINANCE';
 
 const readWatchedSymbols = async ({ db, request: { walletId, marketType } }: BulkStart): Promise<Set<string>> => {
   const watchers = await db
@@ -92,7 +89,7 @@ const readUseDynamicSelection = async (
 };
 
 const startWatcher = async (starts: WatcherStarts, symbol: string, fromRanking: boolean): Promise<void> => {
-  const { userId, request, exchange, useDynamicSelection, results, started, attempted } = starts;
+  const { userId, request, useDynamicSelection, results, started, attempted } = starts;
   const { walletId, interval, profileId, marketType } = request;
   if (attempted.has(symbol)) return;
   attempted.add(symbol);
@@ -114,10 +111,6 @@ const startWatcher = async (starts: WatcherStarts, symbol: string, fromRanking: 
       false,
       marketType,
       isManualWatcher,
-      false,
-      false,
-      undefined,
-      exchange,
     );
     started.add(symbol);
     results.push({ symbol, success: true, fromRanking });
@@ -232,7 +225,6 @@ export const startWatchersInBulk = async (bulk: BulkStart): Promise<BulkAnswer> 
   const starts: WatcherStarts = {
     userId,
     request,
-    exchange: exchangeOf(wallet),
     useDynamicSelection,
     target: effectiveTargetCount,
     results: [],

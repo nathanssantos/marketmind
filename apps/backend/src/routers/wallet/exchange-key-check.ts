@@ -26,8 +26,6 @@ const readAccountInTime = async (wallet: Wallet): Promise<void> => {
 };
 
 export const doesExchangeRefuseKeyOf = async (wallet: Wallet): Promise<boolean> => {
-  if (wallet.exchange === 'INTERACTIVE_BROKERS') return false;
-
   try {
     await readAccountInTime(wallet);
     return false;

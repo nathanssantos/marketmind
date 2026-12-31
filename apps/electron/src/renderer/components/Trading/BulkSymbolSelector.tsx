@@ -10,7 +10,6 @@ interface BulkSymbolSelectorProps {
   marketType: MarketType;
   onMarketTypeChange: (marketType: MarketType) => void;
   limit?: number;
-  showMarketTypeToggle?: boolean;
   maxHeight?: string;
 }
 
@@ -20,7 +19,6 @@ export const BulkSymbolSelector = ({
   marketType,
   onMarketTypeChange,
   limit = 100,
-  showMarketTypeToggle = true,
   maxHeight = '300px',
 }: BulkSymbolSelectorProps) => {
   const { t } = useTranslation();
@@ -49,26 +47,24 @@ export const BulkSymbolSelector = ({
 
   return (
     <Stack gap={4}>
-      {showMarketTypeToggle && (
-        <Group attached>
-          <Button
-            size="sm"
-            variant={marketType === 'SPOT' ? 'solid' : 'outline'}
-            onClick={() => handleMarketTypeChange('SPOT')}
-            flex={1}
-          >
-            Spot
-          </Button>
-          <Button
-            size="sm"
-            variant={marketType === 'FUTURES' ? 'solid' : 'outline'}
-            onClick={() => handleMarketTypeChange('FUTURES')}
-            flex={1}
-          >
-            Futures
-          </Button>
-        </Group>
-      )}
+      <Group attached>
+        <Button
+          size="sm"
+          variant={marketType === 'SPOT' ? 'solid' : 'outline'}
+          onClick={() => handleMarketTypeChange('SPOT')}
+          flex={1}
+        >
+          Spot
+        </Button>
+        <Button
+          size="sm"
+          variant={marketType === 'FUTURES' ? 'solid' : 'outline'}
+          onClick={() => handleMarketTypeChange('FUTURES')}
+          flex={1}
+        >
+          Futures
+        </Button>
+      </Group>
 
       <Box>
         <Flex justify="space-between" align="center" mb={2}>

@@ -125,7 +125,7 @@ const pyramidSetup = { type: 'larry-williams-9.1', direction: 'LONG', entryPrice
 const silentLogBuffer = { addRejection: vi.fn(), addTradeExecution: vi.fn(), log: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as WatcherLogBuffer;
 
 const watcherOf = (wallet: TestWallet, marketType: 'FUTURES' | 'SPOT') =>
-  ({ walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType, exchange: 'BINANCE', enabledStrategies: [], isManual: false, lastProcessedTime: 0 }) as unknown as ActiveWatcher;
+  ({ walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType, enabledStrategies: [], isManual: false, lastProcessedTime: 0 }) as unknown as ActiveWatcher;
 
 const pyramidIntoPosition = async (walletType: 'live' | 'paper') => {
   const position = await openProtectedPosition(walletType, SIZE_BEFORE_ADD);

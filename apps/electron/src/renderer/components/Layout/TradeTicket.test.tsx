@@ -14,9 +14,6 @@ const useQuickTradeStoreMock = vi.fn();
 const usePricesForSymbolsMock = vi.fn();
 const useSymbolOpenPositionMock = vi.fn();
 const useWalletFeesMock = vi.fn();
-const marketStatusQueryMock = vi.fn();
-const shortabilityQueryMock = vi.fn();
-const commissionQueryMock = vi.fn();
 
 const cancelAllOrdersMock = vi.fn();
 const createOrderMock = vi.fn();
@@ -66,11 +63,6 @@ vi.mock('@renderer/utils/trpc', () => ({
       getByCategory: { useQuery: () => ({ data: {}, isLoading: false, isSuccess: true, error: null }) },
       set: { useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) },
     },
-    stocks: {
-      marketStatus: { useQuery: (...args: unknown[]) => marketStatusQueryMock(...args) },
-      shortability: { useQuery: (...args: unknown[]) => shortabilityQueryMock(...args) },
-      commissionEstimate: { useQuery: (...args: unknown[]) => commissionQueryMock(...args) },
-    },
   },
 }));
 vi.mock('./GridOrderPopover', () => ({
@@ -85,15 +77,12 @@ vi.mock('./LeveragePopover', () => ({
 
 import { TradeTicketActions } from './ticket/TradeTicketActions';
 
-type Wallet = { id: string; currentBalance: string; walletType: 'paper' | 'live' | 'testnet'; exchange: 'BINANCE' | 'INTERACTIVE_BROKERS'; currency: string; marketType: 'SPOT' | 'FUTURES' };
+type Wallet = { id: string; currentBalance: string; walletType: 'paper' | 'live' | 'testnet'; currency: string; marketType: 'SPOT' | 'FUTURES' };
 
-const PAPER_FUTURES_WALLET: Wallet = { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' };
+const PAPER_FUTURES_WALLET: Wallet = { id: 'w1', currentBalance: '10000', walletType: 'paper', currency: 'USDT', marketType: 'FUTURES' };
 const LIVE_FUTURES_WALLET: Wallet = { ...PAPER_FUTURES_WALLET, walletType: 'live' };
 const PAPER_SPOT_WALLET: Wallet = { ...PAPER_FUTURES_WALLET, marketType: 'SPOT' };
 const LIVE_SPOT_WALLET: Wallet = { ...PAPER_SPOT_WALLET, walletType: 'live' };
-const IB_WALLET: Wallet = { id: 'w2', currentBalance: '10000', walletType: 'testnet', exchange: 'INTERACTIVE_BROKERS', currency: 'USD', marketType: 'SPOT' };
-const OPEN_SESSION = { isOpen: true, sessionType: 'REGULAR', nextOpen: null, nextClose: '2026-10-03T20:00:00.000Z', isHoliday: false, isEarlyClose: false, earlyCloseTime: null, timezone: 'America/New_York' };
-const CLOSED_SESSION = { ...OPEN_SESSION, isOpen: false, sessionType: 'CLOSED', nextOpen: '2026-10-06T13:30:00.000Z', nextClose: null };
 
 const renderTicket = (props: Partial<React.ComponentProps<typeof TradeTicketActions>> = {}) =>
   render(
@@ -116,17 +105,15 @@ interface Defaults {
   notReadyReason?: string | null;
   minNotional?: number;
   prefill?: { side: 'BUY' | 'SELL'; entryPrice: string; stopLoss: string; takeProfit: string } | null;
-  marketStatus?: typeof OPEN_SESSION | undefined;
-  shortability?: unknown;
 }
 
 const setDefaults = (overrides: Defaults = {}) => {
   const {
     wallet = PAPER_FUTURES_WALLET, sizePercent = 10, price = 50_000, bid = 49_950, ask = 50_050, quantity = '0.1000',
-    openPosition = null, isReady = true, notReadyReason = null, minNotional = 5, prefill = null, marketStatus, shortability,
+    openPosition = null, isReady = true, notReadyReason = null, minNotional = 5, prefill = null,
   } = overrides;
 
-  useActiveWalletMock.mockReturnValue({ activeWallet: wallet, exchangeId: wallet?.exchange ?? 'BINANCE', isIB: wallet?.exchange === 'INTERACTIVE_BROKERS' });
+  useActiveWalletMock.mockReturnValue({ activeWallet: wallet });
   useBookTickerMock.mockReturnValue({ bidPrice: bid, askPrice: ask });
   useBackendFuturesTradingMock.mockReturnValue({ cancelAllOrders: cancelAllOrdersMock, isCancellingAllOrders: false });
   useBackendTradingMutationsMock.mockReturnValue({ createOrder: createOrderMock, isCreatingOrder: false });
@@ -142,9 +129,6 @@ const setDefaults = (overrides: Defaults = {}) => {
     consumePrefill: () => prefill,
   });
   usePricesForSymbolsMock.mockReturnValue({ BTCUSDT: price, AAPL: price });
-  marketStatusQueryMock.mockReturnValue({ data: marketStatus });
-  shortabilityQueryMock.mockReturnValue({ data: shortability });
-  commissionQueryMock.mockReturnValue({ data: { commission: 1, perShareRate: 0.005, tier: 'TIER_1', shares: 1, tradeValue: 1, effectiveRate: 0.001 } });
   createOrderMock.mockResolvedValue({ orderId: '1', openExecutions: [] });
 };
 
@@ -472,17 +456,6 @@ describe('TradeTicket — asset type matrix', () => {
     expect(submit()).toHaveAccessibleDescription('trading.spot.nothingToSell');
   });
 
-  it('live stocks: blocks both sides and says that orders are turned off', () => {
-    setDefaults({ wallet: { ...LIVE_SPOT_WALLET, exchange: 'INTERACTIVE_BROKERS' }, openPosition: { side: 'LONG', quantity: 0.1 } });
-    renderTicket({ marketType: 'SPOT' });
-
-    for (const side of ['buy', 'sell'] as const) {
-      fireEvent.click(sideButton(side));
-      expect(submit()).toBeDisabled();
-      expect(submit()).toHaveAccessibleDescription('trading.spot.liveOrdersOff');
-    }
-  });
-
   it('live futures wallet on a spot chart: stays blocked', () => {
     setDefaults({ wallet: { ...LIVE_SPOT_WALLET, marketType: 'FUTURES' } });
     renderTicket({ marketType: 'SPOT' });
@@ -556,47 +529,6 @@ describe('TradeTicket — asset type matrix', () => {
     expect(screen.getByText('chart.quickTrade.liquidation')).toBeInTheDocument();
     expect(sideButton('buy')).toHaveTextContent('chart.quickTrade.sideLong');
     expect(screen.getByText('chart.quickTrade.cancelOrders')).toBeInTheDocument();
-  });
-
-  it('stocks: shows the market session, hides leverage and uses the IB commission as the fee', async () => {
-    setDefaults({ wallet: IB_WALLET, marketStatus: OPEN_SESSION, quantity: '10' });
-    const user = userEvent.setup();
-    renderTicket({ symbol: 'AAPL', marketType: 'SPOT' });
-
-    expect(screen.getByTestId('trade-ticket-market-session')).toHaveTextContent('marketStatus.open');
-    expect(screen.queryByTestId('leverage-popover-AAPL')).not.toBeInTheDocument();
-    expect(screen.queryByText('chart.quickTrade.cancelOrders')).not.toBeInTheDocument();
-    await user.click(submit());
-    const dialog = await confirmDialog();
-    expect(within(dialog).getByText(/1\.00 USD/)).toBeInTheDocument();
-  });
-
-  it('stocks: market orders are blocked while the session is closed', () => {
-    setDefaults({ wallet: IB_WALLET, marketStatus: CLOSED_SESSION, quantity: '10' });
-    renderTicket({ symbol: 'AAPL', marketType: 'SPOT' });
-
-    expect(screen.getByTestId('trade-ticket-market-session')).toHaveTextContent('marketStatus.closed');
-    expect(submit()).toBeDisabled();
-    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.marketClosed');
-  });
-
-  it('stocks: Short is blocked when the symbol is not shortable', () => {
-    setDefaults({ wallet: IB_WALLET, marketStatus: OPEN_SESSION, quantity: '10', shortability: { known: true, info: { symbol: 'AAPL', available: false, difficulty: 'unavailable', sharesAvailable: 0 } } });
-    renderTicket({ symbol: 'AAPL', marketType: 'SPOT' });
-
-    fireEvent.click(sideButton('sell'));
-
-    expect(submit()).toBeDisabled();
-    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.notShortable');
-  });
-
-  it('stocks: Short is allowed when the symbol is shortable', () => {
-    setDefaults({ wallet: IB_WALLET, marketStatus: OPEN_SESSION, quantity: '10', shortability: { known: true, info: { symbol: 'AAPL', available: true, difficulty: 'easy', sharesAvailable: 1_000_000 } } });
-    renderTicket({ symbol: 'AAPL', marketType: 'SPOT' });
-
-    fireEvent.click(sideButton('sell'));
-
-    expect(submit()).toBeEnabled();
   });
 });
 

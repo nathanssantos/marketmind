@@ -125,7 +125,6 @@ const createMockWallet = (overrides: Record<string, unknown> = {}) => ({
   userId: 'user-1',
   name: 'Test Wallet',
   walletType: 'LIVE',
-  exchange: 'BINANCE',
   apiKey: 'encrypted-key',
   apiSecret: 'encrypted-secret',
   currentBalance: '10000',

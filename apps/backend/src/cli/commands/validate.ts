@@ -16,8 +16,6 @@ export interface ValidateOptions extends BacktestOptions {
   cooldownMinutes: string;
   onlyLong: boolean;
   trendPeriod?: string;
-  exchange: 'BINANCE' | 'INTERACTIVE_BROKERS';
-  assetClass: 'CRYPTO' | 'STOCKS';
 }
 
 interface Remark {
@@ -34,8 +32,6 @@ const weak = (text: string): Remark => ({ isPositive: false, text });
 
 const readConfig = (options: ValidateOptions): BacktestConfig => ({
   ...readBacktestConfig(options),
-  exchange: options.exchange,
-  assetClass: options.assetClass,
   useAdxFilter: options.useAdxFilter,
   useCooldown: options.useCooldown,
   cooldownMinutes: validateNumeric(options.cooldownMinutes, 'Cooldown minutes', 0, LONGEST_COOLDOWN_MINUTES),
@@ -123,8 +119,6 @@ const validate = async (options: ValidateOptions, logger: BacktestLogger): Promi
     'Interval': interval,
     'Period': `${config.startDate} → ${config.endDate}`,
     'Capital': `$${initialCapital.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    'Exchange': options.exchange === 'INTERACTIVE_BROKERS' ? 'IB' : 'Binance',
-    'Asset Class': options.assetClass,
   });
 
   const result = await runWithSpinner(config);

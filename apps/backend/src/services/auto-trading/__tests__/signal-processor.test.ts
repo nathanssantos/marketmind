@@ -219,7 +219,6 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   symbol: 'BTCUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   enabledStrategies: ['strategy-1'],
   profileName: 'Test Profile',
   stopTimer: () => {},

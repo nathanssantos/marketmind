@@ -1,6 +1,6 @@
 import type { IndicatorMeta } from '@marketmind/types';
 
-const INDICATOR_CATALOG: IndicatorMeta[] = [
+export const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'RSI', name: 'RSI', category: 'oscillator', defaultParams: { period: 14 }, paramLabels: { period: 'Period' }, valueRange: { min: 0, max: 100 }, requiresKlines: true },
   { id: 'ADX', name: 'ADX', category: 'trend', defaultParams: { period: 14 }, paramLabels: { period: 'Period' }, valueRange: { min: 0, max: 100 }, requiresKlines: true },
   { id: 'EMA', name: 'EMA', category: 'trend', defaultParams: { period: 21 }, paramLabels: { period: 'Period' }, requiresKlines: true },
@@ -31,14 +31,7 @@ const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'QUOTE_VOLUME_24H', name: 'Quote Volume 24h', category: 'market_data', defaultParams: {}, requiresKlines: false },
   { id: 'VOLUME_RATIO', name: 'Volume Ratio', category: 'volume', defaultParams: { period: 20 }, paramLabels: { period: 'Period' }, requiresKlines: true },
   { id: 'MARKET_CAP_RANK', name: 'Market Cap Rank', category: 'market_data', defaultParams: {}, requiresKlines: false },
-  { id: 'BTC_CORRELATION', name: 'BTC Correlation', category: 'crypto', defaultParams: { period: 30 }, paramLabels: { period: 'Period' }, valueRange: { min: -1, max: 1 }, requiresKlines: true, assetClassRestriction: 'CRYPTO' },
-  { id: 'FUNDING_RATE', name: 'Funding Rate', category: 'crypto', defaultParams: {}, requiresKlines: false, assetClassRestriction: 'CRYPTO' },
+  { id: 'BTC_CORRELATION', name: 'BTC Correlation', category: 'crypto', defaultParams: { period: 30 }, paramLabels: { period: 'Period' }, valueRange: { min: -1, max: 1 }, requiresKlines: true },
+  { id: 'FUNDING_RATE', name: 'Funding Rate', category: 'crypto', defaultParams: {}, requiresKlines: false },
 ];
-
-export const getIndicatorCatalog = (assetClass?: 'CRYPTO' | 'STOCKS'): IndicatorMeta[] => {
-  if (!assetClass) return INDICATOR_CATALOG;
-  return INDICATOR_CATALOG.filter(
-    (m) => !m.assetClassRestriction || m.assetClassRestriction === assetClass,
-  );
-};
 

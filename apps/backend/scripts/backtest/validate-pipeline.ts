@@ -59,7 +59,6 @@ const klines = await fetchKlinesFromDbWithBackfill(
   'FUTURES',
   startTime,
   endTime,
-  'BINANCE',
 );
 log(`      ✓ ${klines.length} klines loaded (incl. ${BACKTEST_ENGINE.EMA200_WARMUP_BARS} warmup bars)`);
 

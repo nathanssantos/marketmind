@@ -28,7 +28,7 @@ const FALLING_FROM = 3000;
 const FALL_PER_CANDLE = 5;
 const RISING_FROM = 5000;
 const RISE_PER_CANDLE = 10;
-const htfRequestFor = (symbol: string) => ({ symbol, interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' }) as const;
+const htfRequestFor = (symbol: string) => ({ symbol, interval: '4h', marketType: 'FUTURES' }) as const;
 
 const lastClosedOpenTime = (interval: TimeInterval): number =>
   Math.floor(NOW / INTERVAL_MS[interval]) * INTERVAL_MS[interval] - INTERVAL_MS[interval];
@@ -69,11 +69,10 @@ const storeFallingCandles = (symbol: string, interval: TimeInterval) =>
 
 interface WatchedOn {
   symbol?: string;
-  exchange?: ActiveWatcher['exchange'];
 }
 
-const watcherOn = ({ symbol = 'ETHUSDT', exchange = 'BINANCE' }: WatchedOn): ActiveWatcher => ({
-  walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES', exchange,
+const watcherOn = ({ symbol = 'ETHUSDT' }: WatchedOn): ActiveWatcher => ({
+  walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES',
   enabledStrategies: [], stopTimer: () => {}, lastProcessedTime: NOW, isManual: true,
 });
 
@@ -170,16 +169,6 @@ describe('the candles an entry filter decides with', () => {
     exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
 
     expect(await allowsLong(filter)).toBe(decides);
-  });
-
-  it('are never asked of Binance for an Interactive Brokers watcher', async () => {
-    await storeFallingCandles('ETHUSDT', '4h');
-
-    expect(await allowsLong({ useMtfFilter: true }, { exchange: 'INTERACTIVE_BROKERS' })).toBe(false);
-
-    expect(exchange).not.toHaveBeenCalled();
-    await storedCandleChecksStarted();
-    expect(storedCandleChecks()).not.toHaveBeenCalled();
   });
 
   it('are asked of the exchange once while the cache holds them', async () => {

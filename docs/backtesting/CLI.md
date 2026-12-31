@@ -441,8 +441,6 @@ The built-in strategies trade live only on `1d`. The CLI accepts any timeframe.
 | `--use-cooldown` | ❌ | false | Wait between trades, as the robot does |
 | `--cooldown-minutes` | ❌ | 15 | Minutes of the wait |
 | `--only-long` | ❌ | false | Only LONG positions |
-| `--exchange` | ❌ | BINANCE | BINANCE or INTERACTIVE_BROKERS |
-| `--asset-class` | ❌ | CRYPTO | CRYPTO or STOCKS |
 | `--verbose` | ❌ | false | Show detailed trade-by-trade logs |
 
 ### Command: `optimize`

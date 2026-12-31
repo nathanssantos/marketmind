@@ -22,7 +22,6 @@ const PROFILE_FIXTURE = [
 
 interface InstallOpts {
   watchers?: { watcherId: string; symbol: string; interval: string; marketType: string }[];
-  isIB?: boolean;
 }
 
 const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
@@ -70,8 +69,8 @@ const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
   return installTrpcMock(page, {
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
-      'wallet.list': () => (opts.isIB ? [{ ...WALLET_FIXTURE[0]!, exchange: 'INTERACTIVE_BROKERS' }] : WALLET_FIXTURE),
-      'wallet.listActive': () => (opts.isIB ? [{ ...WALLET_FIXTURE[0]!, exchange: 'INTERACTIVE_BROKERS' }] : WALLET_FIXTURE),
+      'wallet.list': () => WALLET_FIXTURE,
+      'wallet.listActive': () => WALLET_FIXTURE,
       'autoTrading.getConfig': () => config,
       'autoTrading.getWatcherStatus': () => ({
         activeWatchers: opts.watchers ?? [],

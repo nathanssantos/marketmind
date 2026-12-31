@@ -1,6 +1,6 @@
 import { Flex, Stack, Text } from '@chakra-ui/react';
 import { Callout, Field, FormDialog, Input, Link, NumberInput, Select } from '@renderer/components/ui';
-import { CURRENCY_SYMBOLS, DEFAULT_CURRENCY, SELECTABLE_CURRENCIES, type DialogControlProps, type MarketType, type WalletCurrency, type ExchangeId } from '@marketmind/types';
+import { CURRENCY_SYMBOLS, DEFAULT_CURRENCY, SELECTABLE_CURRENCIES, type DialogControlProps, type MarketType, type WalletCurrency } from '@marketmind/types';
 import { useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuExternalLink } from 'react-icons/lu';
@@ -13,7 +13,6 @@ const CURRENCY_SELECT_OPTIONS = SELECTABLE_CURRENCIES.map((c) => ({
 type WalletType = 'paper' | 'testnet' | 'live';
 
 const DEFAULT_MARKET_TYPE: MarketType = 'FUTURES';
-const IB_GATEWAY_PLACEHOLDER = 'ib-gateway';
 const DEFAULT_INITIAL_BALANCE = '10000';
 const NEW_KEY = 'new-key';
 const NO_WALLETS_WITH_KEY: WalletWithKey[] = [];
@@ -31,7 +30,6 @@ interface CreateWalletDialogProps extends DialogControlProps {
     initialBalance: number;
     currency: WalletCurrency;
     marketType: MarketType;
-    exchange: ExchangeId;
   }) => void;
   onCreateReal?: (params: {
     name: string;
@@ -39,7 +37,6 @@ interface CreateWalletDialogProps extends DialogControlProps {
     apiSecret: string;
     walletType: 'testnet' | 'live';
     marketType: MarketType;
-    exchange: ExchangeId;
   }) => Promise<void>;
   onCreateWithKeyOf?: (params: { sourceWalletId: string; name: string; marketType: MarketType }) => Promise<void>;
   walletsWithKey?: WalletWithKey[];
@@ -48,7 +45,6 @@ interface CreateWalletDialogProps extends DialogControlProps {
 
 export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, onCreateWithKeyOf, walletsWithKey = NO_WALLETS_WITH_KEY, isCreating = false }: CreateWalletDialogProps): ReactElement => {
   const { t } = useTranslation();
-  const [exchange, setExchange] = useState<ExchangeId>('BINANCE');
   const [walletType, setWalletType] = useState<WalletType>('paper');
   const [marketType, setMarketType] = useState<MarketType>(DEFAULT_MARKET_TYPE);
   const [name, setName] = useState('');
@@ -59,10 +55,8 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
   const [keySource, setKeySource] = useState(NEW_KEY);
   const [error, setError] = useState<string | null>(null);
 
-  const isBinance = exchange === 'BINANCE';
-  const isIB = exchange === 'INTERACTIVE_BROKERS';
   const isSubmitting = useRef(false);
-  const keyOwners = isBinance && onCreateWithKeyOf
+  const keyOwners = onCreateWithKeyOf
     ? walletsWithKey.filter((wallet) => wallet.walletType === walletType && wallet.marketType !== marketType)
     : NO_WALLETS_WITH_KEY;
   const keyOwner = keyOwners.find(({ id }) => id === keySource);
@@ -88,7 +82,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     if (walletType === 'paper') {
       const balance = parseFloat(initialBalance);
       if (isNaN(balance) || balance <= 0) return;
-      onCreate({ name: name.trim(), initialBalance: balance, currency, marketType: isIB ? 'SPOT' : marketType, exchange });
+      onCreate({ name: name.trim(), initialBalance: balance, currency, marketType });
       resetForm();
       onClose();
     } else {
@@ -97,7 +91,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
         return;
       }
 
-      if (isBinance && (!apiKey.trim() || !apiSecret.trim())) {
+      if (!apiKey.trim() || !apiSecret.trim()) {
         setError(t('trading.wallets.apiKeysRequired'));
         return;
       }
@@ -109,11 +103,10 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
 
       await submitRealWallet(() => onCreateReal({
         name: name.trim(),
-        apiKey: isIB ? IB_GATEWAY_PLACEHOLDER : apiKey.trim(),
-        apiSecret: isIB ? IB_GATEWAY_PLACEHOLDER : apiSecret.trim(),
+        apiKey: apiKey.trim(),
+        apiSecret: apiSecret.trim(),
         walletType,
-        marketType: isIB ? 'SPOT' : marketType,
-        exchange,
+        marketType,
       }));
     }
   };
@@ -127,7 +120,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     setKeySource(NEW_KEY);
     setWalletType('paper');
     setMarketType(DEFAULT_MARKET_TYPE);
-    setExchange('BINANCE');
     setError(null);
   };
 
@@ -138,7 +130,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
 
   const isComplete = (): boolean => {
     if (!name.trim()) return false;
-    if (isIB) return true;
     if (walletType === 'paper') return parseFloat(initialBalance) > 0;
     return keyOwner !== undefined || (apiKey.trim() !== '' && apiSecret.trim() !== '');
   };
@@ -155,55 +146,32 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
       isLoading={isCreating}
     >
       <Stack gap={3}>
-        <Field label={t('trading.wallets.exchange')}>
-          <Select
-            size="xs"
-            value={exchange}
-            onChange={(value) => {
-              setExchange(value as ExchangeId);
-              if (value === 'INTERACTIVE_BROKERS') {
-                setCurrency('USD');
-                setWalletType('paper');
-              }
-            }}
-            options={[
-              { value: 'BINANCE', label: 'Binance (Crypto)' },
-              { value: 'INTERACTIVE_BROKERS', label: 'Interactive Brokers (Stocks)' },
-            ]}
-          />
-        </Field>
-
         <Field label={t('trading.wallets.walletType')}>
           <Select
             size="xs"
             value={walletType}
             onChange={(value) => setWalletType(value as WalletType)}
-            options={isBinance ? [
+            options={[
               { value: 'paper', label: t('trading.wallets.paper') },
               { value: 'testnet', label: t('trading.wallets.testnet') },
               { value: 'live', label: t('trading.wallets.live') },
-            ] : [
-              { value: 'paper', label: t('trading.wallets.ibPaper') },
-              { value: 'live', label: t('trading.wallets.ibLive') },
             ]}
           />
         </Field>
 
-        {isBinance && (
-          <Field label={t('trading.wallets.marketType')}>
-            <Select
-              size="xs"
-              value={marketType}
-              onChange={(value) => setMarketType(value as MarketType)}
-              options={[
-                { value: 'FUTURES', label: t('trading.wallets.marketFutures') },
-                { value: 'SPOT', label: t('trading.wallets.marketSpot') },
-              ]}
-            />
-          </Field>
-        )}
+        <Field label={t('trading.wallets.marketType')}>
+          <Select
+            size="xs"
+            value={marketType}
+            onChange={(value) => setMarketType(value as MarketType)}
+            options={[
+              { value: 'FUTURES', label: t('trading.wallets.marketFutures') },
+              { value: 'SPOT', label: t('trading.wallets.marketSpot') },
+            ]}
+          />
+        </Field>
 
-        {isBinance && walletType === 'testnet' && (
+        {walletType === 'testnet' && (
           <Callout tone="info" title={t('trading.wallets.testnetInfo')} compact>
             <Text mb={1}>{t('trading.wallets.testnetDescription')}</Text>
             <Flex gap={3}>
@@ -214,15 +182,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
                 Futures Testnet <LuExternalLink style={{ display: 'inline' }} />
               </Link>
             </Flex>
-          </Callout>
-        )}
-
-        {isIB && (
-          <Callout tone="info" title={t('trading.wallets.ibInfo')} compact>
-            <Text mb={1}>{t('trading.wallets.ibDescription')}</Text>
-            <Link href="https://www.interactivebrokers.com/en/trading/ibgateway-stable.php" target="_blank" color="blue.fg" fontSize="2xs">
-              {t('trading.wallets.downloadGateway')} <LuExternalLink style={{ display: 'inline' }} />
-            </Link>
           </Callout>
         )}
 
@@ -278,7 +237,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
           </Field>
         )}
 
-        {isBinance && walletType !== 'paper' && !keyOwner && (
+        {walletType !== 'paper' && !keyOwner && (
           <>
             <Field label="API Key">
               <Input

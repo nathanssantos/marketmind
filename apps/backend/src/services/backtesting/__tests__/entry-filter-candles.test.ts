@@ -25,7 +25,7 @@ describe('EntryFilterCandles', () => {
     await new EntryFilterCandles(PERIOD).sourcesFor(ETH_1H).getHigherKlines('4h');
 
     expect(fetchKlines).toHaveBeenCalledWith(
-      'ETHUSDT', '4h', 'FUTURES', new Date(WARMUP_START), new Date('2024-02-01'), undefined,
+      'ETHUSDT', '4h', 'FUTURES', new Date(WARMUP_START), new Date('2024-02-01'),
     );
     expect(prefetch).not.toHaveBeenCalled();
   });
@@ -39,14 +39,6 @@ describe('EntryFilterCandles', () => {
     expect(klines[0]?.openTime).toBe(WARMUP_START);
   });
 
-  it('never asks Binance for the candles of an Interactive Brokers backtest', async () => {
-    fetchKlines.mockResolvedValue(reachingBackTo(START));
-
-    await new EntryFilterCandles({ ...PERIOD, exchange: 'INTERACTIVE_BROKERS' }).sourcesFor(ETH_1H).getHigherKlines('4h');
-
-    expect(prefetch).not.toHaveBeenCalled();
-  });
-
   it('reads each series once for every watcher and setup', async () => {
     const candles = new EntryFilterCandles(PERIOD);
 
@@ -54,6 +46,6 @@ describe('EntryFilterCandles', () => {
     await candles.sourcesFor({ ...ETH_1H, symbol: 'SOLUSDT' }).getBtcKlines();
 
     expect(fetchKlines).toHaveBeenCalledTimes(1);
-    expect(fetchKlines).toHaveBeenCalledWith('BTCUSDT', '1h', expect.anything(), expect.anything(), expect.anything(), undefined);
+    expect(fetchKlines).toHaveBeenCalledWith('BTCUSDT', '1h', expect.anything(), expect.anything(), expect.anything());
   });
 });

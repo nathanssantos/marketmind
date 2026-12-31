@@ -1,4 +1,4 @@
-import { EXCHANGE_IDS, type MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { symbolTrailingStopOverrides } from '../../db/schema';
@@ -20,8 +20,6 @@ const refuseActivationPriceThatCannotBeStored = (price: string | null | undefine
   if (typeof price !== 'string' || staysPositiveWhenStored(price)) return;
   throw badRequest(`The trailing activation price must be positive with up to ${PRICE_DECIMALS_STORED} decimals, received "${price}"`);
 };
-
-const STOCK_SYMBOL_FILTERS = { minNotional: 1, minQty: 1, stepSize: 1, tickSize: 0.01 } as const;
 
 const FILTERS_OF_AN_UNLISTED_SYMBOL: Record<MarketType, SymbolFilters> = {
   FUTURES: { minNotional: MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL, minQty: 0, stepSize: 0, tickSize: 0 },
@@ -121,10 +119,8 @@ export const marketDataRouter = router({
     .input(z.object({
       symbol: z.string(),
       marketType: z.enum(['SPOT', 'FUTURES']).default('FUTURES'),
-      exchange: z.enum(EXCHANGE_IDS).default('BINANCE'),
     }))
     .query(async ({ input }) => {
-      if (input.exchange === 'INTERACTIVE_BROKERS') return STOCK_SYMBOL_FILTERS;
       const symbolFilters = await getMinNotionalFilterService().getSymbolFilters(input.marketType);
       return symbolFilters.get(input.symbol) ?? FILTERS_OF_AN_UNLISTED_SYMBOL[input.marketType];
     }),

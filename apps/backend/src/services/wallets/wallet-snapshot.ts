@@ -1,4 +1,4 @@
-import type { ExchangeId, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import type { USDMClient } from 'binance';
 import type { db as dbType } from '../../db';
@@ -7,8 +7,6 @@ import { isPaperWallet } from '../binance/binance-client';
 import { createBinanceFuturesClient, getAccountInfo } from '../binance/binance-futures-client';
 import { logger, serializeError } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
-
-const BINANCE_EXCHANGE_ID: ExchangeId = 'BINANCE';
 
 interface WalletForSnapshot {
   id: string;
@@ -57,9 +55,7 @@ export const syncAndBroadcastLiveWalletSnapshot = async (
 };
 
 const isLiveBinanceWalletOf = (marketType: MarketType) => (wallet: Wallet): boolean =>
-  !isPaperWallet(wallet)
-  && wallet.marketType === marketType
-  && (wallet.exchange ?? BINANCE_EXCHANGE_ID) === BINANCE_EXCHANGE_ID;
+  !isPaperWallet(wallet) && wallet.marketType === marketType;
 
 export const isLiveBinanceFuturesWallet = isLiveBinanceWalletOf('FUTURES');
 

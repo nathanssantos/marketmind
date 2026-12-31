@@ -14,7 +14,6 @@ const watcher: ActiveWatcher = {
   symbol: 'ETHUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
   stopTimer: () => {},
@@ -60,7 +59,7 @@ describe('FilterValidator', () => {
   it('reads the series of the watcher', async () => {
     const { deps } = await validate({ useMtfFilter: true, useBtcCorrelationFilter: true, useFundingFilter: true });
 
-    expect(deps.getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+    expect(deps.getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
     expect(deps.getBtcKlines).toHaveBeenCalledWith('1h', 'FUTURES');
     expect(deps.getCachedFundingRate).toHaveBeenCalledWith('ETHUSDT');
   });

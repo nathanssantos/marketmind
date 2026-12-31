@@ -8,7 +8,6 @@ interface SavedScreenerFixture {
   id: string;
   name: string;
   config: {
-    assetClass: 'CRYPTO' | 'STOCKS';
     marketType: 'SPOT' | 'FUTURES';
     interval: string;
     filters: Array<{
@@ -154,7 +153,6 @@ const RESULTS_FIXTURE = {
   executionTimeMs: 142,
   cachedAt: null,
   config: {
-    assetClass: 'CRYPTO',
     marketType: 'FUTURES',
     interval: '30m',
     filters: [],
@@ -168,7 +166,6 @@ const buildSavedFixture = (): SavedScreenerFixture[] => [
     id: 'saved-1',
     name: 'My RSI screen',
     config: {
-      assetClass: 'CRYPTO',
       marketType: 'FUTURES',
       interval: '30m',
       filters: [
@@ -284,20 +281,12 @@ test.describe('Screener modal — full flow coverage', () => {
     await expect(dialog.locator('button').filter({ hasText: '30m' }).first()).toBeVisible();
   });
 
-  test('changing assetClass / marketType / interval each triggers a new screener.run', async ({ page }) => {
+  test('changing marketType / interval triggers a new screener.run', async ({ page }) => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
     await waitForRunHit(page, 1);
 
     let before = await getTrpcHitCount(page, 'screener.run');
-    await dialog.locator('button').filter({ hasText: 'Crypto' }).first().click();
-    await page.getByRole('option', { name: 'Stocks', exact: true }).click();
-    await expect.poll(
-      () => getTrpcHitCount(page, 'screener.run'),
-      { timeout: 5_000 },
-    ).toBeGreaterThan(before);
-
-    before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: 'Futures' }).first().click();
     await page.getByRole('option', { name: 'Spot', exact: true }).click();
     await expect.poll(
@@ -318,11 +307,11 @@ test.describe('Screener modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
 
-    await dialog.locator('button').filter({ hasText: 'Crypto' }).first().click();
-    const stocksOption = page.getByRole('option', { name: 'Stocks', exact: true });
-    await expect(stocksOption).toBeInViewport({ ratio: 1 });
-    await stocksOption.click();
-    await expect(dialog.locator('button').filter({ hasText: 'Stocks' }).first()).toBeVisible();
+    await dialog.locator('button').filter({ hasText: 'Futures' }).first().click();
+    const spotOption = page.getByRole('option', { name: 'Spot', exact: true });
+    await expect(spotOption).toBeInViewport({ ratio: 1 });
+    await spotOption.click();
+    await expect(dialog.locator('button').filter({ hasText: 'Spot' }).first()).toBeVisible();
   });
 
   test('PresetBar renders all preset chips returned by getPresets', async ({ page }) => {

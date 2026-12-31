@@ -10,7 +10,6 @@ interface DirectionBadgeProps {
   btcTrendStatus?: BtcTrendStatus;
   showBtcTrend: boolean;
   skippedTrendCount?: number;
-  isIB?: boolean;
 }
 
 const TREND_PALETTES: Partial<Record<string, string>> = { BULLISH: 'green', BEARISH: 'red' };
@@ -20,7 +19,6 @@ export const DirectionBadge = ({
   btcTrendStatus,
   showBtcTrend,
   skippedTrendCount = 0,
-  isIB,
 }: DirectionBadgeProps): ReactElement | null => {
   if (directionMode === 'long_only') {
     return (
@@ -38,7 +36,7 @@ export const DirectionBadge = ({
     );
   }
 
-  if (isIB || !showBtcTrend || !btcTrendStatus) return null;
+  if (!showBtcTrend || !btcTrendStatus) return null;
 
   return (
     <Flex gap={2} align="center">

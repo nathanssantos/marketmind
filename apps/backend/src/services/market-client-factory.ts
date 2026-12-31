@@ -6,8 +6,6 @@ import { isOrderNotFound } from './binance/binance-errors';
 import { textOrNothing, toNewSpotOrderParams, toSpotOrder, toSubmittedSpotOrder } from './binance/binance-spot-order-shapes';
 import { cancelRegularFuturesOrder } from './binance/binance-futures-orders';
 import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './binance/bounded-exchange-call';
-import { getSpotClient } from '../exchange';
-import type { SpotOrderParams } from '../exchange/spot-client';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './trading/submit-outcome-recovery';
 
 interface OrderParams {
@@ -166,55 +164,5 @@ class FuturesClient implements MarketClient {
   }
 }
 
-const STOCK_ORDER_TYPES: Record<string, SpotOrderParams['type']> = {
-  MARKET: 'MARKET',
-  LIMIT: 'LIMIT',
-  STOP_MARKET: 'STOP_LOSS',
-  STOP_LOSS: 'STOP_LOSS',
-  STOP_LOSS_LIMIT: 'STOP_LOSS_LIMIT',
-  TAKE_PROFIT_MARKET: 'TAKE_PROFIT',
-  TAKE_PROFIT: 'TAKE_PROFIT',
-  TAKE_PROFIT_LIMIT: 'TAKE_PROFIT_LIMIT',
-};
-
-class StockClient implements MarketClient {
-  readonly marketType: MarketType = 'SPOT';
-  private client: ReturnType<typeof getSpotClient>;
-
-  constructor(wallet: Wallet) {
-    this.client = getSpotClient(wallet);
-  }
-
-  async createOrder(params: OrderParams): Promise<OrderResult> {
-    const type = STOCK_ORDER_TYPES[params.type];
-    if (!type) throw new Error(`Order type ${params.type} is not supported for stocks`);
-    const order = await this.client.submitOrder({
-      symbol: params.symbol,
-      side: params.side,
-      type,
-      quantity: params.quantity,
-      price: params.price,
-      stopPrice: params.stopPrice,
-      timeInForce: params.timeInForce,
-    });
-    return { ...order, reduceOnly: false };
-  }
-
-  async cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult> {
-    return this.client.cancelOrder(symbol, orderId);
-  }
-
-  async getAllOrders(symbol: string, limit = 100): Promise<OrderResult[]> {
-    return this.client.getAllOrders(symbol, limit);
-  }
-}
-
-export const createMarketClient = (wallet: Wallet, marketType: MarketType): MarketClient => {
-  if (wallet.exchange === 'INTERACTIVE_BROKERS') {
-    if (marketType === 'FUTURES') throw new Error('Interactive Brokers wallets trade stocks only');
-    return new StockClient(wallet);
-  }
-  return marketType === 'FUTURES'
-    ? new FuturesClient(wallet)
-    : new SpotClient(wallet);
-};
+export const createMarketClient = (wallet: Wallet, marketType: MarketType): MarketClient =>
+  marketType === 'FUTURES' ? new FuturesClient(wallet) : new SpotClient(wallet);

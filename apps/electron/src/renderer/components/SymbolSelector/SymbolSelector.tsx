@@ -1,9 +1,9 @@
 import { Badge, Button, CryptoIcon, Input, Popover } from '@renderer/components/ui';
 import { Box, Flex, Spinner, Text, VStack } from '@chakra-ui/react';
-import type { AssetClass, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBuilding2, LuCoins, LuSettings } from 'react-icons/lu';
+import { LuSettings } from 'react-icons/lu';
 import { useBackendCustomSymbols } from '../../hooks/useBackendCustomSymbols';
 import { useDisclosure } from '../../hooks/useDisclosure';
 import { CustomSymbolsDialog } from '../CustomSymbols/CustomSymbolsDialog';
@@ -12,21 +12,14 @@ import type { SymbolInfo } from './popularSymbols';
 import { baseAssetOf } from './symbolSections';
 import { useSymbolSections } from './useSymbolSections';
 
-const ToggleRow = ({ children }: { children: ReactNode }): ReactElement => (
-  <Flex p={2} gap={1} borderBottomWidth="1px" borderColor="border" flexShrink={0}>
-    {children}
-  </Flex>
-);
-
 interface ToggleChoiceProps {
   isActive: boolean;
-  activeColor: string;
   onClick: () => void;
   children: ReactNode;
 }
 
-const ToggleChoice = ({ isActive, activeColor, onClick, children }: ToggleChoiceProps): ReactElement => (
-  <Button size="2xs" variant="outline" color={isActive ? activeColor : 'fg.muted'} onClick={onClick} flex={1}>
+const ToggleChoice = ({ isActive, onClick, children }: ToggleChoiceProps): ReactElement => (
+  <Button size="2xs" variant="outline" color={isActive ? 'accent.solid' : 'fg.muted'} onClick={onClick} flex={1}>
     {children}
   </Button>
 );
@@ -52,51 +45,33 @@ const SectionHeader = ({ label, action }: SectionHeaderProps): ReactElement => {
 
 interface SymbolSelectorProps {
   value: string;
-  onChange: (symbol: string, marketType?: MarketType, assetClass?: AssetClass) => void;
-  marketType?: MarketType;
-  onMarketTypeChange?: (marketType: MarketType) => void;
-  assetClass?: AssetClass;
-  onAssetClassChange?: (assetClass: AssetClass) => void;
-  showMarketTypeToggle?: boolean;
-  showAssetClassToggle?: boolean;
+  onChange: (symbol: string, marketType: MarketType) => void;
+  marketType: MarketType;
+  onMarketTypeChange: (marketType: MarketType) => void;
 }
 
 export const SymbolSelector = ({
   value,
   onChange,
-  marketType: externalMarketType,
+  marketType,
   onMarketTypeChange,
-  assetClass: externalAssetClass,
-  onAssetClassChange,
-  showMarketTypeToggle = false,
-  showAssetClassToggle = false,
 }: SymbolSelectorProps): ReactElement => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const customSymbolsManage = useDisclosure();
   const [searchQuery, setSearchQuery] = useState('');
-  const [internalMarketType, setInternalMarketType] = useState<MarketType>('FUTURES');
-  const [internalAssetClass, setInternalAssetClass] = useState<AssetClass>('CRYPTO');
   const { customSymbols: customSymbolsQuery } = useBackendCustomSymbols();
 
-  const marketType = externalMarketType ?? internalMarketType;
-  const assetClass = externalAssetClass ?? internalAssetClass;
   const isFutures = marketType === 'FUTURES';
-  const isStocks = assetClass === 'STOCKS';
-  const sections = useSymbolSections({ value, searchQuery, marketType, assetClass });
+  const sections = useSymbolSections({ value, searchQuery, marketType });
 
   const changeMarketType = (newType: MarketType): void => {
-    (onMarketTypeChange ?? setInternalMarketType)(newType);
+    onMarketTypeChange(newType);
     setSearchQuery('');
   };
 
-  const changeAssetClass = (newClass: AssetClass): void => {
-    (onAssetClassChange ?? setInternalAssetClass)(newClass);
-    setSearchQuery('');
-  };
-
-  const selectSymbol = (symbol: string, market: { marketType?: MarketType; assetClass?: AssetClass } = {}): void => {
-    onChange(symbol, market.marketType ?? marketType, market.assetClass ?? assetClass);
+  const selectSymbol = (symbol: string, listedOn = marketType): void => {
+    onChange(symbol, listedOn);
     setIsOpen(false);
     setSearchQuery('');
   };
@@ -105,10 +80,10 @@ export const SymbolSelector = ({
     <SymbolRow
       key={info.symbol}
       info={info}
-      market={{ isFutures, isStocks }}
+      isFutures={isFutures}
       hasOpenPositionDot={sections.isSearching && sections.openPositionSymbols.has(info.symbol)}
       isSelected={value === info.symbol}
-      onSelect={() => selectSymbol(info.symbol, info.isCustom ? { marketType: 'SPOT' } : undefined)}
+      onSelect={() => selectSymbol(info.symbol, info.isCustom ? 'SPOT' : marketType)}
     />
   );
 
@@ -155,7 +130,7 @@ export const SymbolSelector = ({
             </Badge>
           }
           isSelected={value === symbol}
-          onSelect={() => selectSymbol(symbol, { marketType: 'SPOT', assetClass: 'CRYPTO' })}
+          onSelect={() => selectSymbol(symbol, 'SPOT')}
         />
       ))}
     </>
@@ -205,33 +180,19 @@ export const SymbolSelector = ({
             gap={1.5}
           >
             <CryptoIcon symbol={value} size={14} />
-            {baseAssetOf(value, isStocks)}
+            {baseAssetOf(value)}
           </Button>
         }
       >
         <Flex direction="column" maxH="400px">
-          {showAssetClassToggle && (
-            <ToggleRow>
-              <ToggleChoice isActive={!isStocks} activeColor="trading.info" onClick={() => changeAssetClass('CRYPTO')}>
-                <LuCoins />
-                {t('symbolSelector.crypto')}
-              </ToggleChoice>
-              <ToggleChoice isActive={isStocks} activeColor="trading.profit" onClick={() => changeAssetClass('STOCKS')}>
-                <LuBuilding2 />
-                {t('symbolSelector.stocks')}
-              </ToggleChoice>
-            </ToggleRow>
-          )}
-          {showMarketTypeToggle && !isStocks && (
-            <ToggleRow>
-              <ToggleChoice isActive={!isFutures} activeColor="accent.solid" onClick={() => changeMarketType('SPOT')}>
-                Spot
-              </ToggleChoice>
-              <ToggleChoice isActive={isFutures} activeColor="accent.solid" onClick={() => changeMarketType('FUTURES')}>
-                Futures
-              </ToggleChoice>
-            </ToggleRow>
-          )}
+          <Flex p={2} gap={1} borderBottomWidth="1px" borderColor="border" flexShrink={0}>
+            <ToggleChoice isActive={!isFutures} onClick={() => changeMarketType('SPOT')}>
+              Spot
+            </ToggleChoice>
+            <ToggleChoice isActive={isFutures} onClick={() => changeMarketType('FUTURES')}>
+              Futures
+            </ToggleChoice>
+          </Flex>
           <Box p={2} borderBottomWidth="1px" borderColor="border" flexShrink={0}>
             <Input
               placeholder={t('symbolSelector.searchPlaceholder')}

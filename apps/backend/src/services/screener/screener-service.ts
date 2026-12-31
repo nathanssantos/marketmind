@@ -23,7 +23,6 @@ import {
   type ScreenerExtraData,
   type ScreenerIndicatorRequest,
 } from '../indicator-engine';
-import { smartBackfillIBKlines } from '../klines/ib-historical';
 import { getMarketCapDataService, type TopCoin } from '../market-data/market-cap-data';
 import { computeCompositeScore } from './composite-score';
 import { MIN_BTC_KLINES_FOR_CORRELATION } from './constants';
@@ -50,7 +49,6 @@ interface MarketData {
 interface KlineSource {
   interval: TimeInterval;
   marketType: MarketType;
-  isInteractiveBrokers: boolean;
 }
 
 interface Scan {
@@ -75,9 +73,7 @@ const TICKER_VALUES: Partial<Record<ScreenerIndicatorId, (ticker?: Ticker24hr, c
 
 const cacheKeyOf = (config: ScreenerConfig): string =>
   JSON.stringify({
-    assetClass: config.assetClass,
     marketType: config.marketType,
-    exchange: config.exchange,
     interval: config.interval,
     filters: config.filters,
     sortBy: config.sortBy,
@@ -209,9 +205,7 @@ const fetchFundingRates = async ({ filters }: ScreenerConfig, marketType: Market
   return new Map(markPrices.map(({ symbol, lastFundingRate }) => [symbol, lastFundingRate]));
 };
 
-const fetchMarketData = async (config: ScreenerConfig, limit: number, { isInteractiveBrokers, interval, marketType }: KlineSource): Promise<MarketData> => {
-  if (isInteractiveBrokers) return { symbols: [], coins: new Map(), tickers: new Map(), btcKlines: [], fundingRates: new Map() };
-
+const fetchMarketData = async (config: ScreenerConfig, limit: number, { interval, marketType }: KlineSource): Promise<MarketData> => {
   const topCoins = await getMarketCapDataService().getTopCoinsByMarketCap(Math.min(limit * 2, SCREENER.MAX_SYMBOLS_PER_SCAN), marketType);
   const symbols = topCoins.map(({ binanceSymbol }) => binanceSymbol);
   const comparesWithBtc = config.filters.some(({ indicator }) => indicator === 'BTC_CORRELATION');
@@ -226,12 +220,11 @@ const fetchMarketData = async (config: ScreenerConfig, limit: number, { isIntera
   };
 };
 
-const fetchKlinesBySymbol = async (symbols: string[], { interval, marketType, isInteractiveBrokers }: KlineSource): Promise<Map<string, Kline[]>> => {
+const fetchKlinesBySymbol = async (symbols: string[], { interval, marketType }: KlineSource): Promise<Map<string, Kline[]>> => {
   const klinesBySymbol = new Map<string, Kline[]>();
   await forEachWithLimit(symbols, SCREENER.KLINE_BATCH_SIZE, async (symbol) => {
     try {
-      if (isInteractiveBrokers) await smartBackfillIBKlines(symbol, interval, SCREENER.MIN_KLINES_REQUIRED);
-      else await smartBackfillKlines(symbol, interval, SCREENER.MIN_KLINES_REQUIRED, marketType);
+      await smartBackfillKlines(symbol, interval, SCREENER.MIN_KLINES_REQUIRED, marketType);
       klinesBySymbol.set(symbol, await fetchKlinesFromDb(symbol, interval, marketType, SCREENER.MIN_KLINES_REQUIRED));
     } catch {
       klinesBySymbol.set(symbol, []);
@@ -257,11 +250,7 @@ export class ScreenerService {
     }
 
     const limit = Math.min(config.limit ?? SCREENER.DEFAULT_SCAN_LIMIT, SCREENER.MAX_SYMBOLS_PER_SCAN);
-    const source: KlineSource = {
-      interval: config.interval,
-      marketType: config.marketType,
-      isInteractiveBrokers: config.exchange === 'INTERACTIVE_BROKERS' || config.assetClass === 'STOCKS',
-    };
+    const source: KlineSource = { interval: config.interval, marketType: config.marketType };
     const market = await fetchMarketData(config, limit, source);
     const symbols = symbolsAllowedByTicker(market, config.filters);
     const klinesBySymbol = await fetchKlinesBySymbol(symbols, source);

@@ -51,7 +51,6 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   symbol: 'ETHUSDT',
   interval: '1h',
   marketType: 'FUTURES' as MarketType,
-  exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
   stopTimer: () => {},

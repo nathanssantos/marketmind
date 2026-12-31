@@ -30,7 +30,7 @@ export const isPositive = (value: number): boolean => value > 0;
 
 export const toPositionSide = (side: OrderSide): PositionSide => (side === 'BUY' ? 'LONG' : 'SHORT');
 
-export const baseAssetOf = (symbol: string, isStocks: boolean): string => (isStocks ? symbol : symbol.replace(QUOTE_ASSET_SUFFIX, ''));
+export const baseAssetOf = (symbol: string): string => symbol.replace(QUOTE_ASSET_SUFFIX, '');
 
 export const percentFromEntry = (entry: number, target: number, side: OrderSide): number => {
   if (!isPositive(entry) || !isPositive(target)) return NaN;

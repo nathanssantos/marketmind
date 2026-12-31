@@ -1,4 +1,4 @@
-import { getPreviousOpenTime, INTERVAL_MS, type ExchangeId, type MarketType, type TimeInterval } from '@marketmind/types';
+import { getPreviousOpenTime, INTERVAL_MS, type MarketType, type TimeInterval } from '@marketmind/types';
 import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import { db } from '../../../db';
 import {
@@ -45,7 +45,6 @@ const readProfile = async (profileId: string): Promise<typeof tradingProfiles.$i
 interface NewWatcherRow extends WatcherRow {
   id: string;
   userId: string;
-  exchange: ExchangeId;
   profileId: string | null;
   isManual: boolean;
 }
@@ -82,8 +81,7 @@ export class WatcherManager {
     isManual = true,
     _runImmediateCheck = false,
     silent = false,
-    targetCandleClose?: number,
-    exchange: ExchangeId = 'BINANCE'
+    targetCandleClose?: number
   ): Promise<void> {
     const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
 
@@ -134,7 +132,7 @@ export class WatcherManager {
       return;
     }
 
-    if (!skipDbPersist) await storeWatcher({ ...row, id: watcherId, userId, exchange, profileId: profileId ?? null, isManual });
+    if (!skipDbPersist) await storeWatcher({ ...row, id: watcherId, userId, profileId: profileId ?? null, isManual });
 
     const isFromRotation = targetCandleClose !== undefined;
     const newestClosed = newestClosedOpenTimeOf(interval);
@@ -155,7 +153,6 @@ export class WatcherManager {
       symbol,
       interval,
       marketType,
-      exchange,
       enabledStrategies,
       profileId,
       profileName,
@@ -168,7 +165,7 @@ export class WatcherManager {
     this.activeWatchers.set(watcherId, watcher);
 
     const { getKlineStreamService } = await import('../../exchange-stream-factory');
-    const streamService = await getKlineStreamService(exchange, marketType);
+    const streamService = await getKlineStreamService(marketType);
     await streamService.subscribe(symbol, interval);
     this.wakeOnCandleClose(streamService);
 
@@ -213,9 +210,9 @@ export class WatcherManager {
     await this.leaveStream(watcher);
   }
 
-  private async leaveStream({ symbol, interval, marketType, exchange }: ActiveWatcher): Promise<void> {
+  private async leaveStream({ symbol, interval, marketType }: ActiveWatcher): Promise<void> {
     const { getKlineStreamService } = await import('../../exchange-stream-factory');
-    const streamService = await getKlineStreamService(exchange, marketType);
+    const streamService = await getKlineStreamService(marketType);
     streamService.unsubscribe(symbol, interval);
 
     const isStillWatched = [...this.activeWatchers.values()].some(
@@ -355,7 +352,6 @@ export class WatcherManager {
 
     for (const pw of persistedWatchers) {
       const marketType = storedMarketTypeOf(pw);
-      const exchange = (pw.exchange as ExchangeId | null) ?? 'BINANCE';
 
       try {
         await this.startWatcher(
@@ -368,9 +364,7 @@ export class WatcherManager {
           marketType,
           pw.isManual,
           false,
-          true,
-          undefined,
-          exchange
+          true
         );
 
         startupBuffer.addRestoredWatcher({

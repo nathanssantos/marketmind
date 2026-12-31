@@ -129,7 +129,6 @@ const insertWatcherDirectly = (
     symbol: 'BTCUSDT',
     interval: '1h',
     marketType: 'FUTURES' as MarketType,
-    exchange: 'BINANCE',
     enabledStrategies: ['larry_williams_9_1'],
     stopTimer: () => {},
     lastProcessedTime: Date.now(),
@@ -427,7 +426,7 @@ describe('WatcherManager', () => {
       await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
 
       const { getKlineStreamService } = await import('../../exchange-stream-factory');
-      expect(getKlineStreamService).toHaveBeenCalledWith('BINANCE', 'FUTURES');
+      expect(getKlineStreamService).toHaveBeenCalledWith('FUTURES');
     });
 
     it('should queue processing after delay', async () => {
@@ -449,16 +448,6 @@ describe('WatcherManager', () => {
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher!.isManual).toBe(false);
-    });
-
-    it('should set the watcher exchange', async () => {
-      await manager.startWatcher(
-        'w1', 'u1', 'BTCUSDT', '1h',
-        undefined, true, 'FUTURES', true, false, false, undefined, 'INTERACTIVE_BROKERS'
-      );
-
-      const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
-      expect(watcher!.exchange).toBe('INTERACTIVE_BROKERS');
     });
   });
 
@@ -611,7 +600,7 @@ describe('WatcherManager', () => {
       const mockExistingFrom = vi.fn(() => ({ where: mockExistingWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockExistingFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'new-profile', false, 'FUTURES', true, false, false, undefined, 'BINANCE');
+      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'new-profile', false, 'FUTURES', true);
 
       expect(db.update).toHaveBeenCalled();
     });
@@ -947,7 +936,6 @@ describe('WatcherManager', () => {
       symbol: 'BTCUSDT',
       interval: '1h',
       marketType: 'FUTURES',
-      exchange: 'BINANCE',
       profileId: null,
       isManual: true,
     };
@@ -999,7 +987,7 @@ describe('WatcherManager', () => {
 
     it('should use FUTURES fallback when marketType is null', async () => {
       mockDbSelectForRestore(
-        [{ ...defaultPw, interval: '4h', marketType: null, exchange: null }],
+        [{ ...defaultPw, interval: '4h', marketType: null }],
         [defaultConfig]
       );
 

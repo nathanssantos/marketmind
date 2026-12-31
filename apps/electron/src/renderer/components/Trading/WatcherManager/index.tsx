@@ -19,7 +19,7 @@ import { WatchersList } from './WatchersList';
 
 export const WatcherManager = (): ReactElement => {
   const { t } = useTranslation();
-  const { activeWallet, isIB } = useActiveWallet();
+  const { activeWallet } = useActiveWallet();
   const walletId = activeWallet?.id ?? '';
 
   const {
@@ -132,7 +132,6 @@ export const WatcherManager = (): ReactElement => {
 
       <DynamicSelectionSection
         quickStart={{
-          isIB,
           directionMode,
           marketType: quickStartMarketType,
           timeframe: quickStartTimeframe,
@@ -160,7 +159,7 @@ export const WatcherManager = (): ReactElement => {
         isPending={isSaving}
       />
 
-      <TradingConfigSections editor={editor} walletId={walletId} walletType={activeWallet?.walletType} isIB={isIB} />
+      <TradingConfigSections editor={editor} walletId={walletId} walletType={activeWallet?.walletType} />
 
       <AddWatcherDialog
         isOpen={showAddDialog}

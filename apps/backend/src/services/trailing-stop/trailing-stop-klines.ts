@@ -1,7 +1,6 @@
-import type { ExchangeId, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 
 export interface TrailingKlineStream {
-  exchange: ExchangeId;
   marketType: MarketType;
   symbol: string;
   interval: string;

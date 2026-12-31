@@ -19,7 +19,7 @@ const historyOf = (interval: '1m' | '15m', seed: number): Kline[] => {
 };
 
 const inputFor = (klines: Kline[], interval: string, direction: PositionSide): Omit<EntryFilterInput, 'config'> => ({
-  klines, direction, interval, setupType: 'breakout-long', symbol: 'ETHUSDT', marketType: 'FUTURES', exchange: 'BINANCE',
+  klines, direction, interval, setupType: 'breakout-long', symbol: 'ETHUSDT', marketType: 'FUTURES',
   sources: { getBtcKlines: async () => klines, getHigherKlines: async () => klines, getFundingRate: async () => 0.01 },
 });
 

@@ -25,11 +25,6 @@ import { SaveScreenerDialog } from './SaveScreenerDialog';
 import { SavedScreenersList } from './SavedScreenersList';
 import { ScreenerResultsTable } from './ScreenerResultsTable';
 
-const ASSET_CLASS_OPTIONS: SelectOption[] = [
-  { value: 'CRYPTO', label: 'Crypto' },
-  { value: 'STOCKS', label: 'Stocks' },
-];
-
 const MARKET_TYPE_OPTIONS: SelectOption[] = [
   { value: 'SPOT', label: 'Spot' },
   { value: 'FUTURES', label: 'Futures' },
@@ -50,8 +45,6 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
     removeFilter,
     clearFilters,
     setFilters,
-    assetClass,
-    setAssetClass,
     marketType,
     setMarketType,
     interval,
@@ -71,8 +64,6 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
       removeFilter: s.removeFilter,
       clearFilters: s.clearFilters,
       setFilters: s.setFilters,
-      assetClass: s.assetClass,
-      setAssetClass: s.setAssetClass,
       marketType: s.marketType,
       setMarketType: s.setMarketType,
       interval: s.interval,
@@ -124,13 +115,6 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
 
   const headerAction = (
     <HStack gap={2}>
-      <Select
-        size="xs"
-        value={assetClass}
-        options={ASSET_CLASS_OPTIONS}
-        onChange={(v) => setAssetClass(v as typeof assetClass)}
-        minWidth="90px"
-      />
       <Select
         size="xs"
         value={marketType}

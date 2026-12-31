@@ -97,20 +97,13 @@ const staleTradeConfig: OpportunityCostConfig = {
   timeTightenPercentPerBar: 0,
 };
 
-type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot' | 'Interactive Brokers';
+type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
   'live futures': { walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' },
   'testnet futures': { walletType: 'testnet', marketType: 'FUTURES', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'paper futures': { walletType: 'paper', marketType: 'FUTURES' },
   'testnet spot': { walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
-  'Interactive Brokers': {
-    walletType: 'testnet',
-    marketType: 'SPOT',
-    exchange: 'INTERACTIVE_BROKERS',
-    apiKey: 'gateway-host',
-    apiSecret: 'gateway-port',
-  },
 };
 
 interface OpenPosition {
@@ -258,7 +251,7 @@ describe('wallet balance after a close outside the user stream', () => {
     },
   ])('auto-trading $command on a wallet that trades on an exchange', ({ run, message }) => {
     const REFUSAL = { code: 'BAD_REQUEST', message };
-    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'testnet spot', 'Interactive Brokers'];
+    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'testnet spot'];
 
     const readRows = async ({ wallet, execution }: OpenPosition) => {
       const database = getTestDatabase();
@@ -293,7 +286,6 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'software stop'],
       ['paper futures', 'stale-trade auto close'],
       ['paper futures', 'auto-trading close'],
-      ['Interactive Brokers', 'manual close'],
     ];
 
     it.each(locallyKeptCases)('%s wallet, %s: adds the recorded PnL and never asks the exchange', async (kind, path) => {

@@ -4,9 +4,7 @@ import { CLIENT_TO_SERVER_EVENTS, ROOMS, SERVER_TO_CLIENT_EVENTS, type KlineSubs
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
-import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
 import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
-import { ibKlineStreamService } from '../../services/klines/ib-kline-stream-service';
 import { initializeWebSocket, type WebSocketService } from '../../services/websocket';
 import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/socket-io-test-client';
@@ -149,26 +147,5 @@ describe.each(['FUTURES', 'SPOT'] as const)('the minute and the month candles of
 
     await vi.waitFor(() => expect(candlesOn(monthChart)).toEqual([[MONTH.interval, MONTH.close]]));
     expect([...exchangeStreams.openTopics]).toEqual([`${SYMBOL.toLowerCase()}@kline_1M`]);
-  });
-});
-
-describe('the minute and the month candles of one symbol on Interactive Brokers', () => {
-  afterEach(() => {
-    ibKlineStreamService.stop();
-    vi.restoreAllMocks();
-  });
-
-  it('asks for both and keeps the one that is still held', async () => {
-    const openStreams = new Set<string>();
-    vi.spyOn(IBKlineStream.prototype, 'subscribe').mockImplementation(async (symbol, interval) => { openStreams.add(`${symbol} ${interval}`); });
-    vi.spyOn(IBKlineStream.prototype, 'unsubscribe').mockImplementation((symbol, interval) => { openStreams.delete(`${symbol} ${interval}`); });
-
-    await ibKlineStreamService.subscribe('AAPL', '1m');
-    await ibKlineStreamService.subscribe('AAPL', '1M');
-    expect([...openStreams]).toEqual(['AAPL 1m', 'AAPL 1M']);
-
-    ibKlineStreamService.unsubscribe('AAPL', '1m');
-    expect([...openStreams]).toEqual(['AAPL 1M']);
-    expect(ibKlineStreamService.hasSubscription('AAPL', '1m')).toBe(false);
   });
 });

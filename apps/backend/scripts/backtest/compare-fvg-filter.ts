@@ -157,8 +157,6 @@ const runBacktest = async (strategyId: string, symbol: string, useFvg: boolean):
     setupTypes: [strategyId],
     symbol,
     interval: TIMEFRAME,
-    exchange: 'BINANCE' as const,
-    assetClass: 'CRYPTO' as const,
     useFvgFilter: useFvg,
   };
 

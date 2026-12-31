@@ -77,7 +77,6 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   symbol: 'BTCUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   enabledStrategies: ['setup_9_1'],
   isManual: false,
   lastProcessedTime: Date.now(),
@@ -99,7 +98,6 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): SetupWithStop => ({
 const createWallet = () => ({
   id: 'w1',
   walletType: 'live' as const,
-  exchange: 'BINANCE',
 } as Parameters<typeof autoTradingService.createStopLossOrder>[0]);
 
 const mockWsService = {

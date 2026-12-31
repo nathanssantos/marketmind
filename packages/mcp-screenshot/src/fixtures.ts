@@ -599,7 +599,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'screener.getPresets', value: [] },
   { path: 'screener.getSavedScreeners', value: [] },
   { path: 'fees.forWallet', value: { spot: { maker: 0.001, taker: 0.001, makerPercent: 0.1, takerPercent: 0.1 }, futures: { maker: 0.0002, taker: 0.0005, makerPercent: 0.02, takerPercent: 0.05 }, vipLevel: 0, hasBnbDiscount: false, lastUpdated: '2026-04-27T18:30:00.000Z' } },
-  { path: 'stocks.marketStatus', value: { isOpen: true, sessionType: 'REGULAR', nextOpen: null, nextClose: '2026-04-27T20:00:00.000Z', isHoliday: false, isEarlyClose: false, earlyCloseTime: null, timezone: 'America/New_York' } },
   { path: 'orderSync.getStatus', value: { lastSyncAt: '2026-04-27T18:30:00.000Z', isRunning: false } },
   { path: 'heatmap.getAlwaysCollectSymbols', value: [] },
   { path: 'tradingProfiles.list', value: TRADING_PROFILES },

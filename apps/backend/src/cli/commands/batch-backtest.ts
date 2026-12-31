@@ -36,8 +36,6 @@ export interface BatchOptions {
   intervals?: string;
   marketType: MarketType;
   leverage: string;
-  exchange: 'BINANCE' | 'INTERACTIVE_BROKERS';
-  assetClass: 'CRYPTO' | 'STOCKS';
   useMtfFilter: boolean;
   useBtcCorrelationFilter: boolean;
   useMarketRegimeFilter: boolean;
@@ -78,8 +76,6 @@ const runCombination = async (engine: BacktestEngine, combination: Combination, 
       startDate: options.start,
       endDate: options.end,
       initialCapital: parseFloat(options.capital),
-      exchange: options.exchange,
-      assetClass: options.assetClass,
       setupTypes: [strategy],
       useAlgorithmicLevels: true,
       slippagePercent: SLIPPAGE_PERCENT,
@@ -260,8 +256,6 @@ const printConfiguration = (
   console.log(chalk.bold('Configuration:'));
   console.log(`  Period: ${options.start} to ${options.end}`);
   console.log(`  Capital: $${parseFloat(options.capital).toLocaleString()}`);
-  console.log(`  Exchange: ${chalk.cyan(options.exchange === 'INTERACTIVE_BROKERS' ? 'Interactive Brokers' : 'Binance')}`);
-  console.log(`  Asset Class: ${chalk.cyan(options.assetClass)}`);
   console.log(`  Market Type: ${chalk.cyan(options.marketType)}`);
   console.log(`  Leverage: ${options.leverage}x`);
   console.log(`  Parallel workers: ${parseInt(options.parallel, 10)}`);

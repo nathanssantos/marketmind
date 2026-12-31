@@ -16,7 +16,6 @@ import { screenerRouter } from '../routers/screener';
 import { setupDetectionRouter } from '../routers/setup-detection';
 import { signalSuggestionsRouter } from '../routers/signal-suggestions';
 import { strategySignalsRouter } from '../routers/strategy-signals';
-import { stocksRouter } from '../routers/stocks';
 import { tickerRouter } from '../routers/ticker';
 import { tradingRouter } from '../routers/trading';
 import { tradingProfilesRouter } from '../routers/trading-profiles';
@@ -36,7 +35,6 @@ export const appRouter = router({
   autoTrading: autoTradingRouter,
   analytics: analyticsRouter,
   fees: feesRouter,
-  stocks: stocksRouter,
   kline: klineRouter,
   setupDetection: setupDetectionRouter,
   backtest: backtestRouter,

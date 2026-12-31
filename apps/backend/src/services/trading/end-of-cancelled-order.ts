@@ -35,7 +35,6 @@ interface OrderToCancel {
 }
 
 const CONDITIONAL_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
-const EXCHANGE_THAT_REPORTS_NO_FILLS = 'INTERACTIVE_BROKERS';
 const CANCELLED: EndOfCancelledOrder = { answer: 'CANCELED', areRowsLeftAsTheyAre: false };
 const EXECUTED: EndOfCancelledOrder = { answer: 'EXECUTED', areRowsLeftAsTheyAre: true };
 const NOT_CONFIRMED: EndOfCancelledOrder = { answer: 'NOT_CONFIRMED', areRowsLeftAsTheyAre: true };
@@ -73,7 +72,6 @@ const readUnlessItFails = async (order: OrderToCancel, read: () => Promise<EndOf
 
 const cancelLiveSpotOrder = async (order: OrderToCancel): Promise<EndOfCancelledOrder> => {
   const cancelled = await cancelOnTheExchange(order, 'SPOT');
-  if (order.wallet.exchange === EXCHANGE_THAT_REPORTS_NO_FILLS) return cancelled ? CANCELLED : NOT_CONFIRMED;
 
   let settled: SettledSpotOrder | null;
   try {

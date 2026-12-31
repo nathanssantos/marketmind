@@ -16,6 +16,7 @@ const SECRET_HEADER_IN_TEXT = /(x-mbx-apikey\\?["']?\s*[:=]\s*\\?["']?)[a-z0-9]+
 const SECRET_IN_JSON_TEXT =
   /("(?:signature|listenKey|api_?key|api_?secret|token|password|sessionId|x-mbx-apikey)\\*"\s*:\s*\\*")[^"\\]+/gi;
 const QUERY_VALUES_IN_TEXT = /(Failed query:[\s\S]*?\bparams: )[\s\S]*?(?=\n\s+at |$)/g;
+// eslint-disable-next-line sonarjs/super-linear-regex -- a log line carries one or two of these errors, so the repeated scan stays short
 const QUERY_VALUES_IN_LINE = /(Failed query:(?:\\.|[^"\\])*?params: )(?:\\.|[^"\\])*?(?=\\n\s+at |")/g;
 const RESERVED_KEYS = new Set(['level', 'time', 'msg', 'pid', 'hostname']);
 const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;

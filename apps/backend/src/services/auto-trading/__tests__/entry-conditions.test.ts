@@ -25,7 +25,7 @@ const condition = (overrides: Partial<ConfluenceCondition>): ConfluenceCondition
 });
 
 const watcher = (profileId: string | undefined): ActiveWatcher => ({
-  walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE', profileId,
+  walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', profileId,
   enabledStrategies: [], lastProcessedTime: 0, stopTimer: () => {}, isManual: false,
 });
 
@@ -93,7 +93,7 @@ describe('entry conditions of the profile', () => {
       [condition({ timeframe: '4h', op: 'lt' })], { higher: [...FALLING_4H, reboundStillOpen] },
     );
 
-    expect(getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+    expect(getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
     expect(result.passed).toBe(true);
   });
 

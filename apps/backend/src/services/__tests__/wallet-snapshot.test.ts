@@ -29,7 +29,6 @@ describe('isLiveBinanceFuturesWallet', () => {
   it.each<[string, Partial<Wallet>]>([
     ['a live Binance futures wallet', {}],
     ['a testnet Binance futures wallet', { walletType: 'testnet' }],
-    ['a live futures wallet stored without an exchange', { exchange: null }],
   ])('is true for %s', (_description, overrides) => {
     expect(isLiveBinanceFuturesWallet(walletWith(overrides))).toBe(true);
   });
@@ -39,8 +38,6 @@ describe('isLiveBinanceFuturesWallet', () => {
     ['a wallet that holds the paper-trading key', { apiKeyEncrypted: 'paper-trading' }],
     ['a live Binance spot wallet', { marketType: 'SPOT' }],
     ['a wallet stored without a market type', { marketType: null }],
-    ['an Interactive Brokers wallet', { exchange: 'INTERACTIVE_BROKERS', marketType: 'SPOT' }],
-    ['an Interactive Brokers wallet stored as futures', { exchange: 'INTERACTIVE_BROKERS', marketType: 'FUTURES' }],
   ])('is false for %s', (_description, overrides) => {
     expect(isLiveBinanceFuturesWallet(walletWith(overrides))).toBe(false);
   });

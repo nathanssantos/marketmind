@@ -1,9 +1,7 @@
 import { Badge, CryptoIcon } from '@renderer/components/ui';
 import { Box, Flex, Text } from '@chakra-ui/react';
 import type { ReactElement, ReactNode } from 'react';
-import { LuBuilding2 } from 'react-icons/lu';
 import type { SymbolInfo } from './popularSymbols';
-import type { SymbolMarket } from './symbolSections';
 
 interface SelectableRowProps {
   title: string;
@@ -42,38 +40,25 @@ export const SelectableRow = ({ title, subtitle, icon, badges, isSelected, onSel
   </Box>
 );
 
-const StockIcon = (): ReactElement => (
-  <Flex align="center" justify="center" w="20px" h="20px" borderRadius="md" bg="green.subtle" color="green.fg">
-    <LuBuilding2 size={12} />
-  </Flex>
-);
-
-const marketBadge = ({ isFutures, isStocks }: SymbolMarket): { palette: string; label: string } => {
-  if (isStocks) return { palette: 'green', label: 'STK' };
-  return isFutures ? { palette: 'orange', label: 'FUT' } : { palette: 'blue', label: 'SPOT' };
-};
-
 interface SymbolRowProps {
   info: SymbolInfo;
-  market: SymbolMarket;
+  isFutures: boolean;
   hasOpenPositionDot?: boolean;
   isSelected: boolean;
   onSelect: () => void;
 }
 
-export const SymbolRow = ({ info, market, hasOpenPositionDot = false, isSelected, onSelect }: SymbolRowProps): ReactElement => {
-  const { palette, label } = marketBadge(market);
-
+export const SymbolRow = ({ info, isFutures, hasOpenPositionDot = false, isSelected, onSelect }: SymbolRowProps): ReactElement => {
   return (
     <SelectableRow
-      title={market.isStocks ? info.symbol : `${info.baseAsset}/${info.quoteAsset}`}
+      title={`${info.baseAsset}/${info.quoteAsset}`}
       subtitle={info.displayName}
-      icon={market.isStocks ? <StockIcon /> : <CryptoIcon symbol={info.symbol} size={20} />}
+      icon={<CryptoIcon symbol={info.symbol} size={20} />}
       badges={
         <Flex align="center" gap={1}>
           {hasOpenPositionDot && <Box w="6px" h="6px" borderRadius="full" bg="green.fg" />}
-          <Badge size="xs" colorPalette={palette} variant="subtle" px={2}>
-            {label}
+          <Badge size="xs" colorPalette={isFutures ? 'orange' : 'blue'} variant="subtle" px={2}>
+            {isFutures ? 'FUT' : 'SPOT'}
           </Badge>
         </Flex>
       }

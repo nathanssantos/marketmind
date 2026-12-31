@@ -34,7 +34,6 @@ interface NewBinanceWallet {
 
 interface OpenedWallet extends Pick<NewBinanceWallet, 'name' | 'walletType' | 'marketType'> {
   id: string;
-  exchange: 'BINANCE';
   initialBalance: string;
   currentBalance: string;
   currency: string;
@@ -98,7 +97,6 @@ export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBina
       name,
       walletType,
       marketType,
-      exchange: 'BINANCE',
       apiKeyEncrypted: encryptApiKey(apiKey),
       apiSecretEncrypted: encryptApiKey(apiSecret),
       initialBalance: initialBalance.toString(),
@@ -113,7 +111,6 @@ export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBina
       name,
       walletType,
       marketType,
-      exchange: 'BINANCE',
       initialBalance: initialBalance.toString(),
       currentBalance: storedBalance?.currentBalance ?? initialBalance.toString(),
       currency: DEFAULT_CURRENCY,
@@ -130,7 +127,7 @@ export const openBinanceWalletWithKeyOf = async (
   { source, name, marketType }: { source: Wallet; name: string; marketType: MarketType },
 ): Promise<OpenedWallet> => {
   const walletType = getWalletType(source);
-  if (walletType === 'paper' || source.exchange === 'INTERACTIVE_BROKERS') throw badRequest(ONLY_BINANCE_KEYS_ARE_SHARED);
+  if (walletType === 'paper') throw badRequest(ONLY_BINANCE_KEYS_ARE_SHARED);
 
   const apiKey = decryptApiKey(source.apiKeyEncrypted);
   const walletsOfThatMarket = await ctx.db

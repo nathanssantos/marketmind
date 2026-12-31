@@ -13,9 +13,6 @@ vi.mock('../../hooks/useActiveWallet', () => ({
     wallets: [],
     isLoading: false,
     setActiveWalletId: vi.fn(),
-    isIB: false,
-    assetClass: 'CRYPTO',
-    exchangeId: 'BINANCE',
   })),
 }));
 
@@ -99,12 +96,12 @@ describe('SymbolSelector', () => {
       ...backend,
       customSymbols: { ...backend.customSymbols, data: [{ id: 1, symbol: 'POLITIFI', name: 'PolitiFi Index' }] },
     } as never);
-    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} />);
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} onMarketTypeChange={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
     await user.click(await screen.findByText('PolitiFi Index'));
 
-    expect(mockOnChange).toHaveBeenCalledWith('POLITIFI', 'SPOT', 'CRYPTO');
+    expect(mockOnChange).toHaveBeenCalledWith('POLITIFI', 'SPOT');
     vi.mocked(useBackendCustomSymbols).mockReturnValue(backend);
   });
 
@@ -117,7 +114,7 @@ describe('SymbolSelector', () => {
       ],
       isLoading: false,
     });
-    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} />);
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} onMarketTypeChange={vi.fn()} />);
     const search = async (name: string) => {
       await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
       await user.type(await screen.findByPlaceholderText('symbolSelector.searchPlaceholder'), 'POL');
@@ -127,13 +124,13 @@ describe('SymbolSelector', () => {
     await search('PolitiFi Index FUTURES');
     await search('POL/USDT FUTURES');
 
-    expect(mockOnChange.mock.calls).toEqual([['POLITIFI', 'SPOT', 'CRYPTO'], ['POLUSDT', 'FUTURES', 'CRYPTO']]);
+    expect(mockOnChange.mock.calls).toEqual([['POLITIFI', 'SPOT'], ['POLUSDT', 'FUTURES']]);
     vi.mocked(useSearchSymbols).mockReturnValue(searchResult);
   });
 
   it('keeps the search field focused when the list opens with the market buttons above it', async () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} showMarketTypeToggle />);
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} onMarketTypeChange={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
     await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
@@ -147,6 +144,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -158,6 +157,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="ETHUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -169,6 +170,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="XYZUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -180,6 +183,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -191,6 +196,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -207,6 +214,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -223,6 +232,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 
@@ -234,7 +245,7 @@ describe('SymbolSelector', () => {
 
     await user.click(screen.getByText('Ethereum / USDT'));
 
-    expect(mockOnChange).toHaveBeenCalledWith('ETHUSDT', 'FUTURES', 'CRYPTO');
+    expect(mockOnChange).toHaveBeenCalledWith('ETHUSDT', 'FUTURES');
   });
 
   it('should close popover after selecting a symbol', async () => {
@@ -242,6 +253,8 @@ describe('SymbolSelector', () => {
       <SymbolSelector
         value="BTCUSDT"
         onChange={mockOnChange}
+        marketType="FUTURES"
+        onMarketTypeChange={vi.fn()}
       />
     );
 

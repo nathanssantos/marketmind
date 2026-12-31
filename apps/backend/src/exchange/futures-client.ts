@@ -1,6 +1,5 @@
 import type { FeeAsPaid } from '../services/wallets/commission-in-quote-asset';
 import type { FuturesAccount, FuturesLeverage, FuturesOrder, FuturesOrderType, FuturesPosition, MarginType, PositionSide } from '@marketmind/types';
-import type { ExchangeId } from './types';
 
 export interface FuturesOrderParams {
   symbol: string;
@@ -137,8 +136,6 @@ export interface CommissionRate {
 }
 
 export interface IExchangeFuturesClient {
-  readonly exchangeId: ExchangeId;
-
   getAccountInfo(): Promise<FuturesAccount>;
   getPositions(): Promise<FuturesPosition[]>;
   getPosition(symbol: string): Promise<FuturesPosition | null>;

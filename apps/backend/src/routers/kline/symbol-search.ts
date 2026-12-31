@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { customSymbols } from '../../db/schema';
-import { symbolSearch } from '../../exchange/interactive-brokers/symbol-search';
 import { logger } from '../../logging/logger';
 import { KeyedCache } from '../../utils/cache';
 
@@ -21,9 +20,6 @@ interface FoundSymbol {
   quoteAsset: string;
   displayName: string;
   isCustom?: boolean;
-  conId?: number;
-  secType?: string;
-  primaryExchange?: string;
 }
 
 const EXCHANGE_INFO_URL: Record<MarketType, string> = {
@@ -59,28 +55,10 @@ const findCustomSymbols = async (query: string): Promise<FoundSymbol[]> => {
     .map(({ symbol, name }) => ({ symbol, baseAsset: symbol, quoteAsset: 'INDEX', displayName: name, isCustom: true }));
 };
 
-export const searchCryptoSymbols = async (text: string, marketType: MarketType): Promise<FoundSymbol[]> => {
+export const searchSymbols = async (text: string, marketType: MarketType): Promise<FoundSymbol[]> => {
   const query = text.toUpperCase();
   const tradingSymbols = await readTradingSymbols(marketType);
   const matches = tradingSymbols.filter(({ symbol, baseAsset, quoteAsset }) =>
     [symbol, baseAsset, quoteAsset].some((name) => name.includes(query)));
   return [...await findCustomSymbols(query), ...matches.slice(0, MAX_RESULTS)];
-};
-
-export const searchStocks = async (query: string): Promise<FoundSymbol[]> => {
-  try {
-    const stocks = await symbolSearch.searchStocks(query, MAX_RESULTS);
-    return stocks.map(({ symbol, currency, description, conId, secType, primaryExchange }) => ({
-      symbol,
-      baseAsset: symbol,
-      quoteAsset: currency,
-      displayName: description ?? symbol,
-      conId,
-      secType,
-      primaryExchange,
-    }));
-  } catch (error) {
-    logger.warn({ query, error }, 'IB symbol search failed, returning empty results');
-    return [];
-  }
 };

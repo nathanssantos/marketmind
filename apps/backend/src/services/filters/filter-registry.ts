@@ -1,7 +1,6 @@
 import {
   INTERVAL_MS,
   type BaseFilterResult,
-  type ExchangeId,
   type FilterResults,
   type Kline,
   type MarketType,
@@ -94,7 +93,6 @@ export interface EntryFilterContext {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  exchange?: ExchangeId;
   sources: EntryFilterSources;
   results: FilterResults;
 }
@@ -128,9 +126,6 @@ const singleDirectionOnly = ({ config }: EntryFilterContext): string | null => {
 
 const onlyBelow = (firstIntervalLeftOut: TimeInterval, reason: string) => ({ interval }: EntryFilterContext): string | null =>
   INTERVAL_MS[interval as TimeInterval] >= INTERVAL_MS[firstIntervalLeftOut] ? reason : null;
-
-const cryptoOnly = ({ exchange }: EntryFilterContext): string | null =>
-  exchange === 'INTERACTIVE_BROKERS' ? 'only crypto follows it' : null;
 
 const withoutHigherTimeframe = ({ interval }: EntryFilterContext): EntryFilterVerdict => ({
   isAllowed: false,
@@ -344,8 +339,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     statsKey: 'skippedBtcCorrelation',
     params: [],
     notApplicableReason: (context) =>
-      cryptoOnly(context)
-      ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
+      (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
       ?? singleDirectionOnly(context),
     run: async ({ direction, symbol, sources }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const btcCorrelation = await checkBtcCorrelation(await sources.getBtcKlines(), direction, symbol);
@@ -360,8 +354,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [],
     notApplicableReason: (context: EntryFilterContext): string | null => {
       if (context.marketType !== 'FUTURES') return `${context.marketType} pays no funding`;
-      if (!context.sources.getFundingRate) return 'backtests carry no funding history';
-      return cryptoOnly(context);
+      return context.sources.getFundingRate ? null : 'backtests carry no funding history';
     },
     run: async ({ direction, sources }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const ratePercent = await sources.getFundingRate?.().catch(() => null) ?? null;

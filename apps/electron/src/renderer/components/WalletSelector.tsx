@@ -1,8 +1,8 @@
 import { Badge, Button, Popover } from '@renderer/components/ui';
 import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
-import { memo, useState, type ReactElement, type ReactNode } from 'react';
+import { memo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBuilding2, LuCoins, LuSettings, LuWallet } from 'react-icons/lu';
+import { LuCoins, LuSettings, LuWallet } from 'react-icons/lu';
 import { useActiveWallet } from '../hooks/useActiveWallet';
 import { useUIStore } from '../store/uiStore';
 
@@ -10,45 +10,32 @@ type SelectableWallet = ReturnType<typeof useActiveWallet>['wallets'][number];
 
 const WALLET_TYPE_PALETTE: Partial<Record<string, string>> = { live: 'green', paper: 'blue' };
 
-interface WalletGroupProps {
-  title: string;
-  icon: ReactNode;
-  wallets: SelectableWallet[];
-  activeId: string | undefined;
-  onSelect: (walletId: string) => void;
+interface WalletOptionProps {
+  wallet: SelectableWallet;
+  isActive: boolean;
+  onSelect: () => void;
 }
 
-const WalletGroup = ({ title, icon, wallets, activeId, onSelect }: WalletGroupProps): ReactElement | null => {
-  if (wallets.length === 0) return null;
-  return (
-    <>
-      <Text fontSize="2xs" fontWeight="bold" color="fg.muted" px={3} py={1}>
-        {title}
-      </Text>
-      {wallets.map((wallet) => (
-        <Flex
-          key={wallet.id}
-          px={3}
-          py={1.5}
-          cursor="pointer"
-          _hover={{ bg: 'bg.muted' }}
-          align="center"
-          justify="space-between"
-          bg={wallet.id === activeId ? 'bg.subtle' : undefined}
-          onClick={() => onSelect(wallet.id)}
-        >
-          <HStack gap={2}>
-            {icon}
-            <Text fontSize="xs">{wallet.name}</Text>
-          </HStack>
-          <Badge size="sm" variant="subtle" colorPalette={WALLET_TYPE_PALETTE[wallet.walletType ?? ''] ?? 'orange'}>
-            {wallet.walletType}
-          </Badge>
-        </Flex>
-      ))}
-    </>
-  );
-};
+const WalletOption = ({ wallet, isActive, onSelect }: WalletOptionProps): ReactElement => (
+  <Flex
+    px={3}
+    py={1.5}
+    cursor="pointer"
+    _hover={{ bg: 'bg.muted' }}
+    align="center"
+    justify="space-between"
+    bg={isActive ? 'bg.subtle' : undefined}
+    onClick={onSelect}
+  >
+    <HStack gap={2}>
+      <LuCoins size={12} />
+      <Text fontSize="xs">{wallet.name}</Text>
+    </HStack>
+    <Badge size="sm" variant="subtle" colorPalette={WALLET_TYPE_PALETTE[wallet.walletType ?? ''] ?? 'orange'}>
+      {wallet.walletType}
+    </Badge>
+  </Flex>
+);
 
 export const WalletSelector = memo(() => {
   const { t } = useTranslation();
@@ -73,9 +60,6 @@ export const WalletSelector = memo(() => {
       </Button>
     );
   }
-
-  const cryptoWallets = wallets.filter((w) => w.exchange !== 'INTERACTIVE_BROKERS');
-  const ibWallets = wallets.filter((w) => w.exchange === 'INTERACTIVE_BROKERS');
 
   const select = (walletId: string): void => {
     setActiveWalletId(walletId);
@@ -107,9 +91,14 @@ export const WalletSelector = memo(() => {
       }
     >
       <Stack gap={0} py={1}>
-        <WalletGroup title={t('walletSelector.crypto')} icon={<LuCoins size={12} />} wallets={cryptoWallets} activeId={activeWallet?.id} onSelect={select} />
-        {cryptoWallets.length > 0 && ibWallets.length > 0 && <Box h="1px" bg="border" my={1} />}
-        <WalletGroup title={t('walletSelector.stocks')} icon={<LuBuilding2 size={12} />} wallets={ibWallets} activeId={activeWallet?.id} onSelect={select} />
+        {wallets.map((wallet) => (
+          <WalletOption
+            key={wallet.id}
+            wallet={wallet}
+            isActive={wallet.id === activeWallet?.id}
+            onSelect={() => select(wallet.id)}
+          />
+        ))}
 
         <Box h="1px" bg="border" my={1} />
         <Flex

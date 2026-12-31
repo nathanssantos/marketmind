@@ -26,9 +26,9 @@ export class FilterValidator {
     _strategies: PineStrategy[],
     logBuffer: WatcherLogBuffer
   ): Promise<FilterValidationResult> {
-    const { symbol, interval, marketType, exchange } = watcher;
+    const { symbol, interval, marketType } = watcher;
     const getHigherKlines = (higherInterval: TimeInterval): Promise<Kline[]> =>
-      this.deps.getHtfKlines({ symbol, interval: higherInterval, marketType, exchange });
+      this.deps.getHtfKlines({ symbol, interval: higherInterval, marketType });
     const { passed, checks, filterResults, rejection, rejectionReason } = await evaluateEntryFilters({
       config,
       klines: cycleKlines,
@@ -37,7 +37,6 @@ export class FilterValidator {
       symbol,
       interval,
       marketType,
-      exchange,
       sources: {
         getBtcKlines: () => this.deps.getBtcKlines(interval, marketType),
         getHigherKlines,

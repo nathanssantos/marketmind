@@ -52,14 +52,12 @@ export class CacheManager {
   }
 
   getBtcKlines(interval: string, marketType: MarketType = 'FUTURES'): Promise<Kline[]> {
-    return this.getHtfKlines({ symbol: BTC_SYMBOL, interval, marketType, exchange: 'BINANCE' });
+    return this.getHtfKlines({ symbol: BTC_SYMBOL, interval, marketType });
   }
 
-  getHtfKlines({ exchange, ...series }: HtfKlinesRequest): Promise<Kline[]> {
+  getHtfKlines(series: HtfKlinesRequest): Promise<Kline[]> {
     const read = () => newestStoredKlines(series, KLINES_READ);
-    return this.readThrough(series, () =>
-      exchange === 'BINANCE' ? readFilledKlines({ series, targetCount: KLINES_READ, read }) : read(),
-    );
+    return this.readThrough(series, () => readFilledKlines({ series, targetCount: KLINES_READ, read }));
   }
 
   private readThrough({ symbol, interval, marketType }: StoredSeries, read: () => Promise<Kline[]>): Promise<Kline[]> {

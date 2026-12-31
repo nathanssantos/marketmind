@@ -10,7 +10,6 @@ import { MarketTypeToggle } from '../MarketTypeToggle';
 import { WatcherCountInput } from '../WatcherCountInput';
 
 export interface QuickStartSectionProps {
-  isIB?: boolean;
   directionMode?: DirectionMode;
   marketType: MarketType;
   timeframe: TimeInterval;
@@ -30,7 +29,6 @@ export interface QuickStartSectionProps {
 }
 
 export const QuickStartSection = ({
-  isIB,
   directionMode = 'auto',
   marketType,
   timeframe,
@@ -61,11 +59,10 @@ export const QuickStartSection = ({
           btcTrendStatus={btcTrendStatus}
           showBtcTrend={showBtcTrend}
           skippedTrendCount={skippedTrendCount}
-          isIB={isIB}
         />
       </Flex>
       <Flex gap={3} align="center">
-        {!isIB && <MarketTypeToggle size="sm" value={marketType} onChange={onMarketTypeChange} />}
+        <MarketTypeToggle size="sm" value={marketType} onChange={onMarketTypeChange} />
         <Box>
           <TimeframeSelector
             selectedTimeframe={timeframe}

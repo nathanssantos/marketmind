@@ -9,7 +9,7 @@ import { assertNotLiveSpot } from '../../utils/trading-validation';
 import { badRequest } from '../../utils/trpc-errors';
 import { log } from './log';
 import { isConfigOf } from './own-config';
-import { bulkWatchersInput, exchangeOf, startWatchersInBulk } from './start-watchers-in-bulk';
+import { bulkWatchersInput, startWatchersInBulk } from './start-watchers-in-bulk';
 
 export const autoTradingWatchersRouter = router({
   startWatcher: protectedProcedure
@@ -55,8 +55,6 @@ export const autoTradingWatchersRouter = router({
         .set({ isEnabled: true, updatedAt: new Date() })
         .where(isConfigOf({ walletId: input.walletId, userId: ctx.user.id }));
 
-      const exchange = exchangeOf(wallet);
-
       await autoTradingScheduler.startWatcher(
         input.walletId,
         ctx.user.id,
@@ -65,14 +63,10 @@ export const autoTradingWatchersRouter = router({
         input.profileId,
         false,
         input.marketType,
-        true,
-        false,
-        false,
-        undefined,
-        exchange
+        true
       );
 
-      log('✓ Watcher started', { walletId: input.walletId, symbol: input.symbol, interval: input.interval, profileId: input.profileId, marketType: input.marketType, exchange });
+      log('✓ Watcher started', { walletId: input.walletId, symbol: input.symbol, interval: input.interval, profileId: input.profileId, marketType: input.marketType });
 
       return { success: true };
     }),

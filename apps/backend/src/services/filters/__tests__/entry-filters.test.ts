@@ -15,7 +15,6 @@ const entry = (overrides: Partial<EntryFilterInput> = {}): EntryFilterInput => (
   symbol: 'ETHUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   sources: {
     getBtcKlines: async (): Promise<Kline[]> => RISING,
     getHigherKlines: async (): Promise<Kline[]> => RISING,
@@ -198,7 +197,6 @@ describe('evaluateEntryFilters', () => {
     it.each([
       ['a BTC pair', { symbol: 'BTCUSDT' }],
       ['a BTC delivery contract', { symbol: 'BTCUSDT_260327' }],
-      ['a stock', { exchange: 'INTERACTIVE_BROKERS' as const }],
       ['a robot that only buys', { config: { useBtcCorrelationFilter: true, directionMode: 'long_only' as const } }],
       ['a backtest that only buys', { config: { useBtcCorrelationFilter: true, onlyLong: true } }],
       ['a robot that only sells', { config: { useBtcCorrelationFilter: true, directionMode: 'short_only' as const } }],

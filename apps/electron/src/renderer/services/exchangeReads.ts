@@ -13,7 +13,6 @@ const EXCHANGE_READS = {
   ],
   kline: ['list', 'searchSymbols'],
   screener: ['run', 'runPreset'],
-  stocks: ['shortability'],
   ticker: ['getDailyBatch'],
   trading: ['getSymbolFilters'],
 } satisfies { [Router in keyof RouterInputs]?: (keyof RouterInputs[Router])[] };

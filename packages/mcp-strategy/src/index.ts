@@ -46,8 +46,6 @@ const tools = [
       startDate: z.string().describe('ISO date'),
       endDate: z.string().describe('ISO date'),
       initialCapital: z.number().positive().default(DEFAULT_CAPITAL),
-      exchange: z.enum(['BINANCE', 'INTERACTIVE_BROKERS']).optional(),
-      assetClass: z.enum(['CRYPTO', 'STOCKS']).optional(),
       strategyParams: z.record(z.string(), z.number()).optional().describe('Values for the inputs of the strategy'),
     },
     run: ({ strategyId, ...input }) => trpc.mutate('backtest.run', { ...input, setupTypes: [strategyId] }),

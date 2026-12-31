@@ -84,7 +84,7 @@ The reason `mcp-trading` is **not** part of v1.1:
 
 | Concern | v1.1 servers | mcp-trading (v1.2) |
 | --- | --- | --- |
-| Mutates external state | No (DB is dev-only, render is dev-only) | Yes — places real Binance/IB orders |
+| Mutates external state | No (DB is dev-only, render is dev-only) | Yes — places real Binance orders |
 | Per-call confirmation needed | No | Yes (signed challenge per trade) |
 | Audit beyond JSONL | Acceptable | Required (separate per-trade audit table) |
 | Wallet allowlist | N/A | Required (per-session) |

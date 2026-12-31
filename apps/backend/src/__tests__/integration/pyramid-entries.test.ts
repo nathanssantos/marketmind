@@ -76,7 +76,7 @@ describe('the entries of an automatic position', () => {
     const held = await openQuantity();
     exchange.moveMarketTo(price);
     const watcher = {
-      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {

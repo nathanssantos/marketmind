@@ -46,7 +46,6 @@ const createLiveWallet = async (caller: TestCaller, marketType: 'SPOT' | 'FUTURE
     apiSecret: 'secret',
     walletType: 'live',
     marketType,
-    exchange: 'BINANCE',
   });
   const [wallet] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, created.id));
   if (!wallet) throw new Error('Wallet was not stored');

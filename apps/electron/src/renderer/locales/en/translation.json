@@ -58,7 +58,6 @@
     "active": "Active",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "cryptoOnly": "Crypto",
     "futuresOnly": "Futures",
     "add": "Add",
     "remove": "Remove",
@@ -87,8 +86,6 @@
     "popularSymbols": "POPULAR SYMBOLS",
     "noSymbolsFound": "No symbols found",
     "openPositions": "OPEN POSITIONS",
-    "crypto": "Crypto",
-    "stocks": "Stocks",
     "activeCharts": "OPEN CHARTS",
     "customSymbols": "CUSTOM SYMBOLS"
   },
@@ -131,14 +128,6 @@
       "ai": "AI",
       "other": "Other"
     }
-  },
-  "marketStatus": {
-    "open": "Open",
-    "closed": "Closed",
-    "preMarket": "Pre-Market",
-    "afterHours": "After Hours",
-    "opens": "Opens",
-    "closes": "Closes"
   },
   "settings": {
     "title": "Settings",
@@ -820,8 +809,6 @@
       },
       "reason": {
         "belowMinNotional": "Order below the minimum of {{min}} {{currency}}",
-        "notShortable": "This stock is not available for short selling",
-        "marketClosed": "Market closed: market orders wait for the regular session",
         "sizeBelowStep": "Size too small: {{percent}}% of the balance is below the minimum of {{step}} {{asset}}"
       }
     },
@@ -906,11 +893,10 @@
     },
     "wallets": {
       "title": "Wallets",
-      "dialogDescription": "Connect Binance or Interactive Brokers wallets, plus paper-trading sandboxes for risk-free testing.",
+      "dialogDescription": "Connect Binance wallets, plus paper-trading sandboxes for risk-free testing.",
       "create": "Create Wallet",
       "createTitle": "Create New Wallet",
       "emptyReal": "No wallets yet. Create a paper trading wallet to test auto-trading.",
-      "exchange": "Exchange",
       "name": "Wallet Name",
       "namePlaceholder": "My Wallet",
       "initialBalance": "Initial Balance",
@@ -928,11 +914,6 @@
       "equityCurve": "Equity Curve",
       "netPnL": "Net P&L",
       "noTradesYet": "No trades yet. Start trading to see your equity curve.",
-      "ibPaper": "IB Paper Trading (Port 4002)",
-      "ibLive": "IB Live Trading (Port 4001)",
-      "ibInfo": "Interactive Brokers",
-      "ibDescription": "Requires IB Gateway or TWS running locally.",
-      "downloadGateway": "Download IB Gateway",
       "walletType": "Wallet Type",
       "paper": "Paper Trading",
       "testnet": "Binance Testnet",
@@ -1244,7 +1225,7 @@
   },
   "about": {
     "version": "Version {{version}}",
-    "description": "A trading assistant that combines advanced financial chart visualization with algorithmic setup detection to provide insights on cryptocurrencies, stocks, and other tradeable assets.",
+    "description": "A trading assistant that combines advanced financial chart visualization with algorithmic setup detection to provide insights on cryptocurrencies.",
     "resources": "Resources",
     "resourcesList": {
       "github": "GitHub Repository",
@@ -1563,8 +1544,6 @@
   "walletSelector": {
     "title": "Active Wallet",
     "noWallets": "No wallets created",
-    "crypto": "Crypto",
-    "stocks": "Stocks",
     "manage": "Manage wallets"
   },
   "analytics": {

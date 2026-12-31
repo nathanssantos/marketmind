@@ -15,7 +15,7 @@ interface FilteredSeries {
 export class EntryFilterCandles {
   private series = new Map<string, Promise<Kline[]>>();
 
-  constructor(private readonly period: Pick<BacktestConfig, 'startDate' | 'endDate' | 'exchange'>) {}
+  constructor(private readonly period: Pick<BacktestConfig, 'startDate' | 'endDate'>) {}
 
   sourcesFor({ symbol, interval, marketType }: FilteredSeries): EntryFilterSources {
     return {
@@ -39,7 +39,7 @@ export class EntryFilterCandles {
     const from = new Date(this.period.startDate).getTime() - EXTERNAL_KLINES_NEEDED * intervalMs;
     const stored = await this.fetch(series, from);
     const reachesWarmup = stored[0] !== undefined && stored[0].openTime < from + intervalMs;
-    if (reachesWarmup || this.period.exchange === 'INTERACTIVE_BROKERS') return stored;
+    if (reachesWarmup) return stored;
 
     const endTime = new Date(this.period.endDate).getTime();
     await prefetchKlines({ ...series, targetCount: Math.ceil((endTime - from) / intervalMs), endTime, silent: true });
@@ -47,8 +47,7 @@ export class EntryFilterCandles {
   }
 
   private async fetch({ symbol, interval, marketType }: FilteredSeries, from: number): Promise<Kline[]> {
-    const { endDate, exchange } = this.period;
-    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as TimeInterval, marketType, new Date(from), new Date(endDate), exchange);
+    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as TimeInterval, marketType, new Date(from), new Date(this.period.endDate));
     console.log(`[Backtest] Loaded ${klines.length} ${symbol} ${interval} candles for the entry filters`);
     return klines;
   }

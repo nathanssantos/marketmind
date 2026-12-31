@@ -24,7 +24,6 @@ const binanceWallet = (marketType: 'SPOT' | 'FUTURES', walletType: 'live' | 'tes
   apiSecret: 'secret',
   walletType,
   marketType,
-  exchange: 'BINANCE' as const,
 });
 
 describe('Binance spot wallets and wallets that share a key', () => {

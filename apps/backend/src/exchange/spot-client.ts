@@ -1,5 +1,3 @@
-import type { ExchangeId } from './types';
-
 export interface SpotOrderParams {
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -30,25 +28,6 @@ export interface CancelOrderResult {
   status: string;
 }
 
-export interface OcoOrderParams {
-  symbol: string;
-  side: 'BUY' | 'SELL';
-  quantity: number;
-  price: number;
-  stopPrice: number;
-  stopLimitPrice?: number;
-  stopLimitTimeInForce?: 'GTC' | 'IOC' | 'FOK';
-}
-
-export interface OcoOrderResult {
-  orderListId: string;
-  contingencyType: string;
-  listStatusType: string;
-  listOrderStatus: string;
-  symbol: string;
-  orders: { symbol: string; orderId: string; clientOrderId: string }[];
-}
-
 export interface SpotAccountInfo {
   makerCommission: number;
   takerCommission: number;
@@ -63,13 +42,10 @@ export interface SpotTradeFees {
 }
 
 export interface IExchangeSpotClient {
-  readonly exchangeId: ExchangeId;
-
   submitOrder(params: SpotOrderParams): Promise<SpotOrderResult>;
   cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult>;
   getOpenOrders(symbol?: string): Promise<SpotOrderResult[]>;
   getAllOrders(symbol: string, limit?: number): Promise<SpotOrderResult[]>;
-  submitOcoOrder(params: OcoOrderParams): Promise<OcoOrderResult>;
   getAccountInfo(): Promise<SpotAccountInfo>;
   getTradeFees(symbol?: string): Promise<SpotTradeFees[]>;
 }

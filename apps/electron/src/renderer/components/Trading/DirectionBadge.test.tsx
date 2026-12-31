@@ -22,17 +22,6 @@ describe('DirectionBadge', () => {
     expect(screen.getByText(/SHORT ONLY/)).toBeDefined();
   });
 
-  it('returns null when isIB=true (IB has no btc trend)', () => {
-    const trend: BtcTrendStatus = { trend: 'BULLISH', canLong: true, canShort: true };
-    const { container } = renderBadge({
-      directionMode: 'auto',
-      showBtcTrend: true,
-      btcTrendStatus: trend,
-      isIB: true,
-    });
-    expect(container.textContent).toBe('');
-  });
-
   it('returns null when showBtcTrend=false (auto mode)', () => {
     const { container } = renderBadge({ directionMode: 'auto', showBtcTrend: false });
     expect(container.textContent).toBe('');

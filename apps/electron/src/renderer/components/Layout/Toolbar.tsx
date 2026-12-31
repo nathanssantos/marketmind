@@ -21,8 +21,8 @@ import { WalletSelector } from '../WalletSelector';
 
 export interface ToolbarProps {
   symbol: string;
-  marketType?: MarketType;
-  onMarketTypeChange?: (marketType: MarketType) => void;
+  marketType: MarketType;
+  onMarketTypeChange: (marketType: MarketType) => void;
   timeframe: Timeframe;
   showNewWindowButton?: boolean;
   showSidebarButtons?: boolean;
@@ -95,7 +95,6 @@ export const Toolbar = memo(({
           marketType={marketType}
           onMarketTypeChange={onMarketTypeChange}
           onChange={onSymbolChange}
-          showMarketTypeToggle
         />
 
         <Box w="1px" h="22px" bg="border" flexShrink={0} />

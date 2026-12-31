@@ -1,10 +1,10 @@
-import type { AssetClass, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import { useMemo } from 'react';
 import { useActiveChartSymbols } from '../../hooks/useActiveChartSymbols';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
 import { useSearchSymbols } from '../../hooks/useSearchSymbols';
-import type { SymbolInfo } from './popularSymbols';
-import { describeSymbols, openPositionsFirst, popularSymbolsOf } from './symbolSections';
+import { POPULAR_SYMBOLS, type SymbolInfo } from './popularSymbols';
+import { describeSymbols, openPositionsFirst } from './symbolSections';
 import { useOpenPositionSymbols } from './useOpenPositionSymbols';
 
 const SEARCH_MIN_LENGTH = 2;
@@ -14,7 +14,6 @@ interface SymbolSectionsInput {
   value: string;
   searchQuery: string;
   marketType: MarketType;
-  assetClass: AssetClass;
 }
 
 interface SymbolSections {
@@ -28,40 +27,35 @@ interface SymbolSections {
   popular: SymbolInfo[];
 }
 
-export const useSymbolSections = ({ value, searchQuery, marketType, assetClass }: SymbolSectionsInput): SymbolSections => {
+export const useSymbolSections = ({ value, searchQuery, marketType }: SymbolSectionsInput): SymbolSections => {
   const { activeWalletId } = useActiveWallet();
   const openPositionSymbols = useOpenPositionSymbols(activeWalletId);
   const activeChartSymbols = useActiveChartSymbols();
-  const { data: searchResults, isLoading } = useSearchSymbols(searchQuery, marketType, assetClass);
+  const { data: searchResults, isLoading } = useSearchSymbols(searchQuery, marketType);
 
   const isFutures = marketType === 'FUTURES';
-  const isStocks = assetClass === 'STOCKS';
   const isSearching = searchQuery.length >= SEARCH_MIN_LENGTH;
 
   const found = useMemo((): SymbolInfo[] => {
-    if (!searchResults) return popularSymbolsOf({ isStocks });
+    if (!searchResults) return POPULAR_SYMBOLS;
     const results: SymbolInfo[] = isFutures
       ? searchResults.map((info) => ({ ...info, displayName: `${info.displayName} FUTURES` }))
       : searchResults;
     return openPositionsFirst(results, openPositionSymbols);
-  }, [searchResults, isFutures, isStocks, openPositionSymbols]);
+  }, [searchResults, isFutures, openPositionSymbols]);
 
-  const openPositions = useMemo(
-    () => describeSymbols(openPositionSymbols, { isFutures, isStocks }),
-    [openPositionSymbols, isFutures, isStocks],
-  );
+  const openPositions = useMemo(() => describeSymbols(openPositionSymbols), [openPositionSymbols]);
 
   const activeCharts = useMemo(() => {
     const others = Array.from(activeChartSymbols).filter((symbol) => symbol !== value && !openPositionSymbols.has(symbol));
-    return describeSymbols(others, { isFutures, isStocks });
-  }, [activeChartSymbols, value, openPositionSymbols, isFutures, isStocks]);
+    return describeSymbols(others);
+  }, [activeChartSymbols, value, openPositionSymbols]);
 
   const popular = useMemo(() => {
-    const symbols = popularSymbolsOf({ isStocks });
-    if (openPositions.length === 0 && activeCharts.length === 0) return symbols;
+    if (openPositions.length === 0 && activeCharts.length === 0) return POPULAR_SYMBOLS;
     const listedAbove = new Set([...openPositionSymbols, ...activeChartSymbols]);
-    return symbols.filter(({ symbol }) => !listedAbove.has(symbol));
-  }, [isStocks, openPositions, activeCharts, openPositionSymbols, activeChartSymbols]);
+    return POPULAR_SYMBOLS.filter(({ symbol }) => !listedAbove.has(symbol));
+  }, [openPositions, activeCharts, openPositionSymbols, activeChartSymbols]);
 
   const shownCount = isSearching ? found.length : openPositions.length + activeCharts.length + popular.length;
 

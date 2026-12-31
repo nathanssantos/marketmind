@@ -1,4 +1,3 @@
-import type { ExchangeId } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import { isPaperWallet } from '../../../services/binance/binance-client';
 import { listOpenExecutions } from '../../../services/executions/open-executions';
@@ -13,7 +12,7 @@ import { placeRegularOrder } from './place-regular-order';
 
 type CreatedPaperOrder = PaperOrderResult & Pick<CreatedOrder, 'walletId' | 'openExecutions' | 'protectionErrors'>;
 
-const createPaperOrder = async ({ db, userId, wallet, order }: OrderRequest): Promise<CreatedPaperOrder> => {
+const createPaperOrder = async ({ db, userId, order }: OrderRequest): Promise<CreatedPaperOrder> => {
   const { walletId } = order;
   const paperOrder = await withWriteLock(walletId, order.symbol, () =>
     placePaperOrder({
@@ -24,7 +23,6 @@ const createPaperOrder = async ({ db, userId, wallet, order }: OrderRequest): Pr
       type: order.type,
       quantity: order.quantity,
       marketType: order.marketType,
-      exchange: wallet.exchange as ExchangeId | null,
       price: order.price,
       stopPrice: order.stopPrice,
       reduceOnly: order.reduceOnly,

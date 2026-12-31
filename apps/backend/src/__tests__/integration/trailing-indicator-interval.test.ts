@@ -131,7 +131,7 @@ describe('trailing indicator interval', () => {
       await account.caller.autoTrading.updateConfig({ walletId: account.walletId, trailingStopIndicatorInterval: WALLET_INTERVAL });
 
       expect(await trailingStopService.klineStreamsRead()).toEqual([
-        { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval: WALLET_INTERVAL },
+        { marketType: 'FUTURES', symbol: SYMBOL, interval: WALLET_INTERVAL },
       ]);
     });
   });
@@ -139,7 +139,7 @@ describe('trailing indicator interval', () => {
   describe('not chosen', () => {
     const streamsOfOpenPosition = async (interval: string) => {
       expect(await trailingStopService.klineStreamsRead()).toEqual([
-        { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval },
+        { marketType: 'FUTURES', symbol: SYMBOL, interval },
       ]);
     };
 
@@ -219,7 +219,7 @@ describe('trailing indicator interval', () => {
 
       expect((await storedSymbolConfig(walletId))?.indicatorInterval).toBeNull();
       expect(await trailingStopService.klineStreamsRead()).toEqual([
-        { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval: WALLET_INTERVAL },
+        { marketType: 'FUTURES', symbol: SYMBOL, interval: WALLET_INTERVAL },
       ]);
     });
   });

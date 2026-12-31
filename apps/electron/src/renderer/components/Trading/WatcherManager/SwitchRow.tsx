@@ -1,7 +1,6 @@
 import { Box, Flex, HStack, Text } from '@chakra-ui/react';
 import { Badge, Switch } from '@renderer/components/ui';
 import type { ReactElement, ReactNode } from 'react';
-import { UNAVAILABLE_OPACITY } from './constants';
 
 interface SwitchRowProps {
   label: string;
@@ -9,7 +8,6 @@ interface SwitchRowProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   isDisabled?: boolean;
-  isUnavailable?: boolean;
   tag?: string;
   control?: ReactNode;
   pl?: number;
@@ -21,20 +19,19 @@ export const SwitchRow = ({
   checked,
   onChange,
   isDisabled = false,
-  isUnavailable = false,
   tag,
   control,
   pl,
 }: SwitchRowProps): ReactElement => {
-  const toggle = <Switch checked={!isUnavailable && checked} onCheckedChange={onChange} disabled={isDisabled || isUnavailable} />;
+  const toggle = <Switch checked={checked} onCheckedChange={onChange} disabled={isDisabled} />;
 
   return (
-    <Flex justify="space-between" align="center" pl={pl} opacity={isUnavailable ? UNAVAILABLE_OPACITY : 1}>
+    <Flex justify="space-between" align="center" pl={pl}>
       <Box>
         {tag ? (
           <Flex align="center" gap={2}>
             <Text fontSize="sm">{label}</Text>
-            <Badge size="sm" colorPalette={isUnavailable ? 'gray' : 'purple'} variant="subtle">
+            <Badge size="sm" colorPalette="purple" variant="subtle">
               {tag}
             </Badge>
           </Flex>

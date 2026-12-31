@@ -16,7 +16,7 @@ vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
-const BTC_30M: TrailingKlineStream = { exchange: 'BINANCE', marketType: 'FUTURES', symbol: 'BTCUSDT', interval: '30m' };
+const BTC_30M: TrailingKlineStream = { marketType: 'FUTURES', symbol: 'BTCUSDT', interval: '30m' };
 const MOVED_STOP = { executionId: 'execution-1' };
 
 describe('one trailing stop pass', () => {

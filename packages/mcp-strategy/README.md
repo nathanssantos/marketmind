@@ -10,7 +10,7 @@ MCP server for power-user strategy work — list/export/create Pine strategies a
 - `strategy.create({ id, pine, overwrite? })` — write a new strategy to `user/`. Validates `// @id`, `// @name`, and `//@version=5`.
 
 ### Backtests (proxied via tRPC)
-- `strategy.run({ strategyId, symbol, interval, startDate, endDate, initialCapital?, exchange?, assetClass?, strategyParams? })` — start a backtest and return its `backtestId`.
+- `strategy.run({ strategyId, symbol, interval, startDate, endDate, initialCapital?, strategyParams? })` — start a backtest and return its `backtestId`.
 - `strategy.diff({ backtestIdA, backtestIdB })` — settings and metrics of two finished backtests side by side.
 - `strategy.getResult({ id })` — one backtest; `status` is `RUNNING` until it finishes.
 - `strategy.listBacktests` — proxy `backtest.list`.

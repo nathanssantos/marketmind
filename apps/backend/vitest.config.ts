@@ -28,6 +28,7 @@ export default defineConfig({
     },
   },
   test: {
+    expect: { requireAssertions: true },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -60,9 +61,7 @@ export default defineConfig({
         'src/services/protection/oco-orders.ts',
         'src/services/market-data/price-cache.ts',
         'src/services/klines/kline-prefetch.ts',
-        'src/services/klines/ib-historical.ts',
         'src/services/binance/binance-historical.ts',
-        'src/services/klines/ib-kline-stream-service.ts',
         'src/services/market-data/indicator-history.ts',
         'src/services/market-data/indicator-scheduler.ts',
         'src/services/market-data/symbol-mapping.ts',

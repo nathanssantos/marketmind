@@ -115,13 +115,11 @@ describe('the account events of a live spot wallet', () => {
     expect(service.isWalletSubscribed(wallet.id)).toBe(true);
   });
 
-  it('are not asked for by a paper, a futures or an Interactive Brokers wallet', async () => {
+  it('are not asked for by a paper or a futures wallet', async () => {
     const { user } = await createAuthenticatedUser();
     const credentials = { userId: user.id, apiKey: encryptApiKey(API_KEY), apiSecret: encryptApiKey('secret') };
     await createTestWallet({ ...credentials, walletType: 'paper', marketType: 'SPOT' });
     await createTestWallet({ ...credentials, walletType: 'live', marketType: 'FUTURES' });
-    const stocks = await createTestWallet({ ...credentials, walletType: 'live', marketType: 'SPOT' });
-    await getTestDatabase().update(wallets).set({ exchange: 'INTERACTIVE_BROKERS' }).where(eq(wallets.id, stocks.id));
 
     await service.start();
 

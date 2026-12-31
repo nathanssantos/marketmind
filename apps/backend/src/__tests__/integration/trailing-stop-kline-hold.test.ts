@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
-import { klines, priceCache as storedPrices, tradeExecutions, wallets } from '../../db/schema';
+import { klines, priceCache as storedPrices, tradeExecutions } from '../../db/schema';
 import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
@@ -206,11 +206,11 @@ describe('the candles an open trailing position reads', () => {
     expect(klineStream.subscribe.mock.calls).toEqual([[SYMBOL, CONFIGURED_TRAILING_INTERVAL]]);
   });
 
-  it('are read on Binance futures for a position of a Binance futures wallet', async () => {
+  it('are read on futures for a futures position', async () => {
     await openTrailingPosition();
 
     expect(await trailingStopService.klineStreamsRead()).toEqual([
-      { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval: DEFAULT_TRAILING_INTERVAL },
+      { marketType: 'FUTURES', symbol: SYMBOL, interval: DEFAULT_TRAILING_INTERVAL },
     ]);
   });
 
@@ -219,16 +219,7 @@ describe('the candles an open trailing position reads', () => {
     await getTestDatabase().update(tradeExecutions).set({ marketType: 'SPOT' }).where(eq(tradeExecutions.id, execution.id));
 
     expect(await trailingStopService.klineStreamsRead()).toEqual([
-      { exchange: 'BINANCE', marketType: 'SPOT', symbol: SYMBOL, interval: DEFAULT_TRAILING_INTERVAL },
-    ]);
-  });
-
-  it('are read on Interactive Brokers when the wallet trades there', async () => {
-    const { account } = await openTrailingPosition();
-    await getTestDatabase().update(wallets).set({ exchange: 'INTERACTIVE_BROKERS' }).where(eq(wallets.id, account.walletId));
-
-    expect(await trailingStopService.klineStreamsRead()).toEqual([
-      { exchange: 'INTERACTIVE_BROKERS', marketType: 'FUTURES', symbol: SYMBOL, interval: DEFAULT_TRAILING_INTERVAL },
+      { marketType: 'SPOT', symbol: SYMBOL, interval: DEFAULT_TRAILING_INTERVAL },
     ]);
   });
 

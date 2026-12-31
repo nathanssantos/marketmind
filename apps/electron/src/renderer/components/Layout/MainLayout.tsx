@@ -31,8 +31,8 @@ interface MainLayoutProps {
   advancedConfig: ChartAppearanceConfig;
   onAdvancedConfigChange: (config: ChartAppearanceConfig) => void;
   symbol: string;
-  marketType?: MarketType;
-  onMarketTypeChange?: (marketType: MarketType) => void;
+  marketType: MarketType;
+  onMarketTypeChange: (marketType: MarketType) => void;
   timeframe: Timeframe;
   onChartTypeChange: (type: ChartType) => void;
   onSymbolChange: (symbol: string) => void;
@@ -81,7 +81,7 @@ const MainLayoutComponent = ({
     closeAll,
     setTimeframe: (tf: Timeframe) => onTimeframeChange(tf),
     setChartType: (type: ChartType) => onChartTypeChange(type),
-    setMarketType: (mt: MarketType) => onMarketTypeChange?.(mt),
+    setMarketType: onMarketTypeChange,
   }), [openSettingsDialog, onOpenSymbolSelector, onNavigateToSymbol, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
 
   useEffect(() => {

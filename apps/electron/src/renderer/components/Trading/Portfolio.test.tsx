@@ -49,7 +49,6 @@ const baseStats = {
 };
 
 const baseData = {
-  isIB: false,
   activeWallet: undefined,
   activeWalletId: undefined,
   positions: [],

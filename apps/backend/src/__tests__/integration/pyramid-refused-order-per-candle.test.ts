@@ -88,7 +88,7 @@ describe('an automatic add the exchange refuses', () => {
     exchange.refuseEntries(Object.assign(new Error('Margin is insufficient.'), { code: -2019 }));
 
     const watcher = {
-      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES',
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     watcherId = createWatcherId({ walletId: wallet.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES' });

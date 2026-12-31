@@ -1,4 +1,4 @@
-import type { ExchangeId, MarketType, TradingSetup } from '@marketmind/types';
+import type { MarketType, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from '../pine/types';
 import { db } from '../../db';
 import type { SuggestedTradeOutcome, SuggestedTradeRequest } from './processing/signal-processor';
@@ -121,13 +121,12 @@ export class AutoTradingScheduler {
     isManual?: boolean,
     runImmediateCheck?: boolean,
     silent?: boolean,
-    targetCandleClose?: number,
-    exchange?: ExchangeId
+    targetCandleClose?: number
   ): Promise<void> {
     await this.watcherManager.startWatcher(
       walletId, userId, symbol, interval, profileId,
       skipDbPersist, marketType, isManual, runImmediateCheck,
-      silent, targetCandleClose, exchange
+      silent, targetCandleClose
     );
   }
 

@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Interactive Brokers and stocks are gone** — the connection, the stock wallets, the Stocks choice in the symbol search and in the screener, and the stock states of the ticket. The app trades on Binance, spot and futures. Create New Wallet no longer asks for the exchange.
 - **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
 
 ### Fixed

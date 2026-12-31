@@ -46,8 +46,6 @@ export const simpleBacktestInputSchema = z.object({
   endDate: z.string().min(1),
   initialCapital: z.number().positive(),
 
-  exchange: z.enum(['BINANCE', 'INTERACTIVE_BROKERS']).optional(),
-  assetClass: z.enum(['CRYPTO', 'STOCKS']).optional(),
 
   setupTypes: z.array(z.string()).optional(),
   minConfidence: z.number().min(0).max(100).optional(),

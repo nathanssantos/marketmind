@@ -28,8 +28,6 @@ export interface BacktestConfig {
   startDate: string;
   endDate: string;
   initialCapital: number;
-  exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS';
-  assetClass?: 'CRYPTO' | 'STOCKS';
   minProfitPercent?: number;
   minRiskRewardRatio?: number;
   minRiskRewardRatioLong?: number;

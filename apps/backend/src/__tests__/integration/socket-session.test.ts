@@ -372,5 +372,6 @@ describe('the session behind a socket', () => {
     service.emitWalletUpdate(owner.walletId, {});
 
     await until(() => window.received.includes('wallet:update'));
+    expect(membersOf(`wallet:${owner.walletId}`)).toBe(1);
   });
 });

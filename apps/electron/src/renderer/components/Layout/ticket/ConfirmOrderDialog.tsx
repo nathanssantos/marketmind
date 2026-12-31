@@ -51,12 +51,12 @@ const CostLines = ({ order, profile, terms }: Pick<OrderDetailsProps, 'order' | 
   const { side, price } = order;
   const quantity = parseFloat(order.quantity);
   const total = quantity * price;
-  const liquidationPrice = liquidationOf({ profile, side, price, quantity, leverage, brackets });
+  const liquidationPrice = liquidationOf({ isFutures: profile.isFutures, side, price, quantity, leverage, brackets });
 
   return (
     <>
       <OrderLine label={t('chart.quickTrade.totalValue')} fontWeight="bold">{formatChartPrice(total)} {profile.quoteCurrency}</OrderLine>
-      {profile.showsMargin && (
+      {profile.isFutures && (
         <OrderLine label={t('chart.quickTrade.margin')}>{formatChartPrice(total / leverage)} {profile.quoteCurrency}</OrderLine>
       )}
       {liquidationPrice > 0 && (
@@ -92,7 +92,7 @@ const OrderDetails = ({ symbol, order, profile, terms, sideLabels, orderTypeLabe
       {effect !== 'OPEN' && (
         <Text fontSize="xs" color="fg.muted">{t('chart.quickTrade.reduceNote')}</Text>
       )}
-      {profile.showsLeverage && (
+      {profile.isFutures && (
         <OrderLine label={t('futures.leverage')} color="orange.fg" fontWeight="bold">{terms.leverage}x</OrderLine>
       )}
       <Box h="1px" bg="border" />

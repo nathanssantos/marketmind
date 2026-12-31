@@ -1,4 +1,4 @@
-import type { ExchangeId, TimeInterval, Kline, MarketType } from '@marketmind/types';
+import type { TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
 import { db } from '../../db';
@@ -6,7 +6,6 @@ import { klines as klinesTable } from '../../db/schema';
 import { getIntervalMs } from '../../utils/interval-ms';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import { smartBackfillKlines } from '../binance/binance-historical';
-import { smartBackfillIBKlines } from '../klines/ib-historical';
 import { getKlineMaintenance } from '../kline-maintenance';
 import { logger } from '../../logging/logger';
 
@@ -24,10 +23,9 @@ interface BackfillRequest {
   marketType: MarketType;
   startTime: Date;
   endTime: Date;
-  isInteractiveBrokers: boolean;
 }
 
-const backfill = async ({ symbol, interval, marketType, startTime, endTime, isInteractiveBrokers }: BackfillRequest): Promise<void> => {
+const backfill = async ({ symbol, interval, marketType, startTime, endTime }: BackfillRequest): Promise<void> => {
   const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
   const customSymbols = getCustomSymbolService();
   if (customSymbols?.isCustomSymbol(symbol)) {
@@ -37,23 +35,17 @@ const backfill = async ({ symbol, interval, marketType, startTime, endTime, isIn
   }
 
   const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / getIntervalMs(interval));
-  const { downloaded, totalInDb } = isInteractiveBrokers
-    ? await smartBackfillIBKlines(symbol, interval, expectedKlines)
-    : await smartBackfillKlines(symbol, interval, expectedKlines, marketType);
-  logger.debug({ symbol, interval, exchange: isInteractiveBrokers ? 'IB' : 'Binance', downloaded, totalInDb }, '[KlineFetcher] Backfill complete');
+  const { downloaded, totalInDb } = await smartBackfillKlines(symbol, interval, expectedKlines, marketType);
+  logger.debug({ symbol, interval, downloaded, totalInDb }, '[KlineFetcher] Backfill complete');
 };
 
 export const fetchKlinesFromDbWithBackfill = async (
   symbol: string,
   interval: TimeInterval,
-  requestedMarketType: MarketType,
+  marketType: MarketType,
   startTime: Date,
   endTime: Date,
-  exchange?: ExchangeId,
 ): Promise<Kline[]> => {
-  const isInteractiveBrokers = exchange === 'INTERACTIVE_BROKERS';
-  const marketType = isInteractiveBrokers ? 'SPOT' : requestedMarketType;
-
   const readStored = async (): Promise<Kline[]> => mapDbKlinesReversed(await db.query.klines.findMany({
     where: and(
       eq(klinesTable.symbol, symbol),
@@ -67,7 +59,7 @@ export const fetchKlinesFromDbWithBackfill = async (
 
   let klines = await readStored();
   if (klines.length < ABSOLUTE_MINIMUM_KLINES) {
-    await backfill({ symbol, interval, marketType, startTime, endTime, isInteractiveBrokers });
+    await backfill({ symbol, interval, marketType, startTime, endTime });
     klines = await readStored();
   }
   if (!hasGaps(klines, getIntervalMs(interval))) return klines;

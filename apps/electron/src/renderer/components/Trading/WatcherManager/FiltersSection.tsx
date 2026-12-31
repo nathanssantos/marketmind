@@ -9,7 +9,6 @@ export interface FiltersSectionProps {
   config: WatcherConfig | undefined;
   onFilterToggle: (filterKey: string, value: boolean) => void;
   isPending: boolean;
-  isIB?: boolean;
   confluenceMinScore: number;
   onConfluenceMinScoreChange: (value: number) => void;
 }
@@ -18,7 +17,6 @@ export const FiltersSection = ({
   config,
   onFilterToggle,
   isPending,
-  isIB = false,
   confluenceMinScore,
   onConfluenceMinScoreChange,
 }: FiltersSectionProps) => {
@@ -44,9 +42,6 @@ export const FiltersSection = ({
                 checked={config?.useBtcCorrelationFilter ?? false}
                 onChange={(value) => onFilterToggle('useBtcCorrelationFilter', value)}
                 disabled={isPending}
-                tag={t('common.cryptoOnly')}
-                tagColorPalette="orange"
-                forceDisabled={isIB}
               />
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.marketRegime.title')}
@@ -162,7 +157,6 @@ export const FiltersSection = ({
                 disabled={isPending}
                 tag={t('common.futuresOnly')}
                 tagColorPalette="purple"
-                forceDisabled={isIB}
               />
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.confluence.title')}

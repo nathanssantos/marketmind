@@ -14,7 +14,7 @@ import { inSeries } from '../../services/klines/stored-klines';
 import { demoOrProtectedProcedure, protectedProcedure } from '../../trpc';
 import { KeyedCache } from '../../utils/cache';
 import { klineSeriesSchema, marketTypeSchema } from './shared';
-import { searchCryptoSymbols, searchStocks } from './symbol-search';
+import { searchSymbols } from './symbol-search';
 
 const MAX_LISTED_KLINES = 50_000;
 const MAX_SEARCH_LENGTH = 20;
@@ -93,9 +93,7 @@ export const queryProcedures = {
       z.object({
         query: z.string().min(1).max(MAX_SEARCH_LENGTH),
         marketType: marketTypeSchema,
-        assetClass: z.enum(['CRYPTO', 'STOCKS']).default('CRYPTO'),
       })
     )
-    .query(({ input: { query, marketType, assetClass } }) =>
-      assetClass === 'STOCKS' ? searchStocks(query) : searchCryptoSymbols(query, marketType)),
+    .query(({ input: { query, marketType } }) => searchSymbols(query, marketType)),
 };

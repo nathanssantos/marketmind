@@ -55,7 +55,6 @@
     "active": "Activo",
     "enabled": "Habilitado",
     "disabled": "Deshabilitado",
-    "cryptoOnly": "Crypto",
     "futuresOnly": "Futuros",
     "add": "Agregar",
     "remove": "Eliminar",
@@ -87,8 +86,6 @@
     "popularSymbols": "SÍMBOLOS POPULARES",
     "noSymbolsFound": "No se encontraron símbolos",
     "openPositions": "POSICIONES ABIERTAS",
-    "crypto": "Cripto",
-    "stocks": "Acciones",
     "activeCharts": "GRÁFICOS ABIERTOS",
     "customSymbols": "SÍMBOLOS PERSONALIZADOS"
   },
@@ -131,14 +128,6 @@
       "ai": "IA",
       "other": "Otro"
     }
-  },
-  "marketStatus": {
-    "open": "Abierto",
-    "closed": "Cerrado",
-    "preMarket": "Pre-Mercado",
-    "afterHours": "After Hours",
-    "opens": "Abre",
-    "closes": "Cierra"
   },
   "settings": {
     "title": "Configuración",
@@ -816,8 +805,6 @@
       },
       "reason": {
         "belowMinNotional": "Orden por debajo del mínimo de {{min}} {{currency}}",
-        "notShortable": "Esta acción no está disponible para venta en corto",
-        "marketClosed": "Mercado cerrado: las órdenes a mercado esperan la sesión regular",
         "sizeBelowStep": "Tamaño demasiado pequeño: el {{percent}}% del saldo queda por debajo del mínimo de {{step}} {{asset}}"
       }
     },
@@ -905,7 +892,7 @@
     },
     "wallets": {
       "title": "Carteras",
-      "dialogDescription": "Conecta carteras de Binance o Interactive Brokers, además de sandboxes paper-trading para probar sin riesgo.",
+      "dialogDescription": "Conecta carteras de Binance, además de sandboxes paper-trading para probar sin riesgo.",
       "create": "Crear Cartera",
       "createTitle": "Crear Nueva Cartera",
       "name": "Nombre de la Cartera",
@@ -925,16 +912,10 @@
       "equityCurve": "Curva de Capital",
       "netPnL": "P&L Neto",
       "noTradesYet": "Sin operaciones aún. Comienza a operar para ver tu curva de capital.",
-      "exchange": "Exchange",
       "walletType": "Tipo de Cartera",
       "paper": "Paper Trading",
       "testnet": "Binance Testnet",
       "live": "Trading Real",
-      "ibPaper": "IB Paper Trading (Puerto 4002)",
-      "ibLive": "IB Trading Real (Puerto 4001)",
-      "ibInfo": "Interactive Brokers",
-      "ibDescription": "Requiere IB Gateway o TWS ejecutándose localmente.",
-      "downloadGateway": "Descargar IB Gateway",
       "testnetInfo": "Binance Testnet",
       "testnetDescription": "Usa testnet para practicar con fondos ficticios.",
       "liveWarning": "Aviso: Dinero Real",
@@ -1244,7 +1225,7 @@
   },
   "about": {
     "version": "Versión {{version}}",
-    "description": "Un asistente de trading que combina visualización avanzada de gráficos financieros con detección algorítmica de setups para proporcionar información sobre criptomonedas, acciones y otros activos negociables.",
+    "description": "Un asistente de trading que combina visualización avanzada de gráficos financieros con detección algorítmica de setups para proporcionar información sobre criptomonedas.",
     "resources": "Recursos",
     "resourcesList": {
       "github": "Repositorio GitHub",
@@ -1563,8 +1544,6 @@
   "walletSelector": {
     "title": "Cartera Activa",
     "noWallets": "No hay carteras creadas",
-    "crypto": "Crypto",
-    "stocks": "Acciones",
     "manage": "Gestionar carteras"
   },
   "analytics": {

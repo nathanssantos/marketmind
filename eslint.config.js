@@ -183,6 +183,7 @@ export default tseslint.config(
       'sonarjs/no-hardcoded-passwords': 'off',
       'sonarjs/no-clear-text-protocols': 'off',
       'sonarjs/pseudo-random': 'off',
+      'sonarjs/no-invariant-returns': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/consistent-type-imports': 'off',
     },
@@ -195,6 +196,18 @@ export default tseslint.config(
       'sonarjs/cognitive-complexity': 'off',
       'sonarjs/no-os-command-from-path': 'off',
     },
+  },
+  {
+    files: ['apps/backend/src/__tests__/integration/**'],
+    rules: { 'sonarjs/assertions-in-tests': 'off' },
+  },
+  {
+    files: ['apps/electron/e2e/perf/**', 'apps/electron/e2e/realistic-pan.spec.ts'],
+    rules: { 'sonarjs/no-fixed-wait-in-tests': 'off' },
+  },
+  {
+    files: ['apps/backend/src/db/schema/**'],
+    rules: { '@typescript-eslint/explicit-module-boundary-types': 'off' },
   },
   { files: ['scripts/visual/**'], languageOptions: { globals: globals.browser } },
 );

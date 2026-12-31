@@ -24,7 +24,6 @@ const futuresWallet = (walletType: 'live' | 'testnet') => ({
   apiSecret: 'secret',
   walletType,
   marketType: 'FUTURES' as const,
-  exchange: 'BINANCE' as const,
 });
 
 describe('Binance futures wallets require a tradable, one-way, single-asset account', () => {
@@ -142,7 +141,7 @@ describe('Binance futures wallets require a tradable, one-way, single-asset acco
       );
       const stored = await storedWalletsOf(user.id);
       expect(stored).toHaveLength(1);
-      expect(stored[0]).toMatchObject({ walletType: 'live', marketType: 'FUTURES', exchange: 'BINANCE' });
+      expect(stored[0]).toMatchObject({ walletType: 'live', marketType: 'FUTURES' });
       expect(Number(stored[0]?.initialBalance)).toBe(1500.5);
     });
 

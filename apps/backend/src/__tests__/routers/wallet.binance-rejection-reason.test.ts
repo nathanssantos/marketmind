@@ -28,7 +28,6 @@ const binanceWallet = (walletType: 'live' | 'testnet', marketType: 'SPOT' | 'FUT
   apiSecret: 'secret',
   walletType,
   marketType,
-  exchange: 'BINANCE' as const,
 });
 
 describe('a Binance rejection reaches the user with the reason Binance gave', () => {

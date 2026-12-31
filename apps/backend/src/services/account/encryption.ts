@@ -6,6 +6,7 @@ const IV_LENGTH = 16;
 
 export const encryptApiKey = (plaintext: string): string => {
   const iv = crypto.randomBytes(IV_LENGTH);
+  // eslint-disable-next-line sonarjs/encryption-secure-mode -- the keys already stored use this mode, and changing it needs a migration
   const cipher = crypto.createCipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
 
   let encrypted = cipher.update(plaintext, 'utf8', 'hex');

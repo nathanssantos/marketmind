@@ -128,7 +128,6 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
       symbol: SYMBOL,
       interval: LTF_INTERVAL,
       marketType: 'FUTURES',
-      exchange: 'BINANCE',
       enabledStrategies: ['live-htf-test'],
     } as never;
 
@@ -178,7 +177,7 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
     const watcher: ActiveWatcher = {
       userId: 'test-user', walletId: 'test-wallet',
       symbol: SYMBOL, interval: LTF_INTERVAL, marketType: 'FUTURES',
-      exchange: 'BINANCE', enabledStrategies: ['live-htf-test'],
+      enabledStrategies: ['live-htf-test'],
     } as never;
     const logBuffer = new WatcherLogBuffer(
       'test-watcher-id', watcher.symbol, watcher.interval, watcher.marketType, undefined,

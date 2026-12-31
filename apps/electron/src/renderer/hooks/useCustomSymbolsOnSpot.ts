@@ -28,7 +28,6 @@ export const useCustomSymbolsOnSpot = (): void => {
       const matches = await searchSymbols.fetch({
         query: name.slice(0, SYMBOL_SEARCH_MAX_LENGTH),
         marketType: 'FUTURES',
-        assetClass: 'CRYPTO',
       });
       const isListedOnFutures = matches.some((match) => match.symbol === name && !('isCustom' in match));
       if (isStale || isListedOnFutures) return;

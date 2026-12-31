@@ -79,7 +79,6 @@
     "@marketmind/types": "workspace:*",
     "@marketmind/utils": "workspace:*",
     "@node-rs/argon2": "^2.2.1",
-    "@stoqey/ib": "^1.6.10",
     "@trpc/server": "^11.19.0",
     "binance": "^3.6.5",
     "chalk": "^6.0.0",
@@ -93,7 +92,6 @@
     "pinets": "^0.9.34",
     "pino": "^10.3.1",
     "resend": "^6.29.0",
-    "rxjs": "^7.8.2",
     "socket.io": "^4.8.3",
     "ws": "^8.21.3",
     "zod": "^4.6.5"

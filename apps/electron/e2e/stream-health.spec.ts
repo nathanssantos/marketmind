@@ -81,10 +81,12 @@ test.describe('Stream health dot — backend degradation surfaces in chart heade
     await expect(dot).toBeVisible();
 
     await emitSocketEvent(page, 'kline:update', mkKlineUpdatePayload());
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the dot has to be there after this time, and no event marks it
     await page.waitForTimeout(800);
     await expect(dot).toBeVisible();
 
     await emitSocketEvent(page, 'stream:health', mkStreamHealthPayload('degraded'));
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the dot has to be there after this time, and no event marks it
     await page.waitForTimeout(2_500);
     await expect(dot).toBeVisible();
   });

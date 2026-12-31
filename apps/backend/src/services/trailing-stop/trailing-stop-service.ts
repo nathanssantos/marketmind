@@ -1,10 +1,10 @@
 import { calculateSwingPoints, resolveTrailingDistances } from '@marketmind/trading-core';
 import type { FibonacciProjectionData, Kline, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
 import { executionTrails, isOpenedByHand, placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import type { AutoTradingConfig, SymbolTrailingStopOverride, TradeExecution } from '../../db/schema';
-import { klines, tradeExecutions, wallets } from '../../db/schema';
+import { klines, tradeExecutions } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
@@ -90,25 +90,11 @@ export class TrailingStopService {
 
   async klineStreamsRead(): Promise<TrailingKlineStream[]> {
     const { executions, settings } = await this.openTrailingExecutions();
-    if (executions.length === 0) return [];
-
-    const walletRows = await db
-      .select({ id: wallets.id, exchange: wallets.exchange })
-      .from(wallets)
-      .where(inArray(wallets.id, [...new Set(executions.map(e => e.walletId))]));
-    const interactiveBrokersWallets = new Set(walletRows.filter(w => w.exchange === 'INTERACTIVE_BROKERS').map(w => w.id));
-
-    const streams: TrailingKlineStream[] = [];
-    for (const execution of executions) {
-      const interval = this.resolveIndicatorInterval(execution, settings);
-      streams.push({
-        exchange: interactiveBrokersWallets.has(execution.walletId) ? 'INTERACTIVE_BROKERS' : 'BINANCE',
-        marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
-        symbol: execution.symbol,
-        interval,
-      });
-    }
-    return streams;
+    return executions.map((execution) => ({
+      marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
+      symbol: execution.symbol,
+      interval: this.resolveIndicatorInterval(execution, settings),
+    }));
   }
 
   async updateTrailingStops(): Promise<TrailingStopUpdate[]> {

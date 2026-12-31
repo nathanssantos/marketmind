@@ -7,7 +7,7 @@ import {
   calculateVolumeRatio,
 } from '@marketmind/trading-core';
 
-import { getIndicatorCatalog } from '../../constants/indicator-metadata';
+import { INDICATOR_CATALOG } from '../../constants/indicator-metadata';
 import { PineIndicatorService, type MultiIndicatorType, type SingleIndicatorType } from '../pine/PineIndicatorService';
 import { calculateReturnsCorrelation } from './returns-correlation';
 import type { ScreenerExtraData, ScreenerIndicatorRequest, ScreenerTickerData } from './types';
@@ -26,7 +26,7 @@ type Evaluator = (input: EvaluationInput) => IndicatorValue | Promise<IndicatorV
 
 const pineService = new PineIndicatorService();
 
-const DEFAULT_PARAMS = new Map(getIndicatorCatalog().map(({ id, defaultParams }) => [id, defaultParams]));
+const DEFAULT_PARAMS = new Map(INDICATOR_CATALOG.map(({ id, defaultParams }) => [id, defaultParams]));
 
 const lastValue = (values: IndicatorValue[] = []): IndicatorValue => values.filter((value) => value !== null).at(-1) ?? null;
 

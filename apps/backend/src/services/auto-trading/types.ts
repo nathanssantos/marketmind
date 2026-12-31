@@ -1,5 +1,5 @@
 import type { EntryChoices } from './execution/order-executor';
-import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
+import type { Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
 import type { AutoTradingConfig } from '../../db/schema';
 import type { RotationConfig } from './dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
@@ -10,7 +10,6 @@ export interface ActiveWatcher {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  exchange: ExchangeId;
   enabledStrategies: string[];
   profileId?: string;
   profileName?: string;
@@ -141,7 +140,6 @@ export interface HtfKlinesRequest {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  exchange: ExchangeId;
 }
 
 export interface FilterValidatorDeps {
@@ -169,8 +167,7 @@ export interface RotationManagerDeps {
     isManual?: boolean,
     runImmediateCheck?: boolean,
     silent?: boolean,
-    targetCandleClose?: number,
-    exchange?: ExchangeId
+    targetCandleClose?: number
   ) => Promise<void>;
   stopWatcher: (walletId: string, symbol: string, interval: string, marketType: MarketType) => Promise<void>;
   addToProcessingQueue: (watcherIds: string[]) => void;

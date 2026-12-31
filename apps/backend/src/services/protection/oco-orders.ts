@@ -42,6 +42,7 @@ export interface ExitOCOResult {
 
 const submitOCO = async (wallet: Wallet, { symbol, side, quantity, price, stopPrice, stopLimitPrice }: OCOOrderParams): Promise<OCOOrderResult> => {
   const client = createBinanceClient(wallet);
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the replacement names the legs in another way, and only the robot on a testnet spot wallet sends this pair
   return guardBinanceCall<OCOOrderResult>(() => client.submitNewOCO({
     symbol,
     side,

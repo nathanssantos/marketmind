@@ -143,7 +143,7 @@ describe('an automatic entry on a live wallet', () => {
     setups += 1;
     const marketType = wallet.marketType ?? 'FUTURES';
     const watcher = {
-      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType, exchange: 'BINANCE',
+      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType,
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {

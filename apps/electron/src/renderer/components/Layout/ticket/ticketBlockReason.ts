@@ -16,8 +16,6 @@ export interface TicketChecks {
   quoteCurrency: string;
   reducesPosition: boolean;
   hasNothingToSell: boolean;
-  isNotShortable: boolean;
-  isMarketClosed: boolean;
   isStopLossInvalid: boolean;
   isTakeProfitInvalid: boolean;
 }
@@ -35,13 +33,6 @@ const quantityProblem = (checks: TicketChecks, t: TFunction): string | null => {
   return null;
 };
 
-const marketProblem = ({ hasNothingToSell, isNotShortable, isMarketClosed }: TicketChecks, t: TFunction): string | null => {
-  if (hasNothingToSell) return t('trading.spot.nothingToSell');
-  if (isNotShortable) return t('chart.quickTrade.reason.notShortable');
-  if (isMarketClosed) return t('chart.quickTrade.reason.marketClosed');
-  return null;
-};
-
 const protectionProblem = ({ isStopLossInvalid, isTakeProfitInvalid }: TicketChecks, t: TFunction): string | null => {
   if (isStopLossInvalid) return t('chart.quickTrade.slInvalid');
   if (isTakeProfitInvalid) return t('chart.quickTrade.tpInvalid');
@@ -53,5 +44,5 @@ export const ticketBlockReason = (checks: TicketChecks, t: TFunction): string | 
   if (checks.isLiveSpotOff) return t('trading.spot.liveOrdersOff');
   if (!checks.isSizeReady) return checks.notReadyReason ?? t('chart.quickTrade.invalidQuantityError');
   if (!checks.hasReferencePrice) return t('chart.quickTrade.noPriceError');
-  return quantityProblem(checks, t) ?? marketProblem(checks, t) ?? protectionProblem(checks, t);
+  return quantityProblem(checks, t) ?? (checks.hasNothingToSell ? t('trading.spot.nothingToSell') : null) ?? protectionProblem(checks, t);
 };

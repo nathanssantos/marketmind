@@ -16,7 +16,6 @@ vi.mock('../../market-data/market-cap-data', () => ({
 vi.mock('../../binance/binance-exchange-info', () => ({ get24hrTickerData: () => Promise.resolve(new Map()) }));
 vi.mock('../../binance/binance-historical', () => ({ smartBackfillKlines: vi.fn() }));
 vi.mock('../../binance/binance-futures-data', () => ({ getBinanceFuturesDataService: () => ({ getAllMarkPrices }) }));
-vi.mock('../../klines/ib-historical', () => ({ smartBackfillIBKlines: vi.fn() }));
 
 import { ScreenerService } from '../screener-service';
 
@@ -43,7 +42,6 @@ const turningUp = [...falling, ...Array.from({ length: 9 }, (_, index) => 105 + 
 
 const scan = async (filters: Omit<ScreenerFilterCondition, 'id'>[], config: Partial<ScreenerConfig> = {}) =>
   new ScreenerService().runScreener({
-    assetClass: 'CRYPTO',
     marketType: 'FUTURES',
     interval: '1h',
     filters: filters.map((filter, index) => ({ id: `filter-${index}`, ...filter })),

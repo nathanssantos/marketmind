@@ -9,7 +9,6 @@ import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { memo, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MarketSessionStrip } from '../MarketSessionStrip';
 import { ConfirmOrderDialog } from './ConfirmOrderDialog';
 import { OrderTypeRow } from './OrderTypeRow';
 import { ProtectionField } from './ProtectionField';
@@ -27,7 +26,6 @@ const PROTECTION_OCO_PREF_KEY = 'ticketProtectionOco';
 const SKIP_MARKET_CONFIRM_PREF_KEY = 'ticketSkipMarketConfirm';
 const DEFAULT_SL_PERCENT = 2;
 const DEFAULT_TP_PERCENT = 3;
-
 
 interface TradeTicketActionsProps extends TicketHandle {
   symbol: string;
@@ -116,10 +114,8 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
   return (
     <>
       <VStack gap={1.5} align="stretch" data-testid="trade-ticket">
-        <SizePresetsRow symbol={symbol} showsLeverage={profile.showsLeverage} {...handle} />
+        <SizePresetsRow symbol={symbol} showsLeverage={profile.isFutures} {...handle} />
         <SizeSlider />
-
-        {profile.isStocks && order.marketStatus && <MarketSessionStrip status={order.marketStatus} />}
 
         <SideSelector
           side={side}

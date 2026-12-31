@@ -1,9 +1,8 @@
 import { calculateLiquidationPrice, type MaintenanceMarginBracket } from '@marketmind/types';
-import type { TicketAssetProfile } from '@renderer/hooks/useTicketAssetProfile';
 import { isPositive, toPositionSide, type CheckedProtection, type OrderSide } from './ticketOrder';
 
 export interface LiquidationInput {
-  profile: TicketAssetProfile;
+  isFutures: boolean;
   side: OrderSide;
   price: number;
   quantity: number;
@@ -13,8 +12,8 @@ export interface LiquidationInput {
 
 export const NO_LIQUIDATION = 0;
 
-export const liquidationOf = ({ profile, side, price, quantity, leverage, brackets }: LiquidationInput): number =>
-  profile.showsLiquidation && leverage > 1
+export const liquidationOf = ({ isFutures, side, price, quantity, leverage, brackets }: LiquidationInput): number =>
+  isFutures && leverage > 1
     ? calculateLiquidationPrice({ entryPrice: price, quantity, leverage, side: toPositionSide(side), brackets })
     : NO_LIQUIDATION;
 

@@ -1,4 +1,4 @@
-import { TIME_MS, type ExchangeId, type MarketType } from '@marketmind/types';
+import { TIME_MS, type MarketType } from '@marketmind/types';
 import { useCallback } from 'react';
 import { useActiveWallet } from './useActiveWallet';
 import { useIsCustomSymbol } from './useIsCustomSymbol';
@@ -20,7 +20,6 @@ export interface UseOrderQuantityResult {
 }
 
 export interface OrderQuantityOptions {
-  exchange?: ExchangeId;
   takerFee?: number;
 }
 
@@ -42,7 +41,7 @@ export const useOrderQuantity = (symbol: string | undefined, marketType: MarketT
   );
 
   const { data: symbolFilters } = trpc.trading.getSymbolFilters.useQuery(
-    { symbol: symbol ?? '', marketType: marketType ?? 'FUTURES', exchange: options.exchange ?? 'BINANCE' },
+    { symbol: symbol ?? '', marketType: marketType ?? 'FUTURES' },
     { enabled: !!symbol, staleTime: TIME_MS.HOUR },
   );
   const stepSize = symbolFilters?.stepSize ?? 0;

@@ -274,7 +274,6 @@ export class MultiWatcherBacktestEngine {
       symbol,
       interval,
       marketType,
-      exchange: this.config.exchange,
       sources: this.entryFilterCandles.sourcesFor({ symbol, interval, marketType }),
       tradesCount: stats.tradesExecuted,
     });

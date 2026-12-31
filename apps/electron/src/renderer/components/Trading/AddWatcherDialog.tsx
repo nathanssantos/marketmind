@@ -135,7 +135,6 @@ export const AddWatcherDialog = ({
                 onChange={handleSymbolChange}
                 marketType={marketType}
                 onMarketTypeChange={setMarketType}
-                showMarketTypeToggle
               />
             </Field>
 
@@ -161,7 +160,6 @@ export const AddWatcherDialog = ({
               marketType={marketType}
               onMarketTypeChange={handleMarketTypeChange}
               limit={50}
-              showMarketTypeToggle
               maxHeight="200px"
             />
           </Stack>

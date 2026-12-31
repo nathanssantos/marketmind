@@ -9,7 +9,7 @@ import { CreateWalletDialog } from './CreateWalletDialog';
 import { useWalletDeletion } from './useWalletDeletion';
 import { useWalletMaintenance } from './useWalletMaintenance';
 import { WalletCard } from './WalletCard';
-import { binanceWalletsWithKey, walletViewOf } from './walletView';
+import { walletsWithBinanceKey, walletViewOf } from './walletView';
 
 export const WalletManager = (): ReactElement => {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export const WalletManager = (): ReactElement => {
   const createDialog = useDisclosure();
 
   const wallets = useMemo(() => storedWallets.map(walletViewOf), [storedWallets]);
-  const walletsWithKey = useMemo(() => binanceWalletsWithKey(storedWallets), [storedWallets]);
+  const walletsWithKey = useMemo(() => walletsWithBinanceKey(storedWallets), [storedWallets]);
   const activeWalletId = wallets[0]?.id;
 
   return (

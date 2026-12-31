@@ -45,7 +45,6 @@ const RESULTS_FIXTURE = {
   executionTimeMs: 100,
   cachedAt: null,
   config: {
-    assetClass: 'CRYPTO',
     marketType: 'FUTURES',
     interval: '30m',
     filters: [],
