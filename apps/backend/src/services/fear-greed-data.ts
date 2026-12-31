@@ -1,6 +1,6 @@
 import { logger } from './logger';
 
-export interface FearGreedData {
+interface FearGreedData {
   value: number;
   valueClassification: 'Extreme Fear' | 'Fear' | 'Neutral' | 'Greed' | 'Extreme Greed';
   timestamp: number;
@@ -100,4 +100,3 @@ export const getFearGreedDataService = (): FearGreedDataService => {
   return fearGreedDataService;
 };
 
-export default FearGreedDataService;

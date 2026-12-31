@@ -24,25 +24,25 @@ import { ParamFields } from './fields/ParamFields';
 import { SelectField } from './fields/SelectField';
 import { ThresholdsFields } from './fields/ThresholdsFields';
 
-export type IndicatorConfigMode = 'create' | 'edit' | 'confluence-condition';
+type IndicatorConfigMode = 'create' | 'edit' | 'confluence-condition';
 
 type ParamRecord = Record<string, IndicatorParamValue>;
 
-export interface IndicatorConfigCreateResult {
+interface IndicatorConfigCreateResult {
   mode: 'create';
   catalogType: string;
   label: string;
   params: ParamRecord;
 }
 
-export interface IndicatorConfigEditResult {
+interface IndicatorConfigEditResult {
   mode: 'edit';
   id: string;
   label: string;
   params: ParamRecord;
 }
 
-export interface IndicatorConfigConfluenceResult {
+interface IndicatorConfigConfluenceResult {
   mode: 'confluence-condition';
   userIndicatorId: string;
   timeframe: string;

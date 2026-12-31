@@ -7,7 +7,7 @@ export interface ChartLiveIndicatorEntry {
   outputs: IndicatorOutputs;
 }
 
-export interface ChartLiveDataEntry {
+interface ChartLiveDataEntry {
   symbol: string;
   interval: string;
   marketType: MarketType;

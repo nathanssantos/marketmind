@@ -40,7 +40,7 @@ const CHECK_INTERVAL_MS = 15_000;
 export const ABSENCE_IS_CERTAIN_AFTER_MS = 15_000;
 const WORKING_STATUSES: ReadonlySet<string> = new Set(['NEW', 'PARTIALLY_FILLED']);
 
-export type EntryCheck = 'CONFIRMED' | 'NEVER_ARRIVED' | 'STILL_IN_DOUBT';
+type EntryCheck = 'CONFIRMED' | 'NEVER_ARRIVED' | 'STILL_IN_DOUBT';
 
 interface ExecutedOrder {
   orderId: string;
@@ -194,7 +194,7 @@ const checkEntry = async (order: Order): Promise<EntryCheck> => {
 
 const checksUnderWay = new Map<string, Promise<EntryCheck>>();
 
-export const confirmEntryInDoubt = (order: Order): Promise<EntryCheck> => {
+const confirmEntryInDoubt = (order: Order): Promise<EntryCheck> => {
   const underWay = checksUnderWay.get(order.orderId);
   if (underWay) return underWay;
   const check = checkEntry(order).finally(() => checksUnderWay.delete(order.orderId));

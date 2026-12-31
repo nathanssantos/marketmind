@@ -386,6 +386,6 @@ export const WatcherManager = () => {
   );
 };
 
-export { WatcherCardCompact } from './WatcherCardCompact';
-export { FilterToggle } from './FilterToggle';
-export type { ActiveWatcher, WatcherConfig } from './types';
+;
+;
+;

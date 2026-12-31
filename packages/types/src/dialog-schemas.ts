@@ -19,10 +19,10 @@ import { z } from 'zod';
 export const walletNameSchema = z.string().min(1).max(255);
 
 /** Currency code for paper wallet creation. Mirrors WalletCurrency type. */
-export const walletCurrencySchema = z.enum(['USDT', 'USD', 'BRL', 'EUR']);
+const walletCurrencySchema = z.enum(['USDT', 'USD', 'BRL', 'EUR']);
 
 /** Market type — spot vs futures. */
-export const marketTypeSchema = z.enum(['SPOT', 'FUTURES']);
+const marketTypeSchema = z.enum(['SPOT', 'FUTURES']);
 
 /** Paper wallet creation form. */
 export const createPaperWalletSchema = z.object({
@@ -31,7 +31,6 @@ export const createPaperWalletSchema = z.object({
   currency: walletCurrencySchema.default('USDT'),
   marketType: marketTypeSchema.default('FUTURES'),
 });
-export type CreatePaperWalletInput = z.infer<typeof createPaperWalletSchema>;
 
 /** Real-money (testnet/live) wallet creation form. */
 export const createRealWalletSchema = z.object({
@@ -41,13 +40,10 @@ export const createRealWalletSchema = z.object({
   walletType: z.enum(['live', 'testnet']).default('testnet'),
   marketType: marketTypeSchema.default('FUTURES'),
 });
-export type CreateRealWalletInput = z.infer<typeof createRealWalletSchema>;
 
 /** Screener saved-set name — used by SaveScreenerDialog. */
 export const screenerNameSchema = z.string().min(1).max(100);
 
-/** Trading profile name — used by ProfileEditorDialog and ImportProfileDialog. */
-export const tradingProfileNameSchema = z.string().min(1).max(255);
 
 /** Watcher symbol input — uppercased ticker (BTCUSDT, AAPL, etc.). */
 export const watcherSymbolSchema = z

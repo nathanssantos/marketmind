@@ -11,7 +11,7 @@ export const MTF_FILTER = {
   MIN_KLINES_FOR_EMA200,
 } as const;
 
-export type { HtfTrend, MtfFilterResult };
+export type {  MtfFilterResult };
 
 const HTF_MAPPING: Record<string, Interval> = {
   '1m': '15m',

@@ -7,7 +7,7 @@ const DEFAULT_VOLUME_LOOKBACK = 20;
 const VOLUME_CONFIRMATION_MULTIPLIER = 1.2;
 const STRENGTH_THRESHOLDS = { WEAK: 0.3, MEDIUM: 0.6, STRONG: 0.8 };
 
-export type PivotStrength = 'weak' | 'medium' | 'strong';
+type PivotStrength = 'weak' | 'medium' | 'strong';
 
 export interface EnhancedPivotPoint extends PivotPoint {
   strength: PivotStrength;
@@ -24,13 +24,6 @@ export interface PivotDetectionConfig {
   minPriceDistancePercent?: number;
 }
 
-export interface PivotAnalysis {
-  pivots: EnhancedPivotPoint[];
-  resistanceLevels: number[];
-  supportLevels: number[];
-  nearestResistance: number | null;
-  nearestSupport: number | null;
-}
 
 const calculateAverageVolume = (
   klines: Kline[],
@@ -229,39 +222,4 @@ export const findEnhancedPivotLows = (
   return pivots;
 };
 
-export const findEnhancedPivotPoints = (
-  klines: Kline[],
-  config?: PivotDetectionConfig
-): EnhancedPivotPoint[] => {
-  const highs = findEnhancedPivotHighs(klines, config);
-  const lows = findEnhancedPivotLows(klines, config);
-  return [...highs, ...lows].sort((a, b) => a.index - b.index);
-};
 
-export const analyzePivots = (
-  klines: Kline[],
-  config?: PivotDetectionConfig
-): PivotAnalysis => {
-  const pivots = findEnhancedPivotPoints(klines, config);
-  const currentPrice = klines.length > 0
-    ? getKlineClose(klines[klines.length - 1]!)
-    : 0;
-
-  const resistanceLevels = pivots
-    .filter(p => p.type === 'high' && p.price > currentPrice)
-    .sort((a, b) => a.price - b.price)
-    .map(p => p.price);
-
-  const supportLevels = pivots
-    .filter(p => p.type === 'low' && p.price < currentPrice)
-    .sort((a, b) => b.price - a.price)
-    .map(p => p.price);
-
-  return {
-    pivots,
-    resistanceLevels,
-    supportLevels,
-    nearestResistance: resistanceLevels[0] ?? null,
-    nearestSupport: supportLevels[0] ?? null,
-  };
-};

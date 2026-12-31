@@ -502,4 +502,3 @@ export class FullSystemOptimizer {
   }
 }
 
-export const fullSystemOptimizer = new FullSystemOptimizer();

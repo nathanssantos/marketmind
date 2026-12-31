@@ -1,7 +1,7 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineVolume } from '@marketmind/types';
 
-export const calculateAverageVolume = (
+const calculateAverageVolume = (
   klines: Kline[],
   currentIndex: number,
   period: number

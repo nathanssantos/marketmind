@@ -14,7 +14,7 @@ import type { CryptoData, ScreenerExtraData, ScreenerTickerData } from './types'
 import { MAX_CACHE_SIZE, MAX_SINGLE_CACHE_SIZE } from './types';
 
 export type { ScreenerExtraData, ScreenerTickerData } from './types';
-export { isTickerBasedIndicator, TICKER_BASED_INDICATORS } from './screener';
+export { isTickerBasedIndicator,  } from './screener';
 
 const pineService = new PineIndicatorService();
 

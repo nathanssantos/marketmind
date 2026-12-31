@@ -24,16 +24,13 @@ export type IncomeType = (typeof INCOME_TYPES)[number];
 
 export const PNL_CONTRIBUTING_TYPES = ['REALIZED_PNL', 'COMMISSION', 'FUNDING_FEE'] as const;
 
-export type PnlContributingType = (typeof PNL_CONTRIBUTING_TYPES)[number];
 
-export const INCOME_SOURCES = ['binance', 'paper', 'manual'] as const;
+const INCOME_SOURCES = ['binance', 'paper', 'manual'] as const;
 
 export type IncomeSource = (typeof INCOME_SOURCES)[number];
 
-export const isPnlContributing = (type: IncomeType): type is PnlContributingType =>
-  (PNL_CONTRIBUTING_TYPES as readonly string[]).includes(type);
 
-export const TRANSFER_REASONS = [
+const TRANSFER_REASONS = [
   'DEPOSIT',
   'WITHDRAW',
   'TRANSFER',
@@ -44,7 +41,7 @@ export const TRANSFER_REASONS = [
 
 export type TransferReason = (typeof TRANSFER_REASONS)[number];
 
-export const TRANSFER_REASON_SET: ReadonlySet<string> = new Set(TRANSFER_REASONS);
+const TRANSFER_REASON_SET: ReadonlySet<string> = new Set(TRANSFER_REASONS);
 
 export const isTransferReason = (reason: string): reason is TransferReason =>
   TRANSFER_REASON_SET.has(reason);

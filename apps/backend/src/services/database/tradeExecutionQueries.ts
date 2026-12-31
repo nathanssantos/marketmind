@@ -212,6 +212,3 @@ export const tradeExecutionQueries = {
   },
 };
 
-export const getTradeExecution = tradeExecutionQueries.getByIdAndUser.bind(tradeExecutionQueries);
-export const findTradeExecution = tradeExecutionQueries.findByIdAndUser.bind(tradeExecutionQueries);
-export const listOpenTrades = tradeExecutionQueries.listOpenByWallet.bind(tradeExecutionQueries);

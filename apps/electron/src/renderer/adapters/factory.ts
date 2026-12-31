@@ -22,10 +22,4 @@ export const createPlatformAdapter = async (): Promise<PlatformAdapter> => {
   return cachedAdapter;
 };
 
-export const getPlatformAdapter = (): PlatformAdapter | null => {
-  return cachedAdapter;
-};
 
-export const resetPlatformAdapter = (): void => {
-  cachedAdapter = null;
-};

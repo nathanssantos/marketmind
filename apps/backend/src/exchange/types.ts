@@ -1,7 +1,6 @@
 export type { ExchangeId } from '@marketmind/types';
-import type { ExchangeId } from '@marketmind/types';
 
-export type ExchangeAssetCategory = 'CRYPTO_SPOT' | 'CRYPTO_FUTURES' | 'EQUITY' | 'ETF' | 'FUTURES' | 'OPTIONS';
+type ExchangeAssetCategory = 'CRYPTO_SPOT' | 'CRYPTO_FUTURES' | 'EQUITY' | 'ETF' | 'FUTURES' | 'OPTIONS';
 
 export interface ExchangeCredentials {
   apiKey: string;
@@ -26,7 +25,3 @@ export interface ExchangeCapabilities {
   marketHours: MarketHours;
 }
 
-export interface ExchangeConfig {
-  exchangeId: ExchangeId;
-  credentials?: ExchangeCredentials;
-}

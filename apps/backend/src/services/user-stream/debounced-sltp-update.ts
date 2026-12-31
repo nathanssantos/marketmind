@@ -31,7 +31,7 @@ export interface ProtectionResizeOptions {
   legPrices?: ProtectionLegPrices;
 }
 
-export type ProtectionLegOutcome = 'PLACED' | 'REFUSED' | 'NOT_REQUESTED';
+type ProtectionLegOutcome = 'PLACED' | 'REFUSED' | 'NOT_REQUESTED';
 
 export interface ProtectionResizeOutcome {
   executionOpen: boolean;

@@ -35,12 +35,12 @@ export interface VolatilityAdjustmentResult {
   rationale: string;
 }
 
-export interface FibonacciProjectionData {
+interface FibonacciProjectionData {
   levels: { level: number; price: number }[];
   primaryLevel: number;
 }
 
-export type { FibonacciTargetLevel };
+;
 
 export interface FibonacciResolverInput {
   fibonacciProjection: FibonacciProjectionData | null | undefined;
@@ -57,11 +57,8 @@ export interface FibonacciResolverResult {
   source: 'fibonacci' | 'fallback-1.618' | 'none';
 }
 
-export interface PositionSizingMethod {
-  type: 'fixed-fractional' | 'risk-based' | 'kelly' | 'volatility';
-}
 
-export interface HistoricalStats {
+interface HistoricalStats {
   winRate: number;
   avgWinPercent: number;
   avgLossPercent: number;

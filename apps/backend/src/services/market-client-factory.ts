@@ -9,7 +9,7 @@ import { getSpotClient } from '../exchange';
 import type { SpotOrderParams } from '../exchange/spot-client';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './trading/submit-outcome-recovery';
 
-export interface OrderParams {
+interface OrderParams {
   symbol: string;
   side: 'BUY' | 'SELL';
   type: string;

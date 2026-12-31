@@ -224,4 +224,3 @@ export class GapClassifier {
   }
 }
 
-export const gapClassifier = new GapClassifier();

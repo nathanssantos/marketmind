@@ -1,7 +1,7 @@
-export { createLogger, serializeError, pino, type Logger, type LoggerOptions } from './logger';
+export { createLogger,     } from './logger';
 
 export {
-  COLORS,
+  
   colorize,
   stripAnsi,
   type ColorName,
@@ -19,14 +19,14 @@ export {
   type TradeExecutionEntry,
   type ValidationCheck,
   type SetupValidationEntry,
-  type SetupOutcome,
+  
   type WatcherResult,
   type BatchResult,
   type RestoredWatcherInfo,
   type GapFillEntry,
   type CorruptionFixEntry,
   type MaintenanceResult,
-  type RotationLogEntry,
+  
   type RotationResult,
   type OHLCMismatchEntry,
   type ReconnectionValidationResult,

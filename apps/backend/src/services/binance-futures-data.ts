@@ -358,4 +358,3 @@ export const getBinanceFuturesDataService = (): BinanceFuturesDataService => {
   return binanceFuturesDataService;
 };
 
-export default BinanceFuturesDataService;

@@ -291,7 +291,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
   }
 };
 
-export const syncAllWalletsIncome = async (options: SyncOptions = {}): Promise<WalletSyncResult[]> => {
+const syncAllWalletsIncome = async (options: SyncOptions = {}): Promise<WalletSyncResult[]> => {
   const liveWallets = await db
     .select()
     .from(wallets)
@@ -336,9 +336,7 @@ export const syncAllWalletsIncome = async (options: SyncOptions = {}): Promise<W
   return results;
 };
 
-const SYNC_INTERVAL_MS = TIME_MS.HOUR;
 
-let syncTimer: ReturnType<typeof setInterval> | null = null;
 let syncRunning = false;
 
 export interface StartIncomeSyncOptions {
@@ -349,9 +347,6 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
   if (syncRunning) return;
   syncRunning = true;
 
-  syncTimer = setInterval(() => {
-    void syncAllWalletsIncome();
-  }, SYNC_INTERVAL_MS);
 
   if (options.delayFirstSync) {
     setTimeout(() => void syncAllWalletsIncome(), options.delayFirstSync);
@@ -362,13 +357,5 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
   logger.trace('[IncomeSync] Started');
 };
 
-export const stopIncomeSync = (): void => {
-  if (syncTimer) {
-    clearInterval(syncTimer);
-    syncTimer = null;
-  }
-  syncRunning = false;
-  logger.info('[IncomeSync] Stopped');
-};
 
 export const runIncomeSyncOnce = async (): Promise<WalletSyncResult[]> => syncAllWalletsIncome();

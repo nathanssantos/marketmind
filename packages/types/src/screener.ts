@@ -110,7 +110,7 @@ export interface ScreenerResponse {
   config: ScreenerConfig;
 }
 
-export type ScreenerPresetCategory =
+type ScreenerPresetCategory =
   | 'momentum'
   | 'mean_reversion'
   | 'volatility'
@@ -138,7 +138,7 @@ export interface SavedScreener {
   updatedAt: string;
 }
 
-export type IndicatorCategory =
+type IndicatorCategory =
   | 'oscillator'
   | 'trend'
   | 'volume'

@@ -1,1 +1,1 @@
-export { applyTransferDelta, type TransferDeltaInput, type TransferDeltaResult } from './applyTransferDelta';
+export { applyTransferDelta,   } from './applyTransferDelta';

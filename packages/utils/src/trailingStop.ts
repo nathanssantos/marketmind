@@ -14,7 +14,7 @@ export interface TrailingExecution extends TrailingExecutionOrigin {
   fibonacciProjection: FibonacciProjectionData | null;
 }
 
-export interface SymbolTrailingSwitch {
+interface SymbolTrailingSwitch {
   useIndividualConfig: boolean;
   trailingStopEnabled: boolean | null;
 }
@@ -30,7 +30,7 @@ export interface SymbolTrailingConfig extends SymbolTrailingSwitch {
   manualTrailingActivatedShort: boolean | null;
 }
 
-export interface WalletTrailingSwitch {
+interface WalletTrailingSwitch {
   trailingStopEnabled: boolean;
 }
 
@@ -209,7 +209,7 @@ export const resolveManualTrailingActivation = ({ side, entryPrice, symbolConfig
   return { kind: 'atPrice', price: entryPrice * ratio };
 };
 
-export const resolveTrailingActivation = ({ execution, symbolConfig, walletConfig }: TrailingActivationParams): TrailingActivation => {
+const resolveTrailingActivation = ({ execution, symbolConfig, walletConfig }: TrailingActivationParams): TrailingActivation => {
   if (!executionTrails({ execution, symbolConfig, walletConfig })) return NEVER_ACTIVATES;
 
   const { side, entryPrice, takeProfit, fibonacciProjection } = execution;

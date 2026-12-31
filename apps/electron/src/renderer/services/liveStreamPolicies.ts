@@ -49,7 +49,7 @@ export const DEFAULT_PAN_MULTIPLIER = 4;
 //   * 0 (no throttle): user-action-driven events (position:closed,
 //     order:update, autoTrading:log) — these are rare and need to be
 //     surfaced immediately.
-export const LIVE_STREAM_POLICIES: Partial<Record<LiveStreamEvent, LiveStreamPolicy>> = {
+const LIVE_STREAM_POLICIES: Partial<Record<LiveStreamEvent, LiveStreamPolicy>> = {
   'bookTicker:update':         { throttleMs: 100, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   'depth:update':              { throttleMs: 250, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   'orderFlowMetrics:update':   { throttleMs: 200, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
@@ -65,7 +65,7 @@ export const LIVE_STREAM_POLICIES: Partial<Record<LiveStreamEvent, LiveStreamPol
   // — that's the right default for action-driven events.
 };
 
-export const DEFAULT_POLICY: LiveStreamPolicy = {
+const DEFAULT_POLICY: LiveStreamPolicy = {
   throttleMs: 0,
   panMultiplier: 1,
   coalesce: 'off',

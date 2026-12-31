@@ -12,7 +12,7 @@ export interface TradingTableColumn {
   sortable?: boolean;
 }
 
-export type SortDirection = 'asc' | 'desc' | null;
+type SortDirection = 'asc' | 'desc' | null;
 
 interface TradingTableProps {
   columns: TradingTableColumn[];

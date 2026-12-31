@@ -3,7 +3,7 @@ import {
   calculateATRPercent,
   getVolatilityProfile,
   getVolatilityAdjustedMultiplier,
-} from '../volatility-profile';
+} from './profile';
 
 describe('volatility-profile', () => {
   describe('calculateATRPercent', () => {

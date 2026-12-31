@@ -6,8 +6,8 @@ export type OrdersSortOption = 'newest' | 'oldest' | 'symbol-asc' | 'symbol-desc
 export type AnalyticsPeriod = 'day' | 'week' | 'month' | 'all';
 export type PortfolioFilterOption = 'all' | 'long' | 'short' | 'profitable' | 'losing';
 export type PortfolioSortOption = 'newest' | 'oldest' | 'pnl-desc' | 'pnl-asc' | 'size-desc' | 'size-asc' | 'symbol-asc' | 'symbol-desc' | 'exposure-desc' | 'exposure-asc';
-export type ViewMode = 'cards' | 'table';
-export type TableSortDirection = 'asc' | 'desc';
+type ViewMode = 'cards' | 'table';
+type TableSortDirection = 'asc' | 'desc';
 
 const syncUI = (key: string, value: unknown) => {
   const prefs = usePreferencesStore.getState();

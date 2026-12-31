@@ -64,7 +64,3 @@ export const calculateFVG = (klines: Kline[]): FVGResult => {
   return { gaps, bullishFVG, bearishFVG };
 };
 
-export const getUnfilledFVGs = (klines: Kline[]): FairValueGap[] => {
-  const { gaps } = calculateFVG(klines);
-  return gaps.filter((g) => !g.filled);
-};

@@ -42,7 +42,7 @@ export const setCacheEntry = (id: string, data: CachedBacktestResult) => {
   backtestResults.set(id, { createdAt: Date.now(), data });
 };
 
-export const getCacheEntry = (id: string): CachedBacktestResult | undefined => {
+const getCacheEntry = (id: string): CachedBacktestResult | undefined => {
   const entry = backtestResults.get(id);
   return entry?.data;
 };

@@ -9,7 +9,7 @@ import { readPendingEntry } from '../user-stream/entry-order-rows';
 import { getWebSocketService } from '../websocket';
 import { isFuturesClientOrderIdIssuedByTheApp, SubmitOutcomeUnreadError } from './submit-outcome-recovery';
 
-export const NEW_ENTRY_IN_DOUBT = 'UNCONFIRMED';
+const NEW_ENTRY_IN_DOUBT = 'UNCONFIRMED';
 export const MOVED_ENTRY_IN_DOUBT = 'UNCONFIRMED_MOVE';
 export const STATUSES_IN_DOUBT = [NEW_ENTRY_IN_DOUBT, MOVED_ENTRY_IN_DOUBT];
 

@@ -129,52 +129,10 @@ export interface FuturesConditionalOrderReject {
   };
 }
 
-export interface FuturesTradeLite {
-  e: 'TRADE_LITE';
-  E: number;
-  T: number;
-  s: string;
-  q: string;
-  p: string;
-  m: boolean;
-  c: string;
-  S: 'BUY' | 'SELL';
-  L: string;
-  l: string;
-  t: number;
-  i: number;
-}
 
-export interface FuturesStrategyUpdate {
-  e: 'STRATEGY_UPDATE';
-  E: number;
-  T: number;
-  su: Record<string, unknown>;
-}
 
-export interface FuturesGridUpdate {
-  e: 'GRID_UPDATE';
-  E: number;
-  T: number;
-  gu: Record<string, unknown>;
-}
 
-export interface FuturesListenKeyExpired {
-  e: 'listenKeyExpired';
-  E: number;
-}
 
-export type FuturesUserDataEvent =
-  | FuturesOrderUpdate
-  | FuturesAccountUpdate
-  | FuturesMarginCall
-  | FuturesAccountConfigUpdate
-  | FuturesAlgoOrderUpdate
-  | FuturesConditionalOrderReject
-  | FuturesTradeLite
-  | FuturesStrategyUpdate
-  | FuturesGridUpdate
-  | FuturesListenKeyExpired;
 
 export interface SpotExecutionReport {
   e: 'executionReport';
@@ -226,31 +184,8 @@ export interface SpotBalanceUpdate {
   T: number;
 }
 
-export interface SpotListStatus {
-  e: 'listStatus';
-  E: number;
-  s: string;
-  g: number;
-  c: string;
-  l: string;
-  L: string;
-  r: string;
-  C: string;
-  T: number;
-  O: { s: string; i: number; c: string }[];
-}
 
-export interface SpotEventStreamTerminated {
-  e: 'eventStreamTerminated';
-  E: number;
-}
 
-export type SpotUserDataEvent =
-  | SpotExecutionReport
-  | SpotOutboundAccountPosition
-  | SpotBalanceUpdate
-  | SpotListStatus
-  | SpotEventStreamTerminated;
 
 export type ProtectionResize = 'ON_ANY_CHANGE' | 'ON_QUANTITY_CHANGE' | 'NEVER';
 

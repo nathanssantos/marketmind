@@ -2,7 +2,6 @@ import chalk from 'chalk';
 import type { BacktestMetrics, BacktestTrade } from '@marketmind/types';
 
 export enum LogLevel {
-  SILENT = 0,
   ERROR = 1,
   WARN = 2,
   INFO = 3,
@@ -230,4 +229,3 @@ export class BacktestLogger {
   }
 }
 
-export const logger = new BacktestLogger();

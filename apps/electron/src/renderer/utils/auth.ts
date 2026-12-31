@@ -16,5 +16,3 @@ export const isRateLimited = (error: TRPCError): boolean =>
 export const isConflict = (error: TRPCError): boolean =>
   error?.data?.code === 'CONFLICT';
 
-export const isUnauthorized = (error: TRPCError): boolean =>
-  error?.data?.code === 'UNAUTHORIZED';

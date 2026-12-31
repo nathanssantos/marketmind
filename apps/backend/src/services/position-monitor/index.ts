@@ -19,7 +19,7 @@ import { executeExit } from './exit-execution';
 import type { PositionCheckResult } from './types';
 
 export type { PositionCheckResult } from './types';
-export type { LiquidationRiskCheck } from './types';
+;
 
 const positionGroupKey = ({ walletId, marketType, symbol, side }: TradeExecution): string =>
   [walletId, marketType, symbol, side].join('-');

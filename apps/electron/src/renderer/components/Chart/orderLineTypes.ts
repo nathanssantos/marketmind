@@ -73,20 +73,6 @@ export interface SlTpButtonHitbox extends ScreenBox {
   type: 'stopLoss' | 'takeProfit';
 }
 
-export interface PendingSetup {
-  id: string;
-  type: string;
-  direction: PositionSide;
-  entryPrice: number;
-  limitEntryPrice?: number;
-  entryOrderType?: 'MARKET' | 'LIMIT';
-  stopLoss?: number;
-  takeProfit?: number;
-  riskRewardRatio: number;
-  confidence: number;
-  klineIndex: number;
-  label?: string;
-}
 
 export interface TrailingStopLine {
   side: PositionSide;

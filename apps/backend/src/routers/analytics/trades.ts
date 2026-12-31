@@ -28,7 +28,7 @@ interface IncomeBreakdown {
   funding: number;
 }
 
-export const sumIncomeBreakdown = async (
+const sumIncomeBreakdown = async (
   walletId: string,
   userId: string,
   from?: Date,

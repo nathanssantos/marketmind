@@ -47,7 +47,7 @@ import {
 import { peekPriceTagBufferSize } from './utils/priceTagBuffer';
 
 export type { BackendExecution, TrailingStopLine } from './orderLineTypes';
-export type { PendingSetup } from './orderLineTypes';
+;
 
 export const useOrderLinesRenderer = (
   manager: CanvasManager | null,

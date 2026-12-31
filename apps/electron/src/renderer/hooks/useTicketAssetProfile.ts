@@ -2,7 +2,7 @@ import type { ExchangeId, MarketType } from '@marketmind/types';
 import { useMemo } from 'react';
 import { useActiveWallet } from './useActiveWallet';
 
-export type TicketAssetKind = 'CRYPTO_SPOT' | 'CRYPTO_FUTURES' | 'STOCKS';
+type TicketAssetKind = 'CRYPTO_SPOT' | 'CRYPTO_FUTURES' | 'STOCKS';
 
 export interface TicketAssetProfile {
   kind: TicketAssetKind;
@@ -23,7 +23,7 @@ export interface TicketAssetProfile {
 const STOCK_QUOTE_CURRENCY = 'USD';
 const DEFAULT_QUOTE_CURRENCY = 'USDT';
 
-export const buildTicketAssetProfile = (exchange: ExchangeId, marketType: MarketType, walletCurrency: string | null | undefined): TicketAssetProfile => {
+const buildTicketAssetProfile = (exchange: ExchangeId, marketType: MarketType, walletCurrency: string | null | undefined): TicketAssetProfile => {
   if (exchange === 'INTERACTIVE_BROKERS') {
     return {
       kind: 'STOCKS',

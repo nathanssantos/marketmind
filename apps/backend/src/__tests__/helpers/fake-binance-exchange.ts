@@ -6,7 +6,7 @@ interface ClientOptions {
   testnet?: boolean;
 }
 
-export interface BinanceRejection {
+interface BinanceRejection {
   code: number;
   message: string;
 }
@@ -17,7 +17,7 @@ export interface FakeFuturesPosition {
   entryPrice: string;
 }
 
-export interface FakeFuturesOrder {
+interface FakeFuturesOrder {
   symbol: string;
   side: 'BUY' | 'SELL';
   type: string;

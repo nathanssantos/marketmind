@@ -3,30 +3,10 @@ import {
   buildCreateInput,
   buildUpdateInput,
   canSubmitProfile,
-  getGroupStats,
   getInitialState,
-  toggleGroup,
   toggleSetup,
-  type AvailableSetup,
   type ProfileEditorState,
 } from './useProfileEditor';
-
-const MOCK_AVAILABLE_SETUPS: AvailableSetup[] = [
-  { id: 'larry-williams-9-1', group: 'larry-williams' },
-  { id: 'larry-williams-9-2', group: 'larry-williams' },
-  { id: 'larry-williams-9-3', group: 'larry-williams' },
-  { id: 'larry-williams-9-4', group: 'larry-williams' },
-  { id: 'keltner-breakout-optimized', group: 'breakout' },
-  { id: 'bollinger-breakout-crypto', group: 'breakout' },
-  { id: 'williams-momentum', group: 'momentum' },
-  { id: 'tema-momentum', group: 'momentum' },
-];
-
-const MOCK_SETUP_GROUPS = [
-  { id: 'larry-williams', name: 'Larry Williams 9' },
-  { id: 'breakout', name: 'Breakout' },
-  { id: 'momentum', name: 'Momentum' },
-];
 
 describe('useProfileEditor', () => {
   describe('getInitialState', () => {
@@ -118,93 +98,6 @@ describe('useProfileEditor', () => {
     it('should return empty array when removing last setup', () => {
       const result = toggleSetup(['larry-williams-9-1'], 'larry-williams-9-1');
       expect(result).toEqual([]);
-    });
-  });
-
-  describe('toggleGroup', () => {
-    it('should enable all setups in group when none enabled', () => {
-      const result = toggleGroup([], 'larry-williams', MOCK_AVAILABLE_SETUPS);
-      const larryWilliamsSetups = MOCK_AVAILABLE_SETUPS.filter((s) => s.group === 'larry-williams').map((s) => s.id);
-
-      expect(result).toEqual(expect.arrayContaining(larryWilliamsSetups));
-      expect(result.length).toBe(larryWilliamsSetups.length);
-    });
-
-    it('should enable all setups in group when some enabled', () => {
-      const result = toggleGroup(['larry-williams-9-1'], 'larry-williams', MOCK_AVAILABLE_SETUPS);
-      const larryWilliamsSetups = MOCK_AVAILABLE_SETUPS.filter((s) => s.group === 'larry-williams').map((s) => s.id);
-
-      expect(result).toEqual(expect.arrayContaining(larryWilliamsSetups));
-    });
-
-    it('should disable all setups in group when all enabled', () => {
-      const allLarryWilliams = ['larry-williams-9-1', 'larry-williams-9-2', 'larry-williams-9-3', 'larry-williams-9-4'];
-      const result = toggleGroup(allLarryWilliams, 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(result).toEqual([]);
-    });
-
-    it('should preserve setups from other groups', () => {
-      const initial = ['keltner-breakout-optimized'];
-      const result = toggleGroup(initial, 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(result).toContain('keltner-breakout-optimized');
-      expect(result).toContain('larry-williams-9-1');
-    });
-
-    it('should only remove setups from target group', () => {
-      const allLarryWilliams = ['larry-williams-9-1', 'larry-williams-9-2', 'larry-williams-9-3', 'larry-williams-9-4'];
-      const initial = [...allLarryWilliams, 'keltner-breakout-optimized'];
-      const result = toggleGroup(initial, 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(result).toEqual(['keltner-breakout-optimized']);
-    });
-  });
-
-  describe('getGroupStats', () => {
-    it('should return correct stats when no setups enabled', () => {
-      const stats = getGroupStats([], 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(stats.total).toBe(4);
-      expect(stats.enabled).toBe(0);
-      expect(stats.allEnabled).toBe(false);
-      expect(stats.noneEnabled).toBe(true);
-    });
-
-    it('should return correct stats when some setups enabled', () => {
-      const stats = getGroupStats(['larry-williams-9-1', 'larry-williams-9-2'], 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(stats.total).toBe(4);
-      expect(stats.enabled).toBe(2);
-      expect(stats.allEnabled).toBe(false);
-      expect(stats.noneEnabled).toBe(false);
-    });
-
-    it('should return correct stats when all setups enabled', () => {
-      const allLarryWilliams = ['larry-williams-9-1', 'larry-williams-9-2', 'larry-williams-9-3', 'larry-williams-9-4'];
-      const stats = getGroupStats(allLarryWilliams, 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(stats.total).toBe(4);
-      expect(stats.enabled).toBe(4);
-      expect(stats.allEnabled).toBe(true);
-      expect(stats.noneEnabled).toBe(false);
-    });
-
-    it('should not count setups from other groups', () => {
-      const stats = getGroupStats(['keltner-breakout-optimized'], 'larry-williams', MOCK_AVAILABLE_SETUPS);
-
-      expect(stats.enabled).toBe(0);
-      expect(stats.noneEnabled).toBe(true);
-    });
-
-    it('should work for all groups', () => {
-      for (const group of MOCK_SETUP_GROUPS) {
-        const groupSetups = MOCK_AVAILABLE_SETUPS.filter((s) => s.group === group.id);
-        const stats = getGroupStats(groupSetups.map((s) => s.id), group.id, MOCK_AVAILABLE_SETUPS);
-
-        expect(stats.total).toBe(groupSetups.length);
-        expect(stats.allEnabled).toBe(true);
-      }
     });
   });
 

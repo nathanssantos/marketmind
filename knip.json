@@ -30,7 +30,8 @@
         "src/renderer/workers/*.ts",
         "src/**/*.test.{ts,tsx}",
         "src/tests/setup*.ts",
-        "e2e/**/*.ts"
+        "e2e/**/*.ts",
+        "src/renderer/components/ui/index.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx}",
@@ -46,6 +47,15 @@
         "src/**/*.{ts,tsx}"
       ],
       "includeEntryExports": true
+    },
+    "packages/ui": {
+      "entry": [
+        "src/index.ts",
+        "src/**/*.test.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
     }
   }
 }

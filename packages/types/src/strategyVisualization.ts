@@ -1,18 +1,18 @@
-export type CandleRole = 'reference' | 'confirmation' | 'trigger' | 'context';
+type CandleRole = 'reference' | 'confirmation' | 'trigger' | 'context';
 
-export interface StrategyCandleEducation {
+interface StrategyCandleEducation {
   offset: number;
   role: CandleRole;
   descriptionKey: string;
 }
 
-export interface StrategyCandlePattern {
+interface StrategyCandlePattern {
   lookback: number;
   candles: StrategyCandleEducation[];
   indicatorsToShow: string[];
 }
 
-export interface StrategyHowItWorks {
+interface StrategyHowItWorks {
   summaryKey: string;
   entryKey: string;
   exitKey: string;
@@ -97,10 +97,3 @@ export interface HighlightedCandle {
   role: CandleRole;
 }
 
-export interface StrategyVisualizationState {
-  highlightedCandles: HighlightedCandle[];
-  activeStrategyId: string | null;
-  activeExecutionId: string | null;
-  popoverData: StrategyVisualizationData | null;
-  isLoading: boolean;
-}

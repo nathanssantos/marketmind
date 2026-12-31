@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { INDICATOR_CATALOG } from './catalog';
 import type { IndicatorParamValue, ParamSchema } from './types';
 
-export interface CatalogValidationError {
+interface CatalogValidationError {
   field: string;
   message: string;
 }

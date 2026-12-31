@@ -11,7 +11,7 @@ import { isConditionalOrderType } from './order-sync-matching';
 
 export const TRADES_PER_PAGE = 1000;
 export const MAX_OLDER_TRADE_PAGES = 4;
-export const MAX_CONDITIONAL_ORDERS_ASKED = 20;
+const MAX_CONDITIONAL_ORDERS_ASKED = 20;
 const TRADE_HISTORY_MS = 7 * TIME_MS.DAY;
 const SMALLEST_KNOWN_STEP = 0.00000001;
 const ORDER_STATUSES_THAT_NEVER_FILLED: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED']);

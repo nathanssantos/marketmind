@@ -69,7 +69,7 @@ export const SERVER_TO_CLIENT_EVENTS = {
   backtestFailed: 'backtest:failed',
 } as const;
 
-export interface PriceUpdatePayload {
+interface PriceUpdatePayload {
   symbol: string;
   price: number;
   timestamp: number;
@@ -118,7 +118,7 @@ export interface RiskAlertPayload {
   timestamp: number;
 }
 
-export type TradeNotificationType =
+type TradeNotificationType =
   | 'POSITION_OPENED'
   | 'POSITION_CLOSED'
   | 'POSITION_PYRAMIDED'
@@ -252,13 +252,13 @@ export interface BacktestFailedPayload {
   error: string;
 }
 
-export interface SessionScanResultPayload {
+interface SessionScanResultPayload {
   sessionId: string;
   presetId: string;
   results: unknown;
 }
 
-export interface LiquidityHeatmapBucketEvent {
+interface LiquidityHeatmapBucketEvent {
   symbol: string;
   bucket: LiquidityHeatmapBucket;
   priceBinSize?: number;

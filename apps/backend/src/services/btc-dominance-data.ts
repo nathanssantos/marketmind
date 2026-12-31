@@ -262,4 +262,3 @@ export const getBTCDominanceDataService = (): BTCDominanceDataService => {
   return btcDominanceDataService;
 };
 
-export default BTCDominanceDataService;

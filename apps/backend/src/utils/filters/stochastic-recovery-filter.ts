@@ -2,7 +2,7 @@ import { latestIndicators, STOCHASTIC_HISTORY } from '../../services/pine/latest
 import type { Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
 import { STOCHASTIC_FILTER } from './stochastic-filter';
 
-export const STOCHASTIC_RECOVERY = {
+const STOCHASTIC_RECOVERY = {
   MIDPOINT_THRESHOLD: 50,
 } as const;
 

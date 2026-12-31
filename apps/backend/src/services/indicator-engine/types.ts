@@ -28,23 +28,17 @@ export interface ScreenerExtraData {
   fundingRate?: number | null;
 }
 
-export type IndicatorComputeHandler = (
+type IndicatorComputeHandler = (
   klines: Kline[],
   resolvedParams: Record<string, number | string>,
 ) => Promise<ComputedIndicator>;
 
-export type CryptoIndicatorHandler = (
+type CryptoIndicatorHandler = (
   klines: Kline[],
   resolvedParams: Record<string, number | string>,
   cryptoData: CryptoData,
 ) => ComputedIndicator | null;
 
-export type ScreenerEvalFn = (
-  klines: Kline[],
-  params: Record<string, number>,
-  ticker?: ScreenerTickerData,
-  extra?: ScreenerExtraData,
-) => number | null;
 
 export const MAX_CACHE_SIZE = 100;
 export const MAX_SINGLE_CACHE_SIZE = 500;
@@ -60,11 +54,5 @@ export type IndicatorHandlerMap = Record<
   IndicatorComputeHandler
 >;
 
-export type ScreenerEvalAsyncFn = (
-  klines: Kline[],
-  params: Record<string, number>,
-  ticker?: ScreenerTickerData,
-  extra?: ScreenerExtraData,
-) => Promise<number | null>;
 
 export type CryptoHandlerMap = Partial<Record<IndicatorType, CryptoIndicatorHandler>>;

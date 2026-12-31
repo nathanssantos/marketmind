@@ -2,7 +2,7 @@ import { FIBONACCI_LEVEL_TO_NAME } from './levels';
 
 export const FIBONACCI_DEFAULT_COLOR = 'rgba(128, 128, 128, 0.35)';
 
-export const FIBONACCI_LEVEL_COLORS: Record<string, string> = {
+const FIBONACCI_LEVEL_COLORS: Record<string, string> = {
   level0: FIBONACCI_DEFAULT_COLOR,
   level236: FIBONACCI_DEFAULT_COLOR,
   level382: FIBONACCI_DEFAULT_COLOR,
@@ -32,4 +32,3 @@ export const getLevelColor = (
   return customColors?.[levelName] ?? FIBONACCI_LEVEL_COLORS[levelName] ?? defaultColor;
 };
 
-export const FIBONACCI_COLOR_NAMES = Object.keys(FIBONACCI_LEVEL_COLORS);

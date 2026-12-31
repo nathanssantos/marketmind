@@ -26,9 +26,8 @@ export type OrderStatus =
 
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK';
 
-export type ExpirationType = 'gtc' | 'day' | 'custom';
 
-export const WALLET_CURRENCIES = ['USD', 'USDT', 'BRL', 'EUR', 'BTC', 'ETH'] as const;
+const WALLET_CURRENCIES = ['USD', 'USDT', 'BRL', 'EUR', 'BTC', 'ETH'] as const;
 export type WalletCurrency = (typeof WALLET_CURRENCIES)[number];
 
 export const CURRENCY_SYMBOLS: Record<WalletCurrency, string> = {
@@ -42,11 +41,8 @@ export const CURRENCY_SYMBOLS: Record<WalletCurrency, string> = {
 
 export const DEFAULT_CURRENCY: WalletCurrency = 'USDT';
 
-export type ContingencyType = 'OCO' | 'OTO' | 'OTOCO';
 
-export type ListStatusType = 'RESPONSE' | 'EXEC_STARTED' | 'ALL_DONE';
 
-export type ListOrderStatus = 'EXECUTING' | 'ALL_DONE' | 'REJECT';
 
 export interface Order {
   symbol: string;
@@ -109,28 +105,14 @@ export interface Order {
   breakevenPrice?: number;
 }
 
-export interface OrderList {
-  orderListId: string;
-  contingencyType: ContingencyType;
-  listStatusType: ListStatusType;
-  listOrderStatus: ListOrderStatus;
-  listClientOrderId: string;
-  transactionTime: number;
-  symbol: string;
-  orders: {
-    symbol: string;
-    orderId: string;
-    clientOrderId: string;
-  }[];
-}
 
-export interface Balance {
+interface Balance {
   asset: string;
   free: string;
   locked: string;
 }
 
-export interface Account {
+interface Account {
   makerCommission: number;
   takerCommission: number;
   buyerCommission: number;
@@ -167,50 +149,13 @@ export interface Wallet extends Account {
   performance: WalletPerformancePoint[];
 }
 
-export interface WalletPerformancePoint {
+interface WalletPerformancePoint {
   openTime: number | Date;
   balance: number;
   pnl: number;
   pnlPercent: number;
 }
 
-export interface Position {
-  symbol: string;
-  side?: PositionSide;
-  quantity: number;
-  avgPrice: number;
-  currentPrice: number;
-  unrealizedPnl?: string;
-  unrealizedPnlPercent?: string;
-  realizedPnl?: string;
-  realizedPnlPercent?: string;
-  pnl: number;
-  pnlPercent: number;
-  orderIds?: string[];
-  orderListId?: string;
-  orders: string[];
-}
 
-export interface OrderCreateParams {
-  walletId: string;
-  symbol: string;
-  side: OrderSide;
-  type: OrderType;
-  quantity: string;
-  price?: string;
-  stopPrice?: string;
-  timeInForce?: TimeInForce;
-  clientOrderId?: string;
-}
 
-export interface OrderUpdateParams {
-  stopPrice?: string;
-  price?: string;
-  quantity?: string;
-}
 
-export interface WalletCreateParams {
-  name: string;
-  initialBalance: number;
-  currency: WalletCurrency;
-}

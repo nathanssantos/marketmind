@@ -3,7 +3,7 @@ import { getKlineHigh, getKlineLow } from '@marketmind/types';
 import { isPivotHigh, isPivotLow } from './swingPointHelpers';
 import type { SwingPoint } from './swingPoints';
 
-export interface MarketStructure {
+interface MarketStructure {
   type: 'uptrend' | 'downtrend' | 'ranging';
   higherHighs: SwingPoint[];
   higherLows: SwingPoint[];
@@ -12,7 +12,7 @@ export interface MarketStructure {
   breakOfStructure: boolean;
 }
 
-export const detectMarketStructure = (
+const detectMarketStructure = (
   klines: Kline[],
   currentIndex: number,
   lookback = 100,

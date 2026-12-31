@@ -57,6 +57,4 @@ export const MODALS: ModalId[] = [
   'addWatcher', 'startWatchers',
 ];
 
-export const FLOW_MODALS: ModalId[] = [];
-
 export const SIDEBARS: SidebarId[] = ['trading', 'autoTrading', 'market', 'orderFlow'];

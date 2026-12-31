@@ -39,22 +39,7 @@
 
 declare const brand: unique symbol;
 
-export type Brand<T, B extends string> = T & { readonly [brand]: B };
 
-export type WalletId = Brand<string, 'WalletId'>;
-export type UserId = Brand<string, 'UserId'>;
-export type OrderId = Brand<string, 'OrderId'>;
-export type SetupId = Brand<string, 'SetupId'>;
-export type ExecutionId = Brand<string, 'ExecutionId'>;
-export type ProfileId = Brand<string, 'ProfileId'>;
-export type SymbolString = Brand<string, 'Symbol'>;
-export type StrategyId = Brand<string, 'StrategyId'>;
 
-export const brandWalletId = (id: string): WalletId => id as WalletId;
-export const brandUserId = (id: string): UserId => id as UserId;
-export const brandOrderId = (id: string): OrderId => id as OrderId;
-export const brandSetupId = (id: string): SetupId => id as SetupId;
-export const brandExecutionId = (id: string): ExecutionId => id as ExecutionId;
-export const brandProfileId = (id: string): ProfileId => id as ProfileId;
-export const brandSymbol = (s: string): SymbolString => s as SymbolString;
-export const brandStrategyId = (id: string): StrategyId => id as StrategyId;
+
+export {};

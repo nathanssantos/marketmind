@@ -3,14 +3,14 @@ export interface BaseFilterResult {
   reason: string;
 }
 
-export type TrendDirection = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-export type TrendStrength = 'STRONG' | 'MODERATE' | 'WEAK';
-export type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
+type TrendDirection = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+type TrendStrength = 'STRONG' | 'MODERATE' | 'WEAK';
+type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
 
-export type BtcTrend = TrendDirection;
+type BtcTrend = TrendDirection;
 export type HtfTrend = TrendDirection;
 
-export interface BtcCorrelationResult extends BaseFilterResult {
+interface BtcCorrelationResult extends BaseFilterResult {
   btcTrend: BtcTrend;
   btcStrength: TrendStrength;
   btcEma21: number | null;
@@ -34,13 +34,13 @@ export interface MtfFilterResult extends BaseFilterResult {
   priceAboveEma200: boolean;
 }
 
-export type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
-export type StrategyType = 'TREND_FOLLOWING' | 'MEAN_REVERSION' | 'ANY';
+type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
+type StrategyType = 'TREND_FOLLOWING' | 'MEAN_REVERSION' | 'ANY';
 export type SetupStrategyType = StrategyType;
 export type SetupMomentumType = 'BREAKOUT' | 'PULLBACK' | 'REVERSAL' | 'ANY';
-export type MarketVolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
+type MarketVolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
 
-export interface MarketRegimeResult extends BaseFilterResult {
+interface MarketRegimeResult extends BaseFilterResult {
   regime: MarketRegime;
   adx: number | null;
   plusDI: number | null;
@@ -51,10 +51,10 @@ export interface MarketRegimeResult extends BaseFilterResult {
   recommendedStrategy: StrategyType;
 }
 
-export type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';
-export type FundingSignal = 'LONG_CONTRARIAN' | 'SHORT_CONTRARIAN' | 'NEUTRAL';
+type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';
+type FundingSignal = 'LONG_CONTRARIAN' | 'SHORT_CONTRARIAN' | 'NEUTRAL';
 
-export interface FundingFilterResult extends BaseFilterResult {
+interface FundingFilterResult extends BaseFilterResult {
   currentRate: number | null;
   fundingLevel: FundingLevel;
   signal: FundingSignal;
@@ -87,7 +87,7 @@ export interface MomentumTimingResult extends BaseFilterResult {
   mfiConfirmation: boolean;
 }
 
-export interface AdxFilterResult extends BaseFilterResult {
+interface AdxFilterResult extends BaseFilterResult {
   adx: number | null;
   plusDI: number | null;
   minusDI: number | null;
@@ -96,7 +96,7 @@ export interface AdxFilterResult extends BaseFilterResult {
   isStrongTrend: boolean;
 }
 
-export interface TrendFilterResult extends BaseFilterResult {
+interface TrendFilterResult extends BaseFilterResult {
   ema21: number | null;
   price: number | null;
   isBullish: boolean;
@@ -138,7 +138,7 @@ export interface BollingerSqueezeFilterResult extends BaseFilterResult {
   isSqueezing: boolean;
 }
 
-export type PriceVsVwap = 'ABOVE' | 'BELOW' | 'AT';
+type PriceVsVwap = 'ABOVE' | 'BELOW' | 'AT';
 
 export interface VwapFilterResult extends BaseFilterResult {
   vwap: number | null;

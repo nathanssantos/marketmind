@@ -1,15 +1,13 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineHigh, getKlineLow } from '@marketmind/types';
 import {
-  FIBONACCI_RETRACEMENT_LEVELS,
   calculateFibonacciRetracement as fibCalcRetracement,
 } from '@marketmind/fibonacci';
 
-export { FIBONACCI_RETRACEMENT_LEVELS } from '@marketmind/fibonacci';
+;
 
-export const FIBONACCI_LEVELS = FIBONACCI_RETRACEMENT_LEVELS;
 
-export interface FibonacciLevel {
+interface FibonacciLevel {
   level: number;
   price: number;
   label: string;

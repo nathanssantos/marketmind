@@ -1,7 +1,7 @@
 import type { Wallet } from '../db/schema';
 import type { ExchangeId } from './types';
 
-export interface OrderFillEvent {
+interface OrderFillEvent {
   walletId: string;
   symbol: string;
   orderId: string;
@@ -15,7 +15,7 @@ export interface OrderFillEvent {
   executionType: string;
 }
 
-export interface AccountUpdateEvent {
+interface AccountUpdateEvent {
   walletId: string;
   balances: { asset: string; balance: string }[];
   positions: {

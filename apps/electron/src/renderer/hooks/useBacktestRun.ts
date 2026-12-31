@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react';
 import { trpc } from '../utils/trpc';
 import { useSocketEvent } from './socket/useSocketEvent';
 
-export type BacktestRunStatus = 'idle' | 'running' | 'success' | 'failed';
+type BacktestRunStatus = 'idle' | 'running' | 'success' | 'failed';
 
 interface BacktestRunState {
   backtestId: string | null;

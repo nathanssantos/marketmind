@@ -1,12 +1,12 @@
 import type { Kline, Viewport } from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
-export interface OrderPreview {
+interface OrderPreview {
   price: number;
   type: 'long' | 'short';
 }
 
-export interface ChartState {
+interface ChartState {
   orderToClose: string | null;
 }
 

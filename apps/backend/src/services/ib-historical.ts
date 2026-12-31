@@ -12,9 +12,6 @@ import type { SmartBackfillResult } from './binance-historical';
 
 let sharedConnectionManager: IBConnectionManager | null = null;
 
-export const setIBConnectionManager = (manager: IBConnectionManager): void => {
-  sharedConnectionManager = manager;
-};
 
 
 const getIBDuration = (interval: string): string =>

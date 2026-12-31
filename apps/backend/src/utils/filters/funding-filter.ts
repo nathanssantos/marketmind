@@ -4,8 +4,8 @@ export const FUNDING_FILTER = {
   BLOCK_THRESHOLD: 0.001,
 } as const;
 
-export type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';
-export type FundingSignal = 'LONG_CONTRARIAN' | 'SHORT_CONTRARIAN' | 'NEUTRAL';
+type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';
+type FundingSignal = 'LONG_CONTRARIAN' | 'SHORT_CONTRARIAN' | 'NEUTRAL';
 
 export interface FundingFilterResult {
   isAllowed: boolean;

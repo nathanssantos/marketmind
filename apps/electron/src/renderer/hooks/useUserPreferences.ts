@@ -4,7 +4,7 @@ import { trpc } from '../utils/trpc';
 
 type PreferenceCategory = 'trading' | 'ui' | 'chart' | 'notifications' | 'recent';
 
-export const useUserPreferences = <T = unknown>(category: PreferenceCategory) => {
+const useUserPreferences = <T = unknown>(category: PreferenceCategory) => {
   const utils = trpc.useUtils();
 
   const { data: preferences, isLoading, error } = trpc.preferences.getByCategory.useQuery(
@@ -104,35 +104,5 @@ export const useUserPreferences = <T = unknown>(category: PreferenceCategory) =>
   );
 };
 
-export const useTradingPreferences = () => useUserPreferences('trading');
 export const useUIPreferences = () => useUserPreferences('ui');
-export const useChartPreferences = () => useUserPreferences('chart');
-export const useNotificationPreferences = () => useUserPreferences('notifications');
-export const useRecentPreferences = () => useUserPreferences('recent');
 
-export const useAllPreferences = () => {
-  const utils = trpc.useUtils();
-
-  const { data: allPreferences, isLoading, error } = trpc.preferences.getAll.useQuery(
-    undefined,
-    { staleTime: QUERY_CONFIG.STALE_TIME.LONG }
-  );
-
-  const clearAllMutation = trpc.preferences.clearAll.useMutation({
-    onSuccess: () => {
-      void utils.preferences.invalidate();
-    },
-  });
-
-  const clearAll = useCallback(async () => {
-    await clearAllMutation.mutateAsync();
-  }, [clearAllMutation]);
-
-  return {
-    preferences: allPreferences ?? {},
-    isLoading,
-    error,
-    clearAll,
-    isClearing: clearAllMutation.isPending,
-  };
-};

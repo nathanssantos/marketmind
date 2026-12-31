@@ -3,15 +3,15 @@ export type {
   PatternSentiment,
   PatternParamDef,
   PatternDefinition,
-  PatternParams,
+  
   PatternHit,
-  PatternBarWindow,
+  
 } from './types';
-export { parsePatternExpression, PatternParseError, type Expr as PatternExpr } from './parser';
-export { evaluatePatternExpression } from './evaluator';
+export { parsePatternExpression, PatternParseError,  } from './parser';
+;
 export { compilePattern, detectPatterns, type CompiledPattern } from './detect';
-export { PRIMITIVE_FNS, type PrimitiveFnName } from './primitives';
+;
 export {
   BUILTIN_PATTERNS,
-  BUILTIN_PATTERN_MAP,
+  
 } from './builtin';

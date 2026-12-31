@@ -4,7 +4,7 @@ import type { Kline } from './kline';
 import type { TradingSetup } from './tradingSetup';
 import type { TrailingDistanceMode } from './trading-config';
 
-export interface DirectionalVolumeConfig {
+interface DirectionalVolumeConfig {
   breakoutMultiplier?: number; // Volume ratio required for breakout setups
   pullbackMultiplier?: number; // Volume ratio required for pullback setups
   useObvCheck?: boolean; // Check OBV trend alignment
@@ -220,23 +220,6 @@ export interface BacktestResult {
   klines?: Kline[];
 }
 
-export interface BacktestSummary {
-  id: string;
-  symbol: string;
-  interval: string;
-  startDate: string;
-  endDate: string;
-  initialCapital: number;
-  finalEquity: number;
-  totalPnl: number;
-  totalPnlPercent: number;
-  winRate: number;
-  totalTrades: number;
-  maxDrawdown: number;
-  sharpeRatio?: number;
-  createdAt: string;
-  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
-}
 
 export interface PyramidingConfig {
   profitThreshold: number;
@@ -246,7 +229,7 @@ export interface PyramidingConfig {
   mlConfidenceBoost: number;
 }
 
-export type VolatilityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'VERY_HIGH' | 'EXTREME';
+type VolatilityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'VERY_HIGH' | 'EXTREME';
 
 export interface VolatilityProfile {
   level: VolatilityLevel;
@@ -272,7 +255,7 @@ export interface TrailingStopOptimizationConfig {
   forceActivated?: boolean;
 }
 
-export interface TimeframeThreshold {
+interface TimeframeThreshold {
   minProbability: number;
   minConfidence: number;
 }

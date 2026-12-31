@@ -181,4 +181,3 @@ export const getMarketCapDataService = (): MarketCapDataService => {
   return marketCapDataService;
 };
 
-export default MarketCapDataService;

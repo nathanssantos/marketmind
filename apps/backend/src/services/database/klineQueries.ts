@@ -255,6 +255,3 @@ export const klineQueries = {
   },
 };
 
-export const getKlineRange = klineQueries.getRange.bind(klineQueries);
-export const findKlineGaps = klineQueries.findGaps.bind(klineQueries);
-export const countKlines = klineQueries.count.bind(klineQueries);

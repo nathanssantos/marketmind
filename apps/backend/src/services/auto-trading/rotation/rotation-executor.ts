@@ -35,7 +35,7 @@ const leaveOnlyExitsTo = (symbols: string[], watchers: ActiveWatcher[]): void =>
   for (const watcher of watchers) watcher.takesNoEntries = symbols.includes(watcher.symbol);
 };
 
-export const countDynamicWatchersForInterval = (
+const countDynamicWatchersForInterval = (
   watchers: Map<string, ActiveWatcher>,
   walletId: string,
   interval: string,

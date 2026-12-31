@@ -54,7 +54,7 @@ export class ReconnectionGuard {
   }
 }
 
-export const fetchKlineFromREST = async (
+const fetchKlineFromREST = async (
   symbol: string,
   interval: string,
   openTime: number,

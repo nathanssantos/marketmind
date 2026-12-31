@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ShortcutScope =
+type ShortcutScope =
   | 'global'
   | 'chart-focus'
   | 'when-condition';

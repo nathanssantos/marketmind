@@ -119,12 +119,5 @@ export const createLogger = (prefix: string, options: LoggerOptions = {}): Logge
   return createPinoLogger(prefix, pinoInstance);
 };
 
-export const serializeError = (error: unknown): string => {
-  if (error instanceof Error) {
-    const cause = (error as Error & { cause?: unknown }).cause;
-    return cause ? `${error.message} (cause: ${String(cause)})` : error.message;
-  }
-  return String(error);
-};
 
-export { pino };
+;

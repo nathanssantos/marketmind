@@ -1,23 +1,23 @@
 import { COINMETRICS_BASE_URL, MINING_COST_MODEL, ON_CHAIN_CACHE_TTL, ON_CHAIN_HISTORY_DAYS } from '../constants/on-chain';
 import { logger } from './logger';
 
-export interface MVRVDataPoint {
+interface MVRVDataPoint {
   timestamp: number;
   value: number;
 }
 
-export interface MVRVResult {
+interface MVRVResult {
   current: number | null;
   history: MVRVDataPoint[];
 }
 
-export interface ProductionCostDataPoint {
+interface ProductionCostDataPoint {
   timestamp: number;
   productionCost: number;
   btcPrice: number;
 }
 
-export interface ProductionCostResult {
+interface ProductionCostResult {
   currentCost: number | null;
   currentPrice: number | null;
   history: ProductionCostDataPoint[];

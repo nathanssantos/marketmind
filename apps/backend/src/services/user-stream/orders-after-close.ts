@@ -14,7 +14,7 @@ import { followUpOrderLeftAfterClose } from '../old-protection-order';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { cancelExchangeOrder, storedProtectionOrdersOf, type ExchangeOrderRef } from './cancel-exchange-orders';
 
-export interface OrderToCancelAfterClose extends ExchangeOrderRef {
+interface OrderToCancelAfterClose extends ExchangeOrderRef {
   leg: ProtectionLeg | null;
   price: string | null;
 }

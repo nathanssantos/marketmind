@@ -7,15 +7,10 @@ import {
     WatcherLogBuffer,
     type BatchResult,
     type CorruptionFixEntry,
-    type FilterCheckEntry,
-    type GapFillEntry,
-    type LogEntry,
     type MaintenanceResult,
-    type RejectionEntry,
     type RestoredWatcherInfo,
     type RotationResult,
     type SetupLogEntry,
-    type TradeExecutionEntry,
     type WatcherResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidationResult } from '@marketmind/logger';
@@ -36,16 +31,16 @@ import {
 
 export {
     MaintenanceLogBuffer,
-    RotationLogBuffer, StartupLogBuffer, WatcherLogBuffer, type BatchResult, type CorruptionFixEntry, type FilterCheckEntry, type GapFillEntry, type LogEntry, type MaintenanceResult, type RejectionEntry, type RestoredWatcherInfo, type RotationResult, type SetupLogEntry, type TradeExecutionEntry, type WatcherResult
+    RotationLogBuffer, StartupLogBuffer, WatcherLogBuffer, type BatchResult, type CorruptionFixEntry,    type MaintenanceResult,  type RestoredWatcherInfo, type RotationResult, type SetupLogEntry,  type WatcherResult
 };
 
 export {
     formatBatchResults,
     formatDetailedLogs,
     formatMaintenanceResults,
-    formatPendingOrdersCheckResults,
-    formatPositionSyncResults,
-    formatReconnectionValidationResults,
+    
+    
+    
     formatRotationNoChanges,
     formatRotationResults,
 } from './watcher-batch-formatters';

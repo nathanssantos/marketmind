@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { backendPortCandidates } from '@marketmind/utils';
 
-export const PREVIOUS_PORT_RETRIES = 5;
-export const PREVIOUS_PORT_RETRY_DELAY_MS = 200;
+const PREVIOUS_PORT_RETRIES = 5;
+const PREVIOUS_PORT_RETRY_DELAY_MS = 200;
 
 export interface ListenOptions {
   port: number;

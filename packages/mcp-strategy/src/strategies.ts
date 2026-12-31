@@ -87,7 +87,7 @@ export const listStrategies = async (): Promise<StrategyMeta[]> => {
   return [...builtin, ...user].sort((a, b) => a.id.localeCompare(b.id));
 };
 
-export const findStrategyFile = async (id: string): Promise<{ filepath: string; source: 'builtin' | 'user' } | null> => {
+const findStrategyFile = async (id: string): Promise<{ filepath: string; source: 'builtin' | 'user' } | null> => {
   const candidates = [
     { dir: BUILTIN_DIR, source: 'builtin' as const },
     { dir: USER_DIR, source: 'user' as const },

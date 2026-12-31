@@ -5,12 +5,12 @@ import { getFuturesClient, type OrderEntryFeeResult } from '../../exchange';
 import { logger } from '../logger';
 import { broadcastStoredExecution } from '../stored-execution-broadcast';
 
-export const ENTRY_FILL_LOOKUP = {
+const ENTRY_FILL_LOOKUP = {
   MAX_ATTEMPTS: 2,
   RETRY_DELAY_MS: 250,
 } as const;
 
-export type EntryPriceSource = 'EXCHANGE' | 'PLACEHOLDER';
+type EntryPriceSource = 'EXCHANGE' | 'PLACEHOLDER';
 
 export interface ExchangeEntryFillRequest {
   wallet: Wallet;

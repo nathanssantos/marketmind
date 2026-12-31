@@ -27,7 +27,7 @@ export interface CachedSymbolInfo {
 }
 
 export const symbolsCache = new KeyedCache<CachedSymbolInfo[]>(5 * TIME_MS.MINUTE);
-export const corruptionCheckCache = new KeyedCache<boolean>(2 * TIME_MS.MINUTE);
+const corruptionCheckCache = new KeyedCache<boolean>(2 * TIME_MS.MINUTE);
 
 export const triggerCorruptionCheck = (symbol: string, interval: string, marketType: MarketType): void => {
   if (isCustomSymbol(symbol)) return;

@@ -11,14 +11,14 @@ interface PriceEntry {
   source: 'chart' | 'websocket' | 'api';
 }
 
-export interface DailyOpenEntry {
+interface DailyOpenEntry {
   open: number;
   lastPrice: number;
   openTime: number;
   updatedAt: number;
 }
 
-export const dailyOpenKey = (symbol: string, marketType: MarketType): string =>
+const dailyOpenKey = (symbol: string, marketType: MarketType): string =>
   `${symbol}:${marketType}`;
 
 interface PriceState {

@@ -1,4 +1,4 @@
-export type PositionSizingMethod = 'fixed' | 'percentage' | 'kelly' | 'risk-based' | 'volatility-adjusted';
+type PositionSizingMethod = 'fixed' | 'percentage' | 'kelly' | 'risk-based' | 'volatility-adjusted';
 
 export interface HistoricalStats {
   winRate: number;
@@ -8,7 +8,7 @@ export interface HistoricalStats {
   avgLossPercent?: number;
 }
 
-export interface VolatilityParams {
+interface VolatilityParams {
   atrPercent: number;
 }
 

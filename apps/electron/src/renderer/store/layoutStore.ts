@@ -572,13 +572,13 @@ export const removeConditionsPanel = (presets: LayoutPreset[]): LayoutPreset[] =
 const REMOVED_PANEL_KINDS = new Set<string>(['marketIndicators', 'autoTradingSetup']);
 const REMOVED_LAYOUT = { name: 'Auto-Scalping', panelKind: 'autoTradingSetup' };
 
-export const dropRemovedLayouts = (presets: LayoutPreset[]): LayoutPreset[] => {
+const dropRemovedLayouts = (presets: LayoutPreset[]): LayoutPreset[] => {
   const kept = presets.filter(({ name, grid }) =>
     name !== REMOVED_LAYOUT.name || !grid.some((panel) => (panel.kind as string) === REMOVED_LAYOUT.panelKind));
   return kept.length > 0 ? kept : presets;
 };
 
-export const dropRemovedPanels = (presets: LayoutPreset[]): LayoutPreset[] =>
+const dropRemovedPanels = (presets: LayoutPreset[]): LayoutPreset[] =>
   presets.map((preset) => ({ ...preset, grid: preset.grid.filter(({ kind }) => !REMOVED_PANEL_KINDS.has(kind)) }));
 
 export const hydrateLayoutStore = async (): Promise<void> => {

@@ -1,15 +1,15 @@
 import type { PositionSide } from './direction';
 import type { TriggerCandleSnapshot, TriggerIndicatorValues } from './strategyVisualization';
 
-export type BuiltinSetupType = 'bear-trap' | 'mean-reversion' | 'stochastic-double-touch';
+type BuiltinSetupType = 'bear-trap' | 'mean-reversion' | 'stochastic-double-touch';
 
 export type SetupType = BuiltinSetupType | string;
 
 export type SetupDirection = PositionSide;
 
-export type SetupSpecificData = Record<string, unknown>;
+type SetupSpecificData = Record<string, unknown>;
 
-export type SetupCancellationReason =
+type SetupCancellationReason =
   | 'ema-reversal'
   | 'trend-broken'
   | 'structure-broken'
@@ -23,9 +23,7 @@ export type SetupCancellationReason =
   | 'retest-failed'
   | 'manual';
 
-export type SetupSuggestionStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 
-export type TradeExecutionStatus = 'open' | 'pending' | 'closed';
 
 export type ExitReason =
   | 'TRAILING_STOP'
@@ -85,19 +83,7 @@ export interface PivotPoint {
   type: 'high' | 'low';
 }
 
-export interface FVG {
-  type: 'bullish' | 'bearish';
-  top: number;
-  bottom: number;
-  openTime: number;
-}
 
-export interface OrderBlock {
-  type: 'bullish' | 'bearish';
-  high: number;
-  low: number;
-  openTime: number;
-}
 
 export interface VolumeCluster {
   price: number;
@@ -106,16 +92,3 @@ export interface VolumeCluster {
   count: number;
 }
 
-export interface SetupPerformance {
-  totalTrades: number;
-  winRate: number;
-  avgRR: number;
-  expectancy: number;
-  sharpeRatio: number;
-  maxDrawdown: number;
-  last30Days: {
-    trades: number;
-    winRate: number;
-    expectancy: number;
-  };
-}

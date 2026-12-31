@@ -55,7 +55,7 @@ export const indicatorWindow = {
   },
 };
 
-export class LatestIndicators {
+class LatestIndicators {
   private service = new PineIndicatorService();
   private computed = new WeakMap<Kline[], Map<string, Promise<unknown>>>();
 

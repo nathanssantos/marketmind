@@ -1,6 +1,6 @@
 import type { IndicatorMeta } from '@marketmind/types';
 
-export const INDICATOR_CATALOG: IndicatorMeta[] = [
+const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'RSI', name: 'RSI', category: 'oscillator', defaultParams: { period: 14 }, paramLabels: { period: 'Period' }, valueRange: { min: 0, max: 100 }, requiresKlines: true },
   { id: 'ADX', name: 'ADX', category: 'trend', defaultParams: { period: 14 }, paramLabels: { period: 'Period' }, valueRange: { min: 0, max: 100 }, requiresKlines: true },
   { id: 'EMA', name: 'EMA', category: 'trend', defaultParams: { period: 21 }, paramLabels: { period: 'Period' }, requiresKlines: true },
@@ -35,10 +35,7 @@ export const INDICATOR_CATALOG: IndicatorMeta[] = [
   { id: 'FUNDING_RATE', name: 'Funding Rate', category: 'crypto', defaultParams: {}, requiresKlines: false, assetClassRestriction: 'CRYPTO' },
 ];
 
-const catalogMap = new Map(INDICATOR_CATALOG.map((m) => [m.id, m]));
 
-export const getIndicatorMeta = (id: string): IndicatorMeta | undefined =>
-  catalogMap.get(id as IndicatorMeta['id']);
 
 export const getIndicatorCatalog = (assetClass?: 'CRYPTO' | 'STOCKS'): IndicatorMeta[] => {
   if (!assetClass) return INDICATOR_CATALOG;
@@ -47,7 +44,3 @@ export const getIndicatorCatalog = (assetClass?: 'CRYPTO' | 'STOCKS'): Indicator
   );
 };
 
-export const isKlineRequired = (id: string): boolean => {
-  const meta = getIndicatorMeta(id);
-  return meta?.requiresKlines ?? true;
-};

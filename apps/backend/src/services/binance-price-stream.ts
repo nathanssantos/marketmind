@@ -105,7 +105,7 @@ const priceTopicOf = ({ symbol }: PriceSubscription): string => `${symbol.toLowe
 const marketTypeOfExecution = ({ marketType }: TradeExecution): MarketType =>
   marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
 
-export interface TradeTick {
+interface TradeTick {
   symbol: string;
   price: number;
   quantity: number;

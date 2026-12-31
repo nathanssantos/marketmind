@@ -35,7 +35,7 @@ export interface SetupPerformanceStats {
   maxConsecutiveLosses: number;
 }
 
-export interface SetupExecution {
+interface SetupExecution {
   setupId: string;
   setupType: SetupType;
   timestamp: number;

@@ -17,7 +17,7 @@ import {
 import { createStrategyLibrary } from './pine/strategy-library';
 
 
-export type { WalletPauseInfo } from './auto-trading/processing/watcher-manager';
+;
 
 export class AutoTradingScheduler {
   private cacheManager: CacheManager;

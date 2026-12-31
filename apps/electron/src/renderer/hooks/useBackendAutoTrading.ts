@@ -181,19 +181,6 @@ export const useBackendAutoTrading = (walletId: string) => {
   };
 };
 
-export const useTopSymbols = (marketType: MarketType = 'FUTURES', limit = 12) => {
-  const { data: topSymbols, isLoading: isLoadingTopSymbols, error: topSymbolsError } =
-    trpc.autoTrading.getTopSymbols.useQuery(
-      { marketType, limit },
-      { staleTime: 5 * 60 * 1000 }
-    );
-
-  return {
-    topSymbols: topSymbols ?? [],
-    isLoadingTopSymbols,
-    topSymbolsError,
-  };
-};
 
 export const useDynamicSymbolScores = (marketType: MarketType = 'FUTURES', limit = 50) => {
   const { data, isLoading, error, refetch } = trpc.autoTrading.getDynamicSymbolScores.useQuery(

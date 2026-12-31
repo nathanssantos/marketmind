@@ -6,7 +6,7 @@ import { LuChartBar, LuRefreshCw, LuZap } from 'react-icons/lu';
 import type { DirectionMode } from './WatchersList';
 import { QuickStartSection, type BtcTrendInfo, type BtcTrendStatus } from './QuickStartSection';
 
-export interface RotationStatus {
+interface RotationStatus {
   isActive: boolean;
   nextRotation: string | null;
 }

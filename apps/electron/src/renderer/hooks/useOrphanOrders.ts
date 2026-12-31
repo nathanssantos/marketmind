@@ -5,12 +5,10 @@ import {
   classifyExchangeOrders,
   type ExchangeOrderRow,
   type ExecutionWithOrderIds,
-  type OrphanOrderEntry,
 } from './orphanOrdersClassifier';
 
 const ORPHAN_POLLING_MS = 10_000;
 
-export type OrphanOrder = OrphanOrderEntry;
 
 export const useOrphanOrders = (
   walletId: string,

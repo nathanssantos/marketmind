@@ -12,4 +12,3 @@ export const MINING_COST_MODEL = {
   BLOCK_REWARD: 3.125,
 } as const;
 
-export type MiningCostModelConfig = typeof MINING_COST_MODEL;

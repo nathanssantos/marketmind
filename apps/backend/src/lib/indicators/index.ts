@@ -1,7 +1,7 @@
 export { calculateAO } from './ao';
 export { calculateAroon } from './aroon';
 export { calculateATR } from './atr';
-export { calculateBollingerBands, calculateBollingerBandsArray } from './bollingerBands';
+export { calculateBollingerBands,  } from './bollingerBands';
 export { calculateChoppiness } from './choppiness';
 export { calculateCMF } from './cmf';
 export { calculateCumulativeRSI } from './cumulativeRsi';
@@ -10,8 +10,8 @@ export { calculateDeltaVolume } from './deltaVolume';
 export { calculateDMI } from './dmi';
 export { calculateDonchian } from './donchian';
 export { calculateElderRay } from './elderRay';
-export { calculateMACD, type MACDResult } from './macd';
-export { calculateSMA, calculateEMA, calculateMovingAverage, calculateMovingAverages, type MovingAverageData, type MAConfig, type MAResult } from './movingAverages';
+export { calculateMACD,  } from './macd';
+export { calculateSMA, calculateEMA,      } from './movingAverages';
 export {
   calculateFibonacciProjection,
   calculateFibonacciRetracement,
@@ -30,7 +30,7 @@ export { calculateNDayHighLow } from './nDayHighLow';
 export { calculateNR7 } from './nr7';
 export { calculatePercentBSeries } from './percentB';
 export { calculatePPO } from './ppo';
-export { calculateRSI, type RSIResult } from './rsi';
+export { calculateRSI,  } from './rsi';
 export { calculateStochRSI } from './stochRsi';
 export { calculateSwingPoints } from './swingPoints';
 export { calculateTEMA } from './tema';

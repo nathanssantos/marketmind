@@ -40,7 +40,7 @@ interface ReducedEntry {
   closedQuantity: number;
 }
 
-export type FuturesCloseOutcome = 'CLOSED' | 'REST_STILL_OPEN' | 'REST_ALREADY_GONE';
+type FuturesCloseOutcome = 'CLOSED' | 'REST_STILL_OPEN' | 'REST_ALREADY_GONE';
 
 export interface CloseTotals {
   exitPrice: number;

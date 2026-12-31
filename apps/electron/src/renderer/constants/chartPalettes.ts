@@ -7,7 +7,7 @@ export interface ChartPalette {
   grid: string;
 }
 
-export const CHART_PALETTES: Record<string, { light: ChartPalette; dark: ChartPalette }> = {
+const CHART_PALETTES: Record<string, { light: ChartPalette; dark: ChartPalette }> = {
   default: {
     light: {
       id: 'default',

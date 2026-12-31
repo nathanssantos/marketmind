@@ -1,4 +1,4 @@
-export const PASSWORD_POLICY = {
+const PASSWORD_POLICY = {
   MIN_LENGTH: 10,
   REQUIRE_UPPERCASE: true,
   REQUIRE_LOWERCASE: true,

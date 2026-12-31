@@ -190,7 +190,7 @@ class Ticker24hrCache {
 const ticker24hrCacheSpot = new Ticker24hrCache();
 const ticker24hrCacheFutures = new Ticker24hrCache();
 
-export const getTicker24hrCache = (marketType: MarketType): Ticker24hrCache =>
+const getTicker24hrCache = (marketType: MarketType): Ticker24hrCache =>
   marketType === 'FUTURES' ? ticker24hrCacheFutures : ticker24hrCacheSpot;
 
 export const get24hrTickerData = async (
@@ -201,12 +201,6 @@ export const get24hrTickerData = async (
   return cache.getForSymbols(symbols, marketType);
 };
 
-export const getAll24hrTickers = async (
-  marketType: MarketType
-): Promise<Map<string, Ticker24hr>> => {
-  const cache = getTicker24hrCache(marketType);
-  return cache.getAllTickers(marketType);
-};
 
 const EXCLUDED_SYMBOLS = new Set([
   'USDCUSDT',
@@ -291,7 +285,7 @@ const validateSymbolsExist = async (
   return symbols.filter((s) => availableSet.has(s));
 };
 
-export const getTopSymbolsByMarketCap = async (
+const getTopSymbolsByMarketCap = async (
   marketType: MarketType = 'FUTURES',
   limit = 12
 ): Promise<string[]> => {

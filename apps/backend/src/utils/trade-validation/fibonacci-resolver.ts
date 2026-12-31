@@ -66,7 +66,3 @@ export const resolveFibonacciTarget = (input: FibonacciResolverInput): Fibonacci
   };
 };
 
-export const FIBONACCI_DEFAULTS = {
-  LEVEL_TOLERANCE,
-  FALLBACK_LEVEL,
-} as const;

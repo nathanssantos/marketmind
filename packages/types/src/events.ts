@@ -1,13 +1,13 @@
-export type MarketEventType = 'market_open' | 'market_close' | 'economic_event' | 'earnings' | 'dividend' | 'custom';
+type MarketEventType = 'market_open' | 'market_close' | 'economic_event' | 'earnings' | 'dividend' | 'custom';
 
-export type EventIconType = 'flag' | 'emoji' | 'image' | 'icon';
+type EventIconType = 'flag' | 'emoji' | 'image' | 'icon';
 
 export interface EventIcon {
   type: EventIconType;
   value: string;
 }
 
-export type EventPriority = 'low' | 'medium' | 'high' | 'critical';
+type EventPriority = 'low' | 'medium' | 'high' | 'critical';
 
 export interface MarketEvent {
   id: string;

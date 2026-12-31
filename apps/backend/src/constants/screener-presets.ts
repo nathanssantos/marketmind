@@ -1,6 +1,6 @@
 import type { ScreenerPreset } from '@marketmind/types';
 
-export const SCREENER_PRESETS: ScreenerPreset[] = [
+const SCREENER_PRESETS: ScreenerPreset[] = [
   {
     id: 'top-gainers',
     name: 'Top Gainers',

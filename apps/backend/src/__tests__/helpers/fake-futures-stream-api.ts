@@ -42,13 +42,13 @@ interface RegularOrderParams {
   reduceOnly?: boolean;
 }
 
-export interface MarketOrderReceived {
+interface MarketOrderReceived {
   side: 'BUY' | 'SELL';
   quantity: string;
   reduceOnly: boolean;
 }
 
-export interface ClosingTrade {
+interface ClosingTrade {
   side: 'BUY' | 'SELL';
   price: string;
   quantity: string;
@@ -56,7 +56,7 @@ export interface ClosingTrade {
   commission: string;
 }
 
-export interface EntryTrade {
+interface EntryTrade {
   orderId: string;
   side: 'BUY' | 'SELL';
   price: string;
@@ -68,7 +68,7 @@ interface AccountTrade extends ClosingTrade {
   orderId?: string;
 }
 
-export interface HeldRead {
+interface HeldRead {
   reached: Promise<void>;
   release: () => void;
 }

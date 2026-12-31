@@ -9,7 +9,7 @@ export const SUPERTREND_FILTER = {
   DEFAULT_MULTIPLIER,
 } as const;
 
-export type { SupertrendFilterResult, SupertrendTrend };
+export type { SupertrendFilterResult,  };
 
 export const checkSupertrendCondition = async (
   klines: Kline[],

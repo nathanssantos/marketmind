@@ -15,7 +15,7 @@ export const VOLUME_FILTER = {
   MIN_KLINES_REQUIRED,
 } as const;
 
-export type { ObvTrend, SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
+export type {  SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
 
 const OBV_DEFAULTS: Record<PositionSide, { useObv: boolean; obvLookback: number }> = {
   LONG: { useObv: FILTER_DEFAULTS.useObvCheckLong, obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackLong },

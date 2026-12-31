@@ -1,4 +1,4 @@
-export interface FrontendLogEntry {
+interface FrontendLogEntry {
   id: string;
   timestamp: number;
   level: 'info' | 'warn' | 'error' | 'debug';

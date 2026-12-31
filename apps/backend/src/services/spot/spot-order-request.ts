@@ -39,7 +39,7 @@ const SPOT_NETWORK = 'spot';
 const SDK_MARKER = `x-${getOrderIdPrefix(SPOT_NETWORK, 'v1')}`;
 const APP_MARKER = `${SDK_MARKER}mm`;
 
-export const spotRulesNotRead = (symbol: string): string => `The trading rules of ${symbol} on Binance spot could not be read. Nothing was changed. Try again in a moment.`;
+const spotRulesNotRead = (symbol: string): string => `The trading rules of ${symbol} on Binance spot could not be read. Nothing was changed. Try again in a moment.`;
 
 export const generateSpotClientOrderId = (): string => {
   const generated = generateNewOrderId(SPOT_NETWORK);

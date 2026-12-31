@@ -42,7 +42,7 @@ import {
 } from './spot-trade-row';
 import { CHECK_UNCONFIRMED_ORDER_AFTER_MS } from './unconfirmed-order-times';
 
-export type ProtectionLevels = Pick<TradeExecution, 'stopLoss' | 'takeProfit'>;
+type ProtectionLevels = Pick<TradeExecution, 'stopLoss' | 'takeProfit'>;
 
 export interface SpotProtectionChange {
   wallet: Wallet;
@@ -51,7 +51,7 @@ export interface SpotProtectionChange {
 }
 
 export const TRADE_CLOSED_MEANWHILE = 'The position closed while its protection was being changed.';
-export const NO_FREE_COINS_TO_PROTECT = 'Other sell orders already hold these coins. Cancel them first.';
+const NO_FREE_COINS_TO_PROTECT = 'Other sell orders already hold these coins. Cancel them first.';
 const FIELDS = ['stopLoss', 'takeProfit'] as const satisfies readonly ProtectionOrderField[];
 const ORDER_ID_COLUMN = { stopLoss: 'stopLossOrderId', takeProfit: 'takeProfitOrderId' } as const;
 const NO_LEG = {

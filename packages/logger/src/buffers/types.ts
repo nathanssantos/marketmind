@@ -50,7 +50,7 @@ export interface ValidationCheck {
   reason?: string;
 }
 
-export type SetupOutcome = 'executed' | 'blocked' | 'pending' | 'failed';
+type SetupOutcome = 'executed' | 'blocked' | 'pending' | 'failed';
 
 export interface SetupValidationEntry {
   setupType: string;

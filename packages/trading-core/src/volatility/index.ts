@@ -5,6 +5,6 @@ export {
   isHighVolatility,
   isExtremeVolatility,
   getVolatilityReductionFactor,
-  type VolatilityProfileOptions,
+  
 } from './profile';
-export { resolveTrailingDistances, type TrailingDistances, type TrailingDistancesParams } from './trailing-distances';
+export { resolveTrailingDistances,   } from './trailing-distances';

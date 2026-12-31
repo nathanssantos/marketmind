@@ -153,33 +153,8 @@ export const EXIT_CALCULATOR_CONFIG = {
   MAX_FIBONACCI_ENTRY_PROGRESS_PERCENT: 100,
 } as const;
 
-export const VOLATILITY_CONFIG = {
-  HIGH_THRESHOLD: 3.0,
-  POSITION_REDUCTION: 0.5,
-  LOW_THRESHOLD: 1.0,
-  NORMAL_RANGE: {
-    MIN: 1.0,
-    MAX: 3.0,
-  },
-} as const;
 
-export const PIVOT_DETECTION_CONFIG = {
-  DEFAULT_LOOKBACK: 5,
-  DEFAULT_LOOKFORWARD: 2,
-  MIN_PIVOT_DISTANCE_PERCENT: 0.5,
-  VOLUME_CONFIRMATION_MULTIPLIER: 1.2,
-  STRENGTH_THRESHOLDS: {
-    WEAK: 0.3,
-    MEDIUM: 0.6,
-    STRONG: 0.8,
-  },
-} as const;
 
-export const DETECTOR_CONFIG = {
-  VOLUME_LOOKBACK: 20,
-  BASE_CONFIDENCE: 60,
-  MAX_CONFIDENCE: 100,
-} as const;
 
 export const WEBSOCKET_CONFIG = {
   RECONNECT_DELAY_MS: 5 * TIME_MS.SECOND,
@@ -187,48 +162,13 @@ export const WEBSOCKET_CONFIG = {
   FETCH_TIMEOUT_MS: 15 * TIME_MS.SECOND,
 } as const;
 
-export const QUERY_LIMITS = {
-  DEFAULT_SMALL: 50,
-  DEFAULT_MEDIUM: 100,
-  DEFAULT_LARGE: 500,
-  MAX_SMALL: 100,
-  MAX_MEDIUM: 500,
-  MAX_LARGE: 1000,
-  MAX_HUGE: 2000,
-} as const;
 
 export const RISK_MANAGER_CONFIG = {
   MAX_EXPOSURE_PERCENT: 100,
   PERCENT_DIVISOR: 100,
 } as const;
 
-export const FLOAT_COMPARISON = {
-  EPSILON: 0.0000001,
-} as const;
 
-export const CONTEXT_AGGREGATOR_CONFIG = {
-  DEFAULT_NEWS_LOOKBACK_HOURS: 24,
-  DEFAULT_EVENTS_LOOKFORWARD_DAYS: 7,
-  DEFAULT_FEAR_GREED_INDEX: 50,
-  DEFAULT_BTC_DOMINANCE: 50,
-
-  SENTIMENT_THRESHOLDS: {
-    BULLISH: 60,
-    BEARISH: 40,
-  },
-
-  SENTIMENT_WEIGHTS: {
-    NEWS: 0.7,
-    FEAR_INDEX: 0.3,
-  },
-
-  SENTIMENT_SCORE_THRESHOLDS: {
-    BULLISH: 0.2,
-    BEARISH: -0.2,
-  },
-
-  MAX_NEWS_ARTICLES: 10,
-} as const;
 
 export const AUTO_TRADING_CONFIG = {
   TARGET_COUNT: {
@@ -274,7 +214,6 @@ export const AUTO_TRADING_CONFIG = {
   MIN_SYMBOL_FETCH: 100,
 } as const;
 
-export type AutoTradingConfigConstants = typeof AUTO_TRADING_CONFIG;
 
 export const ORDER_FLOW_DEFAULTS = {
   LARGE_TRADE_MULTIPLIER: 3.5,
@@ -284,17 +223,9 @@ export const ORDER_FLOW_DEFAULTS = {
   METRICS_EMIT_INTERVAL_MS: 200,
 } as const;
 
-export type OrderFlowDefaultsConstants = typeof ORDER_FLOW_DEFAULTS;
 
 export const STABLECOINS = ['USDT', 'USDC', 'BUSD', 'DAI', 'TUSD'] as const;
 
-export const BACKTEST_DEFAULTS = {
-  LEVERAGE: 2,
-  MIN_CONFIDENCE: 50,
-  TRAILING_STOP_ATR_MULTIPLIER: 2.0,
-  MIN_RISK_REWARD_RATIO_LONG: 1.0,
-  MIN_RISK_REWARD_RATIO_SHORT: 1.0,
-} as const;
 
 export const KLINE_CONFIG = {
   ABSOLUTE_MINIMUM: 2_000,
@@ -309,7 +240,7 @@ export const KLINE_CONFIG = {
   API_VALIDATION_RECENT_COUNT: 1000,
 } as const;
 
-export const TRADE_STATUS = {
+const TRADE_STATUS = {
   OPEN: 'open',
   PENDING: 'pending',
   CLOSED: 'closed',
@@ -318,32 +249,9 @@ export const TRADE_STATUS = {
 
 export const ACTIVE_TRADE_STATUSES = [TRADE_STATUS.OPEN, TRADE_STATUS.PENDING] as const;
 
-export const ORDER_TYPE = {
-  MARKET: 'MARKET',
-  LIMIT: 'LIMIT',
-  STOP_LOSS: 'STOP_LOSS',
-  STOP_LOSS_LIMIT: 'STOP_LOSS_LIMIT',
-  STOP_MARKET: 'STOP_MARKET',
-  TAKE_PROFIT: 'TAKE_PROFIT',
-  TAKE_PROFIT_MARKET: 'TAKE_PROFIT_MARKET',
-  TAKE_PROFIT_LIMIT: 'TAKE_PROFIT_LIMIT',
-  LIMIT_MAKER: 'LIMIT_MAKER',
-} as const;
 
-export const MARKET_TYPE = {
-  SPOT: 'SPOT',
-  FUTURES: 'FUTURES',
-} as const;
 
-export const ORDER_SIDE = {
-  BUY: 'BUY',
-  SELL: 'SELL',
-} as const;
 
-export const POSITION_SIDE = {
-  LONG: 'LONG',
-  SHORT: 'SHORT',
-} as const;
 
 export const EXIT_REASON = {
   STOP_LOSS: 'STOP_LOSS',
@@ -384,29 +292,6 @@ export const RISK_ALERT_LEVELS = {
   CRITICAL: 'critical',
 } as const;
 
-export type TradeStatusValue = (typeof TRADE_STATUS)[keyof typeof TRADE_STATUS];
-export type OrderTypeValue = (typeof ORDER_TYPE)[keyof typeof ORDER_TYPE];
-export type MarketTypeValue = (typeof MARKET_TYPE)[keyof typeof MARKET_TYPE];
-export type OrderSideValue = (typeof ORDER_SIDE)[keyof typeof ORDER_SIDE];
-export type PositionSideValue = (typeof POSITION_SIDE)[keyof typeof POSITION_SIDE];
-export type ExitReasonValue = (typeof EXIT_REASON)[keyof typeof EXIT_REASON];
 
-export type TradingDefaultsConstants = typeof TRADING_DEFAULTS;
-export type TrailingStopConfigConstants = typeof TRAILING_STOP_CONFIG;
-export type OpportunityCostConfigConstants = typeof OPPORTUNITY_COST_CONFIG;
-export type StaleTradeAction = (typeof OPPORTUNITY_COST_CONFIG.STALE_TRADE_ACTIONS)[keyof typeof OPPORTUNITY_COST_CONFIG.STALE_TRADE_ACTIONS];
-export type BacktestEngineConfigConstants = typeof BACKTEST_ENGINE_CONFIG;
-export type PositionSizingConfigConstants = typeof POSITION_SIZING_CONFIG;
-export type ExitCalculatorConfigConstants = typeof EXIT_CALCULATOR_CONFIG;
-export type VolatilityConfigConstants = typeof VOLATILITY_CONFIG;
-export type PivotDetectionConfigConstants = typeof PIVOT_DETECTION_CONFIG;
-export type DetectorConfigConstants = typeof DETECTOR_CONFIG;
-export type WebsocketConfigConstants = typeof WEBSOCKET_CONFIG;
-export type QueryLimitsConstants = typeof QUERY_LIMITS;
-export type RiskManagerConfigConstants = typeof RISK_MANAGER_CONFIG;
-export type FloatComparisonConstants = typeof FLOAT_COMPARISON;
-export type ContextAggregatorConfigConstants = typeof CONTEXT_AGGREGATOR_CONFIG;
-export type KlineConfigConstants = typeof KLINE_CONFIG;
-export type ProtectionConfigConstants = typeof PROTECTION_CONFIG;
 export type RiskAlertType = (typeof RISK_ALERT_TYPES)[keyof typeof RISK_ALERT_TYPES];
 export type RiskAlertLevel = (typeof RISK_ALERT_LEVELS)[keyof typeof RISK_ALERT_LEVELS];

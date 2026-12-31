@@ -16,10 +16,6 @@ const getUTCWeekKey = (ts: number): number => {
   return Math.floor((utcMs - day * MS_PER_DAY) / (7 * MS_PER_DAY));
 };
 
-const getUTCMonthKey = (ts: number): number => {
-  const d = new Date(ts);
-  return d.getUTCFullYear() * 100 + d.getUTCMonth();
-};
 
 const accumulateVWAP = (
   kline: Kline,
@@ -57,12 +53,6 @@ const calculatePeriodicVWAP = (
   return vwap;
 };
 
-export const calculateVWAP = (klines: Kline[]): number[] => {
-  const vwap: number[] = [];
-  const state = { tpv: 0, vol: 0 };
-  for (const kline of klines) vwap.push(accumulateVWAP(kline, state));
-  return vwap;
-};
 
 export const calculateIntradayVWAP = (klines: Kline[]): number[] =>
   calculatePeriodicVWAP(klines, getUTCDayKey);
@@ -70,5 +60,3 @@ export const calculateIntradayVWAP = (klines: Kline[]): number[] =>
 export const calculateWeeklyVWAP = (klines: Kline[]): number[] =>
   calculatePeriodicVWAP(klines, getUTCWeekKey);
 
-export const calculateMonthlyVWAP = (klines: Kline[]): number[] =>
-  calculatePeriodicVWAP(klines, getUTCMonthKey);

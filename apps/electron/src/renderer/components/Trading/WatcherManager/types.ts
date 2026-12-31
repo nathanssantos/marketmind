@@ -1,5 +1,5 @@
 import type { FibonacciTargetLevel } from '@marketmind/fibonacci';
-import type { MarketType, TimeInterval, TradingProfile } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 
 export interface WatcherConfig {
   tpCalculationMode?: 'default' | 'fibonacci' | null;
@@ -62,18 +62,5 @@ export interface ActiveWatcher {
   marketType?: MarketType;
 }
 
-export interface WatcherManagerProps {
-  walletId: string;
-  config: WatcherConfig | undefined;
-  profiles: TradingProfile[];
-  activeWatchers: ActiveWatcher[];
-  persistedWatchers: number;
-  isLoading: boolean;
-}
 
-export interface QuickStartState {
-  count: number;
-  timeframe: TimeInterval;
-  marketType: MarketType;
-}
 

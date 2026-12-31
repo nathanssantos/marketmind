@@ -1,11 +1,5 @@
 export type ChartType = 'kline' | 'line';
 
-export interface ChartConfig {
-  type: ChartType;
-  showVolume: boolean;
-  showGrid: boolean;
-  colors: ChartColors;
-}
 
 export interface ChartColors {
   bullish: string;

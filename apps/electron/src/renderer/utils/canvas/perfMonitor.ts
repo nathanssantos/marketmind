@@ -12,25 +12,25 @@ const readFlag = (): boolean => {
   }
 };
 
-export interface PerfSection {
+interface PerfSection {
   name: string;
   lastMs: number;
   avgMs: number;
 }
 
-export interface ComponentRenderStat {
+interface ComponentRenderStat {
   name: string;
   ratePerSec: number;
   total: number;
 }
 
-export interface StoreWakeStat {
+interface StoreWakeStat {
   name: string;
   ratePerSec: number;
   total: number;
 }
 
-export interface SocketDispatchStat {
+interface SocketDispatchStat {
   event: string;
   ratePerSec: number;
   total: number;
@@ -38,7 +38,7 @@ export interface SocketDispatchStat {
   handlersPerSec: number;
 }
 
-export interface LiveStreamStat {
+interface LiveStreamStat {
   event: string;
   /** Updates that were published to React state. */
   flushedPerSec: number;
@@ -50,13 +50,13 @@ export interface LiveStreamStat {
   totalReceived: number;
 }
 
-export interface LongSectionEntry {
+interface LongSectionEntry {
   name: string;
   ms: number;
   ts: number;
 }
 
-export interface DialogMountStat {
+interface DialogMountStat {
   name: string;
   opens: number;
   lastMs: number;

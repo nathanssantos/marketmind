@@ -1,1 +1,1 @@
-export { SCREENER_PRESETS, getPresets, getPresetById } from '../../constants/screener-presets';
+export {  getPresets, getPresetById } from '../../constants/screener-presets';

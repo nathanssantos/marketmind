@@ -26,7 +26,7 @@ export interface MovedSpotEntry {
   newPrice: string;
 }
 
-export const ENTRY_NO_LONGER_WAITING = 'This order is no longer waiting. It was filled or cancelled.';
+const ENTRY_NO_LONGER_WAITING = 'This order is no longer waiting. It was filled or cancelled.';
 
 const readWaitingEntry = async ({ wallet, executionId }: Pick<SpotEntryMove, 'wallet' | 'executionId'>): Promise<TradeExecution & { entryOrderId: string }> => {
   const [waiting] = await db

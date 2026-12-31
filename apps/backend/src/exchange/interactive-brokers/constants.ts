@@ -11,7 +11,6 @@ export const IB_DEFAULT_HOST = '127.0.0.1';
 export const IB_DEFAULT_CLIENT_ID = 1;
 export const IB_CONNECTION_TIMEOUT_MS = 5000;
 export const IB_RECONNECT_DELAY_MS = 5000;
-export const IB_MAX_RECONNECT_ATTEMPTS = 5;
 
 export const IB_RATE_LIMITS = {
   GLOBAL_REQUESTS_PER_10_MIN: 58,
@@ -91,16 +90,6 @@ export const IB_OPTIMAL_DURATION = {
   '1w': '5 Y',
 } as const;
 
-export const IB_BARS_PER_REQUEST = {
-  '1m': 390,
-  '5m': 1950,
-  '15m': 1300,
-  '30m': 520,
-  '1h': 168,
-  '4h': 504,
-  '1d': 252,
-  '1w': 260,
-} as const;
 
 export const US_STOCK_MARKET_HOURS: MarketHours = {
   timezone: 'America/New_York',
@@ -122,7 +111,7 @@ export const US_MARKET_EXTENDED_HOURS = {
   afterHours: { open: '16:00', close: '20:00' },
 } as const;
 
-export const NYSE_HOLIDAYS_2025 = [
+const NYSE_HOLIDAYS_2025 = [
   new Date('2025-01-01'),
   new Date('2025-01-20'),
   new Date('2025-02-17'),
@@ -135,7 +124,7 @@ export const NYSE_HOLIDAYS_2025 = [
   new Date('2025-12-25'),
 ] as const;
 
-export const NYSE_HOLIDAYS_2026 = [
+const NYSE_HOLIDAYS_2026 = [
   new Date('2026-01-01'),
   new Date('2026-01-19'),
   new Date('2026-02-16'),
@@ -150,13 +139,13 @@ export const NYSE_HOLIDAYS_2026 = [
 
 export const NYSE_HOLIDAYS = [...NYSE_HOLIDAYS_2025, ...NYSE_HOLIDAYS_2026];
 
-export const NYSE_EARLY_CLOSES_2025 = new Map([
+const NYSE_EARLY_CLOSES_2025 = new Map([
   ['2025-07-03', '13:00'],
   ['2025-11-28', '13:00'],
   ['2025-12-24', '13:00'],
 ]);
 
-export const NYSE_EARLY_CLOSES_2026 = new Map([
+const NYSE_EARLY_CLOSES_2026 = new Map([
   ['2026-07-02', '13:00'],
   ['2026-11-27', '13:00'],
   ['2026-12-24', '13:00'],
@@ -167,10 +156,6 @@ export const NYSE_EARLY_CLOSES = new Map([
   ...NYSE_EARLY_CLOSES_2026,
 ]);
 
-export const IB_SHORTABILITY_THRESHOLDS = {
-  UNAVAILABLE: 1.5,
-  HARD_TO_BORROW: 2.5,
-} as const;
 
 export const IB_MARGIN_REQUIREMENTS = {
   INITIAL_MARGIN_LONG: 0.5,
@@ -193,8 +178,3 @@ export const IB_COMMISSION_RATES = {
   },
 } as const;
 
-export const IB_GENERIC_TICK_TYPES = {
-  SHORTABLE_SHARES: 236,
-  NEWS: 292,
-  FUNDAMENTAL_RATIOS: 258,
-} as const;

@@ -22,9 +22,9 @@ export const BTC_CORRELATION_FILTER = {
   },
 } as const;
 
-export type BtcTrend = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-export type BtcStrength = 'STRONG' | 'MODERATE' | 'WEAK';
-export type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
+type BtcTrend = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+type BtcStrength = 'STRONG' | 'MODERATE' | 'WEAK';
+type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
 
 export interface BtcCorrelationResult {
   isAllowed: boolean;
@@ -199,7 +199,7 @@ export const getBtcTrendInfo = async (btcKlines: Kline[]): Promise<BtcTrendInfo>
   };
 };
 
-export type Ema21Direction = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+type Ema21Direction = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 
 export interface Ema21TrendResult {
   direction: Ema21Direction;
@@ -264,7 +264,7 @@ export const checkEma21Alignment = async (
   };
 };
 
-export interface BtcTrendHistoryPoint {
+interface BtcTrendHistoryPoint {
   timestamp: number;
   price: number;
   ema21: number;

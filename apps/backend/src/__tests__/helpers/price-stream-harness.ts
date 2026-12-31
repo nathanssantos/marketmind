@@ -5,13 +5,13 @@ import { positionMonitorService } from '../../services/position-monitor';
 
 export type SdkStreamMarket = Parameters<typeof getWsKeyForProductGroup>[0];
 
-export interface StreamTick {
+interface StreamTick {
   symbol: string;
   from: SdkStreamMarket;
   price: number;
 }
 
-export interface StreamRequest {
+interface StreamRequest {
   connection: string;
   method: 'SUBSCRIBE' | 'UNSUBSCRIBE';
   params: string[];

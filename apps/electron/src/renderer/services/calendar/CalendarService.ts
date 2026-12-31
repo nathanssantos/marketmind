@@ -142,6 +142,3 @@ export const getCalendarService = (): CalendarService => {
   return calendarServiceInstance;
 };
 
-export const resetCalendarService = (): void => {
-  calendarServiceInstance = null;
-};

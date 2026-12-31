@@ -64,7 +64,7 @@ const mapToRecord = (map: Map<number, number>): Record<string, number> => {
   return rec;
 };
 
-export class LiquidityHeatmapAggregator {
+class LiquidityHeatmapAggregator {
   private symbols = new Map<string, SymbolState>();
   private allowedSymbols = new Set<string>();
   private depthService: BinanceDepthStreamService | null = null;

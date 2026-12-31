@@ -316,4 +316,3 @@ export const getOpportunityScoringService = (): OpportunityScoringService => {
   return opportunityScoringService;
 };
 
-export default OpportunityScoringService;

@@ -1,21 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
 
-export const useContainerWidth = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [hasWidth, setHasWidth] = useState(false);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      setHasWidth(width > 10);
-    });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-
-  return { ref, hasWidth };
-};
 
 export const POPULAR_FUNDING_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT'];
 

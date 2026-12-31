@@ -1,6 +1,6 @@
 import { callProcedure } from './trpc.js';
 
-export type AuditStatus = 'success' | 'failure' | 'denied' | 'rate_limited';
+type AuditStatus = 'success' | 'failure' | 'denied' | 'rate_limited';
 
 /**
  * Hard-gate every write tool calls before touching the exchange. The

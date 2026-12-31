@@ -142,14 +142,3 @@ export class ResourceChaos {
   }
 }
 
-export const createChaosMiddleware = (chaos: ChaosMonkey) => {
-  return async (
-    _req: unknown,
-    _res: unknown,
-    next: () => Promise<void>
-  ): Promise<void> => {
-    await chaos.maybeInjectLatency();
-    chaos.maybeThrowError('Simulated service failure');
-    await next();
-  };
-};

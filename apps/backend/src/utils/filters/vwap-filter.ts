@@ -1,5 +1,5 @@
 import { latestIndicators } from '../../services/pine/latest-indicators';
-import type { Kline, PositionSide, PriceVsVwap, VwapFilterResult } from '@marketmind/types';
+import type { Kline, PositionSide, VwapFilterResult } from '@marketmind/types';
 
 const MIN_KLINES_REQUIRED = 5;
 
@@ -7,7 +7,7 @@ export const VWAP_FILTER = {
   MIN_KLINES_REQUIRED,
 } as const;
 
-export type { PriceVsVwap, VwapFilterResult };
+export type {  VwapFilterResult };
 
 export const checkVwapCondition = async (
   klines: Kline[],

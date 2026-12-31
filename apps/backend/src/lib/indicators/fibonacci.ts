@@ -1,13 +1,8 @@
 import type { Kline, PositionSide, TimeInterval } from '@marketmind/types';
 import { getKlineHigh, getKlineLow } from '@marketmind/types';
-import { FILTER_THRESHOLDS, INTERVAL_MS, TIME_MS } from '@marketmind/types';
+import { INTERVAL_MS, TIME_MS } from '@marketmind/types';
 import {
-  FIBONACCI_ALL_LEVELS,
-  FIBONACCI_RETRACEMENT_LEVELS,
-  calculateFibonacciRetracement as fibCalcRetracement,
   calculateProjectionLevels,
-  type FibonacciLevelSelectionContext,
-  type FibonacciLevelSelectionResult,
   type SwingPointWithIndex,
   type FibonacciProjectionResult,
 } from '@marketmind/fibonacci';
@@ -36,87 +31,34 @@ export const calculateTimeframeLookback = (interval: TimeInterval): number => {
 };
 
 export {
-  FIBONACCI_ALL_LEVELS,
-  FIBONACCI_RETRACEMENT_LEVELS,
-  FIBONACCI_TARGET_LEVELS,
-  FIBONACCI_PYRAMID_LEVELS,
-  FIBONACCI_LEVEL_TO_NAME,
-  FIBONACCI_PYRAMID_VALUES,
-  FIBONACCI_DEFAULT_COLOR,
-  FIBONACCI_LEVEL_COLORS,
-  formatFibonacciLabel,
-  getLevelColor,
-  getLevelName,
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   calculateFibonacciRetracement,
-  calculateFibonacciExtension,
-  calculateProjectionLevels,
-  type FibonacciLevelData,
-  type FibonacciColors,
-  type FibonacciRetracementLevel,
-  type FibonacciExtensionLevel,
-  type FibonacciPyramidLevel,
-  type FibonacciLevelSelectionContext,
-  type FibonacciLevelSelectionResult,
-  type SwingPointWithIndex,
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   type FibonacciProjectionResult,
 } from '@marketmind/fibonacci';
 
-export const FIBONACCI_LEVELS = FIBONACCI_RETRACEMENT_LEVELS;
-export const FIBONACCI_EXTENSION_LEVELS = FIBONACCI_ALL_LEVELS;
 
-export interface FibonacciLevel {
-  level: number;
-  price: number;
-  label: string;
-}
 
-export interface FibonacciResult {
-  levels: FibonacciLevel[];
-  swingHigh: number;
-  swingLow: number;
-  direction: 'up' | 'down';
-}
 
-export const calculateAutoFibonacci = (
-  klines: Kline[],
-  lookback = 50,
-): FibonacciResult | null => {
-  if (klines.length < lookback) {
-    return null;
-  }
-
-  const recentKlines = klines.slice(-lookback);
-
-  let highestIndex = 0;
-  let lowestIndex = 0;
-  let highestValue = getKlineHigh(recentKlines[0]!);
-  let lowestValue = getKlineLow(recentKlines[0]!);
-
-  for (let i = 1; i < recentKlines.length; i++) {
-    const high = getKlineHigh(recentKlines[i]!);
-    const low = getKlineLow(recentKlines[i]!);
-
-    if (high > highestValue) {
-      highestValue = high;
-      highestIndex = i;
-    }
-
-    if (low < lowestValue) {
-      lowestValue = low;
-      lowestIndex = i;
-    }
-  }
-
-  const direction = highestIndex > lowestIndex ? 'up' : 'down';
-  const levels = fibCalcRetracement(highestValue, lowestValue, direction);
-
-  return {
-    levels,
-    swingHigh: highestValue,
-    swingLow: lowestValue,
-    direction,
-  };
-};
 
 export const calculateFibonacciProjection = (
   klines: Kline[],
@@ -203,17 +145,3 @@ export const calculateFibonacciProjection = (
   };
 };
 
-export const selectDynamicFibonacciLevel = (
-  context: FibonacciLevelSelectionContext
-): FibonacciLevelSelectionResult => {
-  const { adx, atrPercent, volumeRatio } = context;
-
-  const hasVolumeConfirmation = volumeRatio !== undefined && volumeRatio > FILTER_THRESHOLDS.VOLUME_SPIKE_MULTIPLIER;
-  const hasVeryHighVolatility = atrPercent > FILTER_THRESHOLDS.VERY_HIGH_VOLATILITY_ATR;
-
-  if (adx >= FILTER_THRESHOLDS.ADX_VERY_STRONG && (hasVolumeConfirmation || hasVeryHighVolatility)) {
-    return { level: 2.618, reason: 'very_strong_trend_confirmed' };
-  }
-
-  return { level: 2, reason: 'default_optimized' };
-};

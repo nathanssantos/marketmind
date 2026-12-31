@@ -5,7 +5,7 @@ import { getDefaultConnectionManager } from './connection-manager';
 import type { IBSymbolSearchResult } from './types';
 import { logger, serializeError } from '../../services/logger';
 
-export interface SymbolSearchOptions {
+interface SymbolSearchOptions {
   secType?: SecType;
   maxResults?: number;
   includeDerivatives?: boolean;
@@ -17,7 +17,7 @@ const DEFAULT_OPTIONS: Required<SymbolSearchOptions> = {
   includeDerivatives: false,
 };
 
-export class IBSymbolSearch {
+class IBSymbolSearch {
   private connectionManager: IBConnectionManager;
   private cache = new Map<string, { results: IBSymbolSearchResult[]; timestamp: number }>();
   private readonly cacheTtlMs = 300_000;

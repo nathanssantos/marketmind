@@ -59,7 +59,7 @@ export interface EmptyLegsOutcome {
 
 const undecidedOrdersReported = new Set<string>();
 
-export const hasOrderOnLeg = (trade: TradeExecution, field: ProtectionOrderField): boolean =>
+const hasOrderOnLeg = (trade: TradeExecution, field: ProtectionOrderField): boolean =>
   !!(trade[`${field}AlgoId`] ?? trade[`${field}OrderId`]);
 
 const isLeftAlone = ({ createTime }: FuturesAlgoOrder): boolean =>

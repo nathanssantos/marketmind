@@ -81,38 +81,6 @@ export function generateTrendingKlines(
   return klines;
 }
 
-export function generateRangingKlines(
-  count: number,
-  basePrice: number = 50000,
-  rangePercent: number = 0.05,
-  interval: string = '1h'
-): Kline[] {
-  const klines: Kline[] = [];
-  const intervalMs = getIntervalMs(interval);
-  let currentTime = new Date('2024-01-01T00:00:00Z').getTime();
-
-  const rangeTop = basePrice * (1 + rangePercent / 2);
-  const rangeBottom = basePrice * (1 - rangePercent / 2);
-
-  for (let i = 0; i < count; i++) {
-    const progress = (i % 20) / 20;
-    const targetPrice = rangeBottom + (rangeTop - rangeBottom) * Math.sin(progress * Math.PI * 2);
-    const noise = (Math.random() - 0.5) * basePrice * 0.01;
-
-    const open = basePrice;
-    const close = targetPrice + noise;
-    const high = Math.max(open, close) * (1 + Math.random() * 0.005);
-    const low = Math.min(open, close) * (1 - Math.random() * 0.005);
-    const volume = 100 + Math.random() * 1000;
-
-    klines.push(createKline(currentTime, intervalMs, open, high, low, close, volume));
-
-    basePrice = close;
-    currentTime += intervalMs;
-  }
-
-  return klines;
-}
 
 function getIntervalMs(interval: string): number {
   const value = parseInt(interval);

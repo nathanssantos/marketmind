@@ -1,6 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  CLIENT_TO_SERVER_EVENTS,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from '@marketmind/types';
@@ -264,4 +263,3 @@ class SocketBus {
 
 export const socketBus = new SocketBus();
 
-export const SOCKET_EVENTS = CLIENT_TO_SERVER_EVENTS;

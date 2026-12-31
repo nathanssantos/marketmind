@@ -8,7 +8,7 @@ const SOCKET_CONNECT_PACKET = '40';
 const SOCKET_EVENT_PACKET = '42';
 const LOOPBACK_HOST = '127.0.0.1';
 
-export interface ReceivedSocketEvent {
+interface ReceivedSocketEvent {
   event: string;
   payload: unknown;
 }

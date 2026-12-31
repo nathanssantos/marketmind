@@ -2,7 +2,7 @@ import type { MarketType } from '@marketmind/types';
 import { create } from 'zustand';
 import { usePatternStore } from './patternStore';
 
-export const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
+const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
 
 export const isFuturesFlowAvailable = (marketType: MarketType | undefined): boolean => marketType === 'FUTURES';
 

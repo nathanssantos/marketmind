@@ -1,6 +1,5 @@
 import { Badge, CollapsibleSection, Input, LoadingSpinner, Switch } from '@renderer/components/ui';
 import { Box, Flex, SimpleGrid, Stack, Text } from '@chakra-ui/react';
-import type { StrategyDefinition } from '@marketmind/types';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
@@ -33,8 +32,8 @@ export const SetupToggleSection = memo(() => {
 
   const setupList = useMemo<SetupOption[]>(() => {
     return (strategies ?? [])
-      .filter((strategy: StrategyDefinition) => strategy.enabled)
-      .map((strategy: StrategyDefinition) => ({
+      .filter((strategy) => strategy.enabled)
+      .map((strategy) => ({
         value: strategy.id,
         title: strategy.name,
         testedTimeframes: strategy.testedTimeframes,

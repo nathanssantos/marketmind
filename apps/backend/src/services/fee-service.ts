@@ -78,7 +78,7 @@ interface FuturesAccountInfo {
   hasBnbDiscount: boolean;
 }
 
-export const fetchFuturesFeesWithAccountInfo = async (wallet: Wallet): Promise<FuturesAccountInfo> => {
+const fetchFuturesFeesWithAccountInfo = async (wallet: Wallet): Promise<FuturesAccountInfo> => {
   const defaultResult: FuturesAccountInfo = {
     fees: { ...BINANCE_FEES.FUTURES.VIP_0 },
     vipLevel: 0,
@@ -215,18 +215,4 @@ export const calculateTradeFees = (
   };
 };
 
-export const FeeService = {
-  getDefaultFees,
-  getCachedFees,
-  setCachedFees,
-  clearFeeCache,
-  fetchSpotFees,
-  fetchFuturesFees,
-  fetchFuturesFeesWithAccountInfo,
-  fetchAllFees,
-  getEffectiveFee,
-  getBacktestFee,
-  calculateTradeFees,
-};
 
-export default FeeService;

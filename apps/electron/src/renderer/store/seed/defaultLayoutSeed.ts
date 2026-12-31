@@ -14,7 +14,7 @@ import type { IndicatorParamValue } from '@marketmind/trading-core';
  *
  * To regenerate: run scripts/dump-default-layout-seed.ts.
  */
-export interface SeedIndicatorBinding {
+interface SeedIndicatorBinding {
   /** UserIndicator label — resolved to id at activation time. */
   label: string;
   catalogType: string;

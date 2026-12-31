@@ -31,7 +31,7 @@ const NOTHING_PLACED: SidePlacement = { mode: null, percent: null, price: null, 
 const endOf = (entry: EntryLifetime): number =>
   entry.status === 'open' || !entry.closedAt ? Infinity : entry.closedAt.getTime();
 
-export const placementStillHolds = (setAt: Date, entries: EntryLifetime[]): boolean => {
+const placementStillHolds = (setAt: Date, entries: EntryLifetime[]): boolean => {
   const placedAt = setAt.getTime();
   const inOrder = [...entries].sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime());
   const openWhenPlaced = inOrder.filter((entry) => entry.openedAt.getTime() <= placedAt && endOf(entry) >= placedAt);

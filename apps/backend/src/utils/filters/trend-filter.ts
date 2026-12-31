@@ -7,7 +7,7 @@ export const TREND_FILTER = {
   EMA_PERIOD: DEFAULT_EMA_PERIOD,
 } as const;
 
-export interface TrendDetectionResult {
+interface TrendDetectionResult {
   direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
   isClearTrend: boolean;
   strength: number;

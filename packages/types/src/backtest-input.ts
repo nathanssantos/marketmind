@@ -13,7 +13,7 @@ const FIBONACCI_TARGET_LEVEL_VALUES = [
   '4.236',
 ] as const;
 
-export const fibonacciTargetLevelSchema = z.enum(FIBONACCI_TARGET_LEVEL_VALUES);
+const fibonacciTargetLevelSchema = z.enum(FIBONACCI_TARGET_LEVEL_VALUES);
 
 const directionalVolumeConfigSchema = z.object({
   breakoutMultiplier: z.number().optional(),
@@ -180,7 +180,6 @@ export const multiWatcherBacktestInputSchema = simpleBacktestInputSchema
     useSharedExposure: z.boolean().optional(),
   });
 
-export type MultiWatcherBacktestInput = z.infer<typeof multiWatcherBacktestInputSchema>;
 
 export const DEFAULT_ENABLED_SETUP_IDS = [
   '7day-momentum-crypto',
@@ -189,7 +188,6 @@ export const DEFAULT_ENABLED_SETUP_IDS = [
   'momentum-breakout-2025',
 ] as const;
 
-export type DefaultEnabledSetupId = (typeof DEFAULT_ENABLED_SETUP_IDS)[number];
 
 export const getDefaultBacktestInput = (): SimpleBacktestInput => ({
   symbol: 'BTCUSDT',

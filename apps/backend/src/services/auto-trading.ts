@@ -23,12 +23,12 @@ import {
 } from './binance-order-executor';
 import { createStopLossOrder as createSLOrder, createTakeProfitOrder as createTPOrder } from './protection-orders';
 
-export interface AlgoOrderResult {
+interface AlgoOrderResult {
   algoId: string;
   isAlgoOrder: true;
 }
 
-export interface RegularOrderResult {
+interface RegularOrderResult {
   orderId: string;
   isAlgoOrder: false;
 }

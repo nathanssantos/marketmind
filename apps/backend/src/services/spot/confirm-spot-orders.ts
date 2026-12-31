@@ -14,7 +14,7 @@ import { SENT_ORDER_CAN_STILL_ARRIVE_MS } from './unconfirmed-order-times';
 
 const LINKS = ['entryOrderId', 'stopLossOrderId', 'takeProfitOrderId'] as const;
 
-export const LAST_ORDER_NOT_CONFIRMED_YET = 'Binance has not confirmed the last order of this symbol yet. Try again in a few seconds.';
+const LAST_ORDER_NOT_CONFIRMED_YET = 'Binance has not confirmed the last order of this symbol yet. Try again in a few seconds.';
 
 const giveOrderIdToTrades = async (tx: Transaction, { walletId, orderId: clientOrderId }: Order, orderId: string): Promise<TradeExecution[]> => {
   const linked: TradeExecution[] = [];

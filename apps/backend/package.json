@@ -16,18 +16,10 @@
     "timescaledb"
   ],
   "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "type": "module",
   "private": true,
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./types": {
-      "types": "./dist/index.export.d.ts",
-      "default": "./dist/index.export.js"
-    }
+    ".": "./dist/index.js"
   },
   "scripts": {
     "predev": "bash scripts/ensure-database.sh",

@@ -18,7 +18,7 @@ const DEFAULT_STATE: WindowState = {
   isFullScreen: false,
 };
 
-export class WindowStateManager {
+class WindowStateManager {
   private store: Store;
   private state: WindowState | null = null;
   private window: BrowserWindow | null = null;

@@ -82,7 +82,7 @@ export interface FuturesAccount {
   positions: FuturesPosition[];
 }
 
-export interface FuturesAccountAsset {
+interface FuturesAccountAsset {
   asset: string;
   walletBalance: string;
   unrealizedProfit: string;
@@ -129,44 +129,10 @@ export interface FuturesLeverage {
   symbol: string;
 }
 
-export interface FuturesMarginTypeResponse {
-  code: number;
-  msg: string;
-}
 
-export interface FundingRateInfo {
-  symbol: string;
-  fundingRate: string;
-  fundingTime: number;
-  markPrice?: string;
-}
 
-export interface FuturesTradeConfig {
-  marketType: MarketType;
-  leverage: number;
-  marginType: MarginType;
-  reduceOnly?: boolean;
-}
 
-export interface FuturesBacktestConfig {
-  marketType: 'FUTURES';
-  leverage: number;
-  marginType: MarginType;
-  simulateFundingRates: boolean;
-  simulateLiquidation: boolean;
-  makerFeePercent?: number;
-  takerFeePercent?: number;
-}
 
-export interface FuturesBacktestTrade {
-  fundingPayments?: number;
-  totalFunding?: number;
-  liquidationFee?: number;
-  liquidationPrice?: number;
-  leverage?: number;
-  marginType?: MarginType;
-  isLiquidated?: boolean;
-}
 
 export const FUTURES_DEFAULTS = {
   LEVERAGE: 1,
@@ -190,13 +156,13 @@ export interface MaintenanceMarginBracket {
  * fallback when live brackets are unavailable (paper wallets, pre-trade
  * estimates before the symbol's brackets are fetched).
  */
-export const DEFAULT_MAINTENANCE_MARGIN_BRACKETS: MaintenanceMarginBracket[] = [
+const DEFAULT_MAINTENANCE_MARGIN_BRACKETS: MaintenanceMarginBracket[] = [
   { notionalFloor: 0, notionalCap: 50_000, maintMarginRatio: 0.004, cum: 0 },
   { notionalFloor: 50_000, notionalCap: 250_000, maintMarginRatio: 0.005, cum: 50 },
   { notionalFloor: 250_000, notionalCap: 1_000_000, maintMarginRatio: 0.01, cum: 1_300 },
 ];
 
-export const selectMaintenanceMarginBracket = (
+const selectMaintenanceMarginBracket = (
   notional: number,
   brackets: MaintenanceMarginBracket[] = DEFAULT_MAINTENANCE_MARGIN_BRACKETS
 ): MaintenanceMarginBracket => {

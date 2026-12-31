@@ -67,7 +67,7 @@ export interface CorruptedKline {
   reason: string;
 }
 
-export interface OHLCMismatch {
+interface OHLCMismatch {
   field: 'open' | 'high' | 'low' | 'close' | 'volume';
   dbValue: number;
   apiValue: number;

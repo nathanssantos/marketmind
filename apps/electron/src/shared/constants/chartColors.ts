@@ -1,4 +1,4 @@
-export const SIGNAL_COLORS = {
+const SIGNAL_COLORS = {
   BULLISH: '#26a69a',
   BEARISH: '#ef5350',
   PRIMARY: '#2196f3',
@@ -164,12 +164,6 @@ export const INDICATOR_COLORS = {
   ORDERBOOK_ASK: 'rgba(239, 83, 80, 1)',
 } as const;
 
-export const KLINE_COLORS = {
-  BULLISH: SIGNAL_COLORS.BULLISH,
-  BEARISH: SIGNAL_COLORS.BEARISH,
-  WICK_BULLISH: SIGNAL_COLORS.BULLISH,
-  WICK_BEARISH: SIGNAL_COLORS.BEARISH,
-} as const;
 
 export const PANEL_COLORS = {
   BACKGROUND: 'transparent',
@@ -179,10 +173,6 @@ export const PANEL_COLORS = {
   SCALE_LABEL_TEXT: 'rgba(128, 128, 128, 0.6)',
 } as const;
 
-export const GRID_COLORS = {
-  LINE: 'rgba(128, 128, 128, 0.2)',
-  TEXT: SIGNAL_COLORS.ZONE_LINE,
-} as const;
 
 export const ORDER_LINE_COLORS = {
   PROFIT_AREA: 'rgba(34, 197, 94, 0.08)',

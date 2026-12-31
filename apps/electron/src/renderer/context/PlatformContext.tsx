@@ -22,6 +22,3 @@ export const usePlatform = (): PlatformAdapter => {
   return context;
 };
 
-export const usePlatformOptional = (): PlatformAdapter | null => {
-  return useContext(PlatformContext);
-};

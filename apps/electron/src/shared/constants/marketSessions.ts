@@ -202,5 +202,3 @@ export const getEnabledSessions = (): MarketSession[] =>
 export const getSessionById = (id: string): MarketSession | undefined =>
   MARKET_SESSIONS.find((session) => session.id === id);
 
-export const getSessionsByCountry = (country: string): MarketSession[] =>
-  MARKET_SESSIONS.filter((session) => session.country === country);

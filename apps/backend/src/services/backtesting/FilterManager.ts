@@ -1,5 +1,5 @@
 import { calculateMaxDailyLoss, cooldownEndsAt, hasReachedDailyLoss, hasReachedMaxPositions, isCoolingDown } from '@marketmind/risk';
-import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
+import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
 import { MAX_INDICATOR_KLINES } from '../pine/latest-indicators';
@@ -65,17 +65,6 @@ export interface FilterStats {
   skippedFvg: number;
 }
 
-export interface FilterContext {
-  setup: TradingSetup;
-  klines: Kline[];
-  entryPrice: number;
-  equity: number;
-  openPositions: { exitTime: number; positionValue: number }[];
-  tradesCount: number;
-  emaTrend?: number[];
-  strategyOnlyWithTrend?: boolean;
-  configExplicitlyDisablesTrend?: boolean;
-}
 
 export class FilterManager {
   private config: FilterConfig;

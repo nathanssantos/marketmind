@@ -18,7 +18,7 @@ const DIRECTION_OF_SIGNAL: Readonly<Record<number, SetupDirection>> = { 1: 'LONG
 
 export type RawPlots = Record<string, { data: PinePlotEntry[] } | PinePlotEntry[]>;
 
-export interface PlotThresholds {
+interface PlotThresholds {
   minConfidence: number;
   minRiskReward: number;
 }

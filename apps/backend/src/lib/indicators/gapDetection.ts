@@ -1,7 +1,7 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
 
-export interface Gap {
+interface Gap {
   index: number;
   type: 'up' | 'down';
   gapHigh: number;

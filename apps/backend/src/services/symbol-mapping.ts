@@ -122,7 +122,7 @@ const getAvailableSymbolsSet = async (marketType: MarketType): Promise<Set<strin
   return availableSymbolsCache.symbols;
 };
 
-export const mapCoinGeckoToBinance = (coingeckoId: string): string | null => {
+const mapCoinGeckoToBinance = (coingeckoId: string): string | null => {
   const mapped = COINGECKO_TO_BINANCE[coingeckoId.toLowerCase()];
   if (mapped) return mapped;
 
@@ -130,18 +130,18 @@ export const mapCoinGeckoToBinance = (coingeckoId: string): string | null => {
   return normalized;
 };
 
-export const mapCoinGeckoSymbolToBinance = (symbol: string): string => {
+const mapCoinGeckoSymbolToBinance = (symbol: string): string => {
   return `${symbol.toUpperCase()  }USDT`;
 };
 
-export interface MappedSymbol {
+interface MappedSymbol {
   coingeckoId: string;
   coingeckoSymbol: string;
   binanceSymbol: string;
   isAvailable: boolean;
 }
 
-export const mapAndValidateSymbols = async (
+const mapAndValidateSymbols = async (
   coins: { id: string; symbol: string }[],
   marketType: MarketType
 ): Promise<MappedSymbol[]> => {
@@ -174,6 +174,3 @@ export const getValidBinanceSymbols = async (
   return mapped.filter((m) => m.isAvailable).map((m) => m.binanceSymbol);
 };
 
-export const clearSymbolCache = (): void => {
-  availableSymbolsCache = null;
-};

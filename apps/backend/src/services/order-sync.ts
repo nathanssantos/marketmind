@@ -35,7 +35,7 @@ import { cancelProtectionOrder } from './protection-orders';
 import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
 import { isSideHeld } from './user-stream/symbol-held';
 import { getWebSocketService } from './websocket';
-export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
+export type {   FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
 import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
 
 export class OrderSyncService {

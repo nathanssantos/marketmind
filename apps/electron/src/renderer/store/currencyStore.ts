@@ -86,9 +86,4 @@ export const useCurrencyAutoRefresh = () => {
 
 export const convertUsdtToBrl = (usdt: number, rate: number): number => usdt * rate;
 
-export const convertCurrency = (value: number, rate: number): number => value * rate;
 
-export const getRate = (from: string, to: string): number | undefined => {
-  if (from === to) return 1;
-  return useCurrencyStore.getState().rates[makePairKey(from, to)];
-};

@@ -34,7 +34,7 @@ const PERCENT = 100;
 const DEFAULT_FVG_PROXIMITY_PERCENT = 0.5;
 const LAST_CANDLE_MS = 1;
 
-export interface FilterParam {
+interface FilterParam {
   key: string;
   default: number | boolean | string;
   parseFromDb?: boolean;
@@ -388,14 +388,6 @@ export const FILTER_REGISTRY: FilterDef[] = [
 export const createFilterStatsInit = (): Record<string, number> =>
   Object.fromEntries(FILTER_REGISTRY.map(f => [f.statsKey, 0]));
 
-export const createDisabledFilterConfig = (): Record<string, unknown> => {
-  const config: Record<string, unknown> = {};
-  for (const f of FILTER_REGISTRY) {
-    config[f.enableKey] = false;
-    for (const p of f.params) config[p.key] = p.default;
-  }
-  return config;
-};
 
 export const buildFilterConfigFromDb = (
   dbConfig: Record<string, unknown>,

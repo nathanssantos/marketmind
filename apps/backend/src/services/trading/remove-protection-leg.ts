@@ -15,8 +15,8 @@ import { withWriteLock } from '../write-op-mutex';
 
 const MAX_TRIES = 3;
 
-export const EXECUTION_NOT_FOUND = 'Execution not found';
-export const EXECUTION_NOT_OPEN = 'Execution is not open or pending';
+const EXECUTION_NOT_FOUND = 'Execution not found';
+const EXECUTION_NOT_OPEN = 'Execution is not open or pending';
 export const ENTRY_JOINED_THE_POSITION = 'The entry filled before this could be removed. Check the open position.';
 export const LEG_KEEPS_MOVING = 'It was changed again while it was being removed. Nothing was removed. Try again.';
 

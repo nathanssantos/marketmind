@@ -8,7 +8,7 @@ import { logger } from './logger';
 
 export type IndicatorType = 'ADX' | 'ALTCOIN_SEASON' | 'ORDER_BOOK_IMBALANCE';
 
-export interface IndicatorDataPoint {
+interface IndicatorDataPoint {
   value: number;
   timestamp: number;
   metadata?: Record<string, unknown>;

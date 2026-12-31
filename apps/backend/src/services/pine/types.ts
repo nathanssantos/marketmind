@@ -1,4 +1,4 @@
-import type { Kline, SetupDirection, TradingSetup } from '@marketmind/types';
+import type { Kline, TradingSetup } from '@marketmind/types';
 
 export interface PineStrategyMetadata {
   id: string;
@@ -27,7 +27,7 @@ export interface PineStrategyMetadata {
   testedTimeframes: string[];
 }
 
-export interface PineParameterMeta {
+interface PineParameterMeta {
   default: number;
   min?: number;
   max?: number;
@@ -35,7 +35,7 @@ export interface PineParameterMeta {
   description?: string;
 }
 
-export interface PineStrategyFilters {
+interface PineStrategyFilters {
   minConfidence?: number;
   minRiskReward?: number;
   strategyType?: string;
@@ -43,7 +43,7 @@ export interface PineStrategyFilters {
   volumeType?: string;
 }
 
-export interface PineRecommendedTimeframes {
+interface PineRecommendedTimeframes {
   primary?: string;
   secondary?: string[];
   avoid?: string[];
@@ -65,14 +65,6 @@ export interface PineStrategy {
   filePath: string;
 }
 
-export interface PineSignal {
-  index: number;
-  direction: SetupDirection;
-  entryPrice: number;
-  stopLoss: number | null;
-  takeProfit: number | null;
-  confidence: number;
-}
 
 export interface PinePlotEntry {
   title: string;

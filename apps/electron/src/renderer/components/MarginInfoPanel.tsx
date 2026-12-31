@@ -173,30 +173,3 @@ export const createMockMarginRequirements = (): MarginRequirements => ({
   availableMargin: 65000,
 });
 
-export const calculateMarginImpact = (
-  requirements: MarginRequirements,
-  orderValue: number
-): MarginImpact => {
-  const initialRequired = orderValue * REG_T_INITIAL_MARGIN;
-  const maintenanceRequired = orderValue * REG_T_MAINTENANCE_MARGIN;
-  const newMarginUsed = requirements.marginUsed + initialRequired;
-  const newBuyingPower = requirements.buyingPower - orderValue;
-
-  const isSafe = newBuyingPower >= 0 && newMarginUsed <= requirements.equity * 0.85;
-
-  let warningMessage: string | undefined;
-  if (newBuyingPower < 0) {
-    warningMessage = 'Insufficient buying power for this order';
-  } else if (newMarginUsed > requirements.equity * 0.85) {
-    warningMessage = 'Order would bring margin utilization above safe threshold';
-  }
-
-  return {
-    initialRequired,
-    maintenanceRequired,
-    newBuyingPower,
-    newMarginUsed,
-    isSafe,
-    warningMessage,
-  };
-};

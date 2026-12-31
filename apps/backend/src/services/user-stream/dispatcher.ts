@@ -1,6 +1,6 @@
 import { logger } from '../logger';
 
-export type EventHandler<T = unknown> = (walletId: string, event: T) => void | Promise<void>;
+type EventHandler<T = unknown> = (walletId: string, event: T) => void | Promise<void>;
 
 export type EventHandlerMap<EventName extends string = string> = Partial<Record<EventName, EventHandler>>;
 

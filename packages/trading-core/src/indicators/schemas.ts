@@ -19,13 +19,13 @@ export const CONDITION_TIERS = ['required', 'preferred'] as const;
 
 export const CONDITION_SIDES = ['LONG', 'SHORT', 'BOTH'] as const;
 
-export const conditionOpSchema = z.enum(CONDITION_OPS);
+const conditionOpSchema = z.enum(CONDITION_OPS);
 
-export const conditionTierSchema = z.enum(CONDITION_TIERS);
+const conditionTierSchema = z.enum(CONDITION_TIERS);
 
-export const conditionSideSchema = z.enum(CONDITION_SIDES);
+const conditionSideSchema = z.enum(CONDITION_SIDES);
 
-export const conditionThresholdSchema = z.union([
+const conditionThresholdSchema = z.union([
   z.number(),
   z.tuple([z.number(), z.number()]),
 ]);

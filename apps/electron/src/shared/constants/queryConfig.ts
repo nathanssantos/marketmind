@@ -25,4 +25,3 @@ export const QUERY_CONFIG = {
   BACKUP_POLLING_INTERVAL: 30000,
 } as const;
 
-export type QueryConfigType = typeof QUERY_CONFIG;

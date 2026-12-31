@@ -1,4 +1,4 @@
-export interface FloorPivotLevels {
+interface FloorPivotLevels {
   pivot: number;
   r1: number;
   r2: number;
@@ -10,14 +10,14 @@ export interface FloorPivotLevels {
 
 export type FloorPivotType = 'standard' | 'fibonacci' | 'woodie' | 'camarilla' | 'demark';
 
-export interface FloorPivotInput {
+interface FloorPivotInput {
   high: number;
   low: number;
   close: number;
   open?: number;
 }
 
-export const calculateStandardPivots = (input: FloorPivotInput): FloorPivotLevels => {
+const calculateStandardPivots = (input: FloorPivotInput): FloorPivotLevels => {
   const { high, low, close } = input;
   const pivot = (high + low + close) / 3;
   const range = high - low;
@@ -33,7 +33,7 @@ export const calculateStandardPivots = (input: FloorPivotInput): FloorPivotLevel
   };
 };
 
-export const calculateFibonacciPivots = (input: FloorPivotInput): FloorPivotLevels => {
+const calculateFibonacciPivots = (input: FloorPivotInput): FloorPivotLevels => {
   const { high, low, close } = input;
   const pivot = (high + low + close) / 3;
   const range = high - low;
@@ -49,7 +49,7 @@ export const calculateFibonacciPivots = (input: FloorPivotInput): FloorPivotLeve
   };
 };
 
-export const calculateWoodiePivots = (input: FloorPivotInput): FloorPivotLevels => {
+const calculateWoodiePivots = (input: FloorPivotInput): FloorPivotLevels => {
   const { high, low, close } = input;
   const pivot = (high + low + 2 * close) / 4;
   const range = high - low;
@@ -65,7 +65,7 @@ export const calculateWoodiePivots = (input: FloorPivotInput): FloorPivotLevels 
   };
 };
 
-export const calculateCamarillaPivots = (input: FloorPivotInput): FloorPivotLevels => {
+const calculateCamarillaPivots = (input: FloorPivotInput): FloorPivotLevels => {
   const { high, low, close } = input;
   const pivot = (high + low + close) / 3;
   const range = high - low;
@@ -81,7 +81,7 @@ export const calculateCamarillaPivots = (input: FloorPivotInput): FloorPivotLeve
   };
 };
 
-export const calculateDemarkPivots = (input: FloorPivotInput): FloorPivotLevels => {
+const calculateDemarkPivots = (input: FloorPivotInput): FloorPivotLevels => {
   const { high, low, close, open = close } = input;
 
   let x: number;
@@ -106,7 +106,7 @@ export const calculateDemarkPivots = (input: FloorPivotInput): FloorPivotLevels 
   };
 };
 
-export const calculateFloorPivots = (
+const calculateFloorPivots = (
   input: FloorPivotInput,
   type: FloorPivotType = 'standard'
 ): FloorPivotLevels => {

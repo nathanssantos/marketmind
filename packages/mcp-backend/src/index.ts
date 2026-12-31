@@ -83,14 +83,6 @@ const tools: Tool[] = [
   },
 ];
 
-interface QueryArgs {
-  where?: Record<string, string | number | boolean | null>;
-  since?: string;
-  sinceColumn?: string;
-  limit?: number;
-  orderBy?: string;
-}
-
 const ok = (data: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
 });

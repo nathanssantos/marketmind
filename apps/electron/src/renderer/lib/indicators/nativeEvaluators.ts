@@ -6,7 +6,7 @@ import type {
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { NATIVE_SERIES_EVALUATORS } from '@marketmind/trading-core';
 
-export type NativeEvaluatorOutput = Record<string, (number | null)[]>;
+type NativeEvaluatorOutput = Record<string, (number | null)[]>;
 
 export interface NativeEvaluatorContext {
   marketEvents?: MarketEvent[];
@@ -22,7 +22,7 @@ export type NativeEvaluator = (
 
 const renderOnly: NativeEvaluator = (klines) => ({ rendered: new Array(klines.length).fill(null) });
 
-export const NATIVE_EVALUATORS: Record<string, NativeEvaluator> = {
+const NATIVE_EVALUATORS: Record<string, NativeEvaluator> = {
   ...NATIVE_SERIES_EVALUATORS,
 
   volumeProfile: renderOnly,
@@ -36,8 +36,6 @@ export const NATIVE_EVALUATORS: Record<string, NativeEvaluator> = {
   liquidityLevels: renderOnly,
 };
 
-export const hasNativeEvaluator = (scriptId: string): boolean =>
-  Object.prototype.hasOwnProperty.call(NATIVE_EVALUATORS, scriptId);
 
 export const getNativeEvaluator = (scriptId: string): NativeEvaluator | undefined =>
   NATIVE_EVALUATORS[scriptId];

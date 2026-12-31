@@ -62,42 +62,7 @@ export const calculateEMA = (klines: Kline[], period: number): (number | null)[]
   return result;
 };
 
-export interface MovingAverageData {
-  period: number;
-  type: 'SMA' | 'EMA';
-  values: (number | null)[];
-  color: string;
-}
 
-export interface MAConfig {
-  period: number;
-  type: 'SMA' | 'EMA';
-  color: string;
-  enabled: boolean;
-}
 
-export interface MAResult {
-  period: number;
-  type: 'SMA' | 'EMA';
-  color: string;
-  values: (number | null)[];
-}
 
-export const calculateMovingAverage = (
-  klines: Kline[],
-  period: number,
-  type: 'SMA' | 'EMA',
-): (number | null)[] => {
-  return type === 'SMA' ? calculateSMA(klines, period) : calculateEMA(klines, period);
-};
 
-export const calculateMovingAverages = (klines: Kline[], configs: MAConfig[]): MAResult[] => {
-  return configs
-    .filter((config) => config.enabled)
-    .map((config) => ({
-      period: config.period,
-      type: config.type,
-      color: config.color,
-      values: config.type === 'SMA' ? calculateSMA(klines, config.period) : calculateEMA(klines, config.period),
-    }));
-};

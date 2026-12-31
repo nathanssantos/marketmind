@@ -51,8 +51,8 @@ const TYPE_SENT: Record<string, SpotOrderType> = {
 };
 
 
-export const NOTHING_TO_SELL = 'There is no open position of this symbol to sell. Coins bought outside the app are not sold here.';
-export const COINS_HELD_BY_PROTECTION = 'The stop and the target hold these coins on Binance. Move the target to the price you want, or remove both before you place this order.';
+const NOTHING_TO_SELL = 'There is no open position of this symbol to sell. Coins bought outside the app are not sold here.';
+const COINS_HELD_BY_PROTECTION = 'The stop and the target hold these coins on Binance. Move the target to the price you want, or remove both before you place this order.';
 
 export const refuseBelowTheMinimum = ({ symbol, quantity, price }: { symbol: string; quantity: number; price: number }, { minNotional }: SpotSymbolRules): void => {
   const notional = quantity * price;

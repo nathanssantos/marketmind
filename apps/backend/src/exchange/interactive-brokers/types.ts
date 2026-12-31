@@ -1,5 +1,4 @@
-import type { Contract, Order, OrderState, Bar, SecType } from '@stoqey/ib';
-import type { Kline } from '@marketmind/types';
+import type { SecType } from '@stoqey/ib';
 import type { IB_ORDER_TYPES, IB_ORDER_ACTIONS, IB_TIME_IN_FORCE } from './constants';
 
 export interface IBConnectionConfig {
@@ -18,9 +17,9 @@ export interface IBConnectionState {
   serverVersion?: number;
 }
 
-export type IBOrderType = (typeof IB_ORDER_TYPES)[keyof typeof IB_ORDER_TYPES];
-export type IBOrderAction = (typeof IB_ORDER_ACTIONS)[keyof typeof IB_ORDER_ACTIONS];
-export type IBTimeInForce = (typeof IB_TIME_IN_FORCE)[keyof typeof IB_TIME_IN_FORCE];
+type IBOrderType = (typeof IB_ORDER_TYPES)[keyof typeof IB_ORDER_TYPES];
+type IBOrderAction = (typeof IB_ORDER_ACTIONS)[keyof typeof IB_ORDER_ACTIONS];
+type IBTimeInForce = (typeof IB_TIME_IN_FORCE)[keyof typeof IB_TIME_IN_FORCE];
 
 export interface IBStockContract {
   symbol: string;
@@ -49,46 +48,8 @@ export interface IBOrderParams {
   transmit?: boolean;
 }
 
-export interface IBOrderResult {
-  orderId: number;
-  clientId: number;
-  permId: number;
-  contract: Contract;
-  order: Order;
-  orderState: OrderState;
-  status: string;
-  filled: number;
-  remaining: number;
-  avgFillPrice: number;
-  lastFillPrice: number;
-  whyHeld?: string;
-}
 
-export interface IBExecution {
-  execId: string;
-  time: string;
-  acctNumber: string;
-  exchange: string;
-  side: string;
-  shares: number;
-  price: number;
-  permId: number;
-  clientId: number;
-  orderId: number;
-  liquidation: number;
-  cumQty: number;
-  avgPrice: number;
-}
 
-export interface IBPosition {
-  account: string;
-  contract: Contract;
-  position: number;
-  avgCost: number;
-  marketValue?: number;
-  unrealizedPnL?: number;
-  realizedPnL?: number;
-}
 
 export interface IBAccountSummary {
   netLiquidation: number;
@@ -109,30 +70,7 @@ export interface IBAccountSummary {
   fullExcessLiquidity: number;
 }
 
-export interface IBMarginImpact {
-  initMarginBefore: number;
-  maintMarginBefore: number;
-  equityWithLoanBefore: number;
-  initMarginChange: number;
-  maintMarginChange: number;
-  initMarginAfter: number;
-  maintMarginAfter: number;
-  equityWithLoanAfter: number;
-  commission: number;
-  minCommission: number;
-  maxCommission: number;
-}
 
-export interface IBBar extends Partial<Bar> {
-  time: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  wap: number;
-  barCount: number;
-}
 
 export type ShortDifficulty = 'easy' | 'hard' | 'unavailable';
 
@@ -145,7 +83,7 @@ export interface ShortabilityInfo {
   rebateRate?: number;
 }
 
-export type GapType =
+type GapType =
   | 'OVERNIGHT'
   | 'WEEKEND'
   | 'HOLIDAY'
@@ -174,21 +112,7 @@ export interface MarginValidationResult {
   canTrade: boolean;
 }
 
-export interface BackfillChunk {
-  symbol: string;
-  interval: string;
-  endDateTime: Date;
-  duration: string;
-}
 
-export interface BackfillResult {
-  symbol: string;
-  interval: string;
-  klines: Kline[];
-  totalRequests: number;
-  durationMs: number;
-  avgRequestTime?: number;
-}
 
 export interface MarketSession {
   name: string;
@@ -204,39 +128,8 @@ export interface MarketCalendar {
   earlyCloses: Map<string, string>;
 }
 
-export type IBEventType =
-  | 'connected'
-  | 'disconnected'
-  | 'error'
-  | 'orderStatus'
-  | 'openOrder'
-  | 'execDetails'
-  | 'position'
-  | 'accountSummary'
-  | 'historicalData'
-  | 'tickPrice'
-  | 'tickSize'
-  | 'tickGeneric';
 
-export type IBEventHandler<T = unknown> = (data: T) => void;
 
-export interface IBContractDetails {
-  contract: Contract;
-  marketName: string;
-  minTick: number;
-  orderTypes: string;
-  validExchanges: string;
-  priceMagnifier: number;
-  underConId: number;
-  longName: string;
-  contractMonth: string;
-  industry: string;
-  category: string;
-  subcategory: string;
-  timeZoneId: string;
-  tradingHours: string;
-  liquidHours: string;
-}
 
 export interface IBSymbolSearchResult {
   conId: number;
@@ -248,12 +141,6 @@ export interface IBSymbolSearchResult {
   description?: string;
 }
 
-export interface IBTickData {
-  tickerId: number;
-  field: number;
-  value: number;
-  attribs?: { canAutoExecute: boolean; pastLimit: boolean; preOpen: boolean };
-}
 
 export interface IBPriceData {
   symbol: string;

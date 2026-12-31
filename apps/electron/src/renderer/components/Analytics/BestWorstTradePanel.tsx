@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatWalletCurrencyWithSign, UTC_DAY_FORMAT } from '@renderer/utils/currencyFormatter';
 
-export interface BestWorstTradeRow {
+interface BestWorstTradeRow {
   id: string;
   symbol: string;
   side: string;
@@ -78,7 +78,7 @@ const TradeCard = ({
   );
 };
 
-export const BestWorstTradePanel = memo(({ best, worst, currency }: BestWorstTradePanelProps) => {
+const BestWorstTradePanel = memo(({ best, worst, currency }: BestWorstTradePanelProps) => {
   const { t } = useTranslation();
   if (!best && !worst) return null;
   return (

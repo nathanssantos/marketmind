@@ -61,9 +61,3 @@ export const BTC_KLINE_QUERY = {
   LIMIT: 100,
 } as const;
 
-export type IndicatorCacheConfig = typeof INDICATOR_CACHE;
-export type AltcoinSeasonConfig = typeof ALTCOIN_SEASON;
-export type OrderBookConfig = typeof ORDER_BOOK;
-export type AdxTrendConfig = typeof ADX_TREND;
-export type IndicatorHistoryConfig = typeof INDICATOR_HISTORY;
-export type RotationFiltersConfig = typeof ROTATION_FILTERS;

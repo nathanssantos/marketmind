@@ -1,60 +1,24 @@
-import type { CreateTradingProfileInput, ProfileConfigOverrides, StrategyDefinition, TradingProfile, UpdateTradingProfileInput } from '@marketmind/types';
+import type { CreateTradingProfileInput, ProfileConfigOverrides, TradingProfile, UpdateTradingProfileInput } from '@marketmind/types';
 import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
 import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useStrategyList } from './useSetupDetection';
 
 export interface AvailableSetup {
   id: string;
-  group: string;
   testedTimeframes: string[] | undefined;
 }
-
-export interface SetupGroup {
-  id: string;
-  name: string;
-}
-
-const GROUP_NAMES: Record<string, string> = {
-  'larry-williams': 'Larry Williams 9',
-  'qullamaggie': 'Qullamaggie',
-  'breakout': 'Breakout',
-  'momentum': 'Momentum',
-  'trend': 'Trend Following',
-  'reversal': 'Reversal',
-  'pattern': 'Pattern',
-  'other': 'Other',
-};
-
-const formatGroupName = (groupId: string): string => {
-  return GROUP_NAMES[groupId] ?? groupId.charAt(0).toUpperCase() + groupId.slice(1).replace(/-/g, ' ');
-};
 
 export const useAvailableSetups = () => {
   const { data: strategies, isLoading } = useStrategyList({ excludeStatuses: ['deprecated'] });
 
   const setups = useMemo<AvailableSetup[]>(() => {
     return (strategies ?? [])
-      .filter((s: StrategyDefinition) => s.enabled)
-      .map((s: StrategyDefinition) => ({ id: s.id, group: s.group ?? 'other', testedTimeframes: s.testedTimeframes }));
+      .filter((strategy) => strategy.enabled)
+      .map(({ id, testedTimeframes }) => ({ id, testedTimeframes }));
   }, [strategies]);
 
-  const groups = useMemo<SetupGroup[]>(() => {
-    const uniqueGroups = [...new Set(setups.map((s) => s.group))];
-    const groupOrder = ['larry-williams', 'qullamaggie', 'breakout', 'momentum', 'trend', 'reversal', 'pattern', 'other'];
-    return uniqueGroups
-      .sort((a, b) => {
-        const aIndex = groupOrder.indexOf(a);
-        const bIndex = groupOrder.indexOf(b);
-        if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
-        if (aIndex === -1) return 1;
-        if (bIndex === -1) return -1;
-        return aIndex - bIndex;
-      })
-      .map((g) => ({ id: g, name: formatGroupName(g) }));
-  }, [setups]);
-
-  return { setups, groups, isLoading };
+  return { setups, isLoading };
 };
 
 export interface ProfileEditorState {
@@ -107,35 +71,11 @@ export const getInitialState = (profile: TradingProfile | null): ProfileEditorSt
   };
 };
 
-export const isOverrideActive = (state: ProfileEditorState, key: string): boolean => {
-  return state.configOverrides[key] !== undefined;
-};
 
 export const toggleSetup = (currentSetups: string[], setupId: string): string[] => {
   return currentSetups.includes(setupId)
     ? currentSetups.filter((id) => id !== setupId)
     : [...currentSetups, setupId];
-};
-
-export const toggleGroup = (currentSetups: string[], groupId: string, availableSetups: AvailableSetup[]): string[] => {
-  const groupSetups: string[] = availableSetups.filter((s) => s.group === groupId).map((s) => s.id);
-  const allEnabled = groupSetups.every((id) => currentSetups.includes(id));
-
-  if (allEnabled) {
-    return currentSetups.filter((id) => !groupSetups.includes(id));
-  }
-  return [...new Set([...currentSetups, ...groupSetups])];
-};
-
-export const getGroupStats = (enabledSetups: string[], groupId: string, availableSetups: AvailableSetup[]) => {
-  const groupSetups = availableSetups.filter((s) => s.group === groupId);
-  const enabledCount = groupSetups.filter((s) => enabledSetups.includes(s.id)).length;
-  return {
-    total: groupSetups.length,
-    enabled: enabledCount,
-    allEnabled: enabledCount === groupSetups.length,
-    noneEnabled: enabledCount === 0,
-  };
 };
 
 export const canSubmitProfile = (state: ProfileEditorState, isSubmitting: boolean): boolean => {
@@ -172,85 +112,4 @@ export const buildUpdateInput = (state: ProfileEditorState): UpdateTradingProfil
   };
 };
 
-export const countOverridesInKeys = (state: ProfileEditorState, keys: string[]): number => {
-  return keys.filter((key) => state.configOverrides[key] !== undefined).length;
-};
 
-export const useProfileEditor = (profile: TradingProfile | null, isOpen: boolean) => {
-  const [state, setState] = useState<ProfileEditorState>(() => getInitialState(profile));
-  const { setups, groups, isLoading: isLoadingSetups } = useAvailableSetups();
-
-  useEffect(() => {
-    setState(getInitialState(profile));
-  }, [profile, isOpen]);
-
-  const setName = useCallback((name: string) => setState((s) => ({ ...s, name })), []);
-  const setDescription = useCallback((description: string) => setState((s) => ({ ...s, description })), []);
-  const setIsDefault = useCallback((isDefault: boolean) => setState((s) => ({ ...s, isDefault })), []);
-  const setMaxPositionSize = useCallback((maxPositionSize: number | undefined) => setState((s) => ({ ...s, maxPositionSize })), []);
-  const setMaxConcurrentPositions = useCallback((maxConcurrentPositions: number | undefined) => setState((s) => ({ ...s, maxConcurrentPositions })), []);
-
-  const setOverridePositionSize = useCallback((overridePositionSize: boolean) => {
-    setState((s) => ({
-      ...s,
-      overridePositionSize,
-      maxPositionSize: overridePositionSize ? s.maxPositionSize : undefined,
-    }));
-  }, []);
-
-  const setOverrideConcurrentPositions = useCallback((overrideConcurrentPositions: boolean) => {
-    setState((s) => ({
-      ...s,
-      overrideConcurrentPositions,
-      maxConcurrentPositions: overrideConcurrentPositions ? s.maxConcurrentPositions : undefined,
-    }));
-  }, []);
-
-  const setOverride = useCallback((key: string, value: unknown) => {
-    setState((s) => ({ ...s, configOverrides: { ...s.configOverrides, [key]: value } }));
-  }, []);
-
-  const clearOverride = useCallback((key: string) => {
-    setState((s) => {
-      const next = { ...s.configOverrides };
-      delete next[key];
-      return { ...s, configOverrides: next };
-    });
-  }, []);
-
-  const handleToggleSetup = useCallback((setupId: string) => {
-    setState((s) => ({ ...s, enabledSetupTypes: toggleSetup(s.enabledSetupTypes, setupId) }));
-  }, []);
-
-  const handleToggleGroup = useCallback((groupId: string) => {
-    setState((s) => ({ ...s, enabledSetupTypes: toggleGroup(s.enabledSetupTypes, groupId, setups) }));
-  }, [setups]);
-
-  const groupsWithStats = useMemo(
-    () => groups.map((group) => ({
-      ...group,
-      setups: setups.filter((s) => s.group === group.id),
-      stats: getGroupStats(state.enabledSetupTypes, group.id, setups),
-    })),
-    [state.enabledSetupTypes, groups, setups]
-  );
-
-  return {
-    state,
-    setName,
-    setDescription,
-    setIsDefault,
-    setMaxPositionSize,
-    setMaxConcurrentPositions,
-    setOverridePositionSize,
-    setOverrideConcurrentPositions,
-    setOverride,
-    clearOverride,
-    handleToggleSetup,
-    handleToggleGroup,
-    groupsWithStats,
-    isEditing: profile !== null,
-    isLoadingSetups,
-    totalSetups: setups.length,
-  };
-};

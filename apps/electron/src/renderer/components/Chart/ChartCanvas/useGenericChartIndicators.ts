@@ -10,7 +10,7 @@ import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-export type IndicatorOutputSeries = (number | null)[];
+type IndicatorOutputSeries = (number | null)[];
 export type IndicatorOutputs = Record<string, IndicatorOutputSeries>;
 
 export interface UseGenericChartIndicatorsResult {

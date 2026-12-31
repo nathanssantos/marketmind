@@ -1,6 +1,6 @@
 import type { CONDITION_OPS, CONDITION_SIDES, CONDITION_TIERS } from './schemas';
 
-export type ParamType = 'number' | 'integer' | 'select' | 'color' | 'boolean';
+type ParamType = 'number' | 'integer' | 'select' | 'color' | 'boolean';
 
 export type RenderKind =
   | 'overlay-line'
@@ -27,7 +27,7 @@ export type IndicatorCategory =
 
 export type IndicatorParamValue = number | string | boolean;
 
-export interface ParamOption {
+interface ParamOption {
   value: string | number;
   labelKey: string;
 }
@@ -44,12 +44,12 @@ export interface ParamSchema {
   cosmetic?: boolean;
 }
 
-export interface OutputSpec {
+interface OutputSpec {
   key: string;
   labelKey: string;
 }
 
-export interface IndicatorRenderSpec {
+interface IndicatorRenderSpec {
   kind: RenderKind;
   paneId?: string;
   rendererId?: string;
@@ -57,7 +57,7 @@ export interface IndicatorRenderSpec {
 
 export type ConditionThreshold = number | [number, number];
 
-export interface IndicatorEvaluatorSpec {
+interface IndicatorEvaluatorSpec {
   service: 'pine' | 'native';
   scriptId: string;
   outputKey?: string;

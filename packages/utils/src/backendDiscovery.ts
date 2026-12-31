@@ -1,15 +1,15 @@
 export const BACKEND_HEALTH_SERVICE = 'marketmind-backend';
 export const BACKEND_DEFAULT_PORT = 3001;
-export const BACKEND_PORT_RANGE_SIZE = 21;
-export const BACKEND_PROBE_TIMEOUT_MS = 1_000;
-export const BACKEND_DISCOVERY_POLL_INTERVAL_MS = 250;
+const BACKEND_PORT_RANGE_SIZE = 21;
+const BACKEND_PROBE_TIMEOUT_MS = 1_000;
+const BACKEND_DISCOVERY_POLL_INTERVAL_MS = 250;
 
 export const backendPortCandidates = (firstPort: number = BACKEND_DEFAULT_PORT): number[] =>
   Array.from({ length: BACKEND_PORT_RANGE_SIZE }, (_, offset) => firstPort + offset);
 
 export const localBackendUrl = (port: number): string => `http://localhost:${String(port)}`;
 
-export const isMarketMindBackend = async (port: number, fetchImpl: typeof fetch = fetch): Promise<boolean> => {
+const isMarketMindBackend = async (port: number, fetchImpl: typeof fetch = fetch): Promise<boolean> => {
   try {
     const response = await fetchImpl(`${localBackendUrl(port)}/health`, { signal: AbortSignal.timeout(BACKEND_PROBE_TIMEOUT_MS) });
     if (!response.ok) return false;

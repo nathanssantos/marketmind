@@ -31,7 +31,6 @@ export type AutomaticExitReason = Extract<ExitReason, 'STOP_LOSS' | 'TAKE_PROFIT
 
 const processingExits = new Set<string>();
 
-export const isProcessingExit = (executionId: string): boolean => processingExits.has(executionId);
 
 const hasOwnOrderTriggered = ({ marketType, exitReason }: TradeExecution): boolean =>
   marketType === 'FUTURES' && (exitReason === 'STOP_LOSS' || exitReason === 'TAKE_PROFIT');

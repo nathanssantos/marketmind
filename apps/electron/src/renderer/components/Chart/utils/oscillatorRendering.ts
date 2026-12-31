@@ -13,16 +13,6 @@ interface ZoneLevelConfig {
   y: number;
 }
 
-export const applyPanelClip = ({
-  ctx,
-  panelY,
-  panelHeight,
-  chartWidth,
-}: OscillatorPanelConfig): void => {
-  ctx.beginPath();
-  ctx.rect(0, panelY, chartWidth, panelHeight);
-  ctx.clip();
-};
 
 export const drawPanelBackground = ({
   ctx,
@@ -34,7 +24,7 @@ export const drawPanelBackground = ({
   ctx.fillRect(0, panelY, chartWidth, panelHeight);
 };
 
-export const drawZoneFill = ({
+const drawZoneFill = ({
   ctx,
   chartWidth,
   topY,
@@ -148,7 +138,7 @@ export interface VisibleRange {
   hasData: boolean;
 }
 
-export const calculateVisibleRange = (
+const calculateVisibleRange = (
   data: (number | null | undefined)[],
   startIndex: number,
   endIndex: number,

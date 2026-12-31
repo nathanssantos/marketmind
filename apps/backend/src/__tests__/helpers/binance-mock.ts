@@ -1,71 +1,10 @@
 import type { PositionSide } from '@marketmind/types';
-import { vi } from 'vitest';
 
-export interface BinanceFuturesMock {
-  newOrder: ReturnType<typeof vi.fn>;
-  cancelOrder: ReturnType<typeof vi.fn>;
-  getAllOpenOrders: ReturnType<typeof vi.fn>;
-  getPositions: ReturnType<typeof vi.fn>;
-  getBalance: ReturnType<typeof vi.fn>;
-  setLeverage: ReturnType<typeof vi.fn>;
-  setMarginType: ReturnType<typeof vi.fn>;
-  getAccountInformation: ReturnType<typeof vi.fn>;
-}
 
-export const createBinanceFuturesMock = (): BinanceFuturesMock => ({
-  newOrder: vi.fn().mockResolvedValue({ orderId: 123456789, status: 'NEW' }),
-  cancelOrder: vi.fn().mockResolvedValue({ orderId: 123456789, status: 'CANCELED' }),
-  getAllOpenOrders: vi.fn().mockResolvedValue([]),
-  getPositions: vi.fn().mockResolvedValue([]),
-  getBalance: vi.fn().mockResolvedValue([{ asset: 'USDT', balance: '10000', availableBalance: '10000' }]),
-  setLeverage: vi.fn().mockResolvedValue({ leverage: 10, symbol: 'BTCUSDT' }),
-  setMarginType: vi.fn().mockResolvedValue({ code: 200, msg: 'success' }),
-  getAccountInformation: vi.fn().mockResolvedValue({
-    totalWalletBalance: '10000',
-    availableBalance: '10000',
-    positions: [],
-  }),
-});
 
-export interface BinanceSpotMock {
-  newOrder: ReturnType<typeof vi.fn>;
-  cancelOrder: ReturnType<typeof vi.fn>;
-  getAllOpenOrders: ReturnType<typeof vi.fn>;
-  getAccountInfo: ReturnType<typeof vi.fn>;
-}
 
-export const createBinanceSpotMock = (): BinanceSpotMock => ({
-  newOrder: vi.fn().mockResolvedValue({ orderId: 123456789, status: 'NEW' }),
-  cancelOrder: vi.fn().mockResolvedValue({ orderId: 123456789, status: 'CANCELED' }),
-  getAllOpenOrders: vi.fn().mockResolvedValue([]),
-  getAccountInfo: vi.fn().mockResolvedValue({
-    balances: [{ asset: 'USDT', free: '10000', locked: '0' }],
-  }),
-});
 
-export interface MockWebSocketClient {
-  on: ReturnType<typeof vi.fn>;
-  subscribeUsdFuturesUserDataStream: ReturnType<typeof vi.fn>;
-  closeAll: ReturnType<typeof vi.fn>;
-  emit: (event: string, data: unknown) => void;
-}
 
-export const createWebSocketClientMock = (): MockWebSocketClient => {
-  const handlers: Record<string, ((data: unknown) => void)[]> = {};
-
-  return {
-    on: vi.fn((event: string, handler: (data: unknown) => void) => {
-      if (!handlers[event]) handlers[event] = [];
-      handlers[event].push(handler);
-    }),
-    subscribeUsdFuturesUserDataStream: vi.fn().mockResolvedValue(undefined),
-    closeAll: vi.fn(),
-    emit: (event: string, data: unknown) => {
-      const eventHandlers = handlers[event] || [];
-      eventHandlers.forEach(handler => handler(data));
-    },
-  };
-};
 
 export const createFuturesOrderUpdateEvent = (options: {
   symbol?: string;
@@ -203,31 +142,6 @@ export const createFuturesConfigUpdateEvent = (options: {
   } : {}),
 });
 
-export const createMockPosition = (options: {
-  symbol?: string;
-  positionAmt?: string;
-  entryPrice?: string;
-  markPrice?: string;
-  unrealizedPnL?: string;
-  liquidationPrice?: string;
-  leverage?: string;
-  marginType?: 'ISOLATED' | 'CROSS';
-  isolatedWallet?: string;
-  notional?: string;
-  positionSide?: PositionSide | 'BOTH';
-}) => ({
-  symbol: options.symbol || 'BTCUSDT',
-  positionAmt: options.positionAmt || '0.1',
-  entryPrice: options.entryPrice || '50000',
-  markPrice: options.markPrice || '51000',
-  unRealizedProfit: options.unrealizedPnL || '100',
-  liquidationPrice: options.liquidationPrice || '45000',
-  leverage: options.leverage || '10',
-  marginType: options.marginType || 'ISOLATED',
-  isolatedWallet: options.isolatedWallet || '500',
-  notional: options.notional || '5100',
-  positionSide: options.positionSide || 'BOTH',
-});
 
 export const createFuturesAlgoUpdateEvent = (options: {
   symbol?: string;

@@ -5,12 +5,7 @@ import { db } from '../db';
 import type { AutoTradingConfig, TradeExecution } from '../db/schema';
 import { tradeExecutions } from '../db/schema';
 import { serializeError } from '../utils/errors';
-import {
-    prioritizePyramidCandidates as prioritizeCandidatesByAdx,
-    type DynamicPyramidEvaluation,
-    type PyramidCandidate,
-} from './dynamic-pyramid-evaluator';
-import type { FiboLevel, FiboPyramidEvaluation } from './fibonacci-pyramid-evaluator';
+import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 
@@ -406,8 +401,8 @@ export class PyramidingService {
 
 export const pyramidingService = new PyramidingService();
 
-export { prioritizeCandidatesByAdx as prioritizePyramidCandidates };
-export type { DynamicPyramidEvaluation, FiboPyramidEvaluation, PyramidCandidate };
+;
+;
 export {
   calculateWeightedAvgPrice,
   calculateTotalExposure,

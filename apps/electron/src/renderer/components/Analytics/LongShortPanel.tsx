@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatWalletCurrencyWithSign } from '@renderer/utils/currencyFormatter';
 
-export interface DirectionStats {
+interface DirectionStats {
   trades: number;
   winRate: number;
   netPnL: number;

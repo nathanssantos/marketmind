@@ -328,55 +328,6 @@ export const drawPercentBadge = (
   return { width: badgeWidth, height: percentHeight };
 };
 
-export const drawSlTpButtons = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  hasStopLoss: boolean,
-  hasTakeProfit: boolean,
-): { slButton: { x: number; y: number } | null; tpButton: { x: number; y: number } | null; totalWidth: number } => {
-  let currentX = x;
-  let slButton: { x: number; y: number } | null = null;
-  let tpButton: { x: number; y: number } | null = null;
-
-  ctx.save();
-  ctx.font = `${SLTP_BUTTON.FONT_SIZE}px monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  if (!hasStopLoss) {
-    const btnY = y - SLTP_BUTTON.HEIGHT / 2;
-    ctx.fillStyle = SLTP_BUTTON.SL_BG;
-    ctx.strokeStyle = SLTP_BUTTON.SL_BORDER;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(currentX, btnY, SLTP_BUTTON.WIDTH, SLTP_BUTTON.HEIGHT, SLTP_BUTTON.BORDER_RADIUS);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = SLTP_BUTTON.TEXT_COLOR;
-    ctx.fillText('SL', currentX + SLTP_BUTTON.WIDTH / 2, y + ORDER_LINE_LAYOUT.TEXT_BASELINE_OFFSET);
-    slButton = { x: currentX, y: btnY };
-    currentX += SLTP_BUTTON.WIDTH + SLTP_BUTTON.GAP;
-  }
-
-  if (!hasTakeProfit) {
-    const btnY = y - SLTP_BUTTON.HEIGHT / 2;
-    ctx.fillStyle = SLTP_BUTTON.TP_BG;
-    ctx.strokeStyle = SLTP_BUTTON.TP_BORDER;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(currentX, btnY, SLTP_BUTTON.WIDTH, SLTP_BUTTON.HEIGHT, SLTP_BUTTON.BORDER_RADIUS);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = SLTP_BUTTON.TEXT_COLOR;
-    ctx.fillText('TP', currentX + SLTP_BUTTON.WIDTH / 2, y + ORDER_LINE_LAYOUT.TEXT_BASELINE_OFFSET);
-    tpButton = { x: currentX, y: btnY };
-    currentX += SLTP_BUTTON.WIDTH;
-  }
-
-  ctx.restore();
-  return { slButton, tpButton, totalWidth: currentX - x };
-};
 
 export const drawFlashLine = (
   ctx: CanvasRenderingContext2D,

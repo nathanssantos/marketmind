@@ -128,4 +128,3 @@ export const MM = {
   },
 } as const;
 
-export type MMTokens = typeof MM;

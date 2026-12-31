@@ -1,10 +1,9 @@
-import type { QueryObserverOptions } from '@tanstack/react-query';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
-export const QUERY_STALE_TIMES = {
+const QUERY_STALE_TIMES = {
   REAL_TIME: 30 * SECOND,
   SHORT: 1 * MINUTE,
   MEDIUM: 5 * MINUTE,
@@ -13,7 +12,7 @@ export const QUERY_STALE_TIMES = {
   STATIC: 1 * HOUR,
 } as const;
 
-export const QUERY_GC_TIMES = {
+const QUERY_GC_TIMES = {
   SHORT: 1 * MINUTE,
   MEDIUM: 5 * MINUTE,
   LONG: 30 * MINUTE,
@@ -136,55 +135,5 @@ export const QUERY_CONFIGS: Record<QueryConfigKey, QueryConfigOptions> = {
   },
 } as const;
 
-export const getQueryConfig = (key: QueryConfigKey): QueryConfigOptions =>
-  QUERY_CONFIGS[key] ?? QUERY_CONFIGS.default;
 
-export const createQueryOptions = <T>(
-  key: QueryConfigKey,
-  additionalOptions?: Partial<QueryObserverOptions<T>>
-): Partial<QueryObserverOptions<T>> => ({
-  ...getQueryConfig(key),
-  ...additionalOptions,
-});
 
-export const getQueryKeyPrefix = (queryKey: unknown[]): QueryConfigKey => {
-  if (!Array.isArray(queryKey) || queryKey.length === 0) return 'default';
-
-  const firstPart = queryKey[0];
-  if (typeof firstPart !== 'string' && !Array.isArray(firstPart)) return 'default';
-
-  const key = Array.isArray(firstPart) ? firstPart[0] : firstPart;
-
-  const keyMap: Record<string, QueryConfigKey> = {
-    kline: 'klines',
-    'kline.list': 'klines',
-    'kline.latest': 'klinesLatest',
-    'kline.count': 'klines',
-    wallet: 'wallets',
-    'wallet.list': 'wallets',
-    'wallet.getById': 'wallets',
-    tradingProfiles: 'tradingProfiles',
-    'tradingProfiles.list': 'tradingProfiles',
-    autoTrading: 'autoTradingConfig',
-    'autoTrading.getConfig': 'autoTradingConfig',
-    tradeExecution: 'tradeExecutions',
-    'tradeExecution.list': 'tradeExecutions',
-    position: 'positions',
-    'position.list': 'positions',
-    order: 'orders',
-    'order.list': 'orders',
-    price: 'priceCache',
-    'price.get': 'priceCache',
-    setupDetection: 'setupDetections',
-    'setupDetection.list': 'setupDetections',
-    analytics: 'analytics',
-    exchange: 'exchangeInfo',
-    'exchange.info': 'exchangeInfo',
-  };
-
-  if (typeof key === 'string' && key in keyMap) {
-    return keyMap[key]!;
-  }
-
-  return 'default';
-};

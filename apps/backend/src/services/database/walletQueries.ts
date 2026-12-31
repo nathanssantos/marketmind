@@ -123,6 +123,3 @@ export const assertWalletIsActive = ({ isActive }: Pick<WalletRecord, 'isActive'
   if (!isActive) throw badRequest('Wallet is inactive');
 };
 
-export const getWallet = walletQueries.getByIdAndUser.bind(walletQueries);
-export const findWallet = walletQueries.findByIdAndUser.bind(walletQueries);
-export const listUserWallets = walletQueries.listByUser.bind(walletQueries);

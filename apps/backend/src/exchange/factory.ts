@@ -13,7 +13,7 @@ const DEFAULT_EXCHANGE_ID: ExchangeId = 'BINANCE';
 exchangeRegistry.register(new BinanceExchangeProvider());
 exchangeRegistry.register(new IBExchangeProvider());
 
-export function getExchangeCredentials(wallet: Wallet): ExchangeCredentials {
+function getExchangeCredentials(wallet: Wallet): ExchangeCredentials {
   const walletType = getWalletType(wallet);
   if (walletType === 'paper') throw new Error('Paper wallets cannot execute real exchange orders');
 
@@ -24,7 +24,7 @@ export function getExchangeCredentials(wallet: Wallet): ExchangeCredentials {
   };
 }
 
-export function getExchangeId(wallet: Wallet): ExchangeId {
+function getExchangeId(wallet: Wallet): ExchangeId {
   return (wallet.exchange as ExchangeId) ?? DEFAULT_EXCHANGE_ID;
 }
 

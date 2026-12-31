@@ -1,1 +1,1 @@
-export { calculateSMA, calculateEMA, calculateMovingAverage } from '@marketmind/trading-core';
+export { calculateSMA,   } from '@marketmind/trading-core';

@@ -131,7 +131,3 @@ export const getDailyCandles = async (
   return result;
 };
 
-export const clearDailyCandleCache = (): void => {
-  cacheSpot.clear();
-  cacheFutures.clear();
-};

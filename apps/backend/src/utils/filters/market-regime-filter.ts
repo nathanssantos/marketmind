@@ -18,9 +18,9 @@ export const MARKET_REGIME_FILTER = {
   MIN_KLINES_REQUIRED,
 } as const;
 
-export type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
+type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
 export type StrategyType = SetupStrategyType;
-export type VolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
+type VolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
 
 export interface MarketRegimeResult {
   isAllowed: boolean;

@@ -22,7 +22,6 @@ import { calculateIntradayVWAP, calculateWeeklyVWAP } from './vwap';
 
 export * from './ao';
 export * from './aroon';
-export * from './atr';
 export * from './choppiness';
 export * from './candleColumns';
 export * from './cmf';
@@ -42,7 +41,7 @@ export * from './ultimateOscillator';
 export * from './vortex';
 export * from './vwap';
 
-export type NativeEvaluatorOutput = Record<string, (number | null)[]>;
+type NativeEvaluatorOutput = Record<string, (number | null)[]>;
 
 export type NativeEvaluator = (
   klines: Kline[],
@@ -198,8 +197,6 @@ export const NATIVE_SERIES_EVALUATORS: Record<string, NativeEvaluator> = {
   },
 };
 
-export const hasNativeSeriesEvaluator = (scriptId: string): boolean =>
-  Object.prototype.hasOwnProperty.call(NATIVE_SERIES_EVALUATORS, scriptId);
 
 export const getNativeSeriesEvaluator = (scriptId: string): NativeEvaluator | undefined =>
   NATIVE_SERIES_EVALUATORS[scriptId];

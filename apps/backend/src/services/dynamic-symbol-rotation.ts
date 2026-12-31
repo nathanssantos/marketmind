@@ -49,7 +49,6 @@ export interface RotationConfig {
   directionMode?: 'auto' | 'long_only' | 'short_only';
 }
 
-export type OrderBookPressure = 'BUYING' | 'SELLING' | 'NEUTRAL';
 
 export interface RotationResult {
   added: string[];
@@ -493,4 +492,3 @@ export const getDynamicSymbolRotationService = (): DynamicSymbolRotationService 
   return dynamicSymbolRotationService;
 };
 
-export default DynamicSymbolRotationService;

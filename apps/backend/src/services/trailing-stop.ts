@@ -9,7 +9,7 @@ export {
     resolveTrailingStopConfig,
     shouldUpdateStopLoss,
     type TrailingStopInput,
-    type TrailingStopResult,
+    
     type TrailingStopUpdate,
 } from './trailing-stop-config';
 

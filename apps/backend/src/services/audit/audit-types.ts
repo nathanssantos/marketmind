@@ -23,7 +23,7 @@ export const FEES_AUDIT_DAYS = 3;
 export const FEES_RATE_LIMIT_MS = 1500;
 export const PENDING_GRACE_PERIOD_MS = 5 * 60 * 1000;
 
-export type WalletRecord = typeof wallets.$inferSelect;
+type WalletRecord = typeof wallets.$inferSelect;
 export type TradeExecutionRecord = typeof tradeExecutions.$inferSelect;
 
 export interface AuditContext {

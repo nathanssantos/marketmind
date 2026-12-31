@@ -1,4 +1,3 @@
-import type { PositionSide } from '@marketmind/types';
 import { semanticTokenColors } from './semanticTokens';
 
 const resolveTokenValue = (token: unknown, colorMode: 'light' | 'dark'): string => {
@@ -248,7 +247,7 @@ export const getChartColors = (colorMode: 'light' | 'dark', paletteOverride?: { 
   },
 });
 
-export const getTradingColors = (colorMode: 'light' | 'dark') => ({
+const getTradingColors = (colorMode: 'light' | 'dark') => ({
   profit: resolve('trading.profit', colorMode),
   loss: resolve('trading.loss', colorMode),
   neutral: resolve('trading.neutral', colorMode),
@@ -258,19 +257,6 @@ export const getTradingColors = (colorMode: 'light' | 'dark') => ({
   short: resolve('trading.short', colorMode),
 });
 
-export const getCanvasColors = (colorMode: 'light' | 'dark') => ({
-  text: resolve('canvas.text', colorMode),
-  priceTag: {
-    bullish: resolve('canvas.priceTag.bullish', colorMode),
-    bearish: resolve('canvas.priceTag.bearish', colorMode),
-    info: resolve('canvas.priceTag.info', colorMode),
-    neutral: resolve('canvas.priceTag.neutral', colorMode),
-  },
-  overlay: {
-    dark: resolve('overlay.dark', colorMode),
-    light: resolve('overlay.light', colorMode),
-  },
-});
 
 export const getPnLColor = (value: number, colorMode: 'light' | 'dark' = 'dark'): string => {
   const colors = getTradingColors(colorMode);
@@ -279,7 +265,3 @@ export const getPnLColor = (value: number, colorMode: 'light' | 'dark' = 'dark')
   return colors.neutral;
 };
 
-export const getSideColor = (side: PositionSide | 'BUY' | 'SELL', colorMode: 'light' | 'dark' = 'dark'): string => {
-  const colors = getTradingColors(colorMode);
-  return side === 'LONG' || side === 'BUY' ? colors.long : colors.short;
-};

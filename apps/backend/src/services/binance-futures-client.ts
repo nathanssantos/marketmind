@@ -6,7 +6,6 @@ import {
   createBinanceFuturesClientForPrices,
   getWalletType,
   isPaperWallet,
-  type WalletType,
 } from './binance-client';
 import { isBenignMarginTypeError } from './binance-errors';
 import { logger, serializeError } from './logger';
@@ -20,7 +19,7 @@ export {
   createBinanceFuturesClientForPrices,
   getWalletType,
   isPaperWallet,
-  type WalletType,
+  
 };
 
 export async function setLeverage(
@@ -419,11 +418,11 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
   }
 }
 
-export type { FuturesOrderParams } from '../exchange/futures-client';
-export type { FuturesAlgoOrderParams, FuturesAlgoOrder } from '../exchange/futures-client';
+;
+export type {  FuturesAlgoOrder } from '../exchange/futures-client';
 export type { IncomeHistoryRecord } from '../exchange/futures-client';
-export type { AccountTradeRecord } from '../exchange/futures-client';
-export type { AllTradeFeesResult } from '../exchange/futures-client';
+;
+;
 
 export {
     cancelAllFuturesAlgoOrders,

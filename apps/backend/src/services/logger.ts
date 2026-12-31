@@ -89,4 +89,3 @@ const createLogger = (): pino.Logger => {
 
 export const logger = createLogger();
 
-export default logger;

@@ -3,11 +3,6 @@ import { SecType } from '@stoqey/ib';
 import { IB_ORDER_TYPES, IB_ORDER_ACTIONS, IB_TIME_IN_FORCE } from './constants';
 import type { IBOrderParams, IBStockContract } from './types';
 
-export interface TrailingStopConfig {
-  trailingType: 'PERCENT' | 'AMOUNT';
-  trailingValue: number;
-  auxPrice?: number;
-}
 
 export interface CreateTrailingStopParams {
   symbol: string;

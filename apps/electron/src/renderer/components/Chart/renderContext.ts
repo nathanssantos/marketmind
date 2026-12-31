@@ -12,7 +12,7 @@ import type {
   TrailingStopCloseButton,
 } from './orderLineTypes';
 
-export interface PriceTagEntry {
+interface PriceTagEntry {
   priceText: string;
   y: number;
   fillColor: string;

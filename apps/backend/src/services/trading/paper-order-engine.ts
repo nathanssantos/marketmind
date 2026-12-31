@@ -119,7 +119,7 @@ interface IndependentProtectionRequest {
 
 let paperOrderSequence = 0;
 
-export const generatePaperOrderId = (): string => {
+const generatePaperOrderId = (): string => {
   paperOrderSequence = (paperOrderSequence + 1) % PAPER_TRADING.ORDER_ID_SEQUENCE_SIZE;
   return String(Date.now() * PAPER_TRADING.ORDER_ID_SEQUENCE_SIZE + paperOrderSequence);
 };

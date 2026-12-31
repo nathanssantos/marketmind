@@ -14,7 +14,7 @@ import {
 } from 'react-icons/lu';
 
 export type PanelGroup = 'charts' | 'trading' | 'market' | 'autoTrading' | 'orderFlow';
-export type PanelCardinality = 'multi' | 'single';
+type PanelCardinality = 'multi' | 'single';
 
 export interface PanelDef {
   /** PanelKind discriminator from layout types. */
@@ -43,7 +43,7 @@ export interface PanelDef {
   load: () => Promise<{ default: ComponentType<PanelBodyProps> }>;
 }
 
-export interface PanelBodyProps {
+interface PanelBodyProps {
   panelId: string;
 }
 

@@ -9,7 +9,7 @@ import {
   type FilterDef,
 } from './filter-registry';
 
-export type EntryFilterStatus = 'passed' | 'blocked' | 'notApplicable';
+type EntryFilterStatus = 'passed' | 'blocked' | 'notApplicable';
 
 export interface EntryFilterCheck extends Pick<EntryFilterVerdict, 'reason' | 'shownValue' | 'details'> {
   id: string;

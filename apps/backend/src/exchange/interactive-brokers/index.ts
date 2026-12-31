@@ -9,8 +9,6 @@ export * from './kline-stream';
 export * from './price-stream';
 export * from './backfill-service';
 export * from './shortable-checker';
-export * from './margin-calculator';
 export * from './symbol-search';
-export * from './user-stream';
 export * from './trailing-stop-adapter';
 export * from './fee-calculator';

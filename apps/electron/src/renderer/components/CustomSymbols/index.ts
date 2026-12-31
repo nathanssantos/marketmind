@@ -1,1 +1,0 @@
-export { CustomSymbolsTab } from './CustomSymbolsTab';

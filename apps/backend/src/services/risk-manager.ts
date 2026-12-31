@@ -34,7 +34,7 @@ export {
   calculateDrawdownPercent,
   validateOrderSizePure,
   calculateExposureUtilization,
-  calculateDynamicExposure,
+  
 } from '@marketmind/risk';
 
 interface DbPositionLike {
@@ -48,7 +48,7 @@ const mapDbPositionsToNumeric = (positions: DbPositionLike[]) =>
     quantity: parseFloat(p.quantity),
   }));
 
-export interface NewEntry {
+interface NewEntry {
   side: PositionSide;
   entryPrice: number;
   quantity: number;

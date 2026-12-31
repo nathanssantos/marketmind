@@ -8,7 +8,7 @@ import {
   calculateMinSwingSize,
 } from './swingPointHelpers';
 
-export { type MarketStructure, detectMarketStructure, validateSwingWithStructure } from './swingPointStructure';
+export {   validateSwingWithStructure } from './swingPointStructure';
 
 const DEFAULT_SWING_LOOKBACK = 5;
 const DEFAULT_FRACTAL_BARS = 2;
@@ -28,19 +28,9 @@ export interface SwingPointsResult {
   swingPoints: SwingPoint[];
 }
 
-export interface SwingPointConfig {
-  lookback?: number;
-  fractalBarsLeft?: number;
-  fractalBarsRight?: number;
-}
 
-export const SWING_POINT_DEFAULTS = {
-  LOOKBACK: DEFAULT_SWING_LOOKBACK,
-  FRACTAL_BARS_LEFT: DEFAULT_FRACTAL_BARS,
-  FRACTAL_BARS_RIGHT: DEFAULT_FRACTAL_BARS,
-} as const;
 
-export const isFractalHigh = (
+const isFractalHigh = (
   klines: Kline[],
   index: number,
   barsLeft: number = DEFAULT_FRACTAL_BARS,
@@ -66,7 +56,7 @@ export const isFractalHigh = (
   return true;
 };
 
-export const isFractalLow = (
+const isFractalLow = (
   klines: Kline[],
   index: number,
   barsLeft: number = DEFAULT_FRACTAL_BARS,
@@ -92,7 +82,7 @@ export const isFractalLow = (
   return true;
 };
 
-export const findAllFractalHighs = (
+const findAllFractalHighs = (
   klines: Kline[],
   startIndex: number,
   endIndex: number,
@@ -116,7 +106,7 @@ export const findAllFractalHighs = (
   return fractals;
 };
 
-export const findAllFractalLows = (
+const findAllFractalLows = (
   klines: Kline[],
   startIndex: number,
   endIndex: number,
@@ -140,111 +130,11 @@ export const findAllFractalLows = (
   return fractals;
 };
 
-export const findMostRecentSwingHigh = (
-  klines: Kline[],
-  currentIndex: number,
-  lookback: number = DEFAULT_SWING_LOOKBACK,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  const startIndex = Math.max(0, currentIndex - lookback);
-  const endIndex = currentIndex;
 
-  const fractalHighs = findAllFractalHighs(klines, startIndex, endIndex, fractalBars, fractalBars);
 
-  if (fractalHighs.length > 0) {
-    return fractalHighs.sort((a, b) => b.index - a.index)[0]!;
-  }
 
-  return findRecentHigh(klines, endIndex, startIndex);
-};
 
-export const findMostRecentSwingLow = (
-  klines: Kline[],
-  currentIndex: number,
-  lookback: number = DEFAULT_SWING_LOOKBACK,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  const startIndex = Math.max(0, currentIndex - lookback);
-  const endIndex = currentIndex;
 
-  const fractalLows = findAllFractalLows(klines, startIndex, endIndex, fractalBars, fractalBars);
-
-  if (fractalLows.length > 0) {
-    return fractalLows.sort((a, b) => b.index - a.index)[0]!;
-  }
-
-  return findRecentLow(klines, startIndex, endIndex);
-};
-
-export const findHighestSwingHigh = (
-  klines: Kline[],
-  currentIndex: number,
-  lookback: number = DEFAULT_SWING_LOOKBACK,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  const startIndex = Math.max(0, currentIndex - lookback);
-  const endIndex = currentIndex;
-
-  const fractalHighs = findAllFractalHighs(klines, startIndex, endIndex, fractalBars, fractalBars);
-
-  if (fractalHighs.length > 0) {
-    return fractalHighs.sort((a, b) => b.price - a.price)[0]!;
-  }
-
-  return findRecentHigh(klines, startIndex, endIndex);
-};
-
-export const findLowestSwingLow = (
-  klines: Kline[],
-  currentIndex: number,
-  lookback: number = DEFAULT_SWING_LOOKBACK,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  const startIndex = Math.max(0, currentIndex - lookback);
-  const endIndex = currentIndex;
-
-  const fractalLows = findAllFractalLows(klines, startIndex, endIndex, fractalBars, fractalBars);
-
-  if (fractalLows.length > 0) {
-    return fractalLows.sort((a, b) => a.price - b.price)[0]!;
-  }
-
-  return findRecentLow(klines, startIndex, endIndex);
-};
-
-export const findSwingHighAfter = (
-  klines: Kline[],
-  afterIndex: number,
-  endIndex: number,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  if (endIndex - afterIndex < 1) return null;
-
-  const fractalHighs = findAllFractalHighs(klines, afterIndex + 1, endIndex, fractalBars, fractalBars);
-
-  if (fractalHighs.length > 0) {
-    return fractalHighs.sort((a, b) => b.price - a.price)[0]!;
-  }
-
-  return findRecentHigh(klines, afterIndex + 1, endIndex);
-};
-
-export const findSwingLowAfter = (
-  klines: Kline[],
-  afterIndex: number,
-  endIndex: number,
-  fractalBars: number = DEFAULT_FRACTAL_BARS
-): SwingPoint | null => {
-  if (endIndex - afterIndex < 1) return null;
-
-  const fractalLows = findAllFractalLows(klines, afterIndex + 1, endIndex, fractalBars, fractalBars);
-
-  if (fractalLows.length > 0) {
-    return fractalLows.sort((a, b) => a.price - b.price)[0]!;
-  }
-
-  return findRecentLow(klines, afterIndex + 1, endIndex);
-};
 
 export const calculateSwingPoints = (
   klines: Kline[],
@@ -306,21 +196,6 @@ export const calculateSwingPoints = (
   return { swingHighs, swingLows, swingPoints };
 };
 
-export const calculateSwingHighLowLevels = (
-  klines: Kline[],
-  lookback: number = DEFAULT_SWING_LOOKBACK,
-  maxLevels = 10,
-): { resistanceLevels: number[]; supportLevels: number[] } => {
-  const { swingPoints } = calculateSwingPoints(klines, lookback);
-
-  const highPrices = swingPoints.filter((p) => p.type === 'high').map((p) => p.price);
-  const lowPrices = swingPoints.filter((p) => p.type === 'low').map((p) => p.price);
-
-  const resistanceLevels = highPrices.slice(-maxLevels).sort((a, b) => b - a);
-  const supportLevels = lowPrices.slice(-maxLevels).sort((a, b) => a - b);
-
-  return { resistanceLevels, supportLevels };
-};
 
 export const findAdaptiveFractalHigh = (
   klines: Kline[],

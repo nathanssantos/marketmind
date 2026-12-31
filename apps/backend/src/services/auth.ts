@@ -267,12 +267,6 @@ export const getUserAvatar = async (userId: string) => {
   return { data: row.data, mimeType: row.mimeType };
 };
 
-export const setUserAvatarColor = async (userId: string, color: string | null) => {
-  await db
-    .update(users)
-    .set({ avatarColor: color, updatedAt: new Date() })
-    .where(eq(users.id, userId));
-};
 
 export const cleanupExpiredTokensAndSessions = async () => {
   const now = new Date();

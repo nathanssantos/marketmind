@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
-export type PinnedControl =
+type PinnedControl =
   | 'rightMargin'
   | 'volumeHeightRatio'
   | 'klineSpacing'

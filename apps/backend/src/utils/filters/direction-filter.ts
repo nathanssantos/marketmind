@@ -13,7 +13,7 @@ export const DIRECTION_FILTER = {
   SLOPE_THRESHOLD,
 } as const;
 
-export type { DirectionFilterConfig, DirectionFilterResult, MarketDirection };
+export type { DirectionFilterConfig, DirectionFilterResult,  };
 
 const getKlineClose = (kline: Kline | undefined): number => {
   if (!kline) return 0;

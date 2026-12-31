@@ -1,15 +1,15 @@
 import { create } from 'zustand';
 import { usePreferencesStore } from './preferencesStore';
 
-export const TICKET_SIZE_PERCENT_PREF_KEY = 'ticketSizePercent';
-export const DEFAULT_TICKET_SIZE_PERCENT = 10;
+const TICKET_SIZE_PERCENT_PREF_KEY = 'ticketSizePercent';
+const DEFAULT_TICKET_SIZE_PERCENT = 10;
 const MIN_TICKET_SIZE_PERCENT = 0.1;
 const MAX_TICKET_SIZE_PERCENT = 100;
 
 const isValidSizePercent = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= MIN_TICKET_SIZE_PERCENT && value <= MAX_TICKET_SIZE_PERCENT;
 
-export interface TicketPrefill {
+interface TicketPrefill {
   /** 'BUY' for long, 'SELL' for short. */
   side: 'BUY' | 'SELL';
   /** Stop-loss price as a string the ticket can drop straight into its input. */

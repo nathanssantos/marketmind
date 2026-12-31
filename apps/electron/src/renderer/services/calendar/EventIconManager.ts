@@ -159,7 +159,3 @@ export const getEventIconManager = (): EventIconManager => {
   return iconManagerInstance;
 };
 
-export const resetEventIconManager = (): void => {
-  iconManagerInstance?.clearCache();
-  iconManagerInstance = null;
-};

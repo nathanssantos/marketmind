@@ -23,7 +23,7 @@ export interface EntryProtectionRequest {
   protectionMode: ProtectionMode;
 }
 
-export interface EntryProtectionIds {
+interface EntryProtectionIds {
   stopLossAlgoId: string | null;
   stopLossOrderId: string | null;
   stopLossIsAlgo: boolean;

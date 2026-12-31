@@ -2,7 +2,7 @@ import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
 import { badgeRecipe, collapsibleSectionRecipe, filterToggleRecipe } from './recipes';
 import { semanticTokenColors } from './semanticTokens';
 
-export const config = defineConfig({
+const config = defineConfig({
   theme: {
     recipes: {
       badge: badgeRecipe,
