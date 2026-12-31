@@ -1,116 +1,39 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, PositionSide } from '@marketmind/types';
+import { getKlineClose, getKlineOpen, type FilterResults, type Kline, type PositionSide } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 
-const DEFAULT_EMA_PERIOD = 21;
+export type TrendFilterResult = NonNullable<FilterResults['trend']>;
 
 export const TREND_FILTER = {
-  EMA_PERIOD: DEFAULT_EMA_PERIOD,
+  EMA_PERIOD: 21,
 } as const;
 
-interface TrendDetectionResult {
-  direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  isClearTrend: boolean;
-  strength: number;
-  method: string;
-  details: {
-    price: number;
-    ema?: { value: number; period: number; pricePosition: 'above' | 'below' | 'crossing' };
-  };
-}
-
-export interface TrendFilterResult {
-  isAllowed: boolean;
-  ema21: number | null;
-  price: number | null;
-  isBullish: boolean;
-  isBearish: boolean;
-  reason: string;
-  trendResult?: TrendDetectionResult;
-}
+const withoutData = (missing: string, price: number | null): TrendFilterResult => ({
+  isAllowed: false,
+  ema21: null,
+  price,
+  isBullish: false,
+  isBearish: false,
+  reason: `No data: ${missing}`,
+});
 
 export const checkTrendCondition = async (
   klines: Kline[],
   direction: PositionSide,
   emaPeriod: number = TREND_FILTER.EMA_PERIOD,
 ): Promise<TrendFilterResult> => {
-  const signalKline = klines[klines.length - 1];
+  const signal = klines.at(-1);
+  if (!signal) return withoutData('insufficient klines for trend filter', null);
 
-  if (!signalKline) {
-    return {
-      isAllowed: false,
-      ema21: null,
-      price: null,
-      isBullish: false,
-      isBearish: false,
-      reason: 'No data: insufficient klines for trend filter',
-    };
-  }
+  const price = getKlineClose(signal);
+  const ema21 = latestValueOf(await latestIndicators.compute('ema', klines, { period: emaPeriod }));
+  if (ema21 === null) return withoutData('EMA calculation returned null', price);
 
-  const emaValues = await latestIndicators.compute('ema', klines, { period: emaPeriod });
-
-  const lastEmaValue = emaValues[emaValues.length - 1] ?? null;
-
-  const price = parseFloat(signalKline.close);
-  const openPrice = parseFloat(signalKline.open);
-
-  const ema21 = lastEmaValue;
-
-  const isBullish = ema21 !== null && openPrice > ema21 && price > ema21;
-  const isBearish = ema21 !== null && openPrice < ema21 && price < ema21;
-
-  if (ema21 === null) {
-    return {
-      isAllowed: false,
-      ema21: null,
-      price,
-      isBullish: false,
-      isBearish: false,
-      reason: 'No data: EMA calculation returned null',
-    };
-  }
-
-  const trendResult: TrendDetectionResult = (() => {
-    const recentKlines = klines.slice(-1);
-    const recentEma = emaValues.slice(-1);
-    const allAbove = recentKlines.every((k, i) => {
-      const emaVal = recentEma[i];
-      return emaVal !== null && emaVal !== undefined && parseFloat(k.close) > emaVal;
-    });
-    const allBelow = recentKlines.every((k, i) => {
-      const emaVal = recentEma[i];
-      return emaVal !== null && emaVal !== undefined && parseFloat(k.close) < emaVal;
-    });
-    const pricePosition: 'above' | 'below' | 'crossing' = allAbove ? 'above' : allBelow ? 'below' : 'crossing';
-    const dir: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = allAbove ? 'BULLISH' : allBelow ? 'BEARISH' : 'NEUTRAL';
-    const emaDistance = Math.abs(price - ema21) / ema21 * 100;
-    const strength = Math.min(100, emaDistance * 20);
-    return {
-      direction: dir,
-      isClearTrend: pricePosition !== 'crossing',
-      strength,
-      method: 'ema',
-      details: { price, ema: { value: ema21, period: emaPeriod, pricePosition } },
-    };
-  })();
-
-  const formatPrice = (p: number) => p.toFixed(2);
-  let isAllowed: boolean;
-  let reason: string;
-
-  if (direction === 'LONG') {
-    isAllowed = isBullish;
-    reason = isAllowed
-      ? `LONG allowed: signal candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) above EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
-      : `LONG blocked: signal candle did not open and close entirely above EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
-  } else if (direction === 'SHORT') {
-    isAllowed = isBearish;
-    reason = isAllowed
-      ? `SHORT allowed: signal candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) below EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
-      : `SHORT blocked: signal candle did not open and close entirely below EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
-  } else {
-    isAllowed = true;
-    reason = 'Unknown direction';
-  }
+  const openPrice = getKlineOpen(signal);
+  const isBullish = openPrice > ema21 && price > ema21;
+  const isBearish = openPrice < ema21 && price < ema21;
+  const isAllowed = direction === 'LONG' ? isBullish : isBearish;
+  const side = direction === 'LONG' ? 'above' : 'below';
+  const average = `${side} EMA${emaPeriod} (${ema21.toFixed(2)})`;
 
   return {
     isAllowed,
@@ -118,7 +41,8 @@ export const checkTrendCondition = async (
     price,
     isBullish,
     isBearish,
-    reason,
-    trendResult,
+    reason: isAllowed
+      ? `${direction} allowed: signal candle opened (${openPrice.toFixed(2)}) and closed (${price.toFixed(2)}) ${average} - breakout confirmed`
+      : `${direction} blocked: signal candle did not open and close entirely ${average} - no confirmed breakout`,
   };
 };

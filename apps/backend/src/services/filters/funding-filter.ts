@@ -1,98 +1,57 @@
-import type { PositionSide } from '@marketmind/types';
+import type { FilterResults, PositionSide } from '@marketmind/types';
+
+export type FundingFilterResult = NonNullable<FilterResults['fundingRate']>;
+
 export const FUNDING_FILTER = {
   WARNING_THRESHOLD: 0.0005,
   BLOCK_THRESHOLD: 0.001,
 } as const;
 
-type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';
-type FundingSignal = 'LONG_CONTRARIAN' | 'SHORT_CONTRARIAN' | 'NEUTRAL';
+const levelOf = (fundingRate: number): FundingFilterResult['fundingLevel'] => {
+  const size = Math.abs(fundingRate);
+  if (size >= FUNDING_FILTER.BLOCK_THRESHOLD) return 'EXTREME';
+  return size >= FUNDING_FILTER.WARNING_THRESHOLD ? 'WARNING' : 'NORMAL';
+};
 
-export interface FundingFilterResult {
-  isAllowed: boolean;
-  currentRate: number | null;
-  fundingLevel: FundingLevel;
-  signal: FundingSignal;
-  nextFundingTime: Date | null;
-  reason: string;
-}
+const contrarianSignalOf = (fundingRate: number): FundingFilterResult['signal'] =>
+  fundingRate > 0 ? 'SHORT_CONTRARIAN' : 'LONG_CONTRARIAN';
 
 export const checkFundingRate = (
   fundingRate: number | null,
   direction: PositionSide,
-  nextFundingTime?: Date
+  nextFundingTime: Date | null = null,
 ): FundingFilterResult => {
-  if (fundingRate === null || fundingRate === undefined) {
+  if (fundingRate === null) {
     return {
       isAllowed: false,
       currentRate: null,
       fundingLevel: 'NORMAL',
       signal: 'NEUTRAL',
-      nextFundingTime: nextFundingTime ?? null,
+      nextFundingTime,
       reason: 'No data: Funding rate not available',
     };
   }
 
-  const absRate = Math.abs(fundingRate);
-  let fundingLevel: FundingLevel = 'NORMAL';
-  let signal: FundingSignal = 'NEUTRAL';
-
-  if (absRate >= FUNDING_FILTER.BLOCK_THRESHOLD) {
-    fundingLevel = 'EXTREME';
-    signal = fundingRate > 0 ? 'SHORT_CONTRARIAN' : 'LONG_CONTRARIAN';
-  } else if (absRate >= FUNDING_FILTER.WARNING_THRESHOLD) {
-    fundingLevel = 'WARNING';
-    signal = fundingRate > 0 ? 'SHORT_CONTRARIAN' : 'LONG_CONTRARIAN';
-  }
-
-  const formatRate = (r: number) => `${(r * 100).toFixed(4)}%`;
-
-  if (fundingLevel === 'EXTREME') {
-    if (direction === 'LONG' && fundingRate > 0) {
-      return {
-        isAllowed: false,
-        currentRate: fundingRate,
-        fundingLevel,
-        signal,
-        nextFundingTime: nextFundingTime ?? null,
-        reason: `LONG blocked: extreme positive funding (${formatRate(fundingRate)}) - crowded long trade`,
-      };
-    }
-    if (direction === 'SHORT' && fundingRate < 0) {
-      return {
-        isAllowed: false,
-        currentRate: fundingRate,
-        fundingLevel,
-        signal,
-        nextFundingTime: nextFundingTime ?? null,
-        reason: `SHORT blocked: extreme negative funding (${formatRate(fundingRate)}) - crowded short trade`,
-      };
-    }
-  }
-
-  if (fundingLevel === 'WARNING') {
-    const warningMsg =
-      direction === 'LONG' && fundingRate > 0
-        ? `WARNING: elevated positive funding (${formatRate(fundingRate)}) - potential long squeeze risk`
-        : direction === 'SHORT' && fundingRate < 0
-          ? `WARNING: elevated negative funding (${formatRate(fundingRate)}) - potential short squeeze risk`
-          : `Funding rate ${formatRate(fundingRate)} within acceptable range`;
-
-    return {
-      isAllowed: true,
-      currentRate: fundingRate,
-      fundingLevel,
-      signal,
-      nextFundingTime: nextFundingTime ?? null,
-      reason: warningMsg,
-    };
-  }
+  const fundingLevel = levelOf(fundingRate);
+  const isCrowded = direction === 'LONG' ? fundingRate > 0 : fundingRate < 0;
+  const isBlocked = fundingLevel === 'EXTREME' && isCrowded;
+  const shownRate = `${(fundingRate * 100).toFixed(4)}%`;
+  const sign = fundingRate > 0 ? 'positive' : 'negative';
+  const crowd = direction.toLowerCase();
+  const reasonOf = (): string => {
+    if (isBlocked) return `${direction} blocked: extreme ${sign} funding (${shownRate}) - crowded ${crowd} trade`;
+    if (fundingLevel !== 'WARNING') return `Funding rate ${shownRate} within normal range`;
+    return isCrowded
+      ? `WARNING: elevated ${sign} funding (${shownRate}) - potential ${crowd} squeeze risk`
+      : `Funding rate ${shownRate} within acceptable range`;
+  };
 
   return {
-    isAllowed: true,
+    isAllowed: !isBlocked,
     currentRate: fundingRate,
     fundingLevel,
-    signal,
-    nextFundingTime: nextFundingTime ?? null,
-    reason: `Funding rate ${formatRate(fundingRate)} within normal range`,
+    signal: fundingLevel === 'NORMAL' ? 'NEUTRAL' : contrarianSignalOf(fundingRate),
+    nextFundingTime,
+    reason: reasonOf(),
   };
 };

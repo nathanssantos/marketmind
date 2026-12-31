@@ -1,6 +1,8 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, SetupStrategyType } from '@marketmind/types';
+import type { FilterResults, Kline, SetupStrategyType } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 import { getStrategyStrategyType } from './strategy-filter-types';
+
+export type MarketRegimeResult = NonNullable<FilterResults['marketRegime']>;
 
 const ADX_PERIOD = 14;
 const ATR_PERIOD = 14;
@@ -8,156 +10,76 @@ const STRONG_TREND_THRESHOLD = 25;
 const WEAK_TREND_THRESHOLD = 20;
 const ATR_LOOKBACK = 100;
 const MIN_KLINES_REQUIRED = 35;
+const VOLATILITY_PERCENTILES = { LOW: 20, NORMAL: 80, HIGH: 95 } as const;
 
-type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
-export type StrategyType = SetupStrategyType;
-type VolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
+const isKnown = (value: number | null): value is number => value !== null && !isNaN(value);
 
-export interface MarketRegimeResult {
-  isAllowed: boolean;
-  regime: MarketRegime;
-  adx: number | null;
-  plusDI: number | null;
-  minusDI: number | null;
-  atr: number | null;
-  atrPercentile: number | null;
-  volatilityLevel: VolatilityLevel;
-  recommendedStrategy: StrategyType;
-  reason: string;
-}
+const percentileOf = (value: number, values: number[]): number =>
+  (values.filter((other) => other <= value).length / values.length) * 100;
 
-export const getSetupStrategyType = (setupType: string): StrategyType => {
-  return getStrategyStrategyType(setupType);
+const volatilityLevelOf = (percentile: number | null): MarketRegimeResult['volatilityLevel'] => {
+  if (percentile === null) return 'NORMAL';
+  if (percentile < VOLATILITY_PERCENTILES.LOW) return 'LOW';
+  if (percentile <= VOLATILITY_PERCENTILES.NORMAL) return 'NORMAL';
+  return percentile <= VOLATILITY_PERCENTILES.HIGH ? 'HIGH' : 'EXTREME';
 };
 
-const calculatePercentile = (value: number, sortedValues: number[]): number => {
-  if (sortedValues.length === 0) return 50;
-  let count = 0;
-  for (const v of sortedValues) {
-    if (v <= value) count++;
-  }
-  return (count / sortedValues.length) * 100;
+const regimeOf = (
+  adx: number,
+  volatilityLevel: MarketRegimeResult['volatilityLevel'],
+): { regime: MarketRegimeResult['regime']; recommendedStrategy: SetupStrategyType } => {
+  if (volatilityLevel === 'EXTREME') return { regime: 'VOLATILE', recommendedStrategy: 'ANY' };
+  if (adx >= STRONG_TREND_THRESHOLD) return { regime: 'TRENDING', recommendedStrategy: 'TREND_FOLLOWING' };
+  if (adx >= WEAK_TREND_THRESHOLD) return { regime: 'WEAK_TREND', recommendedStrategy: 'ANY' };
+  return { regime: 'RANGING', recommendedStrategy: 'MEAN_REVERSION' };
 };
 
-const getVolatilityLevel = (percentile: number): VolatilityLevel => {
-  if (percentile < 20) return 'LOW';
-  if (percentile <= 80) return 'NORMAL';
-  if (percentile <= 95) return 'HIGH';
-  return 'EXTREME';
-};
+const withoutData = (missing: string): MarketRegimeResult => ({
+  isAllowed: false,
+  regime: 'RANGING',
+  adx: null,
+  plusDI: null,
+  minusDI: null,
+  atr: null,
+  atrPercentile: null,
+  volatilityLevel: 'NORMAL',
+  recommendedStrategy: 'ANY',
+  reason: `No data: ${missing}`,
+});
 
-export const checkMarketRegime = async (
-  klines: Kline[],
-  setupType: string
-): Promise<MarketRegimeResult> => {
-  const strategyType = getSetupStrategyType(setupType);
+export const checkMarketRegime = async (klines: Kline[], setupType: string): Promise<MarketRegimeResult> => {
+  if (klines.length < MIN_KLINES_REQUIRED) return withoutData(`insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`);
 
-  if (klines.length < MIN_KLINES_REQUIRED) {
-    return {
-      isAllowed: false,
-      regime: 'RANGING',
-      adx: null,
-      plusDI: null,
-      minusDI: null,
-      atr: null,
-      atrPercentile: null,
-      volatilityLevel: 'NORMAL',
-      recommendedStrategy: 'ANY',
-      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
-    };
-  }
-
-  const [dmiResult, atrValues] = await Promise.all([
+  const [dmi, atrValues] = await Promise.all([
     latestIndicators.computeMulti('dmi', klines, { period: ADX_PERIOD }),
     latestIndicators.compute('atr', klines, { period: ATR_PERIOD }, { latest: ATR_LOOKBACK }),
   ]);
+  const adx = latestValueOf(dmi['adx']);
+  const latestAtr = latestValueOf(atrValues);
+  const readings = {
+    plusDI: latestValueOf(dmi['plusDI']),
+    minusDI: latestValueOf(dmi['minusDI']),
+    atr: isKnown(latestAtr) ? latestAtr : null,
+  };
+  if (!isKnown(adx)) return { ...withoutData('ADX calculation incomplete'), ...readings };
 
-  const adxArr = dmiResult['adx'] ?? [];
-  const plusDIArr = dmiResult['plusDI'] ?? [];
-  const minusDIArr = dmiResult['minusDI'] ?? [];
-
-  const lastIndex = klines.length - 1;
-  const adx = adxArr[lastIndex] ?? null;
-  const plusDI = plusDIArr[lastIndex] ?? null;
-  const minusDI = minusDIArr[lastIndex] ?? null;
-  const atr = atrValues[lastIndex] ?? null;
-
-  if (adx === null || isNaN(adx)) {
-    return {
-      isAllowed: false,
-      regime: 'RANGING',
-      adx: null,
-      plusDI: plusDI ?? null,
-      minusDI: minusDI ?? null,
-      atr: atr !== null && !isNaN(atr) ? atr : null,
-      atrPercentile: null,
-      volatilityLevel: 'NORMAL',
-      recommendedStrategy: 'ANY',
-      reason: 'No data: ADX calculation incomplete',
-    };
-  }
-
-  const validAtrValues = atrValues
-    .slice(Math.max(0, atrValues.length - ATR_LOOKBACK))
-    .filter((v): v is number => v !== null && !isNaN(v))
-    .sort((a, b) => a - b);
-
-  let atrPercentile: number | null = null;
-  if (atr !== null && !isNaN(atr) && validAtrValues.length > 0) {
-    atrPercentile = calculatePercentile(atr, validAtrValues);
-  }
-
-  const volatilityLevel = atrPercentile !== null ? getVolatilityLevel(atrPercentile) : 'NORMAL';
-
-  let regime: MarketRegime;
-  let recommendedStrategy: StrategyType;
-
-  if (adx >= STRONG_TREND_THRESHOLD) {
-    regime = 'TRENDING';
-    recommendedStrategy = 'TREND_FOLLOWING';
-  } else if (adx >= WEAK_TREND_THRESHOLD) {
-    regime = 'WEAK_TREND';
-    recommendedStrategy = 'ANY';
-  } else {
-    regime = 'RANGING';
-    recommendedStrategy = 'MEAN_REVERSION';
-  }
-
-  if (volatilityLevel === 'EXTREME') {
-    regime = 'VOLATILE';
-    recommendedStrategy = 'ANY';
-  }
-
-  const isCompatible =
-    strategyType === 'ANY' ||
-    recommendedStrategy === 'ANY' ||
-    strategyType === recommendedStrategy;
-
-  if (!isCompatible) {
-    return {
-      isAllowed: false,
-      regime,
-      adx,
-      plusDI: plusDI ?? null,
-      minusDI: minusDI ?? null,
-      atr: atr !== null && !isNaN(atr) ? atr : null,
-      atrPercentile,
-      volatilityLevel,
-      recommendedStrategy,
-      reason: `Setup blocked: ${setupType} is ${strategyType} but market is ${regime} (ADX: ${adx.toFixed(1)})`,
-    };
-  }
+  const atrPercentile = readings.atr === null ? null : percentileOf(readings.atr, atrValues.slice(-ATR_LOOKBACK).filter(isKnown));
+  const volatilityLevel = volatilityLevelOf(atrPercentile);
+  const { regime, recommendedStrategy } = regimeOf(adx, volatilityLevel);
+  const strategyType = getStrategyStrategyType(setupType);
+  const isAllowed = strategyType === 'ANY' || recommendedStrategy === 'ANY' || strategyType === recommendedStrategy;
+  const strength = `(ADX: ${adx.toFixed(1)})`;
 
   return {
-    isAllowed: true,
+    ...readings,
+    isAllowed,
     regime,
     adx,
-    plusDI: plusDI ?? null,
-    minusDI: minusDI ?? null,
-    atr: atr !== null && !isNaN(atr) ? atr : null,
     atrPercentile,
     volatilityLevel,
     recommendedStrategy,
-    reason: `Setup allowed: ${setupType} compatible with ${regime} regime (ADX: ${adx.toFixed(1)})`,
+    reason: isAllowed
+      ? `Setup allowed: ${setupType} compatible with ${regime} regime ${strength}`
+      : `Setup blocked: ${setupType} is ${strategyType} but market is ${regime} ${strength}`,
   };
 };

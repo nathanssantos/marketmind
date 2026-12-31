@@ -71,14 +71,11 @@ const MULTI_SCRIPTS: ScriptsOf<MultiIndicatorType, MultiOutputScript> = {
   }),
 };
 
-const scriptOf = <Script>(
-  scripts: object,
-  type: SingleIndicatorType | MultiIndicatorType,
+const scriptOf = <Name extends SingleIndicatorType | MultiIndicatorType, Script>(
+  scripts: ScriptsOf<Name, Script>,
+  type: Name,
   params: IndicatorParams
-): Script | null => {
-  const build = (scripts as Partial<Record<string, (params: IndicatorParams) => Script>>)[type];
-  return build ? build({ ...DEFAULT_PINE_PARAMS[type], ...params }) : null;
-};
+): Script | null => (Object.hasOwn(scripts, type) ? scripts[type]({ ...DEFAULT_PINE_PARAMS[type], ...params }) : null);
 
 const runScript = async (klines: Kline[], body: string): Promise<IndicatorPlots> => {
   const pine = new PineTS(klines.map(mapKlineToPineTS), 'IND', '1h');
@@ -94,7 +91,7 @@ export class PineIndicatorService {
   async compute(type: SingleIndicatorType, klines: Kline[], params: IndicatorParams = {}): Promise<IndicatorSeries> {
     if (klines.length === 0) return [];
 
-    const expression = scriptOf<string>(SINGLE_SCRIPTS, type, params);
+    const expression = scriptOf(SINGLE_SCRIPTS, type, params);
     if (expression === null) throw new Error(`Unsupported single indicator type: ${type}`);
 
     return seriesOf(await runScript(klines, `plot(${expression}, "r")`), 'r');
@@ -107,7 +104,7 @@ export class PineIndicatorService {
   ): Promise<Record<string, IndicatorSeries>> {
     if (klines.length === 0) return {};
 
-    const script = scriptOf<MultiOutputScript>(MULTI_SCRIPTS, type, params);
+    const script = scriptOf(MULTI_SCRIPTS, type, params);
     if (script === null) throw new Error(`Unsupported multi indicator type: ${type}`);
 
     const plotLines = Object.entries(script.variableByOutput).map(([output, variable]) => `plot(${variable}, "${output}")`);

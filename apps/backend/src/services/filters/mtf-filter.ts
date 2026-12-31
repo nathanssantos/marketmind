@@ -1,11 +1,11 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { HtfTrend, Interval, Kline, MtfFilterResult, PositionSide } from '@marketmind/types';
+import { getKlineClose, type HtfTrend, type Interval, type Kline, type MtfFilterResult, type PositionSide } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 
 const EMA_SHORT_PERIOD = 50;
 const EMA_LONG_PERIOD = 200;
 const MIN_KLINES_FOR_EMA200 = EMA_LONG_PERIOD;
 
-export type {  MtfFilterResult };
+export type { MtfFilterResult };
 
 const HTF_MAPPING: Record<string, Interval> = {
   '1m': '15m',
@@ -24,149 +24,68 @@ const HTF_MAPPING: Record<string, Interval> = {
   '1w': '1M',
 };
 
-export const getHigherTimeframe = (tradingInterval: string): Interval | null => {
-  return HTF_MAPPING[tradingInterval] ?? null;
+export const getHigherTimeframe = (tradingInterval: string): Interval | null =>
+  HTF_MAPPING[tradingInterval] ?? null;
+
+const htfTrendOf = (ema50: number, ema200: number): HtfTrend => {
+  if (ema50 > ema200) return 'BULLISH';
+  return ema50 < ema200 ? 'BEARISH' : 'NEUTRAL';
+};
+
+const OPPOSITE_TREND: Record<PositionSide, { trend: HtfTrend; comparison: string }> = {
+  LONG: { trend: 'BEARISH', comparison: '<' },
+  SHORT: { trend: 'BULLISH', comparison: '>' },
 };
 
 export const checkMtfCondition = async (
   htfKlines: Kline[],
   direction: PositionSide,
-  htfInterval: string
+  htfInterval: string,
 ): Promise<MtfFilterResult> => {
-  if (htfKlines.length < MIN_KLINES_FOR_EMA200) {
-    return {
-      isAllowed: false,
-      htfTrend: 'NEUTRAL',
-      htfInterval,
-      ema50: null,
-      ema200: null,
-      price: null,
-      goldenCross: false,
-      deathCross: false,
-      priceAboveEma50: false,
-      priceAboveEma200: false,
-      reason: `No data: insufficient HTF klines (${htfKlines.length} < ${MIN_KLINES_FOR_EMA200})`,
-    };
+  const withoutData = (missing: string): MtfFilterResult => ({
+    isAllowed: false,
+    htfTrend: 'NEUTRAL',
+    htfInterval,
+    ema50: null,
+    ema200: null,
+    price: null,
+    goldenCross: false,
+    deathCross: false,
+    priceAboveEma50: false,
+    priceAboveEma200: false,
+    reason: `No data: ${missing}`,
+  });
+  const lastKline = htfKlines.at(-1);
+  if (!lastKline || htfKlines.length < MIN_KLINES_FOR_EMA200) {
+    return withoutData(`insufficient HTF klines (${htfKlines.length} < ${MIN_KLINES_FOR_EMA200})`);
   }
 
   const [ema50Values, ema200Values] = await Promise.all([
     latestIndicators.compute('ema', htfKlines, { period: EMA_SHORT_PERIOD }),
     latestIndicators.compute('ema', htfKlines, { period: EMA_LONG_PERIOD }),
   ]);
+  const ema50 = latestValueOf(ema50Values);
+  const ema200 = latestValueOf(ema200Values);
+  const price = getKlineClose(lastKline);
+  if (ema50 === null || ema200 === null) return { ...withoutData('HTF EMA calculation incomplete'), ema50, ema200, price };
 
-  const lastIndex = htfKlines.length - 1;
-  const ema50 = ema50Values[lastIndex] ?? null;
-  const ema200 = ema200Values[lastIndex] ?? null;
-  const lastKline = htfKlines[lastIndex];
-
-  if (!lastKline || ema50 === null || ema200 === null) {
-    return {
-      isAllowed: false,
-      htfTrend: 'NEUTRAL',
-      htfInterval,
-      ema50,
-      ema200,
-      price: lastKline ? parseFloat(lastKline.close) : null,
-      goldenCross: false,
-      deathCross: false,
-      priceAboveEma50: false,
-      priceAboveEma200: false,
-      reason: 'No data: HTF EMA calculation incomplete',
-    };
-  }
-
-  const price = parseFloat(lastKline.close);
-  const goldenCross = ema50 > ema200;
-  const deathCross = ema50 < ema200;
-  const priceAboveEma50 = price > ema50;
-  const priceAboveEma200 = price > ema200;
-
-  let htfTrend: HtfTrend = 'NEUTRAL';
-  if (goldenCross && priceAboveEma50) {
-    htfTrend = 'BULLISH';
-  } else if (deathCross && !priceAboveEma50) {
-    htfTrend = 'BEARISH';
-  } else if (goldenCross) {
-    htfTrend = 'BULLISH';
-  } else if (deathCross) {
-    htfTrend = 'BEARISH';
-  }
-
-  const formatPrice = (p: number) => p.toFixed(2);
-
-  if (direction === 'LONG') {
-    if (htfTrend === 'BEARISH') {
-      return {
-        isAllowed: false,
-        htfTrend,
-        htfInterval,
-        ema50,
-        ema200,
-        price,
-        goldenCross,
-        deathCross,
-        priceAboveEma50,
-        priceAboveEma200,
-        reason: `LONG blocked: HTF (${htfInterval}) bearish - EMA50 (${formatPrice(ema50)}) < EMA200 (${formatPrice(ema200)}), price ${formatPrice(price)}`,
-      };
-    }
-    return {
-      isAllowed: true,
-      htfTrend,
-      htfInterval,
-      ema50,
-      ema200,
-      price,
-      goldenCross,
-      deathCross,
-      priceAboveEma50,
-      priceAboveEma200,
-      reason: `LONG allowed: HTF (${htfInterval}) ${htfTrend.toLowerCase()} - EMA50 (${formatPrice(ema50)}) vs EMA200 (${formatPrice(ema200)}), price ${formatPrice(price)}`,
-    };
-  }
-
-  if (direction === 'SHORT') {
-    if (htfTrend === 'BULLISH') {
-      return {
-        isAllowed: false,
-        htfTrend,
-        htfInterval,
-        ema50,
-        ema200,
-        price,
-        goldenCross,
-        deathCross,
-        priceAboveEma50,
-        priceAboveEma200,
-        reason: `SHORT blocked: HTF (${htfInterval}) bullish - EMA50 (${formatPrice(ema50)}) > EMA200 (${formatPrice(ema200)}), price ${formatPrice(price)}`,
-      };
-    }
-    return {
-      isAllowed: true,
-      htfTrend,
-      htfInterval,
-      ema50,
-      ema200,
-      price,
-      goldenCross,
-      deathCross,
-      priceAboveEma50,
-      priceAboveEma200,
-      reason: `SHORT allowed: HTF (${htfInterval}) ${htfTrend.toLowerCase()} - EMA50 (${formatPrice(ema50)}) vs EMA200 (${formatPrice(ema200)}), price ${formatPrice(price)}`,
-    };
-  }
+  const htfTrend = htfTrendOf(ema50, ema200);
+  const opposite = OPPOSITE_TREND[direction];
+  const isAllowed = htfTrend !== opposite.trend;
+  const verdict = `${direction} ${isAllowed ? 'allowed' : 'blocked'}: HTF (${htfInterval}) ${htfTrend.toLowerCase()}`;
+  const averages = `EMA50 (${ema50.toFixed(2)}) ${isAllowed ? 'vs' : opposite.comparison} EMA200 (${ema200.toFixed(2)})`;
 
   return {
-    isAllowed: true,
+    isAllowed,
     htfTrend,
     htfInterval,
     ema50,
     ema200,
     price,
-    goldenCross,
-    deathCross,
-    priceAboveEma50,
-    priceAboveEma200,
-    reason: 'Unknown direction - allowing trade',
+    goldenCross: ema50 > ema200,
+    deathCross: ema50 < ema200,
+    priceAboveEma50: price > ema50,
+    priceAboveEma200: price > ema200,
+    reason: `${verdict} - ${averages}, price ${price.toFixed(2)}`,
   };
 };

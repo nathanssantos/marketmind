@@ -2,41 +2,28 @@ import type { SessionFilterResult } from '@marketmind/types';
 
 const DEFAULT_SESSION_START_UTC = 13;
 const DEFAULT_SESSION_END_UTC = 16;
+const HOURS_PER_DAY = 24;
 
 export type { SessionFilterResult };
+
+const hourOfDay = (hour: number): number => ((hour % HOURS_PER_DAY) + HOURS_PER_DAY) % HOURS_PER_DAY;
 
 export const checkSessionCondition = (
   timestamp: number,
   startUtc: number = DEFAULT_SESSION_START_UTC,
   endUtc: number = DEFAULT_SESSION_END_UTC,
 ): SessionFilterResult => {
-  const date = new Date(timestamp);
-  const currentHourUtc = date.getUTCHours();
-
-  const normalizedStart = ((startUtc % 24) + 24) % 24;
-  const normalizedEnd = ((endUtc % 24) + 24) % 24;
-
-  let isInSession: boolean;
-
-  if (normalizedStart <= normalizedEnd) {
-    isInSession = currentHourUtc >= normalizedStart && currentHourUtc < normalizedEnd;
-  } else {
-    isInSession = currentHourUtc >= normalizedStart || currentHourUtc < normalizedEnd;
-  }
-
-  if (!isInSession) {
-    return {
-      isAllowed: false,
-      currentHourUtc,
-      isInSession,
-      reason: `Trade blocked: current hour ${currentHourUtc}:00 UTC outside session window (${normalizedStart}:00-${normalizedEnd}:00 UTC)`,
-    };
-  }
+  const currentHourUtc = new Date(timestamp).getUTCHours();
+  const start = hourOfDay(startUtc);
+  const end = hourOfDay(endUtc);
+  const hasStarted = currentHourUtc >= start;
+  const hasNotEnded = currentHourUtc < end;
+  const isInSession = start <= end ? hasStarted && hasNotEnded : hasStarted || hasNotEnded;
 
   return {
-    isAllowed: true,
+    isAllowed: isInSession,
     currentHourUtc,
     isInSession,
-    reason: `Trade allowed: current hour ${currentHourUtc}:00 UTC within session window (${normalizedStart}:00-${normalizedEnd}:00 UTC)`,
+    reason: `Trade ${isInSession ? 'allowed' : 'blocked'}: current hour ${currentHourUtc}:00 UTC ${isInSession ? 'within' : 'outside'} session window (${start}:00-${end}:00 UTC)`,
   };
 };

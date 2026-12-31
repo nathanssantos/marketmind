@@ -1,6 +1,15 @@
+import {
+  FILTER_DEFAULTS,
+  getKlineVolume,
+  type BaseFilterResult,
+  type Kline,
+  type ObvTrend,
+  type PositionSide,
+  type SetupVolumeType,
+  type VolumeFilterConfig,
+  type VolumeFilterResult,
+} from '@marketmind/types';
 import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, ObvTrend, PositionSide, SetupVolumeType, VolumeFilterConfig, VolumeFilterResult } from '@marketmind/types';
-import { FILTER_DEFAULTS } from '@marketmind/types';
 import { getStrategyVolumeType } from './strategy-filter-types';
 
 const VOLUME_AVG_PERIOD = 20;
@@ -8,7 +17,7 @@ const BREAKOUT_MULTIPLIER = 1.5;
 const PULLBACK_MULTIPLIER = 1.0;
 const MIN_KLINES_REQUIRED = 25;
 
-export type {  SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
+export type { SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
 
 const OBV_DEFAULTS: Record<PositionSide, { useObv: boolean; obvLookback: number }> = {
   LONG: { useObv: FILTER_DEFAULTS.useObvCheckLong, obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackLong },
@@ -29,142 +38,63 @@ const getDirectionalConfig = (
   };
 };
 
-export const getSetupVolumeType = (setupType: string): SetupVolumeType => {
-  return getStrategyVolumeType(setupType);
+const averageVolumeBefore = (klines: Kline[]): number =>
+  klines.slice(-VOLUME_AVG_PERIOD - 1, -1).reduce((sum, kline) => sum + getKlineVolume(kline), 0) / VOLUME_AVG_PERIOD;
+
+const obvTrendOf = (obvValues: (number | null)[], lookback: number): ObvTrend => {
+  const values = obvValues.filter((value) => value !== null).slice(-lookback - 1);
+  if (lookback === 0 || values.length < lookback + 1) return 'FLAT';
+
+  const changes = values.slice(1).map((value, index) => value - (values[index] ?? value));
+  const balance = changes.filter((change) => change > 0).length - changes.filter((change) => change < 0).length;
+  if (balance > 0) return 'RISING';
+  return balance < 0 ? 'FALLING' : 'FLAT';
 };
 
-const calculateVolumeAverage = (klines: Kline[], period: number): number | null => {
-  if (klines.length < period) return null;
+const OPPOSING_OBV: Record<PositionSide, ObvTrend> = { LONG: 'FALLING', SHORT: 'RISING' };
 
-  let sum = 0;
-  const startIdx = klines.length - period - 1;
-  for (let i = startIdx; i < klines.length - 1; i++) {
-    const kline = klines[i];
-    if (!kline) continue;
-    sum += parseFloat(kline.volume);
-  }
-
-  return sum / period;
-};
-
-const getObvTrend = (obvValues: (number | null)[], lookback: number): ObvTrend => {
-  const validValues = obvValues.filter((v): v is number => v !== null);
-  if (validValues.length < lookback + 1) return 'FLAT';
-
-  const recent = validValues.slice(-lookback);
-  const prev = validValues.slice(-lookback - 1, -1);
-
-  if (recent.length === 0 || prev.length === 0) return 'FLAT';
-
-  let risingCount = 0;
-  let fallingCount = 0;
-
-  for (let i = 0; i < Math.min(recent.length, prev.length); i++) {
-    const r = recent[i];
-    const p = prev[i];
-    if (r === undefined || p === undefined) continue;
-    if (r > p) risingCount++;
-    else if (r < p) fallingCount++;
-  }
-
-  if (risingCount > fallingCount) return 'RISING';
-  if (fallingCount > risingCount) return 'FALLING';
-  return 'FLAT';
-};
+const withoutData = (missing: string, currentVolume: number | null = null): VolumeFilterResult => ({
+  isAllowed: false,
+  currentVolume,
+  averageVolume: null,
+  volumeRatio: null,
+  isVolumeSpike: false,
+  obvTrend: 'FLAT',
+  reason: `No data: ${missing}`,
+});
 
 export const checkVolumeCondition = async (
   klines: Kline[],
   direction: PositionSide,
   setupType: string,
-  config?: VolumeFilterConfig
+  config?: VolumeFilterConfig,
 ): Promise<VolumeFilterResult> => {
+  const signal = klines.at(-1);
+  if (!signal || klines.length < MIN_KLINES_REQUIRED) {
+    return withoutData(`insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`);
+  }
+
+  const currentVolume = getKlineVolume(signal);
+  const averageVolume = averageVolumeBefore(klines);
+  if (averageVolume === 0) return withoutData('Volume average calculation failed', currentVolume);
+
   const { breakoutMult, pullbackMult, useObv, obvLookback } = getDirectionalConfig(direction, config);
-
-  if (klines.length < MIN_KLINES_REQUIRED) {
-    return {
-      isAllowed: false,
-      currentVolume: null,
-      averageVolume: null,
-      volumeRatio: null,
-      isVolumeSpike: false,
-      obvTrend: 'FLAT',
-      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
-    };
-  }
-
-  const volumeType = getSetupVolumeType(setupType);
-  const requiredMultiplier = volumeType === 'BREAKOUT' ? breakoutMult : pullbackMult;
-
-  const lastKline = klines[klines.length - 1];
-  if (!lastKline) {
-    return {
-      isAllowed: false,
-      currentVolume: null,
-      averageVolume: null,
-      volumeRatio: null,
-      isVolumeSpike: false,
-      obvTrend: 'FLAT',
-      reason: 'No data: Last kline not found',
-    };
-  }
-
-  const currentVolume = parseFloat(lastKline.volume);
-  const averageVolume = calculateVolumeAverage(klines, VOLUME_AVG_PERIOD);
-
-  if (averageVolume === null || averageVolume === 0) {
-    return {
-      isAllowed: false,
-      currentVolume,
-      averageVolume: null,
-      volumeRatio: null,
-      isVolumeSpike: false,
-      obvTrend: 'FLAT',
-      reason: 'No data: Volume average calculation failed',
-    };
-  }
-
+  const isBreakout = getStrategyVolumeType(setupType) === 'BREAKOUT';
+  const requiredMultiplier = isBreakout ? breakoutMult : pullbackMult;
   const volumeRatio = currentVolume / averageVolume;
   const isVolumeSpike = requiredMultiplier > 0 ? volumeRatio >= requiredMultiplier : true;
+  const obvTrend = obvTrendOf(await latestIndicators.compute('obv', klines, {}, { latest: obvLookback + 1 }), obvLookback);
 
-  const obvValues = await latestIndicators.compute('obv', klines, {}, { latest: obvLookback + 1 });
-  const obvTrend = getObvTrend(obvValues, obvLookback);
-
-  const obvAligned = !useObv || (
-    (direction === 'LONG' && obvTrend !== 'FALLING') ||
-    (direction === 'SHORT' && obvTrend !== 'RISING')
-  );
-
-  if (volumeType === 'BREAKOUT' && requiredMultiplier > 0 && !isVolumeSpike) {
-    return {
-      isAllowed: false,
-      currentVolume,
-      averageVolume,
-      volumeRatio,
-      isVolumeSpike,
-      obvTrend,
-      reason: `Breakout blocked: volume ratio (${volumeRatio.toFixed(2)}x) < required (${requiredMultiplier}x)`,
-    };
-  }
-
-  if (useObv && !obvAligned) {
-    return {
-      isAllowed: false,
-      currentVolume,
-      averageVolume,
-      volumeRatio,
-      isVolumeSpike,
-      obvTrend,
-      reason: `${direction} blocked: OBV trend (${obvTrend}) not aligned`,
-    };
-  }
-
-  return {
-    isAllowed: true,
-    currentVolume,
-    averageVolume,
-    volumeRatio,
-    isVolumeSpike,
-    obvTrend,
-    reason: `Volume confirmed: ratio ${volumeRatio.toFixed(2)}x, OBV ${obvTrend}${!useObv ? ' (OBV check disabled)' : ''}`,
+  const verdictOf = (): BaseFilterResult => {
+    if (isBreakout && !isVolumeSpike) {
+      return { isAllowed: false, reason: `Breakout blocked: volume ratio (${volumeRatio.toFixed(2)}x) < required (${requiredMultiplier}x)` };
+    }
+    if (useObv && obvTrend === OPPOSING_OBV[direction]) {
+      return { isAllowed: false, reason: `${direction} blocked: OBV trend (${obvTrend}) not aligned` };
+    }
+    const obvNote = useObv ? '' : ' (OBV check disabled)';
+    return { isAllowed: true, reason: `Volume confirmed: ratio ${volumeRatio.toFixed(2)}x, OBV ${obvTrend}${obvNote}` };
   };
+
+  return { ...verdictOf(), currentVolume, averageVolume, volumeRatio, isVolumeSpike, obvTrend };
 };

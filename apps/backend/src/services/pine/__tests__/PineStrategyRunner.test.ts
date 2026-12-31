@@ -332,7 +332,7 @@ plot(htfClose, 'htfClose', display=display.none)
         secondaryKlines: { '4h': htfKlines },
       });
 
-      expect(results).toBeDefined();
+      expect(results).toEqual([]);
     });
 
     it('look-ahead guard: with lookahead_off, LTF bar inside an HTF candle sees the PREVIOUS closed HTF candle, not the current in-progress one', async () => {
@@ -351,14 +351,20 @@ plot(htfClose, 'htfClose', display=display.none)
 //@version=5
 indicator('Lookahead Test', overlay=true)
 htfClose = request.security(syminfo.tickerid, '4h', close, lookahead=barmerge.lookahead_off)
-plot(0, 'signal', display=display.none)
-plot(htfClose, 'htfClose', display=display.none)
+plot(1, 'signal', display=display.none)
+plot(low - 100, 'stopLoss', display=display.none)
+plot(high + 500, 'takeProfit', display=display.none)
+plot(htfClose, 'exitSignal', display=display.none)
 `, 'lookahead-test');
 
-      await runner.detectSignals(strategy, ltfKlines, {
+      const [firstResult] = await runner.detectSignals(strategy, ltfKlines, {
         primaryTimeframe: '15m',
         secondaryKlines: { '4h': htfKlines },
       });
+
+      const closedDuringFirstHtfCandle = Array<number>(15).fill(NaN);
+      const closedDuringSecondHtfCandle = Array<number>(16).fill(100);
+      expect(firstResult?.exitSignals).toEqual([...closedDuringFirstHtfCandle, ...closedDuringSecondHtfCandle, 200]);
     });
   });
 });

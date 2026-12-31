@@ -83,6 +83,8 @@ class LatestIndicators {
   }
 }
 
+export const latestValueOf = (series: Series = []): number | null => series.at(-1) ?? null;
+
 const alignedTo = (klines: Kline[], window: number, series: Series): Series =>
   klines.length <= window ? series : [...new Array<null>(klines.length - window).fill(null), ...series];
 

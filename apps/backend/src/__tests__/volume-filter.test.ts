@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVolumeCondition, getSetupVolumeType } from '../services/filters';
+import { checkVolumeCondition, getStrategyVolumeType } from '../services/filters';
 
 const createKline = (close: number, volume: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -55,24 +55,24 @@ describe('Volume Filter', () => {
     mockCompute.mockResolvedValue(buildRisingObvArray(30));
   });
 
-  describe('getSetupVolumeType', () => {
+  describe('getStrategyVolumeType', () => {
     it('should return BREAKOUT for breakout setups', () => {
-      expect(getSetupVolumeType('breakout-long')).toBe('BREAKOUT');
-      expect(getSetupVolumeType('breakout-short')).toBe('BREAKOUT');
+      expect(getStrategyVolumeType('breakout-long')).toBe('BREAKOUT');
+      expect(getStrategyVolumeType('breakout-short')).toBe('BREAKOUT');
     });
 
     it('should return PULLBACK for pullback setups', () => {
-      expect(getSetupVolumeType('ema9-pullback')).toBe('PULLBACK');
-      expect(getSetupVolumeType('trend-continuation')).toBe('PULLBACK');
+      expect(getStrategyVolumeType('ema9-pullback')).toBe('PULLBACK');
+      expect(getStrategyVolumeType('trend-continuation')).toBe('PULLBACK');
     });
 
     it('should return REVERSAL for reversal setups', () => {
-      expect(getSetupVolumeType('oversold-bounce')).toBe('REVERSAL');
-      expect(getSetupVolumeType('support-bounce')).toBe('REVERSAL');
+      expect(getStrategyVolumeType('oversold-bounce')).toBe('REVERSAL');
+      expect(getStrategyVolumeType('support-bounce')).toBe('REVERSAL');
     });
 
     it('should return ANY for unknown setups', () => {
-      expect(getSetupVolumeType('unknown-setup')).toBe('ANY');
+      expect(getStrategyVolumeType('unknown-setup')).toBe('ANY');
     });
   });
 

@@ -1,5 +1,4 @@
-import type { BaseFilterResult, Kline, PositionSide } from '@marketmind/types';
-import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
+import { getKlineClose, getKlineHigh, getKlineLow, type BaseFilterResult, type Kline, type PositionSide } from '@marketmind/types';
 import { calculateFVG } from '@marketmind/trading-core';
 
 const MIN_KLINES_REQUIRED = 4;
@@ -8,7 +7,7 @@ const PERCENT = 100;
 
 export const checkFvgCondition = (klines: Kline[], direction: PositionSide, proximityPercent: number): BaseFilterResult => {
   const signal = klines.at(-1);
-  const previous = klines.at(-2);
+  const previous = klines[klines.length - 2];
   if (klines.length < MIN_KLINES_REQUIRED || !signal || !previous) {
     return { isAllowed: false, reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})` };
   }
