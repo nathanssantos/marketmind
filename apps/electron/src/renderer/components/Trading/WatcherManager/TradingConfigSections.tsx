@@ -1,5 +1,4 @@
-import { FILTER_DEFAULTS, type TimeInterval, type WalletType } from '@marketmind/types';
-import { WALLET_TRAILING_DEFAULTS } from '@renderer/constants/defaults';
+import { FILTER_DEFAULTS, type WalletType } from '@marketmind/types';
 import { useTradingPref } from '@renderer/store/preferencesStore';
 import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import type { ReactElement } from 'react';
@@ -16,6 +15,7 @@ import { RiskManagementSection } from './RiskManagementSection';
 import { StopModeSection } from './StopModeSection';
 import { TpModeSection } from './TpModeSection';
 import { TrailingStopSection } from './TrailingStopSection';
+import { storedTrailingValue, walletTrailingSettings } from './trailingStopSettings';
 
 interface TradingConfigSectionsProps {
   editor: WatcherConfigEditor;
@@ -24,23 +24,7 @@ interface TradingConfigSectionsProps {
 }
 
 export const TradingConfigSections = ({ editor, walletId, walletType }: TradingConfigSectionsProps): ReactElement => {
-  const {
-    config,
-    isSaving,
-    handleConfigUpdate,
-    handleTpModeChange,
-    handleFibonacciLevelLongChange,
-    handleFibonacciLevelShortChange,
-    handleFibonacciSwingRangeChange,
-    handleInitialStopModeChange,
-    handleFilterToggle,
-    handleLeverageChange,
-    handleMaxDrawdownEnabledChange,
-    handleMaxDrawdownChange,
-    handleMaxRiskPerStopEnabledChange,
-    handleMaxRiskPerStopChange,
-    handleConfluenceMinScoreChange,
-  } = editor;
+  const { config, isSaving, handleConfigUpdate, handleFilterToggle, handleLeverageChange, handleConfluenceMinScoreChange } = editor;
 
   const [dragSlEnabled, setDragSlEnabled] = useTradingPref<boolean>('dragSlEnabled', true);
   const [dragTpEnabled, setDragTpEnabled] = useTradingPref<boolean>('dragTpEnabled', true);
@@ -68,42 +52,24 @@ export const TradingConfigSections = ({ editor, walletId, walletType }: TradingC
 
       <RiskManagementSection
         maxDrawdownEnabled={config?.maxDrawdownEnabled ?? false}
-        onMaxDrawdownEnabledChange={handleMaxDrawdownEnabledChange}
+        onMaxDrawdownEnabledChange={(enabled) => handleConfigUpdate({ maxDrawdownEnabled: enabled })}
         maxDrawdownPercent={Number(config?.maxDrawdownPercent ?? WALLET_RISK_DEFAULTS.maxDrawdownPercent)}
-        onMaxDrawdownChange={handleMaxDrawdownChange}
+        onMaxDrawdownChange={(value) => handleConfigUpdate({ maxDrawdownPercent: value.toString() })}
         maxRiskPerStopEnabled={config?.maxRiskPerStopEnabled ?? false}
-        onMaxRiskPerStopEnabledChange={handleMaxRiskPerStopEnabledChange}
+        onMaxRiskPerStopEnabledChange={(enabled) => handleConfigUpdate({ maxRiskPerStopEnabled: enabled })}
         maxRiskPerStopPercent={Number(config?.maxRiskPerStopPercent ?? WALLET_RISK_DEFAULTS.maxRiskPerStopPercent)}
-        onMaxRiskPerStopChange={handleMaxRiskPerStopChange}
+        onMaxRiskPerStopChange={(value) => handleConfigUpdate({ maxRiskPerStopPercent: value.toString() })}
         autoCancelOrphans={config?.autoCancelOrphans ?? false}
         onAutoCancelOrphansChange={(enabled) => handleConfigUpdate({ autoCancelOrphans: enabled })}
       />
 
       <TrailingStopSection
-        trailingStopEnabled={config?.trailingStopEnabled ?? true}
-        onTrailingStopEnabledChange={(enabled) => handleConfigUpdate({ trailingStopEnabled: enabled })}
-        trailingActivationPercentLong={Number(config?.trailingActivationPercentLong ?? WALLET_TRAILING_DEFAULTS.activationLong)}
-        onTrailingActivationPercentLongChange={(value) => handleConfigUpdate({ trailingActivationPercentLong: value.toString() })}
-        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? WALLET_TRAILING_DEFAULTS.activationShort)}
-        onTrailingActivationPercentShortChange={(value) => handleConfigUpdate({ trailingActivationPercentShort: value.toString() })}
-        trailingDistancePercentLong={Number(config?.trailingDistancePercentLong ?? WALLET_TRAILING_DEFAULTS.distanceLong)}
-        onTrailingDistancePercentLongChange={(value) => handleConfigUpdate({ trailingDistancePercentLong: value.toString() })}
-        trailingDistancePercentShort={Number(config?.trailingDistancePercentShort ?? WALLET_TRAILING_DEFAULTS.distanceShort)}
-        onTrailingDistancePercentShortChange={(value) => handleConfigUpdate({ trailingDistancePercentShort: value.toString() })}
-        useAdaptiveTrailing={config?.useAdaptiveTrailing ?? true}
-        onUseAdaptiveTrailingChange={(enabled) => handleConfigUpdate({ useAdaptiveTrailing: enabled })}
-        trailingDistanceMode={config?.trailingDistanceMode ?? 'fixed'}
-        onTrailingDistanceModeChange={(mode) => handleConfigUpdate({ trailingDistanceMode: mode })}
-        trailingStopOffsetPercent={Number(config?.trailingStopOffsetPercent ?? WALLET_TRAILING_DEFAULTS.stopOffset)}
-        onTrailingStopOffsetPercentChange={(value) => handleConfigUpdate({ trailingStopOffsetPercent: value.toString() })}
+        settings={walletTrailingSettings(config)}
+        onChange={(field, value) => handleConfigUpdate({
+          [field === 'indicatorInterval' ? 'trailingStopIndicatorInterval' : field]: storedTrailingValue(value),
+        })}
         isPending={isSaving}
-        indicatorInterval={(config?.trailingStopIndicatorInterval ?? null) as TimeInterval | null}
-        onIndicatorIntervalChange={(interval) => handleConfigUpdate({ trailingStopIndicatorInterval: interval })}
-        onFollowTradeInterval={() => handleConfigUpdate({ trailingStopIndicatorInterval: null })}
-        activationModeLong={config?.trailingActivationModeLong ?? 'auto'}
-        onActivationModeLongChange={(mode) => handleConfigUpdate({ trailingActivationModeLong: mode })}
-        activationModeShort={config?.trailingActivationModeShort ?? 'auto'}
-        onActivationModeShortChange={(mode) => handleConfigUpdate({ trailingActivationModeShort: mode })}
+        canFollowTradeInterval
       />
 
       <TpModeSection
@@ -111,17 +77,15 @@ export const TradingConfigSections = ({ editor, walletId, walletType }: TradingC
         fibonacciTargetLevelLong={config?.fibonacciTargetLevelLong ?? config?.fibonacciTargetLevel ?? WALLET_RISK_DEFAULTS.fibonacciTargetLevelLong}
         fibonacciTargetLevelShort={config?.fibonacciTargetLevelShort ?? config?.fibonacciTargetLevel ?? WALLET_RISK_DEFAULTS.fibonacciTargetLevelShort}
         fibonacciSwingRange={config?.fibonacciSwingRange ?? 'nearest'}
-        onTpModeChange={handleTpModeChange}
-        onFibonacciLevelLongChange={handleFibonacciLevelLongChange}
-        onFibonacciLevelShortChange={handleFibonacciLevelShortChange}
-        onFibonacciSwingRangeChange={handleFibonacciSwingRangeChange}
-        isPending={isSaving}
+        onTpModeChange={({ value }) => handleConfigUpdate({ tpCalculationMode: value })}
+        onFibonacciLevelLongChange={({ value }) => handleConfigUpdate({ fibonacciTargetLevelLong: value })}
+        onFibonacciLevelShortChange={({ value }) => handleConfigUpdate({ fibonacciTargetLevelShort: value })}
+        onFibonacciSwingRangeChange={({ value }) => handleConfigUpdate({ fibonacciSwingRange: value })}
       />
 
       <StopModeSection
         initialStopMode={config?.initialStopMode ?? 'fibo_target'}
-        onInitialStopModeChange={handleInitialStopModeChange}
-        isPending={isSaving}
+        onInitialStopModeChange={({ value }) => handleConfigUpdate({ initialStopMode: value })}
       />
 
       <EntrySettingsSection

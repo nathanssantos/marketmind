@@ -1,176 +1,25 @@
-import { Box, Flex, HStack, Text, VStack, type BoxProps } from '@chakra-ui/react';
-import { TimeframeSelector } from '@renderer/components/Chart/TimeframeSelector';
-import { FormSection, Slider, Switch } from '@renderer/components/ui';
-import type { TimeInterval } from '@marketmind/types';
+import { Box, VStack } from '@chakra-ui/react';
+import { FormSection } from '@renderer/components/ui';
+import { TRAILING_PERCENT_RANGES } from '@renderer/constants/defaults';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TRAILING_PERCENT_RANGES } from '@renderer/constants/defaults';
+import { IntervalSetting, ModeSetting, RatioSetting, SwitchSetting } from './TrailingStopRows';
+import type { ActivationMode, TrailingStopSettingChange, TrailingStopSettings } from './trailingStopSettings';
 
-type ActivationMode = 'auto' | 'manual';
+const SIDES = [
+  { side: 'Long', color: 'trading.long' },
+  { side: 'Short', color: 'trading.short' },
+] as const;
 
-export interface TrailingStopSectionProps {
-  trailingStopEnabled: boolean;
-  onTrailingStopEnabledChange: (enabled: boolean) => void;
-  indicatorInterval?: TimeInterval | null;
-  onIndicatorIntervalChange?: (interval: TimeInterval) => void;
-  onFollowTradeInterval?: () => void;
-  trailingActivationPercentLong: number;
-  onTrailingActivationPercentLongChange: (value: number) => void;
-  trailingActivationPercentShort: number;
-  onTrailingActivationPercentShortChange: (value: number) => void;
-  trailingDistancePercentLong: number;
-  onTrailingDistancePercentLongChange: (value: number) => void;
-  trailingDistancePercentShort: number;
-  onTrailingDistancePercentShortChange: (value: number) => void;
-  trailingDistanceMode?: 'auto' | 'fixed';
-  onTrailingDistanceModeChange?: (mode: 'auto' | 'fixed') => void;
-  trailingStopOffsetPercent?: number;
-  onTrailingStopOffsetPercentChange?: (value: number) => void;
-  useAdaptiveTrailing: boolean;
-  onUseAdaptiveTrailingChange: (enabled: boolean) => void;
+interface TrailingStopSectionProps {
+  settings: TrailingStopSettings;
+  onChange: TrailingStopSettingChange;
   isPending: boolean;
   compact?: boolean;
-  activationModeLong?: ActivationMode;
-  onActivationModeLongChange?: (mode: ActivationMode) => void;
-  activationModeShort?: ActivationMode;
-  onActivationModeShortChange?: (mode: ActivationMode) => void;
+  canFollowTradeInterval?: boolean;
 }
 
-interface RowTextProps {
-  label: string;
-  description?: string;
-  compact: boolean;
-}
-
-const RowText = ({ label, description, compact }: RowTextProps): ReactElement => {
-  const title = (
-    <Text fontSize={compact ? 'xs' : 'sm'} fontWeight="medium">
-      {label}
-    </Text>
-  );
-  if (!description) return title;
-
-  return (
-    <Box>
-      {title}
-      {!compact && (
-        <Text fontSize="xs" color="fg.muted">
-          {description}
-        </Text>
-      )}
-    </Box>
-  );
-};
-
-const rowBox = (compact: boolean): Pick<BoxProps, 'p' | 'bg' | 'borderRadius'> => (compact ? { p: 2, bg: 'bg.subtle', borderRadius: 'md' } : {});
-
-interface SwitchSettingProps extends RowTextProps {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  isPending: boolean;
-}
-
-const SwitchSetting = ({ checked, onChange, isPending, ...text }: SwitchSettingProps): ReactElement => (
-  <HStack justify="space-between" {...rowBox(text.compact)}>
-    <RowText {...text} />
-    <Switch
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={isPending}
-      size={text.compact ? 'sm' : undefined}
-    />
-  </HStack>
-);
-
-interface ModeSettingProps<Mode extends string> extends RowTextProps {
-  mode: Mode;
-  options: { value: Mode; label: string }[];
-  activeColor: string;
-  onChange: (mode: Mode) => void;
-}
-
-const ModeSetting = <Mode extends string>({ mode, options, activeColor, onChange, ...text }: ModeSettingProps<Mode>): ReactElement => (
-  <Box {...rowBox(text.compact)}>
-    <Flex justify="space-between" align="center">
-      <RowText {...text} />
-      <HStack gap={1}>
-        {options.map(({ value, label }) => (
-          <Box
-            key={value}
-            as="button"
-            px={2}
-            py={0.5}
-            fontSize="xs"
-            fontWeight="semibold"
-            borderRadius="full"
-            cursor="pointer"
-            bg={mode === value ? activeColor : 'bg.emphasized'}
-            color={mode === value ? 'white' : 'fg.muted'}
-            onClick={() => onChange(value)}
-          >
-            {label}
-          </Box>
-        ))}
-      </HStack>
-    </Flex>
-  </Box>
-);
-
-interface RatioSettingProps extends RowTextProps {
-  ratio: number;
-  onChange: (ratio: number) => void;
-  percentRange: { min: number; max: number };
-  color: string;
-}
-
-const RatioSetting = ({ ratio, onChange, percentRange, color, ...text }: RatioSettingProps): ReactElement => {
-  const percent = ratio * 100;
-
-  return (
-    <Box {...rowBox(text.compact)}>
-      <Flex justify="space-between" align="center" mb={text.compact ? 1 : 2}>
-        <RowText {...text} />
-        <Text fontSize={text.compact ? 'xs' : 'sm'} fontWeight="bold" color={color}>
-          {percent.toFixed(1)}%
-        </Text>
-      </Flex>
-      <Slider
-        value={[percent]}
-        onValueChange={([changed = percent]) => onChange(changed / 100)}
-        {...percentRange}
-        step={0.1}
-      />
-    </Box>
-  );
-};
-
-export const TrailingStopSection = ({
-  trailingStopEnabled,
-  onTrailingStopEnabledChange,
-  trailingActivationPercentLong,
-  onTrailingActivationPercentLongChange,
-  trailingActivationPercentShort,
-  onTrailingActivationPercentShortChange,
-  trailingDistancePercentLong,
-  onTrailingDistancePercentLongChange,
-  trailingDistancePercentShort,
-  onTrailingDistancePercentShortChange,
-  trailingDistanceMode = 'fixed',
-  onTrailingDistanceModeChange,
-  trailingStopOffsetPercent = 0,
-  onTrailingStopOffsetPercentChange,
-  useAdaptiveTrailing,
-  onUseAdaptiveTrailingChange,
-  isPending,
-  compact = false,
-  indicatorInterval = '30m',
-  onIndicatorIntervalChange,
-  onFollowTradeInterval,
-  activationModeLong = 'auto',
-  onActivationModeLongChange,
-  activationModeShort = 'auto',
-  onActivationModeShortChange,
-}: TrailingStopSectionProps): ReactElement => {
+const TrailingStopDetails = ({ settings, onChange, isPending, compact = false, canFollowTradeInterval }: TrailingStopSectionProps): ReactElement => {
   const { t } = useTranslation();
   const text = (key: string): string => t(`watcherManager.trailingStop.${key}`);
   const activationModes: { value: ActivationMode; label: string }[] = [
@@ -178,145 +27,116 @@ export const TrailingStopSection = ({
     { value: 'manual', label: text('modeManual') },
   ];
 
-  const settings = (
+  return (
     <>
-      {onIndicatorIntervalChange && (
-        <Box {...rowBox(compact)}>
-          <Flex justify="space-between" align="center">
-            <RowText label={text('indicatorInterval')} description={text('indicatorIntervalDescription')} compact={compact} />
-            <TimeframeSelector
-              selectedTimeframe={indicatorInterval}
-              onTimeframeChange={onIndicatorIntervalChange}
-              unsetOption={onFollowTradeInterval
-                ? { label: text('sameAsTrade'), onSelect: onFollowTradeInterval }
-                : undefined}
-            />
-          </Flex>
-        </Box>
-      )}
+      <IntervalSetting
+        label={text('indicatorInterval')}
+        description={text('indicatorIntervalDescription')}
+        compact={compact}
+        selectedTimeframe={settings.indicatorInterval}
+        onTimeframeChange={(interval) => onChange('indicatorInterval', interval)}
+        unsetOption={canFollowTradeInterval
+          ? { label: text('sameAsTrade'), onSelect: () => onChange('indicatorInterval', null) }
+          : undefined}
+      />
 
-      {onActivationModeLongChange && (
+      {SIDES.map(({ side, color }) => (
         <ModeSetting
-          label={text('activationModeLong')}
+          key={side}
+          label={text(`activationMode${side}`)}
           compact={compact}
-          mode={activationModeLong}
+          mode={settings[`trailingActivationMode${side}`]}
           options={activationModes}
-          activeColor="trading.long"
-          onChange={onActivationModeLongChange}
+          activeColor={color}
+          onChange={(mode) => onChange(`trailingActivationMode${side}`, mode)}
         />
-      )}
+      ))}
 
-      {onActivationModeShortChange && (
-        <ModeSetting
-          label={text('activationModeShort')}
-          compact={compact}
-          mode={activationModeShort}
-          options={activationModes}
-          activeColor="trading.short"
-          onChange={onActivationModeShortChange}
-        />
-      )}
-
-      {activationModeLong !== 'manual' && (
+      {SIDES.filter(({ side }) => settings[`trailingActivationMode${side}`] !== 'manual').map(({ side, color }) => (
         <RatioSetting
-          label={text('activationLong')}
-          description={text('activationLongDescription')}
+          key={side}
+          label={text(`activation${side}`)}
+          description={text(`activation${side}Description`)}
           compact={compact}
-          ratio={trailingActivationPercentLong}
-          onChange={onTrailingActivationPercentLongChange}
+          ratio={settings[`trailingActivationPercent${side}`]}
+          onChange={(ratio) => onChange(`trailingActivationPercent${side}`, ratio)}
           percentRange={TRAILING_PERCENT_RANGES.activation}
-          color="trading.long"
+          color={color}
         />
-      )}
+      ))}
 
-      {activationModeShort !== 'manual' && (
-        <RatioSetting
-          label={text('activationShort')}
-          description={text('activationShortDescription')}
-          compact={compact}
-          ratio={trailingActivationPercentShort}
-          onChange={onTrailingActivationPercentShortChange}
-          percentRange={TRAILING_PERCENT_RANGES.activation}
-          color="trading.short"
-        />
-      )}
+      <ModeSetting
+        label={text('stopOffsetMode')}
+        description={text(settings.trailingDistanceMode === 'auto' ? 'stopOffsetModeAutoDescription' : 'stopOffsetModeFixedDescription')}
+        compact={compact}
+        mode={settings.trailingDistanceMode}
+        options={[
+          { value: 'auto', label: text('stopOffsetModeAuto') },
+          { value: 'fixed', label: text('stopOffsetModeFixed') },
+        ]}
+        activeColor="trading.info"
+        onChange={(mode) => onChange('trailingDistanceMode', mode)}
+      />
 
-      {onTrailingDistanceModeChange && (
-        <ModeSetting
-          label={text('stopOffsetMode')}
-          description={text(trailingDistanceMode === 'auto' ? 'stopOffsetModeAutoDescription' : 'stopOffsetModeFixedDescription')}
-          compact={compact}
-          mode={trailingDistanceMode}
-          options={[
-            { value: 'auto', label: text('stopOffsetModeAuto') },
-            { value: 'fixed', label: text('stopOffsetModeFixed') },
-          ]}
-          activeColor="trading.info"
-          onChange={onTrailingDistanceModeChange}
-        />
-      )}
-
-      {trailingDistanceMode === 'fixed' && onTrailingStopOffsetPercentChange && (
+      {settings.trailingDistanceMode === 'fixed' && (
         <RatioSetting
           label={text('stopOffsetPercent')}
           description={text('stopOffsetPercentDescription')}
           compact={compact}
-          ratio={trailingStopOffsetPercent}
-          onChange={onTrailingStopOffsetPercentChange}
+          ratio={settings.trailingStopOffsetPercent}
+          onChange={(ratio) => onChange('trailingStopOffsetPercent', ratio)}
           percentRange={TRAILING_PERCENT_RANGES.stopOffset}
           color="trading.info"
         />
       )}
 
-      <RatioSetting
-        label={text('trailingDistanceLong')}
-        description={text('trailingDistanceLongDescription')}
-        compact={compact}
-        ratio={trailingDistancePercentLong}
-        onChange={onTrailingDistancePercentLongChange}
-        percentRange={TRAILING_PERCENT_RANGES.distance}
-        color="trading.long"
-      />
-
-      <RatioSetting
-        label={text('trailingDistanceShort')}
-        description={text('trailingDistanceShortDescription')}
-        compact={compact}
-        ratio={trailingDistancePercentShort}
-        onChange={onTrailingDistancePercentShortChange}
-        percentRange={TRAILING_PERCENT_RANGES.distance}
-        color="trading.short"
-      />
+      {SIDES.map(({ side, color }) => (
+        <RatioSetting
+          key={side}
+          label={text(`trailingDistance${side}`)}
+          description={text(`trailingDistance${side}Description`)}
+          compact={compact}
+          ratio={settings[`trailingDistancePercent${side}`]}
+          onChange={(ratio) => onChange(`trailingDistancePercent${side}`, ratio)}
+          percentRange={TRAILING_PERCENT_RANGES.distance}
+          color={color}
+        />
+      ))}
 
       <SwitchSetting
         label={text('adaptiveMode')}
         description={text('adaptiveModeDescription')}
         compact={compact}
-        checked={useAdaptiveTrailing}
-        onChange={onUseAdaptiveTrailingChange}
+        checked={settings.useAdaptiveTrailing}
+        onChange={(checked) => onChange('useAdaptiveTrailing', checked)}
         isPending={isPending}
       />
     </>
   );
+};
+
+export const TrailingStopSection = (props: TrailingStopSectionProps): ReactElement => {
+  const { t } = useTranslation();
+  const { settings, onChange, isPending, compact = false } = props;
 
   const content = (
     <VStack gap={compact ? 2 : 4} align="stretch">
       <SwitchSetting
-        label={text('enabled')}
-        description={text('enabledDescription')}
+        label={t('watcherManager.trailingStop.enabled')}
+        description={t('watcherManager.trailingStop.enabledDescription')}
         compact={compact}
-        checked={trailingStopEnabled}
-        onChange={onTrailingStopEnabledChange}
+        checked={settings.trailingStopEnabled}
+        onChange={(checked) => onChange('trailingStopEnabled', checked)}
         isPending={isPending}
       />
-      {trailingStopEnabled && settings}
+      {settings.trailingStopEnabled && <TrailingStopDetails {...props} />}
     </VStack>
   );
 
   if (compact) return <Box>{content}</Box>;
 
   return (
-    <FormSection title={text('title')} description={text('description')}>
+    <FormSection title={t('watcherManager.trailingStop.title')} description={t('watcherManager.trailingStop.description')}>
       {content}
     </FormSection>
   );

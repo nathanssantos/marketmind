@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 export interface StopModeSectionProps {
   initialStopMode: 'fibo_target' | 'nearest_swing';
   onInitialStopModeChange: (details: { value: string }) => void;
-  isPending: boolean;
 }
 
 export const StopModeSection = ({

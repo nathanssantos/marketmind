@@ -10,7 +10,6 @@ export interface FilterToggleProps {
   onChange: (value: boolean) => void;
   disabled?: boolean;
   tag?: string;
-  tagColorPalette?: string;
 }
 
 export const FilterToggle = ({
@@ -20,7 +19,6 @@ export const FilterToggle = ({
   onChange,
   disabled = false,
   tag,
-  tagColorPalette = 'gray',
 }: FilterToggleProps): ReactElement => (
   <Box
     p={3}
@@ -37,7 +35,7 @@ export const FilterToggle = ({
             {label}
           </Text>
           {tag && (
-            <Badge size="sm" colorPalette={tagColorPalette} variant="subtle">
+            <Badge size="sm" colorPalette="purple" variant="subtle">
               {tag}
             </Badge>
           )}
