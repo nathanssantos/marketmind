@@ -1,7 +1,7 @@
 import type { Kline } from '@marketmind/types';
 import { TIME_MS } from '@marketmind/types';
 
-export type HalvingPhase = 'accumulation' | 'markup' | 'distribution' | 'markdown';
+type HalvingPhase = 'accumulation' | 'markup' | 'distribution' | 'markdown';
 
 export interface HalvingCycleResult {
   phase: (HalvingPhase | null)[];

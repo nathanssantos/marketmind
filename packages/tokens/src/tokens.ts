@@ -3,8 +3,6 @@ export const MM = {
     section: { gap: 4 },
     row: { gap: 2.5 },
     inline: { gap: 1.5 },
-    inlineTight: { gap: 1 },
-    dialogPadding: 3,
     sectionPadding: 2.5,
     calloutCompact: { px: 2.5, py: 1.5 },
     callout: { px: 3, py: 2.5 },
@@ -25,24 +23,15 @@ export const MM = {
   },
 
   buttonSize: {
-    primary: 'xs' as const,
-    secondary: '2xs' as const,
     nav: '2xs' as const,
   },
 
   spinner: {
     panel: { size: 'md' as const, py: 6 },
-    inline: { size: 'sm' as const, py: 0 },
   },
 
   borderRadius: {
-    badge: 'sm' as const,
     card: 'md' as const,
-  },
-
-  preview: {
-    sm: 48,
-    md: 64,
   },
 
   dialog: {

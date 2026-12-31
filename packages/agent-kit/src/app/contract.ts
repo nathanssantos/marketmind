@@ -2,7 +2,6 @@ export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const MARKET_TYPES = ['SPOT', 'FUTURES'] as const;
-export type MarketType = (typeof MARKET_TYPES)[number];
 
 export const SETTINGS_TABS = ['account', 'security', 'notifications', 'chart', 'autoTrading', 'indicators', 'data', 'about'] as const;
 export type SettingsTabId = (typeof SETTINGS_TABS)[number];

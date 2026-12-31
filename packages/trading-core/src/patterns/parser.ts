@@ -9,7 +9,7 @@ const PRODUCTS = ['*', '/'] as const;
 
 export type ComparisonOp = (typeof COMPARISONS)[number];
 export type ArithmeticOp = (typeof SUMS)[number] | (typeof PRODUCTS)[number];
-export type LogicalOp = 'and' | 'or';
+type LogicalOp = 'and' | 'or';
 
 export type Expr =
   | { type: 'number'; value: number }

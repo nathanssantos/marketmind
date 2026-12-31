@@ -36,8 +36,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 | `MM.spacing.section.gap` | 4 (16px) | Between sections in a dialog or tab — matches VSCode density |
 | `MM.spacing.row.gap` | 2.5 (10px) | Between rows inside a section |
 | `MM.spacing.inline.gap` | 1.5 (6px) | Inline groups (icon + label, badges) |
-| `MM.spacing.inlineTight.gap` | 1 (4px) | Compact inline (Callout compact mode) |
-| `MM.spacing.dialogPadding` | 3 (12px) | Dialog body padding (legacy — prefer `MM.dialog.bodyPadding`) |
 | `MM.spacing.sectionPadding` | 2.5 (10px) | Section content padding |
 
 ### Typography — `MM.typography.*` + `MM.font.*`
@@ -68,8 +66,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 
 | Token | Value | Use |
 |---|---|---|
-| `MM.buttonSize.primary` | `'xs'` | Default size for primary actions |
-| `MM.buttonSize.secondary` | `'2xs'` | Secondary / cancel |
 | `MM.buttonSize.nav` | `'2xs'` | Pagination / prev-next nav |
 
 ### Loading — `MM.spinner.*`
@@ -77,7 +73,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 | Token | Value | Use |
 |---|---|---|
 | `MM.spinner.panel` | `{ size: 'md', py: 6 }` | Dashboard-style panel loading state |
-| `MM.spinner.inline` | `{ size: 'sm', py: 0 }` | Inline within a row |
 
 ## Color — semantic tokens only
 

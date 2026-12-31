@@ -34,7 +34,7 @@ export const priceLineOfNumbers = (prices: readonly number[]): PriceLine => ({
   priceAt: (index) => prices[index] ?? NaN,
 });
 
-export const isLocalExtreme = (line: PriceLine, index: number, side: ExtremeSide, { left, right }: NeighbourBars): boolean => {
+const isLocalExtreme = (line: PriceLine, index: number, side: ExtremeSide, { left, right }: NeighbourBars): boolean => {
   if (index < left || index >= line.length - right) return false;
   const price = line.priceAt(index);
   for (let distance = 1; distance <= left; distance += 1) {

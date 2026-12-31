@@ -464,8 +464,6 @@ The MarketMind compact style is captured as TS constants under the `MM` namespac
 | `MM.spacing.section.gap` | `4` | 16px | Between sections in dialogs/tabs |
 | `MM.spacing.row.gap` | `2.5` | 10px | Between rows in a section |
 | `MM.spacing.inline.gap` | `1.5` | 6px | Inline groups (icon + label) |
-| `MM.spacing.inlineTight.gap` | `1` | 4px | Compact callout body |
-| `MM.spacing.dialogPadding` | `3` | 12px | Dialog body padding |
 | `MM.spacing.sectionPadding` | `2.5` | 10px | Section content padding |
 | `MM.spacing.calloutCompact` | `{ px: 2.5, py: 1.5 }` | 10×6px | Callout `compact` mode |
 | `MM.spacing.callout` | `{ px: 3, py: 2.5 }` | 12×10px | Callout default mode |
@@ -492,20 +490,14 @@ The MarketMind compact style is captured as TS constants under the `MM` namespac
 
 | Token | Value | Use |
 |---|---|---|
-| `MM.buttonSize.primary` | `xs` | Primary action buttons |
-| `MM.buttonSize.secondary` | `2xs` | Secondary / row action buttons |
 | `MM.buttonSize.nav` | `2xs` | Pagination / prev-next nav buttons |
-| `MM.borderRadius.badge` | `sm` (2px) | Badges |
 | `MM.borderRadius.card` | `md` (4px) | Callouts, cards |
-| `MM.preview.sm` | `48` (px) | Small avatar |
-| `MM.preview.md` | `64` (px) | Profile avatar |
 
 ### Spinners
 
 | Token | Value | Use |
 |---|---|---|
 | `MM.spinner.panel` | `{ size: 'md', py: 6 }` | Dashboard panel loading state |
-| `MM.spinner.inline` | `{ size: 'sm', py: 0 }` | Inline next-to-text loading |
 
 ## Panel header pattern
 

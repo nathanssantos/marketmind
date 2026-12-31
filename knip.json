@@ -40,8 +40,7 @@
     },
     "packages/*": {
       "entry": [
-        "src/index.ts",
-        "src/**/*.test.{ts,tsx}"
+        "src/index.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx}"
@@ -49,31 +48,17 @@
       "includeEntryExports": true
     },
     "packages/ui": {
-      "entry": [
-        "src/index.ts"
-      ],
       "project": [
         "src/**/*.{ts,tsx}"
       ]
     },
     "packages/logger": {
-      "entry": [
-        "src/index.ts",
-        "src/**/*.test.{ts,tsx}"
-      ],
       "project": [
         "src/**/*.{ts,tsx}"
       ],
-      "includeEntryExports": true,
-      "ignoreDependencies": [
-        "pino-pretty"
-      ]
+      "includeEntryExports": true
     },
     "packages/risk": {
-      "entry": [
-        "src/index.ts",
-        "src/**/*.test.{ts,tsx}"
-      ],
       "project": [
         "src/**/*.{ts,tsx}"
       ],

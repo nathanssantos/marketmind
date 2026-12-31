@@ -30,6 +30,5 @@ export const system = createSystem(defaultConfig, config);
 
 export * from './tokens';
 export * from './semanticTokens';
-export * from './recipes';
 export * from './colorResolvers';
 export * from './chartIndicatorTokens';
