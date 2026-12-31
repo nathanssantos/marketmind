@@ -40,6 +40,7 @@ const { TrailingStopSimulator } = await import('../../src/services/backtesting/t
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
+const { OUTPUT_DIR: RUNS_DIR } = await import('../../src/utils/runtime-dirs.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const ACTIVE_STRATEGIES = [...DEFAULT_ENABLED_SETUPS];
@@ -216,7 +217,7 @@ interface ProgressData {
 
 const TOP_N = 2;
 
-const OUTPUT_DIR = process.env.OUTPUT_DIR || `/tmp/prod-parity-optimization-run`;
+const OUTPUT_DIR = process.env.OUTPUT_DIR || resolve(RUNS_DIR, 'production-optimization');
 const PROGRESS_FILE = `${OUTPUT_DIR}/progress.json`;
 const MAX_RETRIES = 1;
 
