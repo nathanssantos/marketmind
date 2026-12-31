@@ -39,13 +39,15 @@ export const walletQueries = {
   },
 
   async getByIdAndUser(walletId: string, userId: string): Promise<WalletRecord> {
-    const wallet = await this.findByIdAndUser(walletId, userId, { throwIfNotFound: true });
-    return wallet!;
+    const wallet = await this.findByIdAndUser(walletId, userId, { throwIfNotFound: false });
+    if (!wallet) throw new TRPCError({ code: 'NOT_FOUND', message: 'Wallet not found' });
+    return wallet;
   },
 
   async getById(walletId: string): Promise<WalletRecord> {
-    const wallet = await this.findById(walletId, { throwIfNotFound: true });
-    return wallet!;
+    const wallet = await this.findById(walletId, { throwIfNotFound: false });
+    if (!wallet) throw new TRPCError({ code: 'NOT_FOUND', message: 'Wallet not found' });
+    return wallet;
   },
 
   async findById(

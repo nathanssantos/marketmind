@@ -33,10 +33,6 @@ const createTestTradeExecution = async (options: {
     fees = '1',
     openedAt = new Date(),
     closedAt = new Date(),
-    // Default closed execs to a populated exit_price so they survive
-    // the analytics filter that excludes orphaned (SYNC_INCOMPLETE)
-    // rows where exit_price is null. Tests that need to model an
-    // orphaned row pass `exitPrice: null` explicitly.
     exitPrice = status === 'closed' ? '50100' : null,
     exitReason = null,
   } = options;
@@ -144,7 +140,7 @@ describe('Analytics Router', () => {
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
       const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
       const twoWeeksAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
@@ -197,10 +193,6 @@ describe('Analytics Router', () => {
     });
 
     it('should keep totalReturn sign-consistent with netPnL across periods', async () => {
-      // Regression for the bug where Total Return was always derived from
-      // the all-time wallet balance regardless of the selected period — so
-      // a profitable Week could appear next to a deeply negative all-time
-      // return, with conflicting signs on the same screen.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -209,11 +201,10 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
       const tenDaysAgo = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
 
-      // Recent winning trade (inside Day window)
       await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
@@ -224,7 +215,6 @@ describe('Analytics Router', () => {
         closedAt: oneHourAgo,
       });
 
-      // Older losing trade (outside Day window, inside Month)
       await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
@@ -238,21 +228,16 @@ describe('Analytics Router', () => {
       const dayResult = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'day' });
       const monthResult = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'month' });
 
-      // Day: only the +500 trade is visible — netPnL > 0 ⇒ totalReturn > 0
       expect(dayResult.netPnL).toBeGreaterThan(0);
       expect(dayResult.totalReturn).toBeGreaterThan(0);
       expect(Math.sign(dayResult.netPnL)).toBe(Math.sign(dayResult.totalReturn));
 
-      // Month: both trades visible — netPnL < 0 ⇒ totalReturn < 0
       expect(monthResult.netPnL).toBeLessThan(0);
       expect(monthResult.totalReturn).toBeLessThan(0);
       expect(Math.sign(monthResult.netPnL)).toBe(Math.sign(monthResult.totalReturn));
     });
 
     it('falls back to per-trade fields when no income events exist (paper-wallet path)', async () => {
-      // Paper wallets never sync from Binance, so income_events is empty.
-      // In that mode netPnL must reconstruct from trade-level pnl + fees +
-      // accumulated_funding so the user still gets a sensible headline.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -261,7 +246,7 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const recent = new Date(now.getTime() - 60 * 60 * 1000);
 
       await createTestTradeExecution({
@@ -294,23 +279,12 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'day' });
 
-      // netPnL = sum(trade.pnl) when income events are absent.
       expect(result.netPnL).toBeCloseTo(250, 0);
-      // grossPnL fallback = netPnL + fees (so net = gross − fees holds).
       expect(result.grossPnL).toBeCloseTo(253, 0);
-      // Fees flipped to negative so the sign convention matches the
-      // income-events path.
       expect(result.totalFees).toBeCloseTo(-3, 0);
     });
 
     it('uses incomeEvents as ground truth for netPnL/totalFees/totalFunding when present', async () => {
-      // Regression: before this PR, headline netPnL summed
-      // `tradeExecutions.pnl/fees/accumulatedFunding` even when Binance
-      // income events were available. Per-trade fees can drift from
-      // Binance reality (partial-fill double counting), so on a real
-      // wallet the headline disagreed with what the equity curve was
-      // showing for the same period. Income events ARE Binance's
-      // ground truth — the headline now follows it.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -320,10 +294,9 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const db = getTestDatabase();
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const recent = new Date(now.getTime() - 60 * 60 * 1000);
 
-      // Per-trade rows show inflated fees + a positive net.
       await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
@@ -334,8 +307,6 @@ describe('Analytics Router', () => {
         closedAt: recent,
       });
 
-      // But Binance ground truth says: gross was 500, fees only 8, no
-      // funding. Real net = 500 - 8 = 492.
       await db.insert(incomeEvents).values([
         {
           userId: user.id,
@@ -368,35 +339,26 @@ describe('Analytics Router', () => {
       expect(result.totalFunding).toBeCloseTo(0, 1);
       expect(result.netPnL).toBeCloseTo(492, 1);
 
-      // Per-trade aggregates still reflect the trade-level data — they're
-      // descriptive stats, not authoritative totals. avgWin reads pnl
-      // off the row (500) which is fine.
       expect(result.avgWin).toBeCloseTo(500, 1);
       expect(result.winningTrades).toBe(1);
     });
 
     it('keeps Total Return sign-consistent with Net PnL (income-events-based)', async () => {
-      // Regression: Total Return was wallet-balance-based for 'all'
-      // (currentBalance - effectiveCapital) but PnL-based for filtered
-      // periods. This produced opposite signs when the wallet had
-      // unrealized losses on open positions or COIN_SWAP withdrawals
-      // (e.g. Total Return -3.59% alongside Net PnL +$930.77).
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
         walletType: 'live',
         initialBalance: '1000',
-        currentBalance: '700', // Wallet sitting in unrealized drawdown
+        currentBalance: '700',
         totalDeposits: '0',
         totalWithdrawals: '0',
       });
       const caller = createAuthenticatedCaller(user, session);
       const db = getTestDatabase();
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const recent = new Date(now.getTime() - 60 * 60 * 1000);
 
-      // Realized profit of +$100 from a closed trade.
       await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
@@ -420,21 +382,14 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'all' });
 
-      // netPnL is positive (+$100 realized), so totalReturn must also
-      // be positive — even though currentBalance ($700) < effectiveCapital
-      // ($1000) thanks to the open-position drawdown.
       expect(result.netPnL).toBeGreaterThan(0);
       expect(result.totalReturn).toBeGreaterThan(0);
-      expect(result.totalReturn).toBeCloseTo(10, 1); // $100 / $1000 * 100
+      expect(result.totalReturn).toBeCloseTo(10, 1);
     });
   });
 
   describe('getDailyPerformance', () => {
     it('falls back to trade-level pnl when income events have not synced yet (regression: daily PnL stuck after close)', async () => {
-      // The user's complaint: after closing a trade, the sidebar's daily
-      // PnL stays at the previous total until the periodic income sync
-      // populates `incomeEvents`. The fix: use `tradeExecutions.pnl`
-      // sum-by-day as the fallback when `incomeSum === 0` for that day.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -443,9 +398,7 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
-      // Insert a closed trade today with realized pnl=300 — but NO matching
-      // incomeEvents row, simulating the "just closed, sync hasn't run" gap.
+      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
@@ -462,7 +415,6 @@ describe('Analytics Router', () => {
         month: today.getMonth() + 1,
       });
 
-      // The trade is reflected in the daily bucket immediately (pre-sync).
       const fmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
       const todayKey = fmt.format(today);
       const todayBucket = result.find((d) => d.date === todayKey);
@@ -473,19 +425,6 @@ describe('Analytics Router', () => {
     });
 
     it('prefers Binance income ledger over DB trade pnl once trades are linked (matches Binance widget)', async () => {
-      // 2026-05-09 user report: app showed -$750.64 while Binance
-      // showed -$962.99 for the same 4 trades. The $212 gap was funding
-      // payments + fees Binance counts in REALIZED_PNL but our
-      // per-trade `pnl` field excludes (funding sits in
-      // `accumulated_funding`, not folded into `pnl`).
-      //
-      // Fix: once each trade's REALIZED_PNL is linked to the exec
-      // (incomeEvents.executionId populated by syncFromBinance), the
-      // daily query uses `incomeSum` alone for those trades — which
-      // includes COMMISSION + FUNDING_FEE the per-trade `pnl` field
-      // excludes. Unlinked closed trades still fall back to their DB
-      // pnl so the widget updates immediately on close (regression
-      // tested in the previous case). tradesCount still comes from DB.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -495,8 +434,7 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const db = getTestDatabase();
 
-      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
-      // 3 closed trades — DB pnl sum 90 (excludes funding/fees).
+      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const t1 = await createTestTradeExecution({
         userId: user.id, walletId: wallet.id, status: 'closed',
         pnl: '20', openedAt: today, closedAt: today,
@@ -510,12 +448,6 @@ describe('Analytics Router', () => {
         pnl: '50', openedAt: today, closedAt: today,
       });
 
-      // Binance income aggregate that includes per-trade pnl + funding +
-      // fees — the value the user sees in the Binance widget. 70 here
-      // simulates the same trades net of $20 funding + fees combined.
-      // executionId links each REALIZED_PNL row to its trade so the
-      // daily query knows the trade is "synced" and drops its DB pnl
-      // from the unsynced fallback.
       await db.insert(incomeEvents).values([
         {
           userId: user.id, walletId: wallet.id, binanceTranId: 1,
@@ -556,23 +488,11 @@ describe('Analytics Router', () => {
       const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
       const todayKey = fmt.format(today);
       const todayBucket = result.find((d) => d.date === todayKey);
-      // tradesCount comes from DB metadata.
       expect(todayBucket?.tradesCount).toBe(3);
-      // pnl comes from incomeSum alone (all trades linked): 90 - 15 - 5 = 70.
-      // NOT 90 (the trade-level sum, which is what the Binance widget
-      // would NOT show — it counts fees/funding too).
       expect(todayBucket?.pnl).toBeCloseTo(70, 0);
     });
 
     it('combines incomeSum with unsynced trade pnl when only some trades are linked (2nd close mid-sync)', async () => {
-      // Reproduces the user's complaint: after a 1st close synced its
-      // REALIZED_PNL into incomeEvents, closing a 2nd trade in the same
-      // day used to leave the widget stuck on the 1st trade's pnl. The
-      // post-close `syncWalletIncome` IIFE in handle-exit-fill takes a
-      // beat to backfill the 2nd trade's income row; in that window the
-      // 2nd trade has `tradeExecutions.pnl` set but no linked income.
-      // The daily query must add the 2nd's DB pnl on top of the 1st's
-      // incomeSum so the widget reflects every close immediately.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id, walletType: 'paper', initialBalance: '10000',
@@ -582,7 +502,6 @@ describe('Analytics Router', () => {
 
       const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
 
-      // Trade 1: closed earlier, income already synced + linked.
       const t1 = await createTestTradeExecution({
         userId: user.id, walletId: wallet.id, status: 'closed',
         pnl: '40', openedAt: today, closedAt: today,
@@ -594,7 +513,6 @@ describe('Analytics Router', () => {
         executionId: t1.id,
       });
 
-      // Trade 2: just closed — DB has pnl, no income linked yet.
       await createTestTradeExecution({
         userId: user.id, walletId: wallet.id, status: 'closed',
         pnl: '25', openedAt: today, closedAt: today,
@@ -610,32 +528,21 @@ describe('Analytics Router', () => {
       const todayKey = fmt.format(today);
       const todayBucket = result.find((d) => d.date === todayKey);
       expect(todayBucket?.tradesCount).toBe(2);
-      // incomeSum (40) + unsynced t2 pnl (25) = 65.
       expect(todayBucket?.pnl).toBeCloseTo(65, 0);
     });
 
     it('excludes orphan execs (exit_price=NULL) from the daily DB sum (regression: phantom -$11k loss in widget)', async () => {
-      // 2026-05-08T17:09Z incident: position-sync booked an orphaned
-      // exec as closed with exit_reason='SYNC_INCOMPLETE', exit_price=
-      // null, but pnl=-11656 (= entry × qty — the calc had run with
-      // exit_price treated as 0 by an earlier code path). The widget
-      // showed Today's P&L = -$11,532 while Binance itself showed
-      // +$94. The structural fix: the daily query filters out execs
-      // with NULL exit_price, so corrupted SYNC_INCOMPLETE rows can
-      // never pollute the widget regardless of their stale pnl values.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id, walletType: 'paper', initialBalance: '10000',
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
-      // One clean trade — pnl=50, exitPrice populated.
+      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       await createTestTradeExecution({
         userId: user.id, walletId: wallet.id, status: 'closed',
         pnl: '50', openedAt: today, closedAt: today,
       });
-      // One orphan — pnl=-11656, exitPrice=NULL. Should be excluded.
       await createTestTradeExecution({
         userId: user.id, walletId: wallet.id, status: 'closed',
         pnl: '-11656', openedAt: today, closedAt: today,
@@ -651,15 +558,11 @@ describe('Analytics Router', () => {
       const fmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
       const todayKey = fmt.format(today);
       const todayBucket = result.find((d) => d.date === todayKey);
-      // Only the clean trade contributes — phantom is filtered out.
       expect(todayBucket?.pnl).toBeCloseTo(50, 0);
       expect(todayBucket?.tradesCount).toBe(1);
     });
 
     it('falls back to incomeSum on days with NO closed trades (funding-only days)', async () => {
-      // A user who's holding through a funding interval on a flat day
-      // (no positions opened or closed, just funding rolling) should
-      // still see the funding delta — which only exists in incomeEvents.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id, walletType: 'paper', initialBalance: '10000',
@@ -667,7 +570,7 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const db = getTestDatabase();
 
-      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const today = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       await db.insert(incomeEvents).values({
         userId: user.id, walletId: wallet.id, binanceTranId: 99,
         incomeType: 'FUNDING_FEE', amount: '-3.5', asset: 'USDT',
@@ -722,7 +625,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
 
       const setup91 = result.find((s) => s.setupType === 'larry-williams-9-1');
       const setup92 = result.find((s) => s.setupType === 'larry-williams-9-2');
@@ -790,7 +693,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(1);
+      expect(result).toHaveLength(1);
       expect(result[0]!.balance).toBe(10000);
       expect(result[0]!.pnl).toBe(0);
     });
@@ -847,7 +750,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(4);
+      expect(result).toHaveLength(4);
       expect(result[0]!.balance).toBe(10000);
       expect(result[1]!.balance).toBe(10100);
       expect(result[2]!.balance).toBe(10050);
@@ -866,12 +769,6 @@ describe('Analytics Router', () => {
     });
 
     it('seeds equity at initialBalance (not effectiveCapital) so transfers don\'t double-count', async () => {
-      // Regression: earlier we seeded at effectiveCapital (= initialBalance
-      // + totalDeposits - totalWithdrawals from wallet meta), then added
-      // every TRANSFER income event on top. The transfers were counted
-      // twice — once via wallet meta, once via the event loop — inflating
-      // the equity line by `totalDeposits` and showing a fake "real
-      // profit" that included the deposits themselves.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -884,7 +781,6 @@ describe('Analytics Router', () => {
       const db = getTestDatabase();
       const now = Date.now();
 
-      // Single TRANSFER deposit of $500 corresponding to wallet.totalDeposits.
       await db.insert(incomeEvents).values({
         userId: user.id,
         walletId: wallet.id,
@@ -899,10 +795,8 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getEquityCurve({ walletId: wallet.id });
 
-      // Seed at initialBalance (1000), not effectiveCapital (1500).
       expect(result[0]!.balance).toBe(1000);
       expect(result[0]!.cumulativeNetTransfers).toBe(0);
-      // After the TRANSFER: balance = 1000 + 500 = 1500, transfers = 500.
       expect(result[1]!.balance).toBe(1500);
       expect(result[1]!.cumulativeNetTransfers).toBe(500);
     });
@@ -927,22 +821,15 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getEquityCurve({ walletId: wallet.id });
 
-      // Final point reflects all 4 series.
       const last = result[result.length - 1]!;
       expect(last.cumulativePnl).toBe(300);
       expect(last.cumulativeFees).toBe(-12);
       expect(last.cumulativeFunding).toBe(-3);
       expect(last.cumulativeNetTransfers).toBe(200);
-      // Balance = initialBalance + sum of all 4 cumulative deltas.
       expect(last.balance).toBe(10485);
     });
 
     it('breakeven derived as initialBalance + cumulativeNetTransfers stays consistent', async () => {
-      // The frontend reads `breakeven = initialBalance + cumulativeNetTransfers`.
-      // This test guards the contract: with no TRANSFER events, the
-      // chart's breakeven (computed in the renderer) must equal
-      // initialBalance for every point. After a deposit, it must step
-      // up by exactly the deposit amount.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -962,19 +849,13 @@ describe('Analytics Router', () => {
       const result = await caller.analytics.getEquityCurve({ walletId: wallet.id });
 
       const initialBalance = 5000;
-      // Helper that mirrors the frontend's breakeven derivation.
       const breakevenAt = (cumulativeNetTransfers: number) => initialBalance + cumulativeNetTransfers;
 
-      // Point 0 (seed): no transfers yet → breakeven = initialBalance.
       expect(breakevenAt(result[0]!.cumulativeNetTransfers)).toBe(5000);
-      // Point 1 (REALIZED_PNL): no transfer yet → breakeven still 5000.
       expect(breakevenAt(result[1]!.cumulativeNetTransfers)).toBe(5000);
-      // Point 2 (TRANSFER +1000): breakeven steps up to 6000.
       expect(breakevenAt(result[2]!.cumulativeNetTransfers)).toBe(6000);
-      // Point 3 (TRANSFER -300): breakeven steps down to 5700.
       expect(breakevenAt(result[3]!.cumulativeNetTransfers)).toBe(5700);
 
-      // Real profit at last point = balance - breakeven = realized PnL only.
       const last = result[result.length - 1]!;
       expect(last.balance - breakevenAt(last.cumulativeNetTransfers)).toBeCloseTo(150, 1);
     });
@@ -987,11 +868,9 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const recent = new Date(Date.now() - 60 * 60 * 1000);
 
-      // 2 long winners + 1 long loser → 66.7% win rate, +$150 net
       await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed', side: 'LONG', pnl: '100', openedAt: recent, closedAt: recent });
       await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed', side: 'LONG', pnl: '100', openedAt: recent, closedAt: recent });
       await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed', side: 'LONG', pnl: '-50', openedAt: recent, closedAt: recent });
-      // 1 short winner + 1 short loser → 50% win rate, +$30 net
       await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed', side: 'SHORT', pnl: '80', openedAt: recent, closedAt: recent });
       await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed', side: 'SHORT', pnl: '-50', openedAt: recent, closedAt: recent });
 
@@ -1028,7 +907,6 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const t0 = Date.now() - 10 * 60 * 60 * 1000;
 
-      // W W W L L W L → longest win streak = 3, longest loss streak = 2
       const pnls = ['100', '50', '75', '-30', '-20', '40', '-10'];
       for (let i = 0; i < pnls.length; i++) {
         await createTestTradeExecution({
@@ -1062,7 +940,6 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'all' });
 
-      // Avg of (2h, 4h) = 3h
       expect(result.avgTradeDurationHours).toBeCloseTo(3, 1);
     });
 
@@ -1079,7 +956,6 @@ describe('Analytics Router', () => {
 
       const result = await caller.analytics.getPerformance({ walletId: wallet.id, period: 'all' });
 
-      // Sort: BTC ($600) > ETH (-$300, abs 300) > SOL ($50)
       expect(result.bySymbol[0]!.symbol).toBe('BTCUSDT');
       expect(result.bySymbol[0]!.netPnL).toBeCloseTo(600, 1);
       expect(result.bySymbol[1]!.symbol).toBe('ETHUSDT');
@@ -1122,8 +998,6 @@ describe('Analytics Router', () => {
     });
   });
 
-  // Day-level metrics — sit alongside trade-level. Bucketed by user-TZ
-  // calendar day from `incomeEvents` (Binance ground truth).
   describe('getPerformance — day-level metrics', () => {
     const insertDailyIncome = async (
       walletId: string,
@@ -1155,16 +1029,13 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const day = (daysAgo: number) =>
         new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12);
 
-      // Spread events across distinct calendar days so the day buckets
-      // map 1:1 to days.
-      await insertDailyIncome(wallet.id, user.id, day(1), '50'); // Day -1: winner
-      await insertDailyIncome(wallet.id, user.id, day(2), '-30'); // Day -2: loser
-      await insertDailyIncome(wallet.id, user.id, day(3), '120'); // Day -3: winner
-      // Day -4 through -6: no events → breakeven days (when 'month' window)
+      await insertDailyIncome(wallet.id, user.id, day(1), '50');
+      await insertDailyIncome(wallet.id, user.id, day(2), '-30');
+      await insertDailyIncome(wallet.id, user.id, day(3), '120');
 
       const result = await caller.analytics.getPerformance({
         walletId: wallet.id,
@@ -1173,8 +1044,6 @@ describe('Analytics Router', () => {
 
       expect(result.winningDays).toBe(2);
       expect(result.losingDays).toBe(1);
-      // 7 calendar days in 'week' window minus 2 winning + 1 losing = 4 breakeven
-      // (could vary by 1 due to test-time-of-day rounding; allow flex)
       expect(result.breakevenDays).toBeGreaterThanOrEqual(3);
       expect(result.breakevenDays).toBeLessThanOrEqual(5);
     });
@@ -1189,11 +1058,10 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const day = (daysAgo: number) =>
         new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12);
 
-      // 2 winning days out of a 7-day window = ~28.57%
       await insertDailyIncome(wallet.id, user.id, day(1), '50');
       await insertDailyIncome(wallet.id, user.id, day(3), '120');
 
@@ -1233,12 +1101,10 @@ describe('Analytics Router', () => {
       });
       const caller = createAuthenticatedCaller(user, session);
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const day = (daysAgo: number) =>
         new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12);
 
-      // 3 winning days: $100, $200, $300. avg = $200.
-      // 2 losing days: -$50, -$150. avg = $100.
       await insertDailyIncome(wallet.id, user.id, day(1), '100');
       await insertDailyIncome(wallet.id, user.id, day(2), '-50');
       await insertDailyIncome(wallet.id, user.id, day(3), '200');
@@ -1276,9 +1142,6 @@ describe('Analytics Router', () => {
     });
 
     it('combines REALIZED_PNL + COMMISSION + FUNDING_FEE into the day bucket', async () => {
-      // Mirrors `getDailyIncomeSum` semantics: a day is winning/losing
-      // based on the NET of all PNL_CONTRIBUTING_TYPES — so a day with
-      // +$10 realized but -$15 fees nets to a losing day.
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -1288,7 +1151,7 @@ describe('Analytics Router', () => {
       const caller = createAuthenticatedCaller(user, session);
       const db = getTestDatabase();
 
-      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })(); // today @ noon UTC — avoids midnight boundary flake without forcing a stale fixed date
+      const now = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d; })();
       const dayAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
 
       await db.insert(incomeEvents).values([
@@ -1301,7 +1164,6 @@ describe('Analytics Router', () => {
         period: 'week',
       });
 
-      // Net for that day = +10 - 15 = -5 → losing day.
       expect(result.losingDays).toBe(1);
       expect(result.winningDays).toBe(0);
     });

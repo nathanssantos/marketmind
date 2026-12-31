@@ -1,8 +1,10 @@
-/* eslint-disable @typescript-eslint/no-base-to-string -- Binance WS message values are unknown but documented strings; explicit cast at every read would be 50+ lines of noise */
 import type { LiquidityHeatmapLiquidation } from '@marketmind/types';
+import type { WebsocketClient } from 'binance';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
+import { StreamObservers } from './stream-observers';
+import { asStreamMessage, textIn } from './stream-message';
 
 type LiquidationObserver = (event: LiquidityHeatmapLiquidation) => void;
 
@@ -10,11 +12,11 @@ const MAX_HISTORY = 500;
 
 export class BinanceLiquidationStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'Liquidation';
-  private observers: LiquidationObserver[] = [];
+  private readonly observers = new StreamObservers<LiquidityHeatmapLiquidation>('Liquidation observer error');
   private history: LiquidityHeatmapLiquidation[] = [];
 
-  protected override onStart(): void {
-    void this.client!.subscribeAllLiquidationOrders('usdm');
+  protected override onStart(client: WebsocketClient): void {
+    void client.subscribeAllLiquidationOrders('usdm');
   }
 
   protected override onStop(): void {
@@ -22,15 +24,11 @@ export class BinanceLiquidationStreamService extends BinanceWebSocketStreamBase 
   }
 
   protected onReconnected(): void {
-    void this.client!.subscribeAllLiquidationOrders('usdm');
+    void this.client?.subscribeAllLiquidationOrders('usdm');
   }
 
   onLiquidation(handler: LiquidationObserver): () => void {
-    this.observers.push(handler);
-    return () => {
-      const idx = this.observers.indexOf(handler);
-      if (idx >= 0) this.observers.splice(idx, 1);
-    };
+    return this.observers.add(handler);
   }
 
   getHistory(symbol: string, since: number): LiquidityHeatmapLiquidation[] {
@@ -43,20 +41,17 @@ export class BinanceLiquidationStreamService extends BinanceWebSocketStreamBase 
 
   protected handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) return;
+      const msg = asStreamMessage(data);
+      if (!msg || textIn(msg, 'eventType', 'e') !== 'forceOrder') return;
 
-      const msg = data as Record<string, unknown>;
-      const eventType = msg['eventType'] ?? msg['e'];
-      if (eventType !== 'forceOrder') return;
-
-      const order = (msg['order'] ?? msg['o']) as Record<string, unknown> | undefined;
+      const order = asStreamMessage(msg['order'] ?? msg['o']);
       if (!order) return;
 
-      const symbol = String(order['symbol'] ?? order['s'] ?? '').toUpperCase();
-      const side = String(order['side'] ?? order['S'] ?? '') as 'BUY' | 'SELL';
-      const price = parseFloat(String(order['averagePrice'] ?? order['ap'] ?? order['price'] ?? order['p'] ?? '0'));
-      const quantity = parseFloat(String(order['lastFilledQuantity'] ?? order['l'] ?? order['originalQuantity'] ?? order['q'] ?? '0'));
-      const time = Number(msg['eventTime'] ?? msg['E'] ?? Date.now());
+      const symbol = (textIn(order, 'symbol', 's') ?? '').toUpperCase();
+      const side = (textIn(order, 'side', 'S') ?? '') as 'BUY' | 'SELL';
+      const price = parseFloat(textIn(order, 'averagePrice', 'ap', 'price', 'p') ?? '0');
+      const quantity = parseFloat(textIn(order, 'lastFilledQuantity', 'l', 'originalQuantity', 'q') ?? '0');
+      const time = Number(textIn(msg, 'eventTime', 'E') ?? Date.now());
 
       if (!symbol || price <= 0 || quantity <= 0) return;
 
@@ -65,13 +60,7 @@ export class BinanceLiquidationStreamService extends BinanceWebSocketStreamBase 
       this.history.push(event);
       if (this.history.length > MAX_HISTORY) this.history.splice(0, this.history.length - MAX_HISTORY);
 
-      for (const observer of this.observers) {
-        try {
-          observer(event);
-        } catch (err) {
-          logger.warn({ error: err }, 'Liquidation observer error');
-        }
-      }
+      this.observers.notify(event);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling liquidation message');
     }

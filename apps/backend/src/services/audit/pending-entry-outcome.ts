@@ -2,6 +2,7 @@ import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders } from '../../db/schema';
+import { isPositive } from '../../utils/is-positive';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from '../binance/binance-errors';
 import { logger, serializeError } from '../../logging/logger';
@@ -13,7 +14,7 @@ const STATUSES_OF_AN_ENDED_ORDER: ReadonlySet<string> = new Set(['CANCELED', 'EX
 const ORDER_TOO_OLD_TO_READ = 'older than';
 
 export const hasEndedWithNothingExecuted = ({ status, executedQty }: { status: unknown; executedQty: unknown }): boolean =>
-  STATUSES_OF_AN_ENDED_ORDER.has(String(status).toUpperCase()) && !(parseFloat(String(executedQty)) > 0);
+  STATUSES_OF_AN_ENDED_ORDER.has(String(status).toUpperCase()) && !isPositive(parseFloat(String(executedQty)));
 
 export const isUnknownToTheExchange = (error: unknown): boolean =>
   isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ);

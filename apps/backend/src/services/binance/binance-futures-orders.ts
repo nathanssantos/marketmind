@@ -9,6 +9,7 @@ import { formatQuantityForBinance } from '../../utils/formatters';
 import { forgetCancelByTheApp, rememberCancelByTheApp, rememberCancelOfEveryOrder } from '../executions/app-cancelled-orders';
 import { guardBinanceCall } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
+import { toFuturesAlgoOrder, toFuturesAlgoOrderIfAny, toFuturesOrder, toJustSubmittedOrder } from './binance-futures-order-shapes';
 import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './bounded-exchange-call';
 import { logger, serializeError } from '../../logging/logger';
 import {
@@ -23,31 +24,51 @@ const WORKING_ALGO_STATUS = 'NEW';
 const WORKING_ORDER_STATUSES: ReadonlySet<string> = new Set(['NEW', 'PARTIALLY_FILLED']);
 const REFUSED_ALGO_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED']);
 
-type OrderOnTheExchange = Awaited<ReturnType<USDMClient['getOrder']>>;
+type NewOrderParams = Parameters<USDMClient['submitNewOrder']>[0];
+type NewAlgoOrderParams = Parameters<USDMClient['submitNewAlgoOrder']>[0];
 
-export const toFuturesOrder = (o: OrderOnTheExchange): FuturesOrder => ({
-  orderId: String(o.orderId),
-  symbol: o.symbol,
-  status: o.status,
-  clientOrderId: o.clientOrderId,
-  price: String(o.price),
-  avgPrice: String(o.avgPrice),
-  origQty: String(o.origQty),
-  executedQty: String(o.executedQty),
-  cumQuote: String(o.cumQuote || '0'),
-  timeInForce: o.timeInForce,
-  type: o.type,
-  reduceOnly: o.reduceOnly,
-  closePosition: o.closePosition,
-  side: o.side,
-  positionSide: (o.positionSide || 'BOTH'),
-  stopPrice: String(o.stopPrice || '0'),
-  workingType: o.workingType || 'CONTRACT_PRICE',
-  priceProtect: o.priceProtect || false,
-  origType: o.origType || o.type,
-  time: o.time,
-  updateTime: o.updateTime,
-});
+const asFlag = (value: boolean): 'true' | 'false' => (value ? 'true' : 'false');
+
+const toNewOrderParams = (params: FuturesOrderParams, clientOrderId: string): NewOrderParams => {
+  const orderParams: NewOrderParams = {
+    symbol: params.symbol,
+    side: params.side,
+    type: params.type,
+    quantity: Number(params.quantity),
+    newOrderRespType: 'RESULT',
+    newClientOrderId: clientOrderId,
+  };
+
+  if (params.price) orderParams.price = Number(params.price);
+  if (params.stopPrice) orderParams.stopPrice = Number(params.stopPrice);
+  if (params.timeInForce) orderParams.timeInForce = params.timeInForce;
+  if (params.reduceOnly !== undefined) orderParams.reduceOnly = asFlag(params.reduceOnly);
+  if (params.closePosition !== undefined) orderParams.closePosition = asFlag(params.closePosition);
+  return orderParams;
+};
+
+const toNewAlgoOrderParams = (params: FuturesAlgoOrderParams, clientAlgoId: string): NewAlgoOrderParams => {
+  const algoParams: NewAlgoOrderParams = {
+    algoType: 'CONDITIONAL',
+    symbol: params.symbol,
+    side: params.side,
+    type: params.type,
+    clientAlgoId,
+  };
+
+  if (params.quantity) algoParams.quantity = params.quantity;
+  if (params.triggerPrice) algoParams.triggerPrice = params.triggerPrice;
+  if (params.price) algoParams.price = params.price;
+  if (params.timeInForce) algoParams.timeInForce = params.timeInForce;
+  if (params.reduceOnly !== undefined) algoParams.reduceOnly = asFlag(params.reduceOnly);
+  if (params.closePosition !== undefined) algoParams.closePosition = asFlag(params.closePosition);
+  if (params.activationPrice) algoParams.activatePrice = params.activationPrice;
+  if (params.callbackRate) algoParams.callbackRate = params.callbackRate;
+  if (params.workingType) algoParams.workingType = params.workingType;
+  if (params.priceProtect !== undefined) algoParams.priceProtect = asFlag(params.priceProtect);
+  if (params.positionSide) algoParams.positionSide = params.positionSide;
+  return algoParams;
+};
 
 export async function submitFuturesOrder(
   client: USDMClient,
@@ -55,20 +76,7 @@ export async function submitFuturesOrder(
 ): Promise<FuturesOrder> {
   try {
     const clientOrderId = params.newClientOrderId ?? params.clientOrderIdToRecover ?? generateFuturesClientOrderId();
-    const orderParams: Parameters<typeof client.submitNewOrder>[0] = {
-      symbol: params.symbol,
-      side: params.side,
-      type: params.type,
-      quantity: Number(params.quantity),
-      newOrderRespType: 'RESULT',
-      newClientOrderId: clientOrderId,
-    };
-
-    if (params.price) orderParams.price = Number(params.price);
-    if (params.stopPrice) orderParams.stopPrice = Number(params.stopPrice);
-    if (params.timeInForce) orderParams.timeInForce = params.timeInForce;
-    if (params.reduceOnly !== undefined) orderParams.reduceOnly = params.reduceOnly ? 'true' : 'false';
-    if (params.closePosition !== undefined) orderParams.closePosition = params.closePosition ? 'true' : 'false';
+    const orderParams = toNewOrderParams(params, clientOrderId);
 
     logger.info({ params, orderParams }, '[Futures] Submitting order to Binance');
 
@@ -93,29 +101,7 @@ export async function submitFuturesOrder(
         workingType: result.workingType,
       }, '[Futures] Order submitted - Binance response');
 
-      return {
-        orderId: String(result.orderId),
-        symbol: result.symbol,
-        status: result.status,
-        clientOrderId: result.clientOrderId,
-        price: String(result.price),
-        avgPrice: String(result.avgPrice),
-        origQty: String(result.origQty),
-        executedQty: String(result.executedQty),
-        cumQuote: String(result.cumQuote ?? '0'),
-        timeInForce: result.timeInForce,
-        type: result.type,
-        reduceOnly: result.reduceOnly,
-        closePosition: result.closePosition,
-        side: result.side,
-        positionSide: (result.positionSide || 'BOTH'),
-        stopPrice: String(result.stopPrice || '0'),
-        workingType: result.workingType || 'CONTRACT_PRICE',
-        priceProtect: result.priceProtect || false,
-        origType: result.origType || result.type,
-        time: result.updateTime,
-        updateTime: result.updateTime,
-      };
+      return toJustSubmittedOrder(result);
     };
 
     const callerRecoversTheOutcome = !!params.newClientOrderId;
@@ -280,47 +266,10 @@ export async function submitFuturesAlgoOrder(
 ): Promise<FuturesAlgoOrder> {
   try {
     const clientAlgoId = params.clientAlgoId ?? generateFuturesClientOrderId();
-    const algoParams: Parameters<typeof client.submitNewAlgoOrder>[0] = {
-      algoType: 'CONDITIONAL',
-      symbol: params.symbol,
-      side: params.side,
-      type: params.type,
-      clientAlgoId,
-    };
+    const algoParams = toNewAlgoOrderParams(params, clientAlgoId);
 
-    if (params.quantity) algoParams.quantity = params.quantity;
-    if (params.triggerPrice) algoParams.triggerPrice = params.triggerPrice;
-    if (params.price) algoParams.price = params.price;
-    if (params.timeInForce) algoParams.timeInForce = params.timeInForce;
-    if (params.reduceOnly !== undefined) algoParams.reduceOnly = params.reduceOnly ? 'true' : 'false';
-    if (params.closePosition !== undefined) algoParams.closePosition = params.closePosition ? 'true' : 'false';
-    if (params.activationPrice) algoParams.activatePrice = params.activationPrice;
-    if (params.callbackRate) algoParams.callbackRate = params.callbackRate;
-    if (params.workingType) algoParams.workingType = params.workingType;
-    if (params.priceProtect !== undefined) algoParams.priceProtect = params.priceProtect ? 'true' : 'false';
-    if (params.positionSide) algoParams.positionSide = params.positionSide;
-
-    const submit = async (): Promise<FuturesAlgoOrder> => {
-      const result = await guardBinanceCall(() => withinTimeLimit(client.submitNewAlgoOrder(algoParams), ORDER_REQUEST_LIMIT_MS));
-      return {
-        algoId: String(result.algoId),
-        clientAlgoId: result.clientAlgoId,
-        symbol: result.symbol,
-        side: result.side,
-        positionSide: (result.positionSide || 'BOTH'),
-        type: result.orderType,
-        quantity: String(result.quantity),
-        triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
-        price: result.price ? String(result.price) : undefined,
-        activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
-        callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
-        algoStatus: result.algoStatus,
-        reduceOnly: result.reduceOnly,
-        closePosition: result.closePosition,
-        createTime: result.createTime,
-        updateTime: result.updateTime,
-      };
-    };
+    const submit = async (): Promise<FuturesAlgoOrder> =>
+      toFuturesAlgoOrder(await guardBinanceCall(() => withinTimeLimit(client.submitNewAlgoOrder(algoParams), ORDER_REQUEST_LIMIT_MS)));
     const submission = {
       clientOrderId: clientAlgoId,
       submit,
@@ -407,8 +356,7 @@ export async function cancelAllSymbolOrders(client: USDMClient, symbol: string):
   for (const r of results) {
     if (r.status === 'rejected') {
       const msg = serializeError(r.reason);
-      if (!msg.includes('No orders') && !msg.includes('not found'))
-        {logger.warn({ symbol, error: msg }, '[Futures] Partial failure in cancelAllSymbolOrders');}
+      if (!msg.includes('No orders') && !msg.includes('not found')) logger.warn({ symbol, error: msg }, '[Futures] Partial failure in cancelAllSymbolOrders');
     }
   }
 }
@@ -420,24 +368,7 @@ export async function getOpenAlgoOrders(
   try {
     const orders = await guardBinanceCall(() => client.getOpenAlgoOrders(symbol ? { symbol } : undefined));
 
-    return orders.map((o) => ({
-      algoId: String(o.algoId),
-      clientAlgoId: o.clientAlgoId,
-      symbol: o.symbol,
-      side: o.side,
-      positionSide: (o.positionSide || 'BOTH'),
-      type: o.orderType,
-      quantity: String(o.quantity),
-      triggerPrice: o.triggerPrice ? String(o.triggerPrice) : undefined,
-      price: o.price ? String(o.price) : undefined,
-      activationPrice: o.activatePrice ? String(o.activatePrice) : undefined,
-      callbackRate: o.callbackRate ? String(o.callbackRate) : undefined,
-      algoStatus: o.algoStatus,
-      reduceOnly: o.reduceOnly,
-      closePosition: o.closePosition,
-      createTime: o.createTime,
-      updateTime: o.updateTime,
-    }));
+    return orders.map(toFuturesAlgoOrder);
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, '[Futures] Failed to get open algo orders');
     throw error;
@@ -449,28 +380,7 @@ export async function getAlgoOrder(
   algoId: string
 ): Promise<FuturesAlgoOrder | null> {
   try {
-    const result = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(algoId) }));
-
-    if (!result) return null;
-
-    return {
-      algoId: String(result.algoId),
-      clientAlgoId: result.clientAlgoId,
-      symbol: result.symbol,
-      side: result.side,
-      positionSide: (result.positionSide || 'BOTH'),
-      type: result.orderType,
-      quantity: String(result.quantity),
-      triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
-      price: result.price ? String(result.price) : undefined,
-      activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
-      callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
-      algoStatus: result.algoStatus,
-      reduceOnly: result.reduceOnly,
-      closePosition: result.closePosition,
-      createTime: result.createTime,
-      updateTime: result.updateTime,
-    };
+    return toFuturesAlgoOrderIfAny(await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(algoId) })));
   } catch (error) {
     logger.error({ error: serializeError(error), algoId }, '[Futures] Failed to get algo order');
     throw error;
@@ -482,26 +392,7 @@ export async function findFuturesAlgoOrderByClientId(
   clientAlgoId: string
 ): Promise<FuturesAlgoOrder | null> {
   try {
-    const result = await client.getAlgoOrder({ clientAlgoId });
-
-    return {
-      algoId: String(result.algoId),
-      clientAlgoId: result.clientAlgoId,
-      symbol: result.symbol,
-      side: result.side,
-      positionSide: (result.positionSide || 'BOTH'),
-      type: result.orderType,
-      quantity: String(result.quantity),
-      triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
-      price: result.price ? String(result.price) : undefined,
-      activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
-      callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
-      algoStatus: result.algoStatus,
-      reduceOnly: result.reduceOnly,
-      closePosition: result.closePosition,
-      createTime: result.createTime,
-      updateTime: result.updateTime,
-    };
+    return toFuturesAlgoOrder(await client.getAlgoOrder({ clientAlgoId }));
   } catch (error) {
     if (isOrderNotFound(error)) return null;
     throw error;

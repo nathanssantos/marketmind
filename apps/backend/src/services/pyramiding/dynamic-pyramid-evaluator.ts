@@ -30,125 +30,11 @@ const DEFAULT_ATR_PERIOD = 14;
 const DEFAULT_ADX_PERIOD = 14;
 const DEFAULT_RSI_PERIOD = 14;
 
-export const evaluateDynamicConditions = async (
-  klines: Kline[],
-  config: DynamicPyramidConfig
-): Promise<DynamicPyramidEvaluation> => {
-  if (klines.length < 30) {
-    return {
-      canPyramid: false,
-      adjustedMinDistance: config.baseMinDistance,
-      adjustedScaleFactor: config.baseScaleFactor,
-      adxValue: null,
-      rsiValue: null,
-      atrValue: null,
-      atrRatio: 1,
-      reason: 'Insufficient kline data for indicator calculation',
-    };
-  }
+const MIN_KLINES = 30;
+const ATR_RATIO_RANGE = { MIN: 0.5, MAX: 2 } as const;
+const SCALE_FACTOR_RANGE = { MIN: 0.1, MAX: 1 } as const;
 
-  const pineService = new PineIndicatorService();
-  let atrRatio = 1;
-  let atrValue: number | null = null;
-  let adxValue: number | null = null;
-  let rsiValue: number | null = null;
-
-  if (config.useAtr) {
-    const atrValues = await pineService.compute('atr', klines, { period: DEFAULT_ATR_PERIOD });
-    const validAtrValues = atrValues.filter((v): v is number => v !== null && !isNaN(v) && v > 0);
-
-    if (validAtrValues.length >= 2) {
-      const currentAtr = validAtrValues[validAtrValues.length - 1] ?? 0;
-      atrValue = currentAtr;
-      const avgAtr = validAtrValues.slice(-DEFAULT_ATR_PERIOD).reduce((a, b) => a + b, 0) / Math.min(validAtrValues.length, DEFAULT_ATR_PERIOD);
-      atrRatio = avgAtr > 0 ? currentAtr / avgAtr : 1;
-      atrRatio = Math.max(0.5, Math.min(2.0, atrRatio));
-    }
-  }
-
-  if (config.useAdx) {
-    const dmiResult = await pineService.computeMulti('dmi', klines, { period: DEFAULT_ADX_PERIOD });
-    const adxArray = dmiResult['adx'] ?? [];
-    const adxValues = adxArray.filter((v): v is number => v !== null);
-
-    if (adxValues.length > 0) {
-      adxValue = adxValues[adxValues.length - 1] ?? null;
-
-      if (adxValue !== null && adxValue < config.adxThreshold) {
-        logger.trace({
-          adxValue,
-          threshold: config.adxThreshold,
-        }, '[DynamicPyramid] ADX below threshold - weak trend');
-        return {
-          canPyramid: false,
-          adjustedMinDistance: config.baseMinDistance * atrRatio,
-          adjustedScaleFactor: config.baseScaleFactor,
-          adxValue,
-          rsiValue: null,
-          atrValue,
-          atrRatio,
-          reason: `ADX (${adxValue.toFixed(1)}) below threshold (${config.adxThreshold}) - weak trend`,
-        };
-      }
-    }
-  }
-
-  if (config.useRsi) {
-    const rsiValues = await pineService.compute('rsi', klines, { period: DEFAULT_RSI_PERIOD });
-    const validRsiValues = rsiValues.filter((v): v is number => v !== null);
-
-    if (validRsiValues.length > 0) {
-      rsiValue = validRsiValues[validRsiValues.length - 1] ?? null;
-
-      if (rsiValue !== null && rsiValue > config.rsiLowerBound && rsiValue < config.rsiUpperBound) {
-        logger.trace({
-          rsiValue,
-          lowerBound: config.rsiLowerBound,
-          upperBound: config.rsiUpperBound,
-        }, '[DynamicPyramid] RSI in neutral zone');
-        return {
-          canPyramid: false,
-          adjustedMinDistance: config.baseMinDistance * atrRatio,
-          adjustedScaleFactor: config.baseScaleFactor,
-          adxValue,
-          rsiValue,
-          atrValue,
-          atrRatio,
-          reason: `RSI (${rsiValue.toFixed(1)}) in neutral zone (${config.rsiLowerBound}-${config.rsiUpperBound})`,
-        };
-      }
-    }
-  }
-
-  const adjustedMinDistance = config.baseMinDistance * atrRatio;
-
-  let adjustedScaleFactor = config.baseScaleFactor;
-  if (config.leverageAware && config.leverage > 1) {
-    adjustedScaleFactor = config.baseScaleFactor * (1 / Math.sqrt(config.leverage));
-    adjustedScaleFactor = Math.max(0.1, Math.min(1.0, adjustedScaleFactor));
-  }
-
-  logger.trace({
-    atrRatio: atrRatio.toFixed(2),
-    adxValue: adxValue?.toFixed(1) ?? 'N/A',
-    rsiValue: rsiValue?.toFixed(1) ?? 'N/A',
-    adjustedMinDistance: (adjustedMinDistance * 100).toFixed(2),
-    adjustedScaleFactor: adjustedScaleFactor.toFixed(2),
-    leverage: config.leverage,
-  }, '[DynamicPyramid] Conditions evaluated');
-
-  return {
-    canPyramid: true,
-    adjustedMinDistance,
-    adjustedScaleFactor,
-    adxValue,
-    rsiValue,
-    atrValue,
-    atrRatio,
-    reason: 'Dynamic conditions met',
-  };
-};
-
+const clamp = (value: number, { MIN, MAX }: { MIN: number; MAX: number }): number => Math.max(MIN, Math.min(MAX, value));
 
 export const calculateLeverageAdjustedScaleFactor = (
   baseScaleFactor: number,
@@ -156,6 +42,74 @@ export const calculateLeverageAdjustedScaleFactor = (
   leverageAware: boolean
 ): number => {
   if (!leverageAware || leverage <= 1) return baseScaleFactor;
-  const adjusted = baseScaleFactor * (1 / Math.sqrt(leverage));
-  return Math.max(0.1, Math.min(1.0, adjusted));
+  return clamp(baseScaleFactor * (1 / Math.sqrt(leverage)), SCALE_FACTOR_RANGE);
+};
+
+const readAtr = async (pineService: PineIndicatorService, klines: Kline[]): Promise<{ atrValue: number | null; atrRatio: number }> => {
+  const atrValues = await pineService.compute('atr', klines, { period: DEFAULT_ATR_PERIOD });
+  const validAtrValues = atrValues.filter((v): v is number => v !== null && !isNaN(v) && v > 0);
+  const currentAtr = validAtrValues.at(-1);
+  if (currentAtr === undefined || validAtrValues.length < 2) return { atrValue: null, atrRatio: 1 };
+
+  const avgAtr = validAtrValues.slice(-DEFAULT_ATR_PERIOD).reduce((a, b) => a + b, 0) / Math.min(validAtrValues.length, DEFAULT_ATR_PERIOD);
+  return { atrValue: currentAtr, atrRatio: clamp(avgAtr > 0 ? currentAtr / avgAtr : 1, ATR_RATIO_RANGE) };
+};
+
+const lastValueOf = (values: (number | null)[]): number | null => values.filter((v) => v !== null).at(-1) ?? null;
+
+const readAdx = async (pineService: PineIndicatorService, klines: Kline[]): Promise<number | null> => {
+  const dmiResult = await pineService.computeMulti('dmi', klines, { period: DEFAULT_ADX_PERIOD });
+  return lastValueOf(dmiResult['adx'] ?? []);
+};
+
+const readRsi = async (pineService: PineIndicatorService, klines: Kline[]): Promise<number | null> =>
+  lastValueOf(await pineService.compute('rsi', klines, { period: DEFAULT_RSI_PERIOD }));
+
+export const evaluateDynamicConditions = async (
+  klines: Kline[],
+  config: DynamicPyramidConfig
+): Promise<DynamicPyramidEvaluation> => {
+  const evaluation: DynamicPyramidEvaluation = {
+    canPyramid: false,
+    adjustedMinDistance: config.baseMinDistance,
+    adjustedScaleFactor: config.baseScaleFactor,
+    adxValue: null,
+    rsiValue: null,
+    atrValue: null,
+    atrRatio: 1,
+    reason: 'Insufficient kline data for indicator calculation',
+  };
+  if (klines.length < MIN_KLINES) return evaluation;
+
+  const pineService = new PineIndicatorService();
+  if (config.useAtr) Object.assign(evaluation, await readAtr(pineService, klines));
+  evaluation.adjustedMinDistance = config.baseMinDistance * evaluation.atrRatio;
+
+  const { adxThreshold, rsiLowerBound, rsiUpperBound, leverage } = config;
+  const adxValue = config.useAdx ? await readAdx(pineService, klines) : null;
+  evaluation.adxValue = adxValue;
+  if (adxValue !== null && adxValue < adxThreshold) {
+    logger.trace({ adxValue, threshold: adxThreshold }, '[DynamicPyramid] ADX below threshold - weak trend');
+    return { ...evaluation, reason: `ADX (${adxValue.toFixed(1)}) below threshold (${adxThreshold}) - weak trend` };
+  }
+
+  const rsiValue = config.useRsi ? await readRsi(pineService, klines) : null;
+  evaluation.rsiValue = rsiValue;
+  if (rsiValue !== null && rsiValue > rsiLowerBound && rsiValue < rsiUpperBound) {
+    logger.trace({ rsiValue, lowerBound: rsiLowerBound, upperBound: rsiUpperBound }, '[DynamicPyramid] RSI in neutral zone');
+    return { ...evaluation, reason: `RSI (${rsiValue.toFixed(1)}) in neutral zone (${rsiLowerBound}-${rsiUpperBound})` };
+  }
+
+  const adjustedScaleFactor = calculateLeverageAdjustedScaleFactor(config.baseScaleFactor, leverage, config.leverageAware);
+
+  logger.trace({
+    atrRatio: evaluation.atrRatio.toFixed(2),
+    adxValue: adxValue?.toFixed(1) ?? 'N/A',
+    rsiValue: rsiValue?.toFixed(1) ?? 'N/A',
+    adjustedMinDistance: (evaluation.adjustedMinDistance * 100).toFixed(2),
+    adjustedScaleFactor: adjustedScaleFactor.toFixed(2),
+    leverage,
+  }, '[DynamicPyramid] Conditions evaluated');
+
+  return { ...evaluation, canPyramid: true, adjustedScaleFactor, reason: 'Dynamic conditions met' };
 };

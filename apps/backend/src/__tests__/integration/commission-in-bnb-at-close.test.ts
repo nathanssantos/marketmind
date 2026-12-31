@@ -14,7 +14,7 @@ vi.mock('../../services/account/encryption', async (importOriginal) => ({
 }));
 vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: { createStopLossOrder: placeStop, createTakeProfitOrder: vi.fn() } }));
 
-import { handleMarketOrderProtection } from '../../routers/futures-trading/order-helpers';
+import { protectMarketOrder } from '../../routers/futures-trading/protect-market-order';
 import { auditFees } from '../../services/audit/audit-fees-balance-pnl';
 import type { AuditContext } from '../../services/audit/audit-types';
 import { createBinanceFuturesClient } from '../../services/binance/binance-futures-client';
@@ -246,14 +246,14 @@ describe('fees paid in BNB when a trade closes', () => {
     await getTestDatabase().delete(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
     placeStop.mockResolvedValue({ isAlgoOrder: true, algoId: '912345670009' });
 
-    await handleMarketOrderProtection(
-      { db: getTestDatabase(), user } as never,
-      { walletId: wallet.id, symbol: SYMBOL, side: 'BUY', quantity: '0.1', stopLoss: '48000' } as never,
-      { orderId: String(ENTRY_ORDER_ID), price: '0', avgPrice: '0' },
-      wallet as never,
-      'LONG',
-      1,
-    );
+    await protectMarketOrder({
+      db: getTestDatabase() as never,
+      userId: user.id,
+      wallet: wallet as never,
+      order: { walletId: wallet.id, symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: '0.1', stopLoss: '48000' },
+      placed: { orderId: String(ENTRY_ORDER_ID), avgPrice: '0' },
+      leverage: 1,
+    });
 
     const [row] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
     expect(row).toMatchObject({ commissionAsset: 'BNB' });

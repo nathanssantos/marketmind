@@ -453,7 +453,7 @@ describe('ScreenerService', () => {
       const service = new ScreenerService();
       const result = await service.runScreener(makeConfig({ sortBy: 'marketCapRank', sortDirection: 'asc' }));
 
-      expect(result.results.length).toBe(2);
+      expect(result.results).toHaveLength(2);
     });
   });
 
@@ -642,7 +642,7 @@ describe('ScreenerService', () => {
       const service = new ScreenerService();
       const result = await service.runScreener(makeConfig({ filters: [] }));
 
-      expect(result.results.length).toBe(2);
+      expect(result.results).toHaveLength(2);
     });
 
     it('should exclude results when filters fail', async () => {
@@ -657,7 +657,7 @@ describe('ScreenerService', () => {
         filters: [makeCondition({ indicator: 'RSI', operator: 'ABOVE', value: 90 })],
       }));
 
-      expect(result.results.length).toBe(0);
+      expect(result.results).toHaveLength(0);
     });
 
     it('should compute previousValues when needed', async () => {
@@ -793,7 +793,7 @@ describe('ScreenerService', () => {
       const result = await service.runScreener(makeConfig({ exchange: 'INTERACTIVE_BROKERS' }));
 
       expect(get24hrTickerData).not.toHaveBeenCalled();
-      expect(result.results.length).toBe(0);
+      expect(result.results).toHaveLength(0);
     });
 
     it('should skip market cap and ticker fetch for STOCKS asset class', async () => {

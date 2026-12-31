@@ -1,5 +1,6 @@
 import { colorize, type ColorName } from '@marketmind/logger';
-import { CONSOLE_LOG } from './log-config';
+import { TIME_MS } from '@marketmind/types';
+import { CONSOLE_LOG } from '../constants/logging';
 
 export type LogRecord = Record<string, unknown> & { level: string; time: number; msg?: string };
 
@@ -29,7 +30,7 @@ const RECORD_KEYS = new Set(['level', 'time', 'pid', 'hostname', 'msg', 'name', 
 const PROBLEM_LEVELS = new Set(['warn', 'error', 'fatal']);
 const VOLATILE_KEY =
   /(Ms|Count|[pP]rice|^attempts?|^retries|^count|^total|^elapsed|^duration|^age|^latency|^offset|^delay|[pP]nl|[pP]ercent)$/;
-const DURATION = /\d+(\.\d+)?\s?ms\b/g;
+const DURATION = /(?<!\d)\d+(\.\d+)?\s?ms\b/g;
 const DATABASE_QUERY = /(Failed query: \w+)\b[\s\S]*/;
 const LEVEL_WIDTH = 5;
 
@@ -70,7 +71,7 @@ const scalarFields = (record: LogRecord): [string, string][] =>
 
 const clockOf = (time: number): string => new Date(time).toLocaleTimeString('en-GB', { hour12: false });
 
-const minutesOf = (ms: number): number => Math.max(1, Math.round(ms / 60_000));
+const minutesOf = (ms: number): number => Math.max(1, Math.round(ms / TIME_MS.MINUTE));
 
 export class ConsoleLog {
   private readonly repeated = new Map<string, RepeatedMessage>();
@@ -135,7 +136,8 @@ export class ConsoleLog {
 
   private describeFields(fields: [string, string][]): string {
     if (fields.length === 0) return '';
-    return ` ${oneLine(fields.map(([key, value]) => `${key}=${oneLine(value, CONSOLE_LOG.MAX_FIELD_LENGTH)}`).join(' '), CONSOLE_LOG.MAX_FIELDS_LENGTH)}`;
+    const described = fields.map(([key, value]) => `${key}=${oneLine(value, CONSOLE_LOG.MAX_FIELD_LENGTH)}`).join(' ');
+    return ` ${oneLine(described, CONSOLE_LOG.MAX_FIELDS_LENGTH)}`;
   }
 
   private writeLine(time: number, level: string, text: string): void {

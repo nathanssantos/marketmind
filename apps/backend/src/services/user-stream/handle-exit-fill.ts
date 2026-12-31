@@ -1,10 +1,12 @@
+import type { USDMClient } from 'binance';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
-import { tradeExecutions } from '../../db/schema';
+import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { logHandlerAction, logHandlerError } from '../binance/binance-event-logger';
 import { logger, serializeError } from '../../logging/logger';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
+import { executionWhileOpen } from '../executions/futures-executions';
 import { emitPositionClosedEvents } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
@@ -12,20 +14,22 @@ import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } fro
 import { readEventFee, readFilledOrderFee } from './entry-fill-fee';
 import { shareExitFill, type ExitFillShare } from './exit-fill-shares';
 import { latestReportedSize, type TrackedFill } from './fill-reports';
-import { readPositionAfterFill } from './position-after-fill';
+import { readPositionAfterFill, type PositionAfterFill } from './position-after-fill';
 import { filledTheWholeEntry } from './exit-order-memory';
 import { sellLeftover } from './leftover-sale';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
 import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
 
-type OpenTrade = typeof tradeExecutions.$inferSelect;
+type OpenTrade = TradeExecution;
 
 export interface ExitBookedAs {
   exitSource: 'ALGORITHM' | 'MANUAL';
   exitReason: string | null;
   toastSource: 'EXIT_FILL' | 'UNTRACKED_FILL';
 }
+
+const BOOKED_BY_THE_ALGORITHM: ExitBookedAs = { exitSource: 'ALGORITHM', exitReason: null, toastSource: 'EXIT_FILL' };
 
 export interface ExitFillContext {
   trackedFill?: TrackedFill;
@@ -97,7 +101,7 @@ const reduceEntry = async ({ ctx, walletId, symbol, share, entryPriceOnExchange 
       ...(entryPriceOnExchange ? { entryPrice: entryPriceOnExchange.toString() } : {}),
       updatedAt: new Date(),
     })
-    .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
+    .where(executionWhileOpen(execution.id))
     .returning({ id: tradeExecutions.id });
 
   if (!reduced) {
@@ -172,7 +176,7 @@ const closeEntry = async (exit: FullExit): Promise<ClosedExit | null> => {
       takeProfitOrderId: null,
       updatedAt: new Date(),
     })
-    .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
+    .where(executionWhileOpen(execution.id))
     .returning({ id: tradeExecutions.id });
 
   if (!closed) {
@@ -241,10 +245,107 @@ const bookFullResult = async (exit: FullResult): Promise<void> => {
   );
 };
 
+interface ExitReasons {
+  bookedAs: ExitBookedAs;
+  filledExecutionId: string;
+  isLiquidation: boolean;
+  isAlgoTriggerFill: boolean;
+  isStopOrder: boolean;
+}
+
+const exitReasonOf = (entry: OpenTrade, { bookedAs, filledExecutionId, isLiquidation, isAlgoTriggerFill, isStopOrder }: ExitReasons): string | null => {
+  if (isLiquidation) return 'LIQUIDATION';
+  if (bookedAs.exitReason) return bookedAs.exitReason;
+  if (isAlgoTriggerFill && entry.id === filledExecutionId) return entry.exitReason;
+  return isStopOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
+};
+
+interface FilledExit {
+  ctx: UserStreamContext;
+  apiClient: USDMClient | undefined;
+  walletId: string;
+  execution: OpenTrade;
+  symbol: string;
+  orderId: number;
+  filledQuantity: number;
+  position: PositionAfterFill;
+  isTheOnlyEntry: boolean;
+}
+
+const isLeftoverSold = async (exit: FilledExit, quantityLeft: number, fromOwnProtectionOrder: boolean): Promise<boolean> => {
+  const { apiClient, walletId, execution, symbol, orderId, filledQuantity, position, isTheOnlyEntry } = exit;
+  const isLeftoverOfTheEntry = fromOwnProtectionOrder
+    && isTheOnlyEntry
+    && position.isExactlyAtTheFill
+    && quantityLeft > 0
+    && filledTheWholeEntry({
+      walletId,
+      orderId,
+      executionId: execution.id,
+      storedQuantity: parseFloat(execution.quantity),
+      filledQuantity,
+      sizeLeft: quantityLeft,
+    });
+  if (!isLeftoverOfTheEntry || !apiClient) return false;
+  return sellLeftover({ apiClient, walletId, symbol, side: execution.side, executionId: execution.id, quantity: quantityLeft });
+};
+
+const reduceEntries = async (exit: FilledExit, shares: ExitFillShare<OpenTrade>[]): Promise<ExitFillShare<OpenTrade>[]> => {
+  const { ctx, walletId, execution, symbol, position, isTheOnlyEntry } = exit;
+  const entryPriceOnExchange = isTheOnlyEntry && position.entryPrice > 0 ? position.entryPrice : null;
+  const reducedShares: ExitFillShare<OpenTrade>[] = [];
+  for (const share of shares.filter(({ quantityLeft }) => quantityLeft > 0)) {
+    const sizeReportedSince = isTheOnlyEntry ? latestReportedSize(walletId, symbol, execution.side) : 0;
+    const reducedShare = { ...share, quantityLeft: sizeReportedSince > 0 && position.isExactlyAtTheFill ? sizeReportedSince : share.quantityLeft };
+    if (await reduceEntry({ ctx, walletId, symbol, share: reducedShare, entryPriceOnExchange })) reducedShares.push(reducedShare);
+  }
+  return reducedShares;
+};
+
+const closeEntries = async (
+  { apiClient, walletId, symbol }: FilledExit,
+  shares: ExitFillShare<OpenTrade>[],
+  { exitPrice, reasons }: { exitPrice: number; reasons: ExitReasons },
+): Promise<ClosedExit[]> => {
+  const closedExits: ClosedExit[] = [];
+  for (const share of shares.filter(({ quantityLeft }) => quantityLeft <= 0)) {
+    if (apiClient) void cancelStoredProtectionOrders(apiClient, share.execution);
+    const bookedAs = { ...reasons.bookedAs, exitReason: exitReasonOf(share.execution, reasons) };
+    const closed = await closeEntry({ walletId, symbol, share, exitPrice, bookedAs });
+    if (closed) closedExits.push(closed);
+  }
+  return closedExits;
+};
+
+const syncIncomeAfterClose = async (ctx: UserStreamContext, walletId: string, executionId: string): Promise<void> => {
+  const startedAt = Date.now();
+  try {
+    const { syncWalletIncome } = await import('../income-events/syncFromBinance');
+    const wallet = await ctx.getCachedWallet(walletId);
+    if (!wallet) return;
+    const { inserted, linked } = await syncWalletIncome(wallet);
+    logger.info({ walletId, executionId, inserted, linked }, '[FuturesUserStream] Post-close income event sync (funding / corrections)');
+    logHandlerAction({
+      handler: 'exit-fill',
+      walletId,
+      executionId,
+      action: 'income-sync-funding',
+      latencyMs: Date.now() - startedAt,
+      extra: { inserted, linked },
+    });
+  } catch (err) {
+    logger.warn(
+      { walletId, executionId, error: serializeError(err) },
+      '[FuturesUserStream] Post-close income sync (funding) failed — backfilled by periodic sync',
+    );
+    logHandlerError('exit-fill', walletId, err, { executionId });
+  }
+};
+
 export async function handleExitFill(
   ctx: UserStreamContext,
   walletId: string,
-  execution: typeof tradeExecutions.$inferSelect,
+  execution: OpenTrade,
   symbol: string,
   orderId: number,
   avgPrice: string,
@@ -259,20 +360,13 @@ export async function handleExitFill(
 ): Promise<void> {
   if (isAlgoTriggerFill) {
     logger.info(
-      {
-        executionId: execution.id,
-        orderId,
-        exitReason: execution.exitReason,
-      },
+      { executionId: execution.id, orderId, exitReason: execution.exitReason },
       '[FuturesUserStream] Processing fill from algo order trigger'
     );
   }
 
   const wallet = await ctx.getCachedWallet(walletId);
-
-  if (!wallet) {
-    throw new Error(`Wallet not found: ${walletId}`);
-  }
+  if (!wallet) throw new Error(`Wallet not found: ${walletId}`);
 
   const apiClient = ctx.connections.get(walletId)?.apiClient;
   const { trackedFill, fromOwnProtectionOrder, lastFilledQuantity, commissionAsset, filledAt, otherEntriesOnSide } = fill;
@@ -294,97 +388,31 @@ export async function handleExitFill(
   const [ownShare, ...sharesOfOtherEntries] = shareExitFill({ ...exitFill, closesTheWholeEntry: false, position });
   if (!ownShare) return;
 
-  const isLeftoverOfTheEntry = fromOwnProtectionOrder
-    && otherEntriesOnSide.length === 0
-    && position.isExactlyAtTheFill
-    && ownShare.quantityLeft > 0
-    && filledTheWholeEntry({
-      walletId,
-      orderId,
-      executionId: execution.id,
-      storedQuantity: parseFloat(execution.quantity),
-      filledQuantity,
-      sizeLeft: ownShare.quantityLeft,
-    });
-  const isLeftoverSold = isLeftoverOfTheEntry
-    && !!apiClient
-    && await sellLeftover({ apiClient, walletId, symbol, side: execution.side, executionId: execution.id, quantity: ownShare.quantityLeft });
-  const shares = [isLeftoverSold ? { ...ownShare, quantityLeft: 0 } : ownShare, ...sharesOfOtherEntries];
+  const exit: FilledExit = { ctx, apiClient, walletId, execution, symbol, orderId, filledQuantity, position, isTheOnlyEntry: otherEntriesOnSide.length === 0 };
+  const isSold = await isLeftoverSold(exit, ownShare.quantityLeft, fromOwnProtectionOrder);
+  const shares = [isSold ? { ...ownShare, quantityLeft: 0 } : ownShare, ...sharesOfOtherEntries];
   const quantityShared = shares.reduce((sum, share) => sum + share.closedQuantity, 0);
+  const reducedShares = await reduceEntries(exit, shares);
 
-  const filledInParts = lastFilledQuantity < filledQuantity;
-  const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
-  const isTheOnlyEntry = otherEntriesOnSide.length === 0;
-  const entryPriceOnExchange = isTheOnlyEntry && position.entryPrice > 0 ? position.entryPrice : null;
-  const reducedShares: ExitFillShare<OpenTrade>[] = [];
-  for (const share of shares.filter(({ quantityLeft }) => quantityLeft > 0)) {
-    const sizeReportedSince = isTheOnlyEntry ? latestReportedSize(walletId, symbol, execution.side) : 0;
-    const reducedShare = { ...share, quantityLeft: sizeReportedSince > 0 && position.isExactlyAtTheFill ? sizeReportedSince : share.quantityLeft };
-    if (await reduceEntry({ ctx, walletId, symbol, share: reducedShare, entryPriceOnExchange })) reducedShares.push(reducedShare);
-  }
-
-  const bookedAs = fill.bookedAs ?? { exitSource: 'ALGORITHM', exitReason: null, toastSource: 'EXIT_FILL' };
-  const exitReasonOf = (entry: OpenTrade): string | null => {
-    if (isLiquidation) return 'LIQUIDATION';
-    if (bookedAs.exitReason) return bookedAs.exitReason;
-    if (isAlgoTriggerFill && entry.id === execution.id) return entry.exitReason;
-    return isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
-  };
-
-  const closedExits: ClosedExit[] = [];
-  for (const share of shares.filter(({ quantityLeft }) => quantityLeft <= 0)) {
-    if (apiClient) void cancelStoredProtectionOrders(apiClient, share.execution);
-    const closed = await closeEntry({ walletId, symbol, share, exitPrice, bookedAs: { ...bookedAs, exitReason: exitReasonOf(share.execution) } });
-    if (closed) closedExits.push(closed);
-  }
+  const exitReasons: ExitReasons = { bookedAs: fill.bookedAs ?? BOOKED_BY_THE_ALGORITHM, filledExecutionId: execution.id, isLiquidation, isAlgoTriggerFill, isStopOrder: isSLOrder };
+  const closedExits = await closeEntries(exit, shares, { exitPrice, reasons: exitReasons });
 
   if (closedExits.length > 0) {
     const cancelPendingEntries = () => ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
     void Promise.all([cancelPendingEntries(), ctx.closeResidualPosition(walletId, symbol, execution.id)]).then(cancelPendingEntries);
   }
 
+  const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
+  const filledInParts = lastFilledQuantity < filledQuantity;
   const orderFee = feeInQuoteAsset(symbol, filledInParts ? await readFilledOrderFee(feeLookup) : await readEventFee(feeLookup));
   const feeOf = (share: ExitFillShare<OpenTrade>): number => (quantityShared > 0 ? (orderFee * share.closedQuantity) / quantityShared : 0);
 
   for (const share of reducedShares) await bookPartialResult({ walletId, symbol, share, exitPrice, exitFee: feeOf(share) });
 
-  for (const exit of closedExits) {
-    const entryFee = await convertStoredEntryFee(apiClient, exit.share.execution);
-    await bookFullResult({ ...exit, entryFee, exitFee: feeOf(exit.share) });
+  for (const closedExit of closedExits) {
+    const entryFee = await convertStoredEntryFee(apiClient, closedExit.share.execution);
+    await bookFullResult({ ...closedExit, entryFee, exitFee: feeOf(closedExit.share) });
   }
 
-  if (closedExits.length === 0) return;
-
-  // Run `syncWalletIncome` once in the background to pull REALIZED_PNL +
-  // COMMISSION (the WS fill carries them on `rp` / `n`, but we let the
-  // REST sync write the canonical row with the real Binance tranId) plus
-  // FUNDING_FEE / corrections / etc. that don't ride the trade fill.
-  void (async () => {
-    const startedAt = Date.now();
-    try {
-      const { syncWalletIncome } = await import('../income-events/syncFromBinance');
-      const wallet2 = await ctx.getCachedWallet(walletId);
-      if (!wallet2) return;
-      const result = await syncWalletIncome(wallet2);
-      logger.info(
-        { walletId, executionId: execution.id, inserted: result.inserted, linked: result.linked },
-        '[FuturesUserStream] Post-close income event sync (funding / corrections)',
-      );
-      logHandlerAction({
-        handler: 'exit-fill',
-        walletId,
-        executionId: execution.id,
-        action: 'income-sync-funding',
-        latencyMs: Date.now() - startedAt,
-        extra: { inserted: result.inserted, linked: result.linked },
-      });
-    } catch (err) {
-      logger.warn(
-        { walletId, executionId: execution.id, error: serializeError(err) },
-        '[FuturesUserStream] Post-close income sync (funding) failed — backfilled by periodic sync',
-      );
-      logHandlerError('exit-fill', walletId, err, { executionId: execution.id });
-    }
-  })();
-
+  if (closedExits.length > 0) void syncIncomeAfterClose(ctx, walletId, execution.id);
 }

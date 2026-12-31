@@ -4,15 +4,6 @@ import { db } from '../../db';
 import { userPatterns } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
-/**
- * Idempotent seed: ensures every default pattern from BUILTIN_PATTERNS exists
- * for the user, marked is_custom=false. Existing user-customized patterns
- * (is_custom=true) are never touched. Existing built-ins keep the user's
- * tweaked params — we don't overwrite once seeded.
- *
- * Mirrors the seedDefaultUserIndicators pattern. Called from auth.ts on
- * register and via the userPatterns.reset mutation.
- */
 export const seedDefaultUserPatterns = async (userId: string): Promise<void> => {
   const existing = await db
     .select({ id: userPatterns.id, patternId: userPatterns.patternId, isCustom: userPatterns.isCustom })

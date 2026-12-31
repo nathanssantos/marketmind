@@ -66,6 +66,8 @@ export const DEFAULT_PYRAMIDING_CONFIG: PyramidConfig = {
   leverageAware: true,
 };
 
+const QUANTITY_STEPS_PER_UNIT = 100_000;
+
 export const calculateWeightedAvgPrice = (executions: ExecutionLike[]): number => {
   let totalValue = 0;
   let totalQuantity = 0;
@@ -90,6 +92,9 @@ export const calculateTotalExposure = (executions: ExecutionLike[]): number => {
 
 export const oldestEntry = <T extends ExecutionLike>(executions: T[]): T | undefined =>
   [...executions].sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime())[0];
+
+export const newestEntry = <T extends ExecutionLike>(executions: T[]): T | undefined =>
+  [...executions].sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime())[0];
 
 export const countEntries = (executions: ExecutionLike[]): number =>
   executions.reduce((entries, { entryCount }) => entries + (entryCount ?? 1), 0);
@@ -206,7 +211,7 @@ export const calculateInitialPositionSize = async (
   const actualPositionValue = roundedQuantity * entryPrice;
 
   if (actualPositionValue > remainingBalance) {
-    const adjustedQuantity = Math.floor((remainingBalance / entryPrice) * 100000) / 100000;
+    const adjustedQuantity = Math.floor((remainingBalance / entryPrice) * QUANTITY_STEPS_PER_UNIT) / QUANTITY_STEPS_PER_UNIT;
 
     const adjustedValidation = await minNotionalFilter.validateQuantityAgainstMinQty(
       symbol, adjustedQuantity, entryPrice, marketType
@@ -227,10 +232,11 @@ export const calculateInitialPositionSize = async (
   }
 
   const sizePercent = (actualPositionValue / walletBalance) * 100;
+  const limitedBy = activeWatchersCount ? `${activeWatchersCount} watchers` : 'config limit';
 
   return {
     quantity: roundedQuantity,
     sizePercent,
-    reason: `Initial entry: ${sizePercent.toFixed(1)}% position (${activeWatchersCount ? `${activeWatchersCount} watchers` : 'config limit'})`,
+    reason: `Initial entry: ${sizePercent.toFixed(1)}% position (${limitedBy})`,
   };
 };

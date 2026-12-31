@@ -12,6 +12,9 @@ export const minRewardToRiskOf = (config: MinRewardToRisk | null, side: Position
   return side === 'LONG' ? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_LONG : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_SHORT;
 };
 
+export const isBeyondEntry = ({ direction, entryPrice }: Pick<TradingSetup, 'direction' | 'entryPrice'>, target: number): boolean =>
+  direction === 'LONG' ? target > entryPrice : target < entryPrice;
+
 const REASON_AT_THE_CURRENT_PRICE: Record<EntryLevelsRefusal, string> = {
   STOP_ALREADY_PASSED: 'Invalid SL after slippage',
   REWARD_TOO_SMALL: 'R:R too low after slippage',

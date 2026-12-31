@@ -50,7 +50,6 @@ describe('BinanceBookTickerStreamService', () => {
     expect(u.bidPrice).toBe(100);
     expect(u.askPrice).toBe(102);
     expect(u.spread).toBeCloseTo(2);
-    // microprice = (bid*askQty + ask*bidQty)/(bidQty+askQty) = (100*3+102*2)/5 = 100.8
     expect(u.microprice).toBeCloseTo(100.8);
   });
 

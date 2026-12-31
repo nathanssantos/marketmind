@@ -6,8 +6,8 @@ import type {
 import type { FuturesSymbolInfo, FuturesContractType } from '@marketmind/types';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { withRetryFetch } from './retry';
-import { BinanceIpBannedError } from './binance-api-cache';
 import { DataCache } from './binance-futures-data-cache';
+import { readCachedList, readList, readOne, withTimeRange } from './binance-futures-read';
 import {
   getFundingRate,
   getCurrentFundingRate,
@@ -18,12 +18,13 @@ import {
   getTopTraderLongShortRatio,
   getTakerBuySellVolume,
   getHistoricalFundingRates,
+  type CurrentFundingRate,
+  type CurrentOpenInterest,
+  type LongShortPeriod,
   type LongShortRatioEntry,
   type TakerBuySellEntry,
 } from './binance-futures-sentiment';
-import { logger, serializeError } from '../../logging/logger';
 
-const FUTURES_BASE_URL = 'https://fapi.binance.com';
 const RATE_LIMIT_DELAY = 100;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,7 +32,97 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const fetchWithRetry = async (url: string): Promise<Response> =>
   withRetryFetch(url, {}, { timeoutMs: WEBSOCKET_CONFIG.FETCH_TIMEOUT_MS });
 
-type LongShortPeriod = '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '6h' | '12h' | '1d';
+interface RawFuturesSymbol extends Omit<FuturesSymbolInfo, 'contractType' | 'maxLeverage' | 'underlyingSubType'> {
+  contractType: string;
+  underlyingSubType?: string[];
+}
+
+const LEVERAGE_BEFORE_THE_BRACKET_IS_READ = 125;
+
+const readPerpetualSymbols = (body: unknown): FuturesSymbolInfo[] =>
+  (body as { symbols: RawFuturesSymbol[] }).symbols
+    .filter((s) => s.contractType === 'PERPETUAL' && s.status === 'TRADING')
+    .map((s) => ({
+      symbol: s.symbol,
+      pair: s.pair,
+      baseAsset: s.baseAsset,
+      quoteAsset: s.quoteAsset,
+      contractType: s.contractType as FuturesContractType,
+      deliveryDate: s.deliveryDate,
+      onboardDate: s.onboardDate,
+      status: s.status,
+      pricePrecision: s.pricePrecision,
+      quantityPrecision: s.quantityPrecision,
+      baseAssetPrecision: s.baseAssetPrecision,
+      quotePrecision: s.quotePrecision,
+      maxLeverage: LEVERAGE_BEFORE_THE_BRACKET_IS_READ,
+      maintMarginPercent: s.maintMarginPercent,
+      requiredMarginPercent: s.requiredMarginPercent,
+      underlyingType: s.underlyingType,
+      underlyingSubType: s.underlyingSubType ?? [],
+    }));
+
+interface FuturesKline {
+  openTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  closeTime: number;
+  quoteVolume: number;
+  trades: number;
+  takerBuyBaseVolume: number;
+  takerBuyQuoteVolume: number;
+}
+
+type RawKline = [
+  openTime: number, open: string, high: string, low: string, close: string, volume: string,
+  closeTime: number, quoteVolume: string, trades: number, takerBuyBaseVolume: string, takerBuyQuoteVolume: string,
+];
+
+const readKline = ([openTime, open, high, low, close, volume, closeTime, quoteVolume, trades, takerBuyBase, takerBuyQuote]: RawKline): FuturesKline => ({
+  openTime,
+  open: parseFloat(open),
+  high: parseFloat(high),
+  low: parseFloat(low),
+  close: parseFloat(close),
+  volume: parseFloat(volume),
+  closeTime,
+  quoteVolume: parseFloat(quoteVolume),
+  trades,
+  takerBuyBaseVolume: parseFloat(takerBuyBase),
+  takerBuyQuoteVolume: parseFloat(takerBuyQuote),
+});
+
+interface MarkPrice {
+  symbol: string;
+  markPrice: number;
+  indexPrice: number;
+  lastFundingRate: number;
+  nextFundingTime: number;
+  time: number;
+}
+
+interface RawMarkPrice {
+  symbol: string;
+  markPrice: string;
+  indexPrice: string;
+  estimatedSettlePrice?: string;
+  lastFundingRate: string;
+  nextFundingTime: number;
+  interestRate: string;
+  time: number;
+}
+
+const readMarkPrice = (raw: RawMarkPrice): MarkPrice => ({
+  symbol: raw.symbol,
+  markPrice: parseFloat(raw.markPrice),
+  indexPrice: parseFloat(raw.indexPrice),
+  lastFundingRate: parseFloat(raw.lastFundingRate) * 100,
+  nextFundingTime: raw.nextFundingTime,
+  time: raw.time,
+});
 
 export class BinanceFuturesDataService {
   private dataCache = new DataCache();
@@ -40,11 +131,7 @@ export class BinanceFuturesDataService {
     return getFundingRate(this.dataCache, fetchWithRetry, symbol);
   }
 
-  async getCurrentFundingRate(symbol: string): Promise<{
-    rate: number;
-    nextFundingTime: number;
-    markPrice: number;
-  } | null> {
+  async getCurrentFundingRate(symbol: string): Promise<CurrentFundingRate | null> {
     return getCurrentFundingRate(fetchWithRetry, symbol);
   }
 
@@ -52,10 +139,7 @@ export class BinanceFuturesDataService {
     return getOpenInterest(this.dataCache, fetchWithRetry, symbol);
   }
 
-  async getCurrentOpenInterest(symbol: string): Promise<{
-    openInterest: number;
-    timestamp: number;
-  } | null> {
+  async getCurrentOpenInterest(symbol: string): Promise<CurrentOpenInterest | null> {
     return getCurrentOpenInterest(this.dataCache, fetchWithRetry, symbol);
   }
 
@@ -106,69 +190,15 @@ export class BinanceFuturesDataService {
     this.dataCache.setCacheTTL(ttl);
   }
 
-  async getExchangeInfo(): Promise<FuturesSymbolInfo[]> {
-    const cacheKey = 'exchangeInfo';
-    const cached = this.dataCache.getFromCache<FuturesSymbolInfo[]>(cacheKey);
-    if (cached) return cached;
-
-    try {
-      const response = await fetchWithRetry(`${FUTURES_BASE_URL}/fapi/v1/exchangeInfo`);
-
-      if (!response.ok) {
-        logger.warn({ status: response.status }, 'Failed to fetch futures exchange info');
-        return [];
-      }
-
-      const data = await response.json();
-
-      const result: FuturesSymbolInfo[] = data.symbols
-        .filter((s: { contractType: string; status: string }) =>
-          s.contractType === 'PERPETUAL' && s.status === 'TRADING'
-        )
-        .map((s: {
-          symbol: string;
-          pair: string;
-          baseAsset: string;
-          quoteAsset: string;
-          contractType: string;
-          deliveryDate: number;
-          onboardDate: number;
-          status: string;
-          pricePrecision: number;
-          quantityPrecision: number;
-          baseAssetPrecision: number;
-          quotePrecision: number;
-          maintMarginPercent: string;
-          requiredMarginPercent: string;
-          underlyingType: string;
-          underlyingSubType: string[];
-        }) => ({
-          symbol: s.symbol,
-          pair: s.pair,
-          baseAsset: s.baseAsset,
-          quoteAsset: s.quoteAsset,
-          contractType: s.contractType as FuturesContractType,
-          deliveryDate: s.deliveryDate,
-          onboardDate: s.onboardDate,
-          status: s.status,
-          pricePrecision: s.pricePrecision,
-          quantityPrecision: s.quantityPrecision,
-          baseAssetPrecision: s.baseAssetPrecision,
-          quotePrecision: s.quotePrecision,
-          maxLeverage: 125,
-          maintMarginPercent: s.maintMarginPercent,
-          requiredMarginPercent: s.requiredMarginPercent,
-          underlyingType: s.underlyingType,
-          underlyingSubType: s.underlyingSubType || [],
-        }));
-
-      this.dataCache.setCache(cacheKey, result);
-      return result;
-    } catch (error) {
-      if (error instanceof BinanceIpBannedError) throw error;
-      logger.error({ error }, 'Error fetching futures exchange info');
-      return [];
-    }
+  getExchangeInfo(): Promise<FuturesSymbolInfo[]> {
+    return readCachedList({
+      cache: this.dataCache,
+      fetchWithRetry,
+      cacheKey: 'exchangeInfo',
+      path: '/fapi/v1/exchangeInfo',
+      read: readPerpetualSymbols,
+      subject: 'futures exchange info',
+    });
   }
 
   async getHistoricalFundingRates(
@@ -186,77 +216,21 @@ export class BinanceFuturesDataService {
     startTime?: number,
     endTime?: number,
     limit = 1000
-  ): Promise<{
-    openTime: number;
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume: number;
-    closeTime: number;
-    quoteVolume: number;
-    trades: number;
-    takerBuyBaseVolume: number;
-    takerBuyQuoteVolume: number;
-  }[]> {
-    try {
-      let url = `${FUTURES_BASE_URL}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
-      if (startTime) url += `&startTime=${startTime}`;
-      if (endTime) url += `&endTime=${endTime}`;
-
-      const response = await fetchWithRetry(url);
-
-      if (!response.ok) {
-        logger.warn({ symbol, interval, status: response.status }, 'Failed to fetch futures klines');
-        return [];
-      }
-
-      const data: (string | number)[][] = await response.json();
-
-      return data.map((k) => ({
-        openTime: k[0] as number,
-        open: parseFloat(k[1] as string),
-        high: parseFloat(k[2] as string),
-        low: parseFloat(k[3] as string),
-        close: parseFloat(k[4] as string),
-        volume: parseFloat(k[5] as string),
-        closeTime: k[6] as number,
-        quoteVolume: parseFloat(k[7] as string),
-        trades: k[8] as number,
-        takerBuyBaseVolume: parseFloat(k[9] as string),
-        takerBuyQuoteVolume: parseFloat(k[10] as string),
-      }));
-    } catch (error) {
-      if (error instanceof BinanceIpBannedError) throw error;
-      logger.error({ error: serializeError(error), symbol, interval }, 'Error fetching futures klines');
-      return [];
-    }
+  ): Promise<FuturesKline[]> {
+    const klines = await readList({
+      fetchWithRetry,
+      path: withTimeRange(`/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`, startTime, endTime),
+      read: (body) => (body as RawKline[]).map(readKline),
+      subject: 'futures klines',
+      context: { symbol, interval },
+    });
+    return klines ?? [];
   }
 
-  async getMarkPrice(symbol: string): Promise<{
-    symbol: string;
-    markPrice: number;
-    indexPrice: number;
-    estimatedSettlePrice: number;
-    lastFundingRate: number;
-    nextFundingTime: number;
-    interestRate: number;
-    time: number;
-  } | null> {
-    // Prefer the live `<symbol>@markPrice@1s` stream cache when fresh.
-    // Saves a 50–200ms REST round-trip on every order/position mutation
-    // path that needs current mark price. Falls back to REST when the
-    // stream hasn't published yet (cold start, symbol not subscribed)
-    // or the cached value is older than 10s. `interestRate` is REST-
-    // only — Binance doesn't include it in the stream — so the cache
-    // path returns 0 for that field. None of the existing call sites
-    // read it, but they would need to be aware if added later.
+  async getMarkPrice(symbol: string): Promise<(MarkPrice & { estimatedSettlePrice: number; interestRate: number }) | null> {
     const { binanceMarkPriceStreamService } = await import('./binance-mark-price-stream');
     const cached = binanceMarkPriceStreamService.getCached(symbol);
     if (cached) {
-      // Stream returns lastFundingRate as a fraction (0.0001), REST
-      // returns it as percent (0.01). Multiply by 100 to match the
-      // contract callers expect.
       return {
         symbol: cached.symbol,
         markPrice: cached.markPrice,
@@ -269,85 +243,32 @@ export class BinanceFuturesDataService {
       };
     }
 
-    try {
-      const response = await fetchWithRetry(`${FUTURES_BASE_URL}/fapi/v1/premiumIndex?symbol=${symbol}`);
-
-      if (!response.ok) return null;
-
-      const data = await response.json();
-
-      // Lazy subscribe so subsequent calls hit the stream cache.
-      binanceMarkPriceStreamService.subscribe(symbol);
-
-      return {
-        symbol: data.symbol,
-        markPrice: parseFloat(data.markPrice),
-        indexPrice: parseFloat(data.indexPrice),
-        estimatedSettlePrice: parseFloat(data.estimatedSettlePrice ?? '0'),
-        lastFundingRate: parseFloat(data.lastFundingRate) * 100,
-        nextFundingTime: data.nextFundingTime,
-        interestRate: parseFloat(data.interestRate) * 100,
-        time: data.time,
-      };
-    } catch (error) {
-      if (error instanceof BinanceIpBannedError) throw error;
-      logger.error({ error: serializeError(error), symbol }, 'Error fetching mark price');
-      return null;
-    }
+    return readOne({
+      fetchWithRetry,
+      path: `/fapi/v1/premiumIndex?symbol=${symbol}`,
+      read: (body) => {
+        const raw = body as RawMarkPrice;
+        binanceMarkPriceStreamService.subscribe(symbol);
+        return {
+          ...readMarkPrice(raw),
+          estimatedSettlePrice: parseFloat(raw.estimatedSettlePrice ?? '0'),
+          interestRate: parseFloat(raw.interestRate) * 100,
+        };
+      },
+      subject: 'mark price',
+      context: { symbol },
+    });
   }
 
-  async getAllMarkPrices(): Promise<{
-    symbol: string;
-    markPrice: number;
-    indexPrice: number;
-    lastFundingRate: number;
-    nextFundingTime: number;
-    time: number;
-  }[]> {
-    const cacheKey = 'allMarkPrices';
-    const cached = this.dataCache.getFromCache<{
-      symbol: string;
-      markPrice: number;
-      indexPrice: number;
-      lastFundingRate: number;
-      nextFundingTime: number;
-      time: number;
-    }[]>(cacheKey);
-    if (cached) return cached;
-
-    try {
-      const response = await fetchWithRetry(`${FUTURES_BASE_URL}/fapi/v1/premiumIndex`);
-
-      if (!response.ok) {
-        logger.warn({ status: response.status }, 'Failed to fetch all mark prices');
-        return [];
-      }
-
-      const data = await response.json();
-
-      const result = data.map((item: {
-        symbol: string;
-        markPrice: string;
-        indexPrice: string;
-        lastFundingRate: string;
-        nextFundingTime: number;
-        time: number;
-      }) => ({
-        symbol: item.symbol,
-        markPrice: parseFloat(item.markPrice),
-        indexPrice: parseFloat(item.indexPrice),
-        lastFundingRate: parseFloat(item.lastFundingRate) * 100,
-        nextFundingTime: item.nextFundingTime,
-        time: item.time,
-      }));
-
-      this.dataCache.setCache(cacheKey, result);
-      return result;
-    } catch (error) {
-      if (error instanceof BinanceIpBannedError) throw error;
-      logger.error({ error }, 'Error fetching all mark prices');
-      return [];
-    }
+  getAllMarkPrices(): Promise<MarkPrice[]> {
+    return readCachedList({
+      cache: this.dataCache,
+      fetchWithRetry,
+      cacheKey: 'allMarkPrices',
+      path: '/fapi/v1/premiumIndex',
+      read: (body) => (body as RawMarkPrice[]).map(readMarkPrice),
+      subject: 'all mark prices',
+    });
   }
 }
 

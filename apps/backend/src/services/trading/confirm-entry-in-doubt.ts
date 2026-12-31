@@ -133,11 +133,10 @@ const findPlaceOfExecutedOrder = async (client: USDMClient, order: Order, execut
   return heldAfterwards?.positionAmt === held.positionAmt ? place : 'NOT_KNOWN';
 };
 
-const forgetEntryOfAPastPosition = async (client: USDMClient, order: Order, { orderId }: OrderFound): Promise<EntryCheck> => {
-  if (!(await forgetEntryInDoubt(order))) return 'CONFIRMED';
+const forgetEntryOfAPastPosition = async (client: USDMClient, order: Order, { orderId }: OrderFound): Promise<void> => {
+  if (!(await forgetEntryInDoubt(order))) return;
   logger.warn({ walletId: order.walletId, symbol: order.symbol, clientOrderId: order.orderId, orderId }, '[EntryInDoubt] The position this entry opened is already closed, entry forgotten');
   await cancelMovedEntry(client, order);
-  return 'CONFIRMED';
 };
 
 const settleOrderOfAGoneEntry = async (client: USDMClient, order: Order, found: OrderFound): Promise<EntryCheck> => {
@@ -162,7 +161,10 @@ const settleFound = async (client: USDMClient, order: Order, found: OrderFound):
   const executed = placedByTheTrigger ?? { orderId, executedQuantity };
   const place = executed.executedQuantity > 0 ? await findPlaceOfExecutedOrder(client, order, executed) : null;
   if (place === 'NOT_KNOWN' || (place === 'BEFORE_THE_POSITION' && wasJustSent(order))) return 'STILL_IN_DOUBT';
-  if (place === 'BEFORE_THE_POSITION' && isOver(found)) return forgetEntryOfAPastPosition(client, order, found);
+  if (place === 'BEFORE_THE_POSITION' && isOver(found)) {
+    await forgetEntryOfAPastPosition(client, order, found);
+    return 'CONFIRMED';
+  }
 
   const isHeld = executedQuantity > 0 && place === 'IN_THE_POSITION';
   const quantity = quantityToOpen(found, isHeld);

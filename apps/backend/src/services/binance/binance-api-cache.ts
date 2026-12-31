@@ -1,4 +1,5 @@
 import { TIME_MS } from '../../constants';
+import type { SymbolConfigLite } from './binance-futures-client';
 import { isTimestampError } from './binance-errors';
 import { logger } from '../../logging/logger';
 
@@ -11,23 +12,21 @@ const CACHE_TTL = {
   POSITIONS: 10 * TIME_MS.SECOND,
   OPEN_ORDERS: 10 * TIME_MS.SECOND,
   ALGO_ORDERS: 10 * TIME_MS.SECOND,
-  ACCOUNT_INFO: 30 * TIME_MS.SECOND,
-  SYMBOL_LEVERAGE: 30 * TIME_MS.SECOND,
-  // Per-wallet /fapi/v1/symbolConfig (leverage + marginType). Short TTL
-  // because it changes when the user adjusts leverage; deduplicates the
-  // bulk fetch across the position-sync / order-sync / audit services that
-  // can run for the same wallet within the same window.
+  SYMBOL_LEVERAGE: TIME_MS.MINUTE / 2,
   SYMBOL_CONFIG: 10 * TIME_MS.SECOND,
-  FILTERED_SYMBOLS: 60 * TIME_MS.SECOND,
-  SYMBOL_SCORES: 60 * TIME_MS.SECOND,
-  TOP_COINS: 5 * TIME_MS.MINUTE,
 } as const;
+
+interface CachedValues {
+  SYMBOL_LEVERAGE: { leverage: number };
+  SYMBOL_CONFIG: readonly SymbolConfigLite[];
+}
 
 const RATE_LIMIT = {
   WINDOW_MS: 60_000,
   MAX_REQUESTS: 2400,
   SAFE_THRESHOLD: 1200,
   MIN_INTERVAL_MS: 50,
+  MAX_DELAY_MS: 500,
 } as const;
 
 class BinanceRateLimiter {
@@ -66,7 +65,7 @@ class BinanceRateLimiter {
 
     const delay = Math.min(
       RATE_LIMIT.MIN_INTERVAL_MS * Math.ceil((this.timestamps.length - RATE_LIMIT.SAFE_THRESHOLD) / 100),
-      500
+      RATE_LIMIT.MAX_DELAY_MS
     );
     await new Promise(resolve => setTimeout(resolve, delay));
     this.recordRequest();
@@ -74,9 +73,7 @@ class BinanceRateLimiter {
 
   private prune(): void {
     const cutoff = Date.now() - RATE_LIMIT.WINDOW_MS;
-    while (this.timestamps.length > 0 && this.timestamps[0]! < cutoff) {
-      this.timestamps.shift();
-    }
+    while ((this.timestamps[0] ?? cutoff) < cutoff) this.timestamps.shift();
   }
 
   private scheduleDrain(): void {
@@ -103,22 +100,22 @@ class BinanceRateLimiter {
   }
 }
 
-// Network-outage cooldown — when DNS/socket errors fire we fast-fail
-// subsequent calls for a brief window. The window is short enough that
-// the next call after expiry probes connectivity automatically; if it
-// also fails the window is re-armed.
-const OUTAGE_COOLDOWN_MS = 5 * TIME_MS.SECOND;
+const OUTAGE_COOLDOWN_MS = 5_000;
+const BAN_WITHOUT_EXPIRY_MS = 300_000;
+const DEEPEST_ERROR_CAUSE = 4;
 const NETWORK_ERROR_CODES = new Set([
   'ENOTFOUND', 'EADDRNOTAVAIL', 'ETIMEDOUT', 'ECONNREFUSED',
   'ENETUNREACH', 'ECONNRESET', 'EAI_AGAIN',
 ]);
 
+const textOf = (error: unknown): string => {
+  if (typeof error === 'string') return error;
+  return error instanceof Error ? error.message : JSON.stringify(error);
+};
+
 export interface BinanceApiStats {
-  /** Times a -1021 forced a clock re-sync + retry (chronic = host clock drift). */
   timestampResyncs: number;
-  /** Times a fresh IP ban was recorded. */
   ipBans: number;
-  /** Times a fresh network-outage cooldown was armed. */
   networkOutages: number;
 }
 
@@ -130,15 +127,13 @@ export class BinanceApiCache {
   private stats: BinanceApiStats = { timestampResyncs: 0, ipBans: 0, networkOutages: 0 };
 
   constructor() {
-    this.cleanupInterval = setInterval(() => this.cleanup(), 60 * TIME_MS.SECOND);
+    this.cleanupInterval = setInterval(() => this.cleanup(), TIME_MS.MINUTE);
   }
 
-  /** Snapshot of cumulative reliability counters (surfaced in the periodic audit). */
   getStats(): BinanceApiStats {
     return { ...this.stats };
   }
 
-  /** Called by guardBinanceCall when a -1021 triggers a clock re-sync. */
   recordTimestampResync(): void {
     this.stats.timestampResyncs += 1;
   }
@@ -151,15 +146,11 @@ export class BinanceApiCache {
   }
 
   markNetworkOutage(error: unknown): boolean {
-    // Walk the cause chain up to 4 levels deep — axios sometimes wraps
-    // the original socket error inside its own AxiosError, and tRPC may
-    // re-wrap that, so the actual { code: 'ENOTFOUND' } can sit a few
-    // levels down. We also stop early if we hit a cycle.
     const seen = new Set<unknown>();
     let current = error;
     let depth = 0;
     let detectedCode = '';
-    while (current && typeof current === 'object' && !seen.has(current) && depth < 4) {
+    while (current && typeof current === 'object' && !seen.has(current) && depth < DEEPEST_ERROR_CAUSE) {
       seen.add(current);
       const obj = current as Record<string, unknown>;
       const codeValue = obj['code'];
@@ -211,12 +202,12 @@ export class BinanceApiCache {
   }
 
   private generateKey(type: string, walletId: string, extra?: string): string {
-    return `${type}:${walletId}${extra ? `:${extra}` : ''}`;
+    return [type, walletId, ...(extra ? [extra] : [])].join(':');
   }
 
-  get<T>(type: keyof typeof CACHE_TTL, walletId: string, extra?: string): T | null {
+  get<Type extends keyof CachedValues>(type: Type, walletId: string, extra?: string): CachedValues[Type] | null {
     const key = this.generateKey(type, walletId, extra);
-    const entry = this.cache.get(key) as CacheEntry<T> | undefined;
+    const entry = this.cache.get(key) as CacheEntry<CachedValues[Type]> | undefined;
     if (!entry) return null;
     if (Date.now() > entry.expiresAt) {
       this.cache.delete(key);
@@ -225,7 +216,7 @@ export class BinanceApiCache {
     return entry.data;
   }
 
-  set<T>(type: keyof typeof CACHE_TTL, walletId: string, data: T, extra?: string): void {
+  set<Type extends keyof CachedValues>(type: Type, walletId: string, data: CachedValues[Type], extra?: string): void {
     const key = this.generateKey(type, walletId, extra);
     this.cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL[type] });
   }
@@ -234,14 +225,6 @@ export class BinanceApiCache {
     this.cache.delete(this.generateKey(type, walletId, extra));
   }
 
-  /**
-   * Drops every cached entry of `type` for the given wallet, regardless
-   * of the `extra` discriminator. Useful for mutations that may affect
-   * multiple per-symbol variants — e.g. `cancelAllOrders` for BTCUSDT
-   * invalidates the `OPEN_ORDERS:walletId:BTCUSDT` AND the
-   * `OPEN_ORDERS:walletId:all` rows in one shot, instead of forcing the
-   * caller to know which symbol-specific keys were ever set.
-   */
   invalidateAllVariants(type: keyof typeof CACHE_TTL, walletId: string): void {
     const prefix = `${type}:${walletId}`;
     for (const key of this.cache.keys()) {
@@ -268,11 +251,7 @@ export class BinanceApiCache {
   }
 
   checkAndSetBan(error: unknown): boolean {
-    const msg = typeof error === 'string'
-      ? error
-      : error instanceof Error
-        ? error.message
-        : JSON.stringify(error);
+    const msg = textOf(error);
     const lower = msg.toLowerCase();
 
     const isBan = lower.includes('-1003')
@@ -289,7 +268,7 @@ export class BinanceApiCache {
     let expiry: number;
     if (banMatch?.[1]) expiry = parseInt(banMatch[1], 10);
     else if (retryMatch?.[1]) expiry = Date.now() + parseInt(retryMatch[1], 10) * 1000;
-    else expiry = Date.now() + 5 * TIME_MS.MINUTE;
+    else expiry = Date.now() + BAN_WITHOUT_EXPIRY_MS;
 
     this.setBanned(expiry);
     return true;
@@ -321,7 +300,6 @@ export class BinanceNetworkOutageError extends Error {
   }
 }
 
-
 export async function guardBinanceCall<T>(fn: () => Promise<T>): Promise<T> {
   if (binanceApiCache.isBanned()) {
     const waitSeconds = Math.ceil(binanceApiCache.getBanExpiresIn() / 1000);
@@ -336,10 +314,6 @@ export async function guardBinanceCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
-    // Self-heal clock skew: on a -1021, re-sync the process-wide offset
-    // (deduped) and retry once. Clients read the offset live, so the
-    // retry of this very call signs with the corrected timestamp. Guarded
-    // against recursion by only retrying once.
     if (isTimestampError(error)) {
       try {
         binanceApiCache.recordTimestampResync();

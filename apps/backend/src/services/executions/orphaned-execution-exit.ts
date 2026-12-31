@@ -20,7 +20,7 @@ export const resolveOrphanedExecutionExit = async (
   client: USDMClient,
   execution: TradeExecution,
 ): Promise<OrphanedExecutionExit> => {
-  const openedAt = execution.openedAt?.getTime() || execution.createdAt?.getTime() || Date.now();
+  const openedAt = execution.openedAt.getTime() || execution.createdAt.getTime() || Date.now();
   const exchangeFills = await getAllTradeFeesForPosition(
     client,
     execution.symbol,

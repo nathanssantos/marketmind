@@ -149,9 +149,6 @@ export class BinanceUserStreamService {
 
   private handleUserDataMessage(walletId: string, data: unknown): void {
     try {
-      // Persist every spot WS event before dispatch — same rationale
-      // as the USDM stream. One JSON line per event in
-      // `logs/binance-events/YYYY-MM-DD.log`.
       logBinanceEvent(walletId, 'spot', data);
       dispatchUserDataEvent(data, this.handlers, {
         walletId,

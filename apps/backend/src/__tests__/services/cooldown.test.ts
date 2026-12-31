@@ -257,7 +257,7 @@ describe('CooldownService', () => {
             eq(tradeCooldowns.symbol, 'BTCUSDT')
           )
         );
-      expect(all.length).toBe(1);
+      expect(all).toHaveLength(1);
     });
 
     it('ends after the candles of the setting, counted from the close of the current one', async () => {
@@ -320,7 +320,7 @@ describe('CooldownService', () => {
         .select()
         .from(tradeCooldowns)
         .where(eq(tradeCooldowns.strategyId, 'strategy-1'));
-      expect(remaining.length).toBe(0);
+      expect(remaining).toHaveLength(0);
     });
 
     it('should check correct symbol/interval/wallet combination', async () => {
@@ -445,7 +445,7 @@ describe('CooldownService', () => {
       expect(count).toBe(2);
 
       const remaining = await db.select().from(tradeCooldowns);
-      expect(remaining.length).toBe(1);
+      expect(remaining).toHaveLength(1);
       expect(remaining[0]!.strategyId).toBe('active-1');
     });
 

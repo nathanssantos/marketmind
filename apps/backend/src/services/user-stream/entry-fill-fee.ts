@@ -3,6 +3,7 @@ import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { getOrderEntryFee } from '../binance/binance-futures-client';
 import { answerWithin, PRICE_READ_TIMEOUT_MS, quoteAssetOfFuturesSymbol, sumCommissionsInQuoteAsset } from '../wallets/commission-in-quote-asset';
+import { isPositive } from '../../utils/is-positive';
 import { logger } from '../../logging/logger';
 import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import type { UserStreamContext } from './types';
@@ -64,7 +65,7 @@ export const readFilledOrderFee = async (lookup: FilledOrderFeeLookup): Promise<
   const { ctx, walletId, symbol, orderId, eventCommissionAsset } = lookup;
   const client = ctx.connections.get(walletId)?.apiClient;
   const exchangeFill = client ? await answerWithin(ORDER_FEE_READ_TIMEOUT_MS, getOrderEntryFee(client, symbol, String(orderId))).catch(() => null) : null;
-  if (!exchangeFill || !(exchangeFill.entryFee > 0)) return { ...(await readEventFee(lookup)), coversTheWholeOrder: false };
+  if (!exchangeFill || !isPositive(exchangeFill.entryFee)) return { ...(await readEventFee(lookup)), coversTheWholeOrder: false };
 
   const asset = exchangeFill.commissionAsset ?? (eventCommissionAsset || quoteAssetOfFuturesSymbol(symbol));
   return { amount: exchangeFill.entryFee, asset, coversTheWholeOrder: true };
@@ -129,7 +130,7 @@ export const bookFilledOrderFee = async ({ executionId, fee, feeAssetPerStoredUn
     }
 
     const addition = fee.coversTheWholeOrder ? Math.max(0, fee.amount - alreadyCounted) : fee.amount;
-    if (!(addition > 0)) return { updatedExecution: null, countedNow: counted };
+    if (!isPositive(addition)) return { updatedExecution: null, countedNow: counted };
 
     const [updated] = await tx
       .update(tradeExecutions)

@@ -4,7 +4,7 @@ import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '../../db';
 import type { TradeExecution, Wallet } from '../../db/schema';
 import { autoTradingConfig, klines, tradeExecutions, wallets } from '../../db/schema';
-import { calculatePnl, countCandlesHeld, isOpenedByHand, isStopBehindPrice, raiseStopPastFees, type CandleTimes } from '@marketmind/utils';
+import { calculatePnl, countCandlesHeld, type CandleTimes } from '@marketmind/utils';
 import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance } from '../../utils/formatters';
 import { BinanceIpBannedError } from '../binance/binance-api-cache';
@@ -21,12 +21,12 @@ import { linkPlacedLegs } from '../user-stream/protection-link-write';
 import { getIntervalMs } from '../backtesting/kline-fetcher';
 import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
+import { checkStaleTrade } from './stale-trade-check';
 import {
   type OpportunityCostConfig,
   type StaleTradeCheck,
   parseNumeric,
   calculatePriceMovementPercent,
-  calculateProfitPercent,
 } from './opportunity-cost-types';
 
 export type { OpportunityCostConfig, StaleTradeCheck };
@@ -49,7 +49,6 @@ type ReasonLeftAlone = keyof typeof REASON_LEFT_ALONE;
 
 export class OpportunityCostManagerService {
   private readonly ALERT_COOLDOWN_MS = OPPORTUNITY_COST_CONFIG.ALERT_COOLDOWN_MS;
-  private readonly MAX_LOCK_PERCENT = OPPORTUNITY_COST_CONFIG.MAX_LOCK_PERCENT;
   private readonly reasonsLeftAloneReported = new Set<string>();
   private readonly executionsAlertedForRefusedStop = new Set<string>();
   private readonly lastCountedCandleByTrade = new Map<string, number>();
@@ -79,107 +78,34 @@ export class OpportunityCostManagerService {
       if (!config?.opportunityCostEnabled) continue;
 
       for (const execution of executions) {
-        try {
-          const currentPrice = await this.getCurrentPrice(execution.symbol, execution.marketType ?? 'FUTURES');
-          if (!currentPrice) continue;
-
-          const check = await this.checkPosition(execution, config, currentPrice);
-          results.push(check);
-
-          if (check.recommendedAction !== 'NONE') {
-            await this.handleStalePosition(execution, config, check, currentPrice);
-          }
-        } catch (error) {
-          logger.error({
-            executionId: execution.id,
-            symbol: execution.symbol,
-            error: serializeError(error),
-          }, 'Error checking opportunity cost for position');
-        }
+        const check = await this.checkAndHandle(execution, config);
+        if (check) results.push(check);
       }
     }
 
     return results;
   }
 
-  async checkPosition(
-    execution: TradeExecution,
-    config: OpportunityCostConfig,
-    currentPrice: number
-  ): Promise<StaleTradeCheck> {
-    const entryPrice = parseNumeric(execution.entryPrice);
-    const stopLoss = parseNumeric(execution.stopLoss);
-    const barsInTrade = execution.barsInTrade ?? 0;
-    const highestPrice = parseNumeric(execution.highestPriceSinceEntry) || entryPrice;
-    const lowestPrice = parseNumeric(execution.lowestPriceSinceEntry) || entryPrice;
+  private async checkAndHandle(execution: TradeExecution, config: OpportunityCostConfig): Promise<StaleTradeCheck | null> {
+    let check: StaleTradeCheck | null = null;
+    try {
+      const currentPrice = await this.getCurrentPrice(execution.symbol, execution.marketType ?? 'FUTURES');
+      if (!currentPrice) return null;
 
-    const priceMovementPercent = calculatePriceMovementPercent(
-      entryPrice,
-      highestPrice,
-      lowestPrice,
-      execution.side
-    );
-
-    const profitPercent = calculateProfitPercent(entryPrice, currentPrice, execution.side);
-
-    const isStale = barsInTrade >= config.maxHoldingPeriodBars &&
-      priceMovementPercent < config.stalePriceThresholdPercent;
-
-    let recommendedAction: StaleTradeCheck['recommendedAction'] = 'NONE';
-    let newStopLoss: number | undefined;
-    let reason: string | undefined;
-
-    if (isStale) {
-      switch (config.staleTradeAction) {
-        case 'ALERT_ONLY':
-          recommendedAction = 'ALERT';
-          reason = `Trade stale after ${barsInTrade} bars with only ${priceMovementPercent.toFixed(2)}% movement`;
-          break;
-        case 'TIGHTEN_STOP':
-          if (profitPercent > 0) {
-            const tightenedStop = this.calculateTightenedStop(execution, config, currentPrice);
-            if (tightenedStop === null) {
-              recommendedAction = 'ALERT';
-              reason = 'Trade stale but its profit does not cover the fees - alerting only';
-              break;
-            }
-            recommendedAction = 'TIGHTEN';
-            newStopLoss = tightenedStop;
-            reason = `Tightening stop due to stale trade (${barsInTrade} bars, ${priceMovementPercent.toFixed(2)}% movement)`;
-          } else {
-            recommendedAction = 'ALERT';
-            reason = `Trade stale but in loss - alerting only`;
-          }
-          break;
-        case 'AUTO_CLOSE':
-          recommendedAction = 'CLOSE';
-          reason = `Auto-closing stale trade after ${barsInTrade} bars`;
-          break;
-      }
-    } else if (config.timeBasedStopTighteningEnabled &&
-               barsInTrade >= config.timeTightenAfterBars &&
-               profitPercent > 0) {
-      const potentialNewStop = this.calculateTightenedStop(execution, config, currentPrice);
-      if (potentialNewStop && potentialNewStop !== stopLoss) {
-        recommendedAction = 'TIGHTEN';
-        newStopLoss = potentialNewStop;
-        reason = `Time-based stop tightening after ${barsInTrade} bars`;
-      }
+      check = await this.checkPosition(execution, config, currentPrice);
+      if (check.recommendedAction !== 'NONE') await this.handleStalePosition(execution, config, check, currentPrice);
+    } catch (error) {
+      logger.error({
+        executionId: execution.id,
+        symbol: execution.symbol,
+        error: serializeError(error),
+      }, 'Error checking opportunity cost for position');
     }
+    return check;
+  }
 
-    return {
-      executionId: execution.id,
-      symbol: execution.symbol,
-      side: execution.side,
-      barsInTrade,
-      priceMovementPercent,
-      isStale,
-      profitPercent,
-      currentPrice,
-      recommendedAction,
-      newStopLoss,
-      reason,
-    };
+  checkPosition(execution: TradeExecution, config: OpportunityCostConfig, currentPrice: number): Promise<StaleTradeCheck> {
+    return Promise.resolve(checkStaleTrade(execution, config, currentPrice));
   }
 
   async countClosedCandle({ symbol, interval, currentPrice }: ClosedCandleOfAMarket): Promise<void> {
@@ -268,105 +194,92 @@ export class OpportunityCostManagerService {
     check: StaleTradeCheck,
     currentPrice: number
   ): Promise<void> {
-    const wsService = getWebSocketService();
-
     switch (check.recommendedAction) {
       case 'ALERT':
         await this.sendStaleTradeAlert(execution, check);
         break;
-
-      case 'TIGHTEN': {
-        const wallet = await this.walletOf(execution);
-
-        if (wallet && !isPaperWallet(wallet)) {
-          await withProtectionTurn(execution.id, () => this.tightenExchangeStop(execution, wallet, check));
-          break;
-        }
-
-        if (check.newStopLoss) {
-          await this.applyStopTightening(execution, check.newStopLoss, check.reason);
-          if (wsService) {
-            wsService.emitPositionUpdate(execution.walletId, {
-              ...execution,
-              stopLoss: check.newStopLoss.toString(),
-            });
-          }
-        }
+      case 'TIGHTEN':
+        await this.tightenStop(execution, check);
         break;
-      }
-
-      case 'CLOSE': {
-        const wallet = await this.walletOf(execution);
-
-        if (wallet && !isPaperWallet(wallet)) {
-          this.warnOnceWhyLeftAlone('autoCloseOnExchangeWallet', execution, wallet);
-          break;
-        }
-
-        logger.info({
-          executionId: execution.id,
-          symbol: execution.symbol,
-          barsInTrade: check.barsInTrade,
-          reason: check.reason,
-        }, 'Auto-closing stale trade');
-
-        const entryPrice = parseNumeric(execution.entryPrice);
-        const quantity = parseNumeric(execution.quantity);
-        const leverage = execution.leverage ?? 1;
-        const accumulatedFunding = parseNumeric(execution.accumulatedFunding);
-        const partialClosePnl = parseNumeric(execution.partialClosePnl);
-
-        const pnlResult = calculatePnl({
-          entryPrice,
-          exitPrice: currentPrice,
-          quantity,
-          side: execution.side,
-          marketType: (execution.marketType ?? 'FUTURES'),
-          leverage,
-          accumulatedFunding,
-        });
-
-        const finalPnl = pnlResult.netPnl + partialClosePnl;
-
-        await closeExecutionAndBroadcast(execution, {
-          exitPrice: currentPrice,
-          exitReason: 'STALE_TRADE',
-          exitSource: 'OPPORTUNITY_COST',
-          pnl: finalPnl,
-          pnlPercent: pnlResult.pnlPercent,
-          fees: pnlResult.totalFees,
-        });
-
-        if (wallet) {
-          await emitPositionClose({
-            wallet,
-            execution: { id: execution.id, userId: execution.userId, symbol: execution.symbol },
-            grossPnl: pnlResult.grossPnl,
-            totalFees: pnlResult.totalFees,
-            accumulatedFunding,
-          });
-        }
-
-        if (wsService) {
-          wsService.emitPositionUpdate(execution.walletId, {
-            ...execution,
-            status: 'closed',
-            exitPrice: currentPrice.toString(),
-            exitReason: 'STALE_TRADE',
-          });
-          wsService.emitNotification(execution.walletId, {
-            type: 'warning',
-            title: 'Trade Auto-Closed',
-            message: `${execution.symbol} closed due to stale trade (${check.barsInTrade} bars)`,
-          });
-        }
+      case 'CLOSE':
+        await this.closeStaleTrade(execution, check, currentPrice);
         break;
-      }
-
       case 'NONE':
-        // No action — health check passed without issues
         break;
     }
+  }
+
+  private async tightenStop(execution: TradeExecution, check: StaleTradeCheck): Promise<void> {
+    const wsService = getWebSocketService();
+    const wallet = await this.walletOf(execution);
+
+    if (wallet && !isPaperWallet(wallet)) {
+      await withProtectionTurn(execution.id, () => this.tightenExchangeStop(execution, wallet, check));
+      return;
+    }
+    if (!check.newStopLoss) return;
+
+    await this.applyStopTightening(execution, check.newStopLoss, check.reason);
+    wsService?.emitPositionUpdate(execution.walletId, { ...execution, stopLoss: check.newStopLoss.toString() });
+  }
+
+  private async closeStaleTrade(execution: TradeExecution, check: StaleTradeCheck, currentPrice: number): Promise<void> {
+    const wsService = getWebSocketService();
+    const wallet = await this.walletOf(execution);
+
+    if (wallet && !isPaperWallet(wallet)) {
+      this.warnOnceWhyLeftAlone('autoCloseOnExchangeWallet', execution, wallet);
+      return;
+    }
+
+    logger.info({
+      executionId: execution.id,
+      symbol: execution.symbol,
+      barsInTrade: check.barsInTrade,
+      reason: check.reason,
+    }, 'Auto-closing stale trade');
+
+    const accumulatedFunding = parseNumeric(execution.accumulatedFunding);
+    const pnlResult = calculatePnl({
+      entryPrice: parseNumeric(execution.entryPrice),
+      exitPrice: currentPrice,
+      quantity: parseNumeric(execution.quantity),
+      side: execution.side,
+      marketType: execution.marketType ?? 'FUTURES',
+      leverage: execution.leverage ?? 1,
+      accumulatedFunding,
+    });
+
+    await closeExecutionAndBroadcast(execution, {
+      exitPrice: currentPrice,
+      exitReason: 'STALE_TRADE',
+      exitSource: 'OPPORTUNITY_COST',
+      pnl: pnlResult.netPnl + parseNumeric(execution.partialClosePnl),
+      pnlPercent: pnlResult.pnlPercent,
+      fees: pnlResult.totalFees,
+    });
+
+    if (wallet) {
+      await emitPositionClose({
+        wallet,
+        execution: { id: execution.id, userId: execution.userId, symbol: execution.symbol },
+        grossPnl: pnlResult.grossPnl,
+        totalFees: pnlResult.totalFees,
+        accumulatedFunding,
+      });
+    }
+
+    wsService?.emitPositionUpdate(execution.walletId, {
+      ...execution,
+      status: 'closed',
+      exitPrice: currentPrice.toString(),
+      exitReason: 'STALE_TRADE',
+    });
+    wsService?.emitNotification(execution.walletId, {
+      type: 'warning',
+      title: 'Trade Auto-Closed',
+      message: `${execution.symbol} closed due to stale trade (${check.barsInTrade} bars)`,
+    });
   }
 
   private async walletOf(execution: TradeExecution): Promise<Wallet | undefined> {
@@ -438,7 +351,7 @@ export class OpportunityCostManagerService {
 
   private async roundToExchangeTick(symbol: string, price: number): Promise<number> {
     const futuresFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-    return parseFloat(formatPriceForBinance(price, futuresFilters.get(symbol)?.tickSize?.toString()));
+    return parseFloat(formatPriceForBinance(price, futuresFilters.get(symbol)?.tickSize.toString()));
   }
 
   private async moveExchangeStop(
@@ -494,26 +407,6 @@ export class OpportunityCostManagerService {
       },
       timestamp: Date.now(),
     });
-  }
-
-  private calculateTightenedStop(execution: TradeExecution, config: OpportunityCostConfig, currentPrice: number): number | null {
-    const { side } = execution;
-    const entryPrice = parseNumeric(execution.entryPrice);
-    const currentStopLoss = parseNumeric(execution.stopLoss);
-    const barsInTrade = execution.barsInTrade ?? 0;
-
-    const barsOverThreshold = Math.max(0, barsInTrade - config.timeTightenAfterBars);
-    const lockPercent = Math.min(barsOverThreshold * config.timeTightenPercentPerBar, this.MAX_LOCK_PERCENT);
-    const lockAmount = Math.abs(currentPrice - entryPrice) * (lockPercent / 100);
-
-    const newStopLoss = side === 'LONG'
-      ? Math.max(entryPrice + lockAmount, currentStopLoss)
-      : Math.min(entryPrice - lockAmount, currentStopLoss);
-    if (isOpenedByHand(execution)) return newStopLoss;
-
-    const fees = { marketType: execution.marketType ?? 'FUTURES' };
-    const stop = raiseStopPastFees({ stop: newStopLoss, entryPrice, side, fees });
-    return isStopBehindPrice({ stop, price: currentPrice, side }) ? stop : null;
   }
 
   private async applyStopTightening(

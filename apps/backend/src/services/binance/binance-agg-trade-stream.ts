@@ -1,17 +1,21 @@
-/* eslint-disable @typescript-eslint/no-base-to-string -- Binance WS message values are unknown but documented strings; explicit cast at every read would be 50+ lines of noise */
 import type { AggTrade } from '@marketmind/types';
 import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
+import { asStreamMessage, textIn } from './stream-message';
+import { StreamObservers } from './stream-observers';
 
 type AggTradeObserver = (trade: AggTrade) => void;
+
+const TRADES_BEFORE_HALVING = 1000;
+const TRADES_KEPT_IN_AVERAGE = 500;
 
 export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'AggTrade';
   private subscribedSymbols = new Set<string>();
-  private observers: AggTradeObserver[] = [];
+  private readonly observers = new StreamObservers<AggTrade>('AggTrade observer error');
   private rollingAvgVolume = new Map<string, { sum: number; count: number }>();
 
   protected override onStop(): void {
@@ -43,26 +47,19 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
   }
 
   onAggTradeUpdate(handler: AggTradeObserver): () => void {
-    this.observers.push(handler);
-    return () => {
-      const idx = this.observers.indexOf(handler);
-      if (idx >= 0) this.observers.splice(idx, 1);
-    };
+    return this.observers.add(handler);
   }
 
   protected handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) return;
+      const msg = asStreamMessage(data);
+      if (!msg || textIn(msg, 'eventType', 'e') !== 'aggTrade') return;
 
-      const msg = data as Record<string, unknown>;
-      const eventType = msg['eventType'] ?? msg['e'];
-      if (eventType !== 'aggTrade') return;
-
-      const symbol = (msg['symbol'] ?? msg['s']) as string;
+      const symbol = textIn(msg, 'symbol', 's');
       if (!symbol) return;
 
-      const price = parseFloat(String(msg['price'] ?? msg['p'] ?? '0'));
-      const quantity = parseFloat(String(msg['quantity'] ?? msg['q'] ?? '0'));
+      const price = parseFloat(textIn(msg, 'price', 'p') ?? '0');
+      const quantity = parseFloat(textIn(msg, 'quantity', 'q') ?? '0');
       if (price <= 0 || quantity <= 0) return;
 
       const trade: AggTrade = {
@@ -85,13 +82,7 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
         wsService.emitAggTradeUpdate(symbol, trade, isLargeTrade);
       }
 
-      for (const observer of this.observers) {
-        try {
-          observer(trade);
-        } catch (err) {
-          logger.warn({ error: err }, 'AggTrade observer error');
-        }
-      }
+      this.observers.notify(trade);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling aggTrade message');
     }
@@ -103,9 +94,9 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
     existing.sum += quantity;
     existing.count += 1;
 
-    if (existing.count > 1000) {
-      existing.sum = (existing.sum / existing.count) * 500;
-      existing.count = 500;
+    if (existing.count > TRADES_BEFORE_HALVING) {
+      existing.sum = (existing.sum / existing.count) * TRADES_KEPT_IN_AVERAGE;
+      existing.count = TRADES_KEPT_IN_AVERAGE;
     }
     this.rollingAvgVolume.set(s, existing);
   }

@@ -23,7 +23,7 @@ const { MockWebsocketClient, getMockWsClients } = vi.hoisted(() => {
 
     constructor() {
       this.on = vi.fn((event: string, handler: (data: unknown) => void) => {
-        (this.handlers[event] ??= []).push(handler);
+        this.handlers[event] = [...(this.handlers[event] ?? []), handler];
       });
       this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
@@ -116,11 +116,6 @@ describe('BinanceFuturesUserStreamService — watchdog', () => {
     const initialClient = getMockWsClients()[0];
     expect(initialClient).toBeDefined();
 
-    // Advance past STALE_THRESHOLD_MS (30min) + one watchdog tick (60s).
-    // Previously this would force-reconnect, which caused 15,450 false
-    // positives in a single day in production and dropped real events in
-    // the 1-3s unsubscribe→resubscribe window. Now the SDK's pong-timeout
-    // heartbeat owns liveness detection; the watchdog only flags the UI.
     await vi.advanceTimersByTimeAsync(1_800_500);
     await vi.advanceTimersByTimeAsync(60_500);
 
@@ -128,11 +123,9 @@ describe('BinanceFuturesUserStreamService — watchdog', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // No reconnect: socket stays open, no REST sync triggered.
     expect(initialClient!.closeAll).not.toHaveBeenCalled();
     expect(mockSyncWallet).not.toHaveBeenCalled();
 
-    // UI status flipped to degraded so the renderer can surface it.
     const health = (service as unknown as { walletHealth: Map<string, { healthStatus: string }> }).walletHealth;
     expect(health.get('wallet-1')!.healthStatus).toBe('degraded');
 
@@ -146,13 +139,11 @@ describe('BinanceFuturesUserStreamService — watchdog', () => {
     await service.start();
     await service.subscribeWallet(FAKE_WALLET as never);
 
-    // Manually flip health to degraded (bypass the full reconnect cycle for focus)
     const health = (service as unknown as { walletHealth: Map<string, { healthStatus: string; lastMessageAt: number; lastReconnectAt: number }> }).walletHealth;
     const state = health.get('wallet-1')!;
     state.healthStatus = 'degraded';
     state.lastMessageAt = Date.now() - 120_000;
 
-    // Fire a user-data frame — handler records activity
     const clients = getMockWsClients();
     clients[0]!.emit('message', { e: 'ACCOUNT_UPDATE', a: { m: 'ORDER', B: [], P: [] } });
 

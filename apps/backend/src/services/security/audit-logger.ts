@@ -45,16 +45,6 @@ export interface SecurityEventMetadata {
   [key: string]: unknown;
 }
 
-/**
- * Mask an email for audit logs. Keeps the first character of the local part
- * and the full domain so operators can still correlate events for the same
- * user (and detect impossible-domain typos), but never persists the full
- * address in clear text.
- *
- *   alice@example.com  → a****@example.com
- *   ab@example.com     → a*@example.com
- *   a@example.com      → *@example.com
- */
 const maskEmail = (email: string): string => {
   const at = email.indexOf('@');
   if (at < 0) return '***';
@@ -96,10 +86,12 @@ export const logSecurityEvent = (
   }
 };
 
+type RequestMetadata = Pick<SecurityEventMetadata, 'userAgent'> & { ip: string };
+
 export const extractRequestMetadata = (req: {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
-}): Pick<SecurityEventMetadata, 'ip' | 'userAgent'> => {
+}): RequestMetadata => {
   const userAgentHeader = req.headers?.['user-agent'];
   return {
     ip: req.ip ?? 'unknown',

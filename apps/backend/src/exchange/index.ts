@@ -6,6 +6,6 @@ export type {
   OrderEntryFeeResult,
 } from './futures-client';
 
-export type { IExchangeSpotClient, SpotOrderParams, SpotOrderResult } from './spot-client';
+export type { IExchangeSpotClient, SpotAccountInfo, SpotOrderParams, SpotOrderResult } from './spot-client';
 
 export { getFuturesClient, getSpotClient } from './factory';

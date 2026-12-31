@@ -56,8 +56,6 @@ const enter = (takeProfit?: number) =>
     dynamicSize: { quantity: 0.1, sizePercent: 100 },
     executionId: 'exec-1',
     setupId: 'setup-1',
-    orderType: 'MARKET',
-    useLimit: false,
     logBuffer,
   });
 
@@ -74,7 +72,7 @@ describe('entry fill of an automatic trade', () => {
     ['stop', undefined, mocks.placeSingleStopLoss],
     ['stop and target', 53000, mocks.placeProtectionOrders],
   ])('does not hold back the %s while the fee is read', async (_legs, takeProfit, place) => {
-    let answerFee: (fill: typeof FILL) => void = () => undefined;
+    let answerFee: (fill: typeof FILL) => void = (_fill) => undefined;
     mocks.getOrderEntryFee.mockReturnValue(new Promise((resolve) => { answerFee = resolve; }));
 
     const entry = enter(takeProfit);

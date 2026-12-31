@@ -8,7 +8,13 @@ const FUTURES_ORDER_ID_NETWORK = 'usdm';
 const BROKER_ID_MARKER = 'x-';
 const SDK_ORDER_ID_PREFIX_VERSIONS = ['v1', 'v2'] as const;
 
-const OUTCOME_UNKNOWN_CODES: ReadonlySet<number> = new Set([-1000, -1001, -1006, -1007]);
+const OUTCOME_UNKNOWN_CODE = {
+  UNKNOWN: -1000,
+  DISCONNECTED: -1001,
+  UNEXPECTED_RESPONSE: -1006,
+  TIMEOUT: -1007,
+} as const;
+const OUTCOME_UNKNOWN_CODES: ReadonlySet<number> = new Set(Object.values(OUTCOME_UNKNOWN_CODE));
 const OUTCOME_UNKNOWN_TEXTS = ['status unknown', 'unknown error'] as const;
 
 export const SUBMIT_OUTCOME_LOOKUP = {

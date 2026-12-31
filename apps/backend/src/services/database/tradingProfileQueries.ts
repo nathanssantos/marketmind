@@ -35,8 +35,9 @@ export const tradingProfileQueries = {
   },
 
   async getByIdAndUser(profileId: string, userId: string): Promise<TradingProfileRecord> {
-    const profile = await this.findByIdAndUser(profileId, userId, { throwIfNotFound: true });
-    return profile!;
+    const profile = await this.findByIdAndUser(profileId, userId, { throwIfNotFound: false });
+    if (!profile) throw new TRPCError({ code: 'NOT_FOUND', message: DEFAULT_ERROR_MESSAGE });
+    return profile;
   },
 
   async findById(
@@ -60,8 +61,9 @@ export const tradingProfileQueries = {
   },
 
   async getById(profileId: string): Promise<TradingProfileRecord> {
-    const profile = await this.findById(profileId, { throwIfNotFound: true });
-    return profile!;
+    const profile = await this.findById(profileId, { throwIfNotFound: false });
+    if (!profile) throw new TRPCError({ code: 'NOT_FOUND', message: DEFAULT_ERROR_MESSAGE });
+    return profile;
   },
 
   async listByUser(userId: string): Promise<TradingProfileRecord[]> {

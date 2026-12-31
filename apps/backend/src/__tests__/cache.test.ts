@@ -217,7 +217,7 @@ describe('KeyedCache', () => {
     const cache = new KeyedCache<string>(60_000, 2);
     cache.set('a', '1');
     cache.set('b', '2');
-    cache.set('c', '3'); // exceeds cap → evicts 'a'
+    cache.set('c', '3');
     expect(cache.get('a')).toBeNull();
     expect(cache.get('b')).toBe('2');
     expect(cache.get('c')).toBe('3');
@@ -228,7 +228,7 @@ describe('KeyedCache', () => {
     const cache = new KeyedCache<string>(60_000, 2);
     cache.set('a', '1');
     cache.set('b', '2');
-    cache.set('a', '1-updated'); // same key — no eviction
+    cache.set('a', '1-updated');
     expect(cache.get('a')).toBe('1-updated');
     expect(cache.get('b')).toBe('2');
     expect(cache.size()).toBe(2);

@@ -3,6 +3,7 @@ import { WebsocketClient } from 'binance';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { serializeError } from '../../utils/errors';
 import { silentWsLogger } from './binance-client';
+import { listenToUntypedEvent } from './stream-message';
 import { logger } from '../../logging/logger';
 import { priceCache } from '../market-data/price-cache';
 import { getWebSocketService } from '../websocket';
@@ -52,22 +53,8 @@ const STREAM_HEALTH_CHECK_INTERVAL_MS = 15_000;
 const WATCHDOG_SUSPENSION_GAP_MS = 2 * STREAM_HEALTH_CHECK_INTERVAL_MS;
 const STREAM_STALE_THRESHOLD_MS = 60_000;
 const STREAM_FORCED_RECONNECT_COOLDOWN_MS = 120_000;
-const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 30 * 60_000;
+const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 1_800_000;
 
-/**
- * Shared lifecycle + health-watchdog + persistence pipeline for the
- * Binance kline streams. The SPOT and FUTURES services were ~95%
- * identical (only the SDK subscribe call, the reconnection guard, the
- * marketType, and FUTURES' close-handler fan-out differed); this base
- * carries everything common and the two subclasses fill the gaps.
- *
- * Behavior is preserved exactly from the pre-unification classes:
- *  - per-(symbol,interval) clientCount refcounting
- *  - 15s health watchdog → degraded/healthy transitions + emitStreamHealth
- *  - forced reconnect when any stream is stale > 60s (cooldown 120s)
- *  - persistKline on closed candles via the per-market ReconnectionGuard
- *  - new subscriptions inherit a currently-degraded market's status
- */
 export abstract class BinanceKlineStreamBase {
   protected client: WebsocketClient | null = null;
   protected subscriptions = new Map<string, KlineStreamSubscription>();
@@ -79,12 +66,9 @@ export abstract class BinanceKlineStreamBase {
 
   protected abstract readonly marketType: MarketType;
   protected abstract readonly reconnectionGuard: ReconnectionGuard;
-  /** Log-message label, e.g. "kline" / "futures kline". */
   protected abstract readonly logLabel: string;
-  /** FUTURES starts the client lazily on first subscribe; SPOT does not. */
   protected readonly autoStartOnSubscribe: boolean = false;
 
-  /** Issue the market-specific SDK subscription for one symbol/interval. */
   protected abstract subscribeOnClient(symbol: string, interval: string): void;
   protected abstract unsubscribeOnClient(streams: KlineStreamTarget[]): void;
 
@@ -116,12 +100,9 @@ export abstract class BinanceKlineStreamBase {
 
     this.client.on('message', (data) => this.handleMessage(data));
 
-    (this.client as unknown as { on: (e: string, cb: (a: unknown) => void) => void }).on(
-      'error',
-      (error) => {
-        logger.error({ error: serializeError(error) }, `Binance ${this.logLabel} WebSocket error`);
-      },
-    );
+    listenToUntypedEvent(this.client, 'error', (error) => {
+      logger.error({ error: serializeError(error) }, `Binance ${this.logLabel} WebSocket error`);
+    });
 
     this.client.on('reconnected', () => this.resubscribeAll());
 

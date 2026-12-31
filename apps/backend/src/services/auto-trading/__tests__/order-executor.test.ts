@@ -1811,7 +1811,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof logBuffer.addTradeExecution === 'function').toBe(true);
+      expect(logBuffer.addTradeExecution).toBeTypeOf('function');
     });
   });
 

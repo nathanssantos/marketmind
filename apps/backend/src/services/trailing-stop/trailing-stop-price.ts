@@ -5,9 +5,13 @@ import { klines, priceCache } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { priceRowKey } from '../market-data/price-row-key';
 
+const PRICE_REQUEST_TIMEOUT_MS = 5_000;
+const KLINE_PRICE_MAX_AGE_MS = 300_000;
+const CACHED_PRICE_MAX_AGE_MS = 60_000;
+
 export const fetchPriceFromApi = async (symbol: string, marketType: MarketType): Promise<number> => {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const timeoutId = setTimeout(() => controller.abort(), PRICE_REQUEST_TIMEOUT_MS);
 
   try {
     if (marketType === 'FUTURES') {
@@ -44,8 +48,7 @@ export const getLastKlinePrice = async (symbol: string, marketType: MarketType):
 
     if (lastKline) {
       const age = Date.now() - lastKline.openTime.getTime();
-      const maxAge = 5 * 60 * 1000;
-      if (age < maxAge) {
+      if (age < KLINE_PRICE_MAX_AGE_MS) {
         return parseFloat(lastKline.close);
       }
     }
@@ -66,7 +69,7 @@ export const getCurrentPrice = async (symbol: string, marketType: MarketType = '
 
   if (cached) {
     const age = Date.now() - cached.timestamp.getTime();
-    if (age < 60000) {
+    if (age < CACHED_PRICE_MAX_AGE_MS) {
       return parseFloat(cached.price);
     }
   }

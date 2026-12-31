@@ -11,6 +11,8 @@ export const isRendererRoute = (method: string, url: string): boolean => {
   return !FILE_EXTENSION_PATTERN.test(pathname);
 };
 
+const NOT_FOUND_STATUS = 404;
+
 export const registerRendererStatic = async (fastify: FastifyInstance, rendererDir: string): Promise<void> => {
   await fastify.register(fastifyStatic, {
     root: rendererDir,
@@ -21,7 +23,7 @@ export const registerRendererStatic = async (fastify: FastifyInstance, rendererD
 
   fastify.setNotFoundHandler((request, reply) => {
     if (isRendererRoute(request.method, request.url)) return reply.sendFile('index.html');
-    return reply.code(404).send({ error: 'Not Found' });
+    return reply.code(NOT_FOUND_STATUS).send({ error: 'Not Found' });
   });
 };
 

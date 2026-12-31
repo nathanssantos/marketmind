@@ -9,8 +9,9 @@ import {
 import { db } from '../../../db';
 import { tradeExecutions, type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
+import { toStoredAmount } from '../../../utils/stored-decimals';
 import { withRetrySafe } from '../../binance/retry';
-import { autoTradingService } from '../auto-trading';
+import { autoTradingService, type OrderResult } from '../auto-trading';
 import { logger } from '../../../logging/logger';
 import { ocoOrderService } from '../../protection/oco-orders';
 import { cancelProtectionOrder } from '../../protection/protection-orders';
@@ -18,23 +19,26 @@ import { getWebSocketService } from '../../websocket';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 
-export interface ProtectionOrderResult {
-  stopLossOrderId: string | null;
-  takeProfitOrderId: string | null;
-  stopLossAlgoId: string | null;
-  takeProfitAlgoId: string | null;
-  stopLossIsAlgo: boolean;
-  takeProfitIsAlgo: boolean;
-  stopLossRefusal: string | null;
-  orderListId: string | null;
-}
-
 export interface SingleStopLossResult {
   stopLossOrderId: string | null;
   stopLossAlgoId: string | null;
   stopLossIsAlgo: boolean;
   stopLossRefusal: string | null;
 }
+
+interface FallbackProtectionResult extends SingleStopLossResult {
+  takeProfitOrderId: string | null;
+  takeProfitAlgoId: string | null;
+  takeProfitIsAlgo: boolean;
+}
+
+export interface ProtectionOrderResult extends FallbackProtectionResult {
+  orderListId: string | null;
+}
+
+export type SetupWithStop = TradingSetup & { stopLoss: number };
+
+const RETRY_LIMITS = { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS };
 
 const refusalReason = (error: Error): string => serializeError(error.cause ?? error);
 
@@ -52,308 +56,144 @@ export interface FailedProtection {
   placedTarget?: { algoId: string | null; orderId: string | null };
 }
 
+interface EntryToProtect {
+  wallet: Wallet;
+  watcher: ActiveWatcher;
+  setup: SetupWithStop;
+  takeProfit: number;
+  quantity: number;
+}
+
+interface LegLogs {
+  placed: string;
+  refused: string;
+  details?: Record<string, unknown>;
+}
+
+type PlacementOutcome = Awaited<ReturnType<typeof withRetrySafe<OrderResult>>>;
+
+const sendStop = ({ wallet, watcher, setup, quantity }: Omit<EntryToProtect, 'takeProfit'>): Promise<PlacementOutcome> =>
+  withRetrySafe(
+    () => autoTradingService.createStopLossOrder(wallet, watcher.symbol, quantity, setup.stopLoss, setup.direction, watcher.marketType),
+    RETRY_LIMITS
+  );
+
+const sendTarget = ({ wallet, watcher, setup, takeProfit, quantity }: EntryToProtect): Promise<PlacementOutcome> =>
+  withRetrySafe(
+    () => autoTradingService.createTakeProfitOrder(wallet, watcher.symbol, quantity, takeProfit, setup.direction, watcher.marketType),
+    RETRY_LIMITS
+  );
+
+const readPlacedOrder = (outcome: PlacementOutcome, { placed, refused, details }: LegLogs) => {
+  if (!outcome.success) {
+    log(refused, { error: serializeError(outcome.lastError) });
+    return { orderId: null, algoId: null, isAlgo: false, refusal: refusalReason(outcome.lastError) };
+  }
+
+  const order = outcome.result;
+  const orderId = order.isAlgoOrder ? null : order.orderId;
+  const algoId = order.isAlgoOrder ? order.algoId : null;
+  log(placed, { orderId, algoId, ...details, isAlgoOrder: order.isAlgoOrder });
+  return { orderId, algoId, isAlgo: order.isAlgoOrder, refusal: null };
+};
+
+const readPlacedStop = (outcome: PlacementOutcome, logs: LegLogs): SingleStopLossResult => {
+  const { orderId, algoId, isAlgo, refusal } = readPlacedOrder(outcome, logs);
+  return { stopLossOrderId: orderId, stopLossAlgoId: algoId, stopLossIsAlgo: isAlgo, stopLossRefusal: refusal };
+};
+
+const placeBothLegs = async (entry: EntryToProtect, logs: { stop: LegLogs; target: LegLogs }): Promise<FallbackProtectionResult & { takeProfitRefusal: string | null }> => {
+  const [stopOutcome, targetOutcome] = await Promise.all([sendStop(entry), sendTarget(entry)]);
+  const stop = readPlacedStop(stopOutcome, logs.stop);
+  const target = readPlacedOrder(targetOutcome, logs.target);
+  return { ...stop, takeProfitOrderId: target.orderId, takeProfitAlgoId: target.algoId, takeProfitIsAlgo: target.isAlgo, takeProfitRefusal: target.refusal };
+};
+
+const placeExitOco = async ({ wallet, watcher, setup, takeProfit, quantity }: EntryToProtect) => {
+  try {
+    const placed = await ocoOrderService.createExitOCO(wallet, watcher.symbol, quantity, setup.stopLoss, takeProfit, setup.direction);
+    if (!placed) {
+      log('! OCO placement returned null, falling back to separate orders');
+      return null;
+    }
+
+    const { orderListId, stopLossOrderId, takeProfitOrderId } = placed;
+    log('✓ OCO exit orders placed', { orderListId, stopLossOrderId, takeProfitOrderId, stopLoss: setup.stopLoss, takeProfit });
+    return orderListId ? { orderListId, stopLossOrderId, takeProfitOrderId } : null;
+  } catch (ocoError) {
+    log('! Failed to place OCO exit orders, falling back to separate orders', { error: serializeError(ocoError) });
+    return null;
+  }
+};
+
 export class ProtectionOrderHandler {
   async placeProtectionOrders(
     watcher: ActiveWatcher,
-    setup: TradingSetup,
+    setup: SetupWithStop,
     effectiveTakeProfit: number,
     wallet: Wallet,
     actualQuantity: number
   ): Promise<ProtectionOrderResult> {
-    let stopLossOrderId: string | null = null;
-    let takeProfitOrderId: string | null = null;
-    let stopLossAlgoId: string | null = null;
-    let takeProfitAlgoId: string | null = null;
-    let stopLossIsAlgo = false;
-    let stopLossRefusal: string | null = null;
-    let takeProfitIsAlgo = false;
-    let orderListId: string | null = null;
+    const entry = { wallet, watcher, setup, takeProfit: effectiveTakeProfit, quantity: actualQuantity };
+    if (watcher.marketType === 'FUTURES') return this.placeFuturesProtection(entry);
 
-    const useSeparateOrders = watcher.marketType === 'FUTURES';
+    const oco = await placeExitOco(entry);
+    if (oco) return { ...oco, stopLossAlgoId: null, takeProfitAlgoId: null, stopLossIsAlgo: false, takeProfitIsAlgo: false, stopLossRefusal: null };
 
-    if (useSeparateOrders) {
-      log('> FUTURES market - using separate SL/TP orders (OCO not supported)', {
-        symbol: watcher.symbol,
-        marketType: watcher.marketType,
-        stopLoss: setup.stopLoss,
-        takeProfit: effectiveTakeProfit,
-      });
+    return { ...await this.placeFallbackProtectionOrders(wallet, watcher, setup, effectiveTakeProfit, actualQuantity), orderListId: null };
+  }
 
-      const [slRetryResult, tpRetryResult] = await Promise.all([
-        withRetrySafe(
-          () => autoTradingService.createStopLossOrder(
-            wallet,
-            watcher.symbol,
-            actualQuantity,
-            setup.stopLoss!,
-            setup.direction,
-            watcher.marketType
-          ),
-          { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
-        ),
-        withRetrySafe(
-          () => autoTradingService.createTakeProfitOrder(
-            wallet,
-            watcher.symbol,
-            actualQuantity,
-            effectiveTakeProfit,
-            setup.direction,
-            watcher.marketType
-          ),
-          { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
-        ),
-      ]);
+  private async placeFuturesProtection(entry: EntryToProtect): Promise<ProtectionOrderResult> {
+    const { watcher, setup, takeProfit } = entry;
+    const { symbol, marketType } = watcher;
+    log('> FUTURES market - using separate SL/TP orders (OCO not supported)', { symbol, marketType, stopLoss: setup.stopLoss, takeProfit });
 
-      if (slRetryResult.success) {
-        const slResult = slRetryResult.result;
-        stopLossIsAlgo = slResult.isAlgoOrder;
-        if (slResult.isAlgoOrder) {
-          stopLossAlgoId = slResult.algoId;
-        } else {
-          stopLossOrderId = slResult.orderId;
-        }
-        log('✓ FUTURES stop loss order placed', {
-          stopLossOrderId,
-          stopLossAlgoId,
-          stopLoss: setup.stopLoss,
-          isAlgoOrder: slResult.isAlgoOrder,
-        });
-      } else {
-        log('✗ FUTURES: Failed to place stop loss order after retries', {
-          error: serializeError(slRetryResult.lastError),
-        });
-        stopLossRefusal = refusalReason(slRetryResult.lastError);
-      }
+    const { takeProfitRefusal, ...placed } = await placeBothLegs(entry, {
+      stop: {
+        placed: '✓ FUTURES stop loss order placed',
+        refused: '✗ FUTURES: Failed to place stop loss order after retries',
+        details: { stopLoss: setup.stopLoss },
+      },
+      target: {
+        placed: '> FUTURES take profit order placed',
+        refused: '✗ FUTURES: Failed to place take profit order after retries',
+        details: { takeProfit },
+      },
+    });
 
-      if (tpRetryResult.success) {
-        const tpResult = tpRetryResult.result;
-        takeProfitIsAlgo = tpResult.isAlgoOrder;
-        if (tpResult.isAlgoOrder) {
-          takeProfitAlgoId = tpResult.algoId;
-        } else {
-          takeProfitOrderId = tpResult.orderId;
-        }
-        log('> FUTURES take profit order placed', {
-          takeProfitOrderId,
-          takeProfitAlgoId,
-          takeProfit: effectiveTakeProfit,
-          isAlgoOrder: tpResult.isAlgoOrder,
-        });
-      } else {
-        log('✗ FUTURES: Failed to place take profit order after retries', {
-          error: serializeError(tpRetryResult.lastError),
-        });
-      }
-
-      const hasSL = stopLossOrderId !== null || stopLossAlgoId !== null;
-      const hasTP = takeProfitOrderId !== null || takeProfitAlgoId !== null;
-
-      if (!hasSL || !hasTP) {
-        log('! CRITICAL: Incomplete protection orders', { symbol: watcher.symbol, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId });
-      }
-      if (hasSL && !tpRetryResult.success) {
-        this.emitTargetNotPlacedAlert(watcher, setup.direction, refusalReason(tpRetryResult.lastError));
-      }
-    } else {
-      try {
-        const ocoResult = await ocoOrderService.createExitOCO(
-          wallet,
-          watcher.symbol,
-          actualQuantity,
-          setup.stopLoss!,
-          effectiveTakeProfit,
-          setup.direction
-        );
-
-        if (ocoResult) {
-          orderListId = ocoResult.orderListId;
-          stopLossOrderId = ocoResult.stopLossOrderId;
-          takeProfitOrderId = ocoResult.takeProfitOrderId;
-          log('✓ OCO exit orders placed', {
-            orderListId,
-            stopLossOrderId,
-            takeProfitOrderId,
-            stopLoss: setup.stopLoss,
-            takeProfit: effectiveTakeProfit,
-          });
-        } else {
-          log('! OCO placement returned null, falling back to separate orders');
-        }
-
-        if (!orderListId) {
-          const fallbackResult = await this.placeFallbackProtectionOrders(
-            wallet,
-            watcher,
-            setup,
-            effectiveTakeProfit,
-            actualQuantity
-          );
-
-          stopLossOrderId = fallbackResult.stopLossOrderId;
-          takeProfitOrderId = fallbackResult.takeProfitOrderId;
-          stopLossAlgoId = fallbackResult.stopLossAlgoId;
-          takeProfitAlgoId = fallbackResult.takeProfitAlgoId;
-          stopLossIsAlgo = fallbackResult.stopLossIsAlgo;
-          takeProfitIsAlgo = fallbackResult.takeProfitIsAlgo;
-          stopLossRefusal = fallbackResult.stopLossRefusal;
-        }
-      } catch (ocoError) {
-        log('! Failed to place OCO exit orders, falling back to separate orders', {
-          error: serializeError(ocoError),
-        });
-
-        const fallbackResult = await this.placeFallbackProtectionOrders(
-          wallet,
-          watcher,
-          setup,
-          effectiveTakeProfit,
-          actualQuantity
-        );
-
-        stopLossOrderId = fallbackResult.stopLossOrderId;
-        takeProfitOrderId = fallbackResult.takeProfitOrderId;
-        stopLossAlgoId = fallbackResult.stopLossAlgoId;
-        takeProfitAlgoId = fallbackResult.takeProfitAlgoId;
-        stopLossIsAlgo = fallbackResult.stopLossIsAlgo;
-        takeProfitIsAlgo = fallbackResult.takeProfitIsAlgo;
-        stopLossRefusal = fallbackResult.stopLossRefusal;
-      }
-    }
-
-    return {
-      stopLossOrderId,
-      takeProfitOrderId,
-      stopLossAlgoId,
-      takeProfitAlgoId,
-      stopLossIsAlgo,
-      takeProfitIsAlgo,
-      stopLossRefusal,
-      orderListId,
-    };
+    const { stopLossOrderId, stopLossAlgoId, takeProfitOrderId, takeProfitAlgoId } = placed;
+    const hasSL = stopLossOrderId !== null || stopLossAlgoId !== null;
+    const hasTP = takeProfitOrderId !== null || takeProfitAlgoId !== null;
+    if (!hasSL || !hasTP) log('! CRITICAL: Incomplete protection orders', { symbol, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId });
+    if (hasSL && takeProfitRefusal !== null) this.emitTargetNotPlacedAlert(watcher, setup.direction, takeProfitRefusal);
+    return { ...placed, orderListId: null };
   }
 
   async placeFallbackProtectionOrders(
     wallet: Wallet,
     watcher: ActiveWatcher,
-    setup: TradingSetup,
+    setup: SetupWithStop,
     effectiveTakeProfit: number,
     actualQuantity: number
-  ): Promise<Omit<ProtectionOrderResult, 'orderListId'>> {
-    let stopLossOrderId: string | null = null;
-    let takeProfitOrderId: string | null = null;
-    let stopLossAlgoId: string | null = null;
-    let takeProfitAlgoId: string | null = null;
-    let stopLossIsAlgo = false;
-    let stopLossRefusal: string | null = null;
-    let takeProfitIsAlgo = false;
-
-    const [slFallbackResult, tpFallbackResult] = await Promise.all([
-      withRetrySafe(
-        () => autoTradingService.createStopLossOrder(
-          wallet,
-          watcher.symbol,
-          actualQuantity,
-          setup.stopLoss!,
-          setup.direction,
-          watcher.marketType
-        ),
-        { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
-      ),
-      withRetrySafe(
-        () => autoTradingService.createTakeProfitOrder(
-          wallet,
-          watcher.symbol,
-          actualQuantity,
-          effectiveTakeProfit,
-          setup.direction,
-          watcher.marketType
-        ),
-        { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
-      ),
-    ]);
-
-    if (slFallbackResult.success) {
-      const slResult = slFallbackResult.result;
-      stopLossIsAlgo = slResult.isAlgoOrder;
-      if (slResult.isAlgoOrder) {
-        stopLossAlgoId = slResult.algoId;
-      } else {
-        stopLossOrderId = slResult.orderId;
-      }
-      log('✓ Stop loss order placed (fallback)', { stopLossOrderId, stopLossAlgoId, isAlgoOrder: slResult.isAlgoOrder });
-    } else {
-      log('! Failed to place stop loss order (fallback) after retries', {
-        error: serializeError(slFallbackResult.lastError),
-      });
-      stopLossRefusal = refusalReason(slFallbackResult.lastError);
-    }
-
-    if (tpFallbackResult.success) {
-      const tpResult = tpFallbackResult.result;
-      takeProfitIsAlgo = tpResult.isAlgoOrder;
-      if (tpResult.isAlgoOrder) {
-        takeProfitAlgoId = tpResult.algoId;
-      } else {
-        takeProfitOrderId = tpResult.orderId;
-      }
-      log('> Take profit order placed (fallback)', { takeProfitOrderId, takeProfitAlgoId, isAlgoOrder: tpResult.isAlgoOrder });
-    } else {
-      log('! Failed to place take profit order (fallback) after retries', {
-        error: serializeError(tpFallbackResult.lastError),
-      });
-    }
-
-    return {
-      stopLossOrderId,
-      takeProfitOrderId,
-      stopLossAlgoId,
-      takeProfitAlgoId,
-      stopLossIsAlgo,
-      takeProfitIsAlgo,
-      stopLossRefusal,
-    };
+  ): Promise<FallbackProtectionResult> {
+    const { takeProfitRefusal: _refusal, ...placed } = await placeBothLegs({ wallet, watcher, setup, takeProfit: effectiveTakeProfit, quantity: actualQuantity }, {
+      stop: { placed: '✓ Stop loss order placed (fallback)', refused: '! Failed to place stop loss order (fallback) after retries' },
+      target: { placed: '> Take profit order placed (fallback)', refused: '! Failed to place take profit order (fallback) after retries' },
+    });
+    return placed;
   }
 
   async placeSingleStopLoss(
     wallet: Wallet,
     watcher: ActiveWatcher,
-    setup: TradingSetup,
+    setup: SetupWithStop,
     actualQuantity: number
   ): Promise<SingleStopLossResult> {
-    let stopLossOrderId: string | null = null;
-    let stopLossAlgoId: string | null = null;
-    let stopLossIsAlgo = false;
-    let stopLossRefusal: string | null = null;
-
-    const slOnlyResult = await withRetrySafe(
-      () => autoTradingService.createStopLossOrder(
-        wallet,
-        watcher.symbol,
-        actualQuantity,
-        setup.stopLoss!,
-        setup.direction,
-        watcher.marketType
-      ),
-      { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
-    );
-
-    if (slOnlyResult.success) {
-      const slResult = slOnlyResult.result;
-      stopLossIsAlgo = slResult.isAlgoOrder;
-      if (slResult.isAlgoOrder) {
-        stopLossAlgoId = slResult.algoId;
-      } else {
-        stopLossOrderId = slResult.orderId;
-      }
-      log('✓ Stop loss order placed (no TP)', { stopLossOrderId, stopLossAlgoId, stopLoss: setup.stopLoss, isAlgoOrder: slResult.isAlgoOrder });
-    } else {
-      log('! Failed to place stop loss order after retries', {
-        error: serializeError(slOnlyResult.lastError),
-      });
-      stopLossRefusal = refusalReason(slOnlyResult.lastError);
-    }
-
-    return { stopLossOrderId, stopLossAlgoId, stopLossIsAlgo, stopLossRefusal };
+    return readPlacedStop(await sendStop({ wallet, watcher, setup, quantity: actualQuantity }), {
+      placed: '✓ Stop loss order placed (no TP)',
+      refused: '! Failed to place stop loss order after retries',
+      details: { stopLoss: setup.stopLoss },
+    });
   }
 
   async handleFailedProtection({
@@ -417,7 +257,7 @@ export class ProtectionOrderHandler {
         });
 
         const result = closeResult.avgPrice > 0
-          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType ?? 'FUTURES' })
+          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType })
           : null;
 
         try {
@@ -430,7 +270,7 @@ export class ProtectionOrderHandler {
             symbol: watcher.symbol,
             side: setup.direction,
             entryPrice: actualEntryPrice.toString(),
-            quantity: actualQuantity.toFixed(8),
+            quantity: toStoredAmount(actualQuantity),
             stopLoss: setup.stopLoss?.toString(),
             takeProfit: effectiveTakeProfit?.toString(),
             openedAt: new Date(),
@@ -438,8 +278,8 @@ export class ProtectionOrderHandler {
             status: 'cancelled',
             exitReason: EXIT_REASON.SL_CREATION_FAILED,
             exitPrice: closeResult.avgPrice.toString(),
-            pnl: result?.netPnl.toFixed(8),
-            fees: result?.totalFees.toFixed(8),
+            pnl: result ? toStoredAmount(result.netPnl) : undefined,
+            fees: result ? toStoredAmount(result.totalFees) : undefined,
             marketType: watcher.marketType,
             entryInterval: watcher.interval,
             entryOrderId,
@@ -488,7 +328,7 @@ export class ProtectionOrderHandler {
       async () => {
         if (!(await cancelProtectionOrder(target))) throw new Error('The take profit was not cancelled');
       },
-      { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
+      RETRY_LIMITS
     );
     if (!success) logger.error({ symbol: watcher.symbol, ...placedTarget }, '[ProtectionOrderHandler] Take profit of an entry already closed is still on the exchange');
   }

@@ -334,16 +334,11 @@ describe('syncWalletIncome', () => {
     });
   });
 
-  // Backfill behavior — these guard the v1.12 fix where the previous
-  // 30-day cap silently truncated history for wallets that had been
-  // trading on Binance before MarketMind connected.
   describe('historical backfill', () => {
     it('paginates in 7-day windows when wallet.createdAt is months ago', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
 
-      // Pretend the wallet was connected ~21 days ago — that's 4 windows
-      // of 7 days each (3 full + 1 partial).
       const TWENTY_ONE_DAYS_MS = 21 * 24 * 60 * 60 * 1000;
       const fakeCreatedAt = new Date(Date.now() - TWENTY_ONE_DAYS_MS);
 
@@ -363,12 +358,9 @@ describe('syncWalletIncome', () => {
 
       await syncWalletIncome(refreshed!);
 
-      // Each window is 7 days. 21 days back = 3 windows expected (last
-      // partial window sweeps to `now`).
       const calls = vi.mocked(getIncomeHistory).mock.calls;
       expect(calls.length).toBeGreaterThanOrEqual(3);
 
-      // No two calls should span more than 7 days — Binance's API limit.
       const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
       for (const [, params] of calls) {
         if (params?.startTime != null && params?.endTime != null) {
@@ -401,7 +393,6 @@ describe('syncWalletIncome', () => {
 
       const firstCall = vi.mocked(getIncomeHistory).mock.calls[0];
       expect(firstCall?.[1]?.startTime).toBeGreaterThanOrEqual(fakeCreatedAt.getTime() - 1);
-      // Crucially, it must NOT be now-24h (the old default).
       const TWENTY_FOUR_HOURS_AGO = Date.now() - 24 * 60 * 60 * 1000;
       expect(firstCall?.[1]?.startTime).toBeLessThan(TWENTY_FOUR_HOURS_AGO);
     });
@@ -410,9 +401,6 @@ describe('syncWalletIncome', () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
 
-      // Binance only retains income history for ~6 months. A wallet
-      // claiming to be 2 years old is fine but we shouldn't waste
-      // 100+ pointless API calls trying to fetch beyond that horizon.
       const TWO_YEARS_MS = 2 * 365 * 24 * 60 * 60 * 1000;
       const fakeCreatedAt = new Date(Date.now() - TWO_YEARS_MS);
 
@@ -434,7 +422,6 @@ describe('syncWalletIncome', () => {
       const firstCall = vi.mocked(getIncomeHistory).mock.calls[0];
       const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
       const SIX_MONTHS_AGO = Date.now() - SIX_MONTHS_MS;
-      // First call's startTime should be ~6 months ago, not 2 years ago.
       expect(firstCall?.[1]?.startTime).toBeGreaterThanOrEqual(SIX_MONTHS_AGO - 60_000);
       expect(firstCall?.[1]?.startTime).toBeLessThanOrEqual(SIX_MONTHS_AGO + 60_000);
     });
@@ -443,8 +430,6 @@ describe('syncWalletIncome', () => {
       const { wallet, user } = await makeLiveWallet();
       const db = getTestDatabase();
 
-      // Seed an existing event from 3 days ago — sync should continue
-      // from there, not restart from wallet.createdAt.
       const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
       const lastEventTime = new Date(Date.now() - THREE_DAYS_MS);
       await db.insert(incomeEvents).values({
@@ -463,7 +448,6 @@ describe('syncWalletIncome', () => {
       await syncWalletIncome(wallet);
 
       const firstCall = vi.mocked(getIncomeHistory).mock.calls[0];
-      // Must start AFTER the seeded event, not from wallet.createdAt.
       expect(firstCall?.[1]?.startTime).toBeGreaterThan(lastEventTime.getTime());
       expect(firstCall?.[1]?.startTime).toBeLessThan(lastEventTime.getTime() + 1000);
     });

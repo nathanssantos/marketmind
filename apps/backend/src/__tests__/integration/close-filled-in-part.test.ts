@@ -419,7 +419,7 @@ describe('a manual close of a live futures position that fills in part', () => {
     });
 
     it('does not hold the close back while the price does not answer', async () => {
-      let answer: (candles: unknown) => void = () => undefined;
+      let answer: (candles: unknown) => void = (_candles) => undefined;
       priceOfBnb.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
 
       await close['trading.closeTradeExecution']();

@@ -26,6 +26,8 @@ interface SidePlacement {
   activated: boolean | null;
 }
 
+type SentPlacement = { [Column in Exclude<keyof SidePlacement, 'setAt'>]: SidePlacement[Column] | undefined };
+
 const NOTHING_PLACED: SidePlacement = { mode: null, percent: null, price: null, setAt: null, activated: null };
 
 const endOf = (entry: EntryLifetime): number =>
@@ -107,7 +109,7 @@ export const withPlacementsInForce = async (override: SymbolTrailingStopOverride
   ...shortColumns(await placementInForce(override, 'SHORT')),
 });
 
-const afterUpdate = (current: SidePlacement, sent: Partial<SidePlacement>, now: Date): SidePlacement => {
+const afterUpdate = (current: SidePlacement, sent: SentPlacement, now: Date): SidePlacement => {
   const next = { ...current, ...Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined)) };
 
   if (sent.price) {

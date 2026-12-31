@@ -206,7 +206,8 @@ vi.mock('../../../env', () => ({
 }));
 
 import { SignalProcessor, type SignalProcessorConfig } from '../processing/signal-processor';
-import { getIntervalMs, emitLogsToWebSocket } from '../processing/signal-helpers';
+import { getIntervalMs } from '../interval-ms';
+import { emitLogsToWebSocket } from '../processing/signal-helpers';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { WatcherLogBuffer } from '../watcher-batch-logger';
 
@@ -390,39 +391,21 @@ describe('SignalProcessor', () => {
   });
 
   describe('getIntervalMs', () => {
-    it('should parse minute intervals', () => {
-      const result = getIntervalMs('15m');
-      expect(result).toBe(15 * 60_000);
+    it.each([
+      ['minute', '15m', 15 * 60_000],
+      ['hour', '4h', 4 * 3_600_000],
+      ['day', '1d', 86_400_000],
+      ['week', '1w', 604_800_000],
+    ])('should parse %s intervals', (_unit, interval, ms) => {
+      expect(getIntervalMs(interval)).toBe(ms);
     });
 
-    it('should parse hour intervals', () => {
-      const result = getIntervalMs('4h');
-      expect(result).toBe(4 * 3_600_000);
-    });
-
-    it('should parse day intervals', () => {
-      const result = getIntervalMs('1d');
-      expect(result).toBe(86_400_000);
-    });
-
-    it('should parse week intervals', () => {
-      const result = getIntervalMs('1w');
-      expect(result).toBe(604_800_000);
-    });
-
-    it('should return default 4h for invalid format', () => {
-      const result = getIntervalMs('invalid');
-      expect(result).toBe(4 * 3_600_000);
-    });
-
-    it('should return default 4h for empty string', () => {
-      const result = getIntervalMs('');
-      expect(result).toBe(4 * 3_600_000);
-    });
-
-    it('should return default 4h for unknown unit', () => {
-      const result = getIntervalMs('5x');
-      expect(result).toBe(4 * 3_600_000);
+    it.each([
+      ['an invalid format', 'invalid'],
+      ['an empty string', ''],
+      ['an unknown unit', '5x'],
+    ])('should return default 4h for %s', (_case, interval) => {
+      expect(getIntervalMs(interval)).toBe(4 * 3_600_000);
     });
   });
 
@@ -1255,7 +1238,7 @@ describe('SignalProcessor', () => {
         logs: [],
       });
 
-      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+      expect(await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES')).toMatchObject({ status: 'success' });
     });
 
     it('should handle rejection with dash direction', async () => {
@@ -1288,7 +1271,7 @@ describe('SignalProcessor', () => {
         logs: [],
       });
 
-      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+      expect(await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES')).toMatchObject({ status: 'success' });
     });
 
     it('should update lastProcessedCandleOpenTime after processing', async () => {
@@ -2031,7 +2014,7 @@ describe('SignalProcessor', () => {
     it('should not add duplicate watcher to queue', () => {
       processor.queueWatcherProcessing('w1-TEST-1h-FUTURES');
       processor.queueWatcherProcessing('w1-TEST-1h-FUTURES');
-      expect((processor as any).processingQueue.filter((id: string) => id === 'w1-TEST-1h-FUTURES').length).toBe(1);
+      expect((processor as any).processingQueue.filter((id: string) => id === 'w1-TEST-1h-FUTURES')).toHaveLength(1);
     });
 
     it('should allow re-queueing after watcher is dequeued', () => {
@@ -2099,7 +2082,7 @@ describe('SignalProcessor', () => {
         logs: [],
       });
 
-      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+      expect(await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES')).toMatchObject({ status: 'success' });
     });
 
     it('should handle rejection with direction LONG and entry price detail', async () => {
@@ -2137,7 +2120,7 @@ describe('SignalProcessor', () => {
         logs: [],
       });
 
-      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+      expect(await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES')).toMatchObject({ status: 'success' });
     });
 
     it('should handle rejection with direction SHORT and no extra details', async () => {
@@ -2172,7 +2155,7 @@ describe('SignalProcessor', () => {
         logs: [],
       });
 
-      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+      expect(await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES')).toMatchObject({ status: 'success' });
     });
   });
 

@@ -3,6 +3,13 @@ import { db } from '../../db';
 import { tradeCooldowns } from '../../db/schema';
 import { CooldownService } from '../auto-trading/cooldown';
 
+const { mockSelect } = vi.hoisted(() => {
+  const ordered = { limit: async () => [] };
+  const filtered = { orderBy: () => ordered };
+  const table = { where: () => filtered };
+  return { mockSelect: vi.fn(() => ({ from: () => table })) };
+});
+
 vi.mock('../../db', () => ({
   db: {
     query: {
@@ -13,7 +20,7 @@ vi.mock('../../db', () => ({
     },
     insert: vi.fn(),
     delete: vi.fn(),
-    select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) })),
+    select: mockSelect,
   },
 }));
 

@@ -44,35 +44,57 @@ const isExplainedByTheFill = (sizeLeft: number, fill: FillToResolve): boolean =>
     .some((closed) => roundToDecimals(sizeLeft + closed) === storedSizeOf(fill));
 };
 
+interface PositionReading {
+  position: PositionAfterFill;
+  isExplained: boolean;
+  isFillUnseen: boolean;
+  isWholeExitUnseen: boolean;
+}
+
+const readPosition = async (fill: FillToResolve, attempt: number): Promise<PositionReading | null> => {
+  const { apiClient, walletId, symbol, execution, filledQuantity } = fill;
+  if (!apiClient) return null;
+  try {
+    const onTheExchange = await getPosition(apiClient, symbol);
+    const position: PositionAfterFill = {
+      positionAmt: onTheExchange ? parseFloat(onTheExchange.positionAmt) : 0,
+      entryPrice: onTheExchange ? parseFloat(onTheExchange.entryPrice) : 0,
+      isExactlyAtTheFill: false,
+    };
+    const sizeLeft = sizeOnSide(position.positionAmt, execution.side);
+    const storedSize = storedSizeOf(fill);
+    const isFillUnseen = sizeLeft >= storedSize;
+    return {
+      position,
+      isExplained: isExplainedByTheFill(sizeLeft, fill),
+      isFillUnseen,
+      isWholeExitUnseen: isFillUnseen && filledQuantity >= storedSize,
+    };
+  } catch (error) {
+    logger.warn({ walletId, symbol, attempt, error: serializeError(error) }, '[FuturesUserStream] Position not read after an exit fill');
+    return null;
+  }
+};
+
 const resolvePosition = async (fill: FillToResolve): Promise<PositionAfterFill | null> => {
-  const { apiClient, walletId, symbol } = fill;
-  let lastRead: PositionAfterFill | null = null;
+  let lastReading: PositionReading | null = null;
   let attemptsAllowed = READ_ATTEMPTS;
-  let isWholeExitUnseen = false;
   for (let attempt = 1; attempt <= attemptsAllowed; attempt += 1) {
     const reported = reportOfTheFill(fill);
     if (reported) return reported;
 
-    if (apiClient) {
-      try {
-        const position = await getPosition(apiClient, symbol);
-        lastRead = {
-          positionAmt: position ? parseFloat(position.positionAmt) : 0,
-          entryPrice: position ? parseFloat(position.entryPrice) : 0,
-          isExactlyAtTheFill: false,
-        };
-        const sizeLeft = sizeOnSide(lastRead.positionAmt, fill.execution.side);
-        if (isExplainedByTheFill(sizeLeft, fill)) return reportOfTheFill(fill) ?? lastRead;
-        isWholeExitUnseen = fill.filledQuantity >= storedSizeOf(fill) && sizeLeft >= storedSizeOf(fill);
-        attemptsAllowed = sizeLeft >= storedSizeOf(fill) ? READ_ATTEMPTS_WHILE_THE_FILL_IS_NOT_SEEN : READ_ATTEMPTS;
-      } catch (error) {
-        logger.warn({ walletId, symbol, attempt, error: serializeError(error) }, '[FuturesUserStream] Position not read after an exit fill');
-      }
+    const reading = await readPosition(fill, attempt);
+    if (reading?.isExplained) return reportOfTheFill(fill) ?? reading.position;
+    if (reading) {
+      lastReading = reading;
+      attemptsAllowed = reading.isFillUnseen ? READ_ATTEMPTS_WHILE_THE_FILL_IS_NOT_SEEN : READ_ATTEMPTS;
     }
 
     if (attempt < attemptsAllowed) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
   }
-  return reportOfTheFill(fill) ?? (isWholeExitUnseen ? null : lastRead);
+  const reportedMeanwhile = reportOfTheFill(fill);
+  if (reportedMeanwhile) return reportedMeanwhile;
+  return lastReading && !lastReading.isWholeExitUnseen ? lastReading.position : null;
 };
 
 export const readPositionAfterFill = async (fill: FillToResolve): Promise<PositionAfterFill | null> => {

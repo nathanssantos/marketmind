@@ -10,10 +10,6 @@ import {
 import { isBenignMarginTypeError } from './binance-errors';
 import { logger, serializeError } from '../../logging/logger';
 
-// Re-exported from the unified factory in `binance-client.ts` (single
-// source of truth for client construction + process-wide time-offset
-// stamping). Kept exported here so the many call sites that import from
-// `binance-futures-client` don't all have to move.
 export {
   createBinanceFuturesClient,
   createBinanceFuturesClientForPrices,
@@ -47,10 +43,6 @@ export async function setMarginType(
   try {
     await guardBinanceCall(() => client.setMarginType({ symbol, marginType }));
   } catch (error: unknown) {
-    // Binance returns an error status (-4046 / -4067) even when the
-    // symbol's margin type already matches the request — benign. The
-    // classifier inspects code on every error shape (raw {code,msg},
-    // Error, nested body/cause), replacing the per-call-site string lists.
     if (isBenignMarginTypeError(error)) return;
     logger.error({ error: serializeError(error), symbol, marginType }, 'Failed to set margin type');
     throw error;
@@ -90,23 +82,9 @@ export async function modifyIsolatedPositionMargin(
   }
 }
 
-// V3 endpoints (positionRisk + accountInformation) no longer carry
-// `leverage` or the `isolated` boolean — Binance moved per-symbol
-// margin/leverage config to /fapi/v1/symbolConfig (SDK:
-// `getFuturesSymbolConfig`). That endpoint returns the user-configured
-// leverage and marginType regardless of whether a position is open,
-// which is exactly what the renderer needs (chart line PnL%, badges,
-// ticket).
-//
-// We keep a defensive fallback that derives leverage from
-// `notional / initialMargin` when symbolConfig is unavailable for a
-// symbol (rare; happens for newly listed symbols mid-window). Both are
-// quoted in USDT and `initialMargin = notional / leverage` by
-// definition, so the math is exact (Binance always rounds leverage to
-// integer).
 interface LeverageInfo { leverage: number; isolated: boolean }
 
-interface SymbolConfigLite {
+export interface SymbolConfigLite {
   symbol: string;
   marginType?: string;
   leverage?: string | number;
@@ -120,6 +98,8 @@ interface AccountPositionLite {
   isolatedWallet?: string | number;
   isolatedMargin?: string | number;
 }
+
+const isolatedMarginOf = ({ isolatedMargin }: Pick<AccountPositionLite, 'symbol' | 'isolatedMargin'>): string => String(isolatedMargin ?? 0);
 
 const deriveLeverageFromMargin = (
   notional: string | number | undefined,
@@ -136,7 +116,7 @@ const deriveLeverageFromMargin = (
 const symbolConfigToInfo = (cfg: SymbolConfigLite): LeverageInfo | undefined => {
   const leverage = Number(cfg.leverage);
   if (!Number.isFinite(leverage) || leverage <= 0) return undefined;
-  const isolated = String(cfg.marginType ?? '').toUpperCase() === 'ISOLATED';
+  const isolated = (cfg.marginType ?? '').toUpperCase() === 'ISOLATED';
   return { leverage, isolated };
 };
 
@@ -154,8 +134,8 @@ const buildLeverageMapFromSymbolConfigs = (
   return bySymbol;
 };
 
-// Defensive fallback: when symbolConfig misses a symbol, derive
-// leverage and isolated flag from the open position itself.
+const accountPositionsIn = ({ positions }: { positions?: readonly AccountPositionLite[] }): readonly AccountPositionLite[] => positions ?? [];
+
 const fallbackInfoFromAccountPosition = (ap: AccountPositionLite | undefined): LeverageInfo | undefined => {
   if (!ap) return undefined;
   const leverage = deriveLeverageFromMargin(ap.notional, ap.initialMargin);
@@ -167,12 +147,7 @@ const fallbackInfoFromAccountPosition = (ap: AccountPositionLite | undefined): L
   return { leverage, isolated };
 };
 
-// In-memory cache for symbolConfig responses. The config endpoint is
-// cheap to call but returns 700+ rows when unfiltered, so we cache for
-// a short TTL to amortize cost across the 30s position-sync ticks and
-// the per-fill manual-fill handlers that fire several times in quick
-// succession.
-export const __resetSymbolConfigCache = (walletId?: string) => {
+export const __resetSymbolConfigCache = (walletId?: string): void => {
   if (walletId) binanceApiCache.invalidate('SYMBOL_CONFIG', walletId);
 };
 
@@ -180,24 +155,14 @@ const fetchSymbolConfigs = async (
   client: USDMClient,
   options?: { symbol?: string; walletId?: string },
 ): Promise<readonly SymbolConfigLite[]> => {
-  // When asking for a single symbol, hit the API directly — the
-  // response is tiny and we don't want to wait for or pollute the
-  // bulk cache.
   if (options?.symbol) {
     return guardBinanceCall(() => client.getFuturesSymbolConfig({ symbol: options.symbol }));
   }
-  // Bulk fetch: cache per-wallet in the shared binanceApiCache (TTL in
-  // CACHE_TTL.SYMBOL_CONFIG). Was a WeakMap keyed by client instance, but
-  // clients are created per-request now (v1.23 construction unification),
-  // so that key never repeated and the cache never hit. Wallet-scoped
-  // caching deduplicates the bulk symbolConfig fetch across the
-  // position-sync / order-sync / audit services. Callers without a
-  // walletId (the credential-based exchange wrapper) fetch direct.
   const { walletId } = options ?? {};
   if (!walletId) {
     return guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   }
-  const cached = binanceApiCache.get<readonly SymbolConfigLite[]>('SYMBOL_CONFIG', walletId);
+  const cached = binanceApiCache.get('SYMBOL_CONFIG', walletId);
   if (cached) return cached;
   const configs = await guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   binanceApiCache.set('SYMBOL_CONFIG', walletId, configs);
@@ -217,16 +182,13 @@ export async function getPositions(
     const open = positionsV3.filter((p) => parseFloat(String(p.positionAmt)) !== 0);
     if (open.length === 0) return [];
 
-    // Pull leverage + marginType from symbolConfig (canonical source).
-    // Fall back to deriving leverage from notional/initialMargin via
-    // accountInformationV3 if symbolConfig misses an entry.
     const [symbolConfigs, accountInfo] = await Promise.all([
       fetchSymbolConfigs(client, options),
       guardBinanceCall(() => client.getAccountInformationV3()),
     ]);
     const leverageMap = buildLeverageMapFromSymbolConfigs(symbolConfigs);
     const accountPositionsBySymbol = new Map<string, AccountPositionLite>(
-      (accountInfo.positions ?? []).map((p) => [p.symbol, p as never as AccountPositionLite]),
+      accountPositionsIn(accountInfo).map((p) => [p.symbol, p]),
     );
 
     return open.map((p) => {
@@ -254,12 +216,6 @@ export async function getPositions(
   }
 }
 
-/**
- * Thrown when neither symbolConfig nor accountInformationV3.positions
- * yields a usable leverage value for a symbol. Surfaced to callers so
- * the renderer / order-execution layer can refuse to ship a tiny
- * 1× order based on a silently-defaulted value.
- */
 export class LeverageUnavailableError extends Error {
   constructor(public readonly symbol: string) {
     super(`Could not determine configured leverage for ${symbol}.`);
@@ -267,21 +223,6 @@ export class LeverageUnavailableError extends Error {
   }
 }
 
-/**
- * Reads the configured leverage for `symbol` regardless of whether a
- * position is currently open. Source of truth is
- * `getFuturesSymbolConfig` (/fapi/v1/symbolConfig), which carries the
- * leverage the user has set even when positionAmt is 0. Falls back to
- * deriving from `notional / initialMargin` on accountInformationV3 if
- * symbolConfig comes up empty for the symbol.
- *
- * Throws `LeverageUnavailableError` when both sources fail. Earlier
- * this returned `1` as a "safe" default — it isn't safe: a frontend
- * 95% × intended-15× sizing silently fell to 95% × 1× = 6.3% of the
- * intended notional, producing 0.006 BTC entries. Failing
- * loud lets the caller surface the error and disable the buy button
- * instead of placing a wrong-sized order.
- */
 export async function getConfiguredLeverage(
   client: USDMClient,
   symbol: string
@@ -293,10 +234,8 @@ export async function getConfiguredLeverage(
       const info = symbolConfigToInfo(cfg);
       if (info) return info.leverage;
     }
-    // Fallback: derive from open-position margin if symbolConfig didn't
-    // return an entry for this symbol.
     const accountInfo = await guardBinanceCall(() => client.getAccountInformationV3());
-    const acctPos = accountInfo.positions?.find((p) => p.symbol === symbol);
+    const acctPos = accountPositionsIn(accountInfo).find((p) => p.symbol === symbol);
     const fallback = fallbackInfoFromAccountPosition(acctPos)?.leverage;
     if (fallback !== undefined) return fallback;
     throw new LeverageUnavailableError(symbol);
@@ -324,7 +263,7 @@ export async function getPosition(
       guardBinanceCall(() => client.getAccountInformationV3()),
     ]);
     const leverageMap = buildLeverageMapFromSymbolConfigs(symbolConfigs);
-    const accountPositionLite = (accountInfo.positions ?? []).find((p) => p.symbol === symbol) as never as AccountPositionLite | undefined;
+    const accountPositionLite = accountPositionsIn(accountInfo).find((p) => p.symbol === symbol);
     const info = leverageMap.get(symbol) ?? fallbackInfoFromAccountPosition(accountPositionLite);
 
     return {
@@ -392,8 +331,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
       positions: account.positions
         .filter((p) => parseFloat(String(p.positionAmt)) !== 0)
         .map((p) => {
-          const lite = p as never as AccountPositionLite;
-          const info = leverageMap.get(p.symbol) ?? fallbackInfoFromAccountPosition(lite);
+          const info = leverageMap.get(p.symbol) ?? fallbackInfoFromAccountPosition(p);
           return {
             symbol: p.symbol,
             positionSide: p.positionSide,
@@ -404,7 +342,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
             liquidationPrice: '0',
             leverage: info?.leverage ?? 1,
             marginType: marginTypeOf(info),
-            isolatedMargin: String((p as unknown as { isolatedMargin?: number }).isolatedMargin ?? 0),
+            isolatedMargin: isolatedMarginOf(p),
             notional: String(p.notional),
             isolatedWallet: String(p.isolatedWallet),
             updateTime: p.updateTime,

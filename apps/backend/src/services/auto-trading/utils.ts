@@ -1,4 +1,3 @@
-import type { Interval } from '@marketmind/types';
 import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
 import { getIntervalMs } from './dynamic-symbol-rotation';
 import { logger, serializeError } from '../../logging/logger';
@@ -22,12 +21,13 @@ export const log = (message: string, data?: Record<string, unknown>): void => {
 export const yieldToEventLoop = (): Promise<void> =>
   new Promise((resolve) => setImmediate(resolve));
 
+const ANTICIPATION_OF_INTERVAL = 0.05;
 const MIN_ROTATION_ANTICIPATION_MS = AUTO_TRADING_ROTATION.MIN_ANTICIPATION_MS;
 const MAX_ROTATION_ANTICIPATION_MS = AUTO_TRADING_ROTATION.MAX_ANTICIPATION_MS;
 
 export const getRotationAnticipationMs = (interval: string): number => {
-  const intervalMs = INTERVAL_MS[interval as Interval] ?? TIME_MS.HOUR;
-  const anticipation = Math.floor(intervalMs * 0.05);
+  const intervalMs = (INTERVAL_MS as Partial<Record<string, number>>)[interval] ?? TIME_MS.HOUR;
+  const anticipation = Math.floor(intervalMs * ANTICIPATION_OF_INTERVAL);
   return Math.max(MIN_ROTATION_ANTICIPATION_MS, Math.min(anticipation, MAX_ROTATION_ANTICIPATION_MS));
 };
 

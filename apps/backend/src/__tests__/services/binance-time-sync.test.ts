@@ -36,18 +36,12 @@ describe('binance-time-sync', () => {
   });
 
   it('computes a negative offset when the local clock is AHEAD of Binance', async () => {
-    // Local clock reads ~1000ms ahead of server time — the exact -1021
-    // scenario. Date.now() pinned so the drift math is deterministic.
     const localNow = 1_780_000_001_000;
     vi.spyOn(Date, 'now').mockReturnValue(localNow);
-    // Server is 1000ms behind local.
     mockGetServerTime.mockResolvedValue(localNow - 1000);
 
     await startBinanceTimeSync();
 
-    // offset = serverTime - end + avgDrift; with zero measured latency
-    // (Date.now constant) avgDrift = 0 → offset ≈ -1000. Adding it to
-    // Date.now() yields a timestamp aligned with the server.
     expect(getBinanceTimeOffset()).toBe(-1000);
   });
 
@@ -71,7 +65,6 @@ describe('binance-time-sync', () => {
     applyBinanceTimeOffset(client);
 
     expect(client.setTimeOffset).toHaveBeenCalledWith(-800);
-    // getTimeOffset is overridden to read the LIVE offset, not the seeded snapshot.
     expect(client.getTimeOffset()).toBe(-800);
   });
 
@@ -82,13 +75,10 @@ describe('binance-time-sync', () => {
     await startBinanceTimeSync();
     expect(getBinanceTimeOffset()).toBe(-1200);
 
-    // Simulate the periodic refresh hitting a transient /time outage.
     mockGetServerTime.mockRejectedValueOnce(new Error('network down'));
-    // Re-arm a fresh sync run (stop first so startBinanceTimeSync isn't a no-op).
     stopBinanceTimeSync();
     await startBinanceTimeSync();
 
-    // The failed fetch must not wipe the previously-good offset.
     expect(getBinanceTimeOffset()).toBe(-1200);
   });
 
@@ -100,14 +90,12 @@ describe('binance-time-sync', () => {
     await startBinanceTimeSync();
     await startBinanceTimeSync();
 
-    // Only the first start performs the bootstrap fetch.
     expect(mockGetServerTime).toHaveBeenCalledTimes(1);
   });
 
   it('refreshBinanceTimeOffset dedupes concurrent re-syncs into one /time fetch', async () => {
     const localNow = 1_780_000_000_000;
     vi.spyOn(Date, 'now').mockReturnValue(localNow);
-    // Slow fetch so the three calls overlap in-flight.
     let resolveFetch: (v: number) => void = () => {};
     mockGetServerTime.mockReturnValue(new Promise<number>((r) => { resolveFetch = r; }));
 
@@ -117,7 +105,6 @@ describe('binance-time-sync', () => {
     resolveFetch(localNow - 700);
     await Promise.all([a, b, c]);
 
-    // A burst of -1021s must collapse into a single server-time fetch.
     expect(mockGetServerTime).toHaveBeenCalledTimes(1);
     expect(getBinanceTimeOffset()).toBe(-700);
   });

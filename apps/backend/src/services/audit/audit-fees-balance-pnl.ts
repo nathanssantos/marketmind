@@ -1,3 +1,4 @@
+import { TIME_MS } from '@marketmind/types';
 import { and, eq, gte } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
@@ -6,7 +7,7 @@ import { getAllTradeFeesForPosition } from '../binance/binance-futures-client';
 import { isStoredWithoutConversion, quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset, type FeeAsPaid } from '../wallets/commission-in-quote-asset';
 import { recomputeExecutionAccumulatedFunding } from '../income-events/matcher';
 import { logger } from '../../logging/logger';
-import type { AuditContext } from './audit-types';
+import type { AuditContext, TradeExecutionRecord } from './audit-types';
 import {
   FEES_DELTA_THRESHOLD,
   BALANCE_DELTA_THRESHOLD,
@@ -21,13 +22,99 @@ const correctedFee = ({ storedFee, realFee, feeAsPaid }: { storedFee: number; re
   return wasPaidInBnb && !isStoredWithoutConversion(storedFee, feeAsPaid) ? storedFee : realFee;
 };
 
+const readAccumulatedFunding = async ({ id, accumulatedFunding }: TradeExecutionRecord): Promise<number> => {
+  const [refreshed] = await db
+    .select({ accumulatedFunding: tradeExecutions.accumulatedFunding })
+    .from(tradeExecutions)
+    .where(eq(tradeExecutions.id, id))
+    .limit(1);
+  return parseFloat(refreshed?.accumulatedFunding ?? accumulatedFunding ?? '0');
+};
+
+const pnlPercentOnMargin = ({ entryPrice, exitPrice, quantity, leverage }: TradeExecutionRecord, pnl: number): number => {
+  const marginValue = (parseFloat(entryPrice) * parseFloat(quantity)) / (leverage ?? 1);
+  return parseFloat(exitPrice ?? '0') > 0 && marginValue > 0 ? (pnl / marginValue) * 100 : 0;
+};
+
+const correctFeesOf = async ({ wallet, dryRun, client }: AuditContext, exec: TradeExecutionRecord, closedAt: Date): Promise<boolean> => {
+  const realFees = await getAllTradeFeesForPosition(
+    client,
+    exec.symbol,
+    exec.side,
+    exec.openedAt.getTime(),
+    closedAt.getTime()
+  );
+
+  if (!realFees || realFees.isEntryFeePartial || realFees.isExitFeePartial) return false;
+
+  const dbEntryFee = storedEntryFeeInQuoteAsset(exec);
+  const dbExitFee = parseFloat(exec.exitFee ?? '0');
+  const newEntryFee = correctedFee({ storedFee: dbEntryFee, realFee: realFees.entryFee, feeAsPaid: realFees.entryFeeAsPaid });
+  const newExitFee = correctedFee({ storedFee: dbExitFee, realFee: realFees.exitFee, feeAsPaid: realFees.exitFeeAsPaid });
+  const entryFeeDelta = Math.abs(newEntryFee - dbEntryFee);
+  const exitFeeDelta = Math.abs(newExitFee - dbExitFee);
+
+  const accumulatedFunding = await readAccumulatedFunding(exec);
+  const fundingDelta = Math.abs(accumulatedFunding - parseFloat(exec.accumulatedFunding ?? '0'));
+
+  if (
+    entryFeeDelta <= FEES_DELTA_THRESHOLD &&
+    exitFeeDelta <= FEES_DELTA_THRESHOLD &&
+    fundingDelta <= FEES_DELTA_THRESHOLD
+  ) return false;
+
+  const newTotalFees = newEntryFee + newExitFee;
+  const newPnl = realFees.realizedPnl - newTotalFees + accumulatedFunding;
+  const newPnlPercent = pnlPercentOnMargin(exec, newPnl);
+  logger.info(
+    {
+      walletId: wallet.id,
+      executionId: exec.id,
+      symbol: exec.symbol,
+      dryRun,
+      stored: {
+        entryFee: exec.entryFee,
+        exitFee: exec.exitFee,
+        commissionAsset: exec.commissionAsset,
+        accumulatedFunding: exec.accumulatedFunding,
+        pnl: exec.pnl,
+      },
+      corrected: {
+        entryFee: newEntryFee,
+        exitFee: newExitFee,
+        commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
+        accumulatedFunding,
+        pnl: newPnl,
+      },
+    },
+    '[startup-audit] Fee or funding discrepancy detected — correcting'
+  );
+
+  if (!dryRun) {
+    await db
+      .update(tradeExecutions)
+      .set({
+        entryFee: newEntryFee.toString(),
+        commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
+        exitFee: newExitFee.toString(),
+        fees: newTotalFees.toString(),
+        pnl: newPnl.toString(),
+        pnlPercent: newPnlPercent.toString(),
+        updatedAt: new Date(),
+      })
+      .where(eq(tradeExecutions.id, exec.id));
+  }
+
+  return true;
+};
+
 export async function auditFees(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, client, feesCap, feesDays, feesRateMs } = ctx;
+  const { wallet, dryRun, summary, feesCap, feesDays, feesRateMs } = ctx;
 
   const cap = feesCap ?? FEES_AUDIT_CAP;
   const days = feesDays ?? FEES_AUDIT_DAYS;
   const rateMs = feesRateMs ?? FEES_RATE_LIMIT_MS;
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const cutoff = new Date(Date.now() - days * TIME_MS.DAY);
   const recentClosed = await db
     .select()
     .from(tradeExecutions)
@@ -45,117 +132,11 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     if (!exec.closedAt) continue;
     if (binanceApiCache.isBanned()) break;
 
-    // Backfill any FUNDING_FEE income events that got linked to this
-    // execution after it closed (or, for executions created before the
-    // accumulation fix landed, that were linked but never summed into
-    // the execution row). Cheap DB-only operation, no Binance call.
     if (!dryRun) await recomputeExecutionAccumulatedFunding(exec.id);
 
     await sleep(rateMs);
 
-    const realFees = await getAllTradeFeesForPosition(
-      client,
-      exec.symbol,
-      exec.side,
-      exec.openedAt.getTime(),
-      exec.closedAt.getTime()
-    );
-
-    if (!realFees || realFees.isEntryFeePartial || realFees.isExitFeePartial) continue;
-
-    const dbEntryFee = storedEntryFeeInQuoteAsset(exec);
-    const dbExitFee = parseFloat(exec.exitFee ?? '0');
-    const newEntryFee = correctedFee({ storedFee: dbEntryFee, realFee: realFees.entryFee, feeAsPaid: realFees.entryFeeAsPaid });
-    const newExitFee = correctedFee({ storedFee: dbExitFee, realFee: realFees.exitFee, feeAsPaid: realFees.exitFeeAsPaid });
-    const entryFeeDelta = Math.abs(newEntryFee - dbEntryFee);
-    const exitFeeDelta = Math.abs(newExitFee - dbExitFee);
-
-    // Re-read execution after the funding recomputation so the audit
-    // sees up-to-date `accumulatedFunding` even when fees match.
-    const [refreshed] = await db
-      .select({ accumulatedFunding: tradeExecutions.accumulatedFunding })
-      .from(tradeExecutions)
-      .where(eq(tradeExecutions.id, exec.id))
-      .limit(1);
-    const accumulatedFunding = parseFloat(refreshed?.accumulatedFunding ?? exec.accumulatedFunding ?? '0');
-    const fundingDelta = Math.abs(accumulatedFunding - parseFloat(exec.accumulatedFunding ?? '0'));
-
-    if (
-      entryFeeDelta <= FEES_DELTA_THRESHOLD &&
-      exitFeeDelta <= FEES_DELTA_THRESHOLD &&
-      fundingDelta <= FEES_DELTA_THRESHOLD
-    ) continue;
-
-    const newTotalFees = newEntryFee + newExitFee;
-    const entryPrice = parseFloat(exec.entryPrice);
-    const exitPrice = parseFloat(exec.exitPrice ?? '0');
-    const quantity = parseFloat(exec.quantity);
-    const leverage = exec.leverage ?? 1;
-
-    // Binance's `realizedPnl` is the source of truth — sum of
-    // `realizedPnl` across closing-side trades, handles weighted
-    // average / partial closes / post-only fee adjustments. Trust
-    // it whenever realFees was fetched (already guaranteed by the
-    // `if (!realFees) continue` guard above).
-    //
-    // Earlier code fell back to a locally-computed grossPnl when
-    // Binance reported `realizedPnl === 0` — but that's exactly the
-    // case where local recomputation goes haywire: a SYNC_INCOMPLETE
-    // exec has `exitPrice = null` (parsed as 0), so `(entry - 0) ×
-    // qty` produces a phantom grossPnl in the tens of thousands
-    // (incident 2026-05-09T17:43, BTCUSDT SHORT, +$8906 phantom).
-    // realizedPnl === 0 should be honoured: the position genuinely
-    // realized nothing yet (no exit fills). Net P&L is just the
-    // entry fee paid.
-    const grossPnl = realFees.realizedPnl;
-    const newPnl = grossPnl - newTotalFees + accumulatedFunding;
-    const marginValue = (entryPrice * quantity) / leverage;
-    // No exit price → no realized return, so pnlPercent is 0 even
-    // when newPnl is non-zero (it's just the fee cost). Surfacing a
-    // ROE % off pure fees is misleading.
-    const newPnlPercent = exitPrice > 0 && marginValue > 0
-      ? (newPnl / marginValue) * 100
-      : 0;
-    logger.info(
-      {
-        walletId: wallet.id,
-        executionId: exec.id,
-        symbol: exec.symbol,
-        dryRun,
-        stored: {
-          entryFee: exec.entryFee,
-          exitFee: exec.exitFee,
-          commissionAsset: exec.commissionAsset,
-          accumulatedFunding: exec.accumulatedFunding,
-          pnl: exec.pnl,
-        },
-        corrected: {
-          entryFee: newEntryFee,
-          exitFee: newExitFee,
-          commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
-          accumulatedFunding,
-          pnl: newPnl,
-        },
-      },
-      '[startup-audit] Fee or funding discrepancy detected — correcting'
-    );
-
-    if (!dryRun) {
-      await db
-        .update(tradeExecutions)
-        .set({
-          entryFee: newEntryFee.toString(),
-          commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
-          exitFee: newExitFee.toString(),
-          fees: newTotalFees.toString(),
-          pnl: newPnl.toString(),
-          pnlPercent: newPnlPercent.toString(),
-          updatedAt: new Date(),
-        })
-        .where(eq(tradeExecutions.id, exec.id));
-    }
-
-    summary.fixed++;
+    if (await correctFeesOf(ctx, exec, exec.closedAt)) summary.fixed++;
   }
 }
 
@@ -194,4 +175,3 @@ export async function auditBalance(ctx: AuditContext): Promise<void> {
     );
   }
 }
-

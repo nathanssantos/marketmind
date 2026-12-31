@@ -52,7 +52,7 @@ const placeAtThePrice = async ({ wallet, field, price }: LegMovedByHand, executi
     side: execution.side,
     quantity: parseFloat(execution.quantity),
     triggerPrice: price,
-    marketType: execution.marketType!,
+    marketType: execution.marketType ?? 'FUTURES',
     currentAlgoId: linked.algoId,
     currentOrderId: linked.orderId,
     currentTriggerPrice: execution[field],

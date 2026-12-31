@@ -55,7 +55,7 @@ vi.mock('../../websocket', () => ({
 
 vi.mock('../utils', () => ({ log: vi.fn() }));
 
-import { ProtectionOrderHandler } from '../execution/protection-order-handler';
+import { ProtectionOrderHandler, type SetupWithStop } from '../execution/protection-order-handler';
 import { withRetrySafe } from '../../binance/retry';
 import { autoTradingService } from '../auto-trading';
 import { ocoOrderService } from '../../protection/oco-orders';
@@ -85,7 +85,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   ...overrides,
 });
 
-const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
+const createSetup = (overrides: Partial<TradingSetup> = {}): SetupWithStop => ({
   type: 'setup_9_1',
   direction: 'LONG',
   entryPrice: 50000,
@@ -94,7 +94,7 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
   confidence: 0.8,
   riskRewardRatio: 2,
   ...overrides,
-} as TradingSetup);
+} as SetupWithStop);
 
 const createWallet = () => ({
   id: 'w1',

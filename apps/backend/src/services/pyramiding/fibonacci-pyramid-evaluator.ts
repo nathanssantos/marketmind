@@ -62,94 +62,51 @@ export const evaluateFiboPyramidTrigger = (
     (level) => !usedLevels.includes(level)
   );
 
-  if (untriggeredLevels.length === 0) {
-    return {
-      canPyramid: false,
-      triggerLevel: null,
-      nextLevel: null,
-      priceAtLevel: null,
-      distanceToNextPercent: null,
-      reason: 'All enabled Fibonacci levels have been triggered',
-    };
+  const priceOf = (level: FiboLevel): number => calculateFiboTargetPrice(entryPrice, stopLoss, direction, level);
+  const waitingFor = (nextLevel: FiboLevel | null): Pick<FiboPyramidEvaluation, 'nextLevel' | 'priceAtLevel' | 'distanceToNextPercent'> => {
+    const priceAtLevel = nextLevel ? priceOf(nextLevel) : null;
+    const distanceToNextPercent = priceAtLevel ? Math.abs((priceAtLevel - currentPrice) / currentPrice) * 100 : null;
+    return { nextLevel, priceAtLevel, distanceToNextPercent };
+  };
+
+  const [firstLevel] = untriggeredLevels;
+  if (!firstLevel) {
+    return { canPyramid: false, triggerLevel: null, ...waitingFor(null), reason: 'All enabled Fibonacci levels have been triggered' };
   }
 
-  const inProfit = direction === 'LONG'
-    ? currentPrice > entryPrice
-    : currentPrice < entryPrice;
-
-  if (!inProfit) {
-    const nextLevel = untriggeredLevels[0] ?? null;
-    const nextLevelPrice = nextLevel
-      ? calculateFiboTargetPrice(entryPrice, stopLoss, direction, nextLevel)
-      : null;
-
-    return {
-      canPyramid: false,
-      triggerLevel: null,
-      nextLevel,
-      priceAtLevel: nextLevelPrice,
-      distanceToNextPercent: nextLevelPrice
-        ? Math.abs((nextLevelPrice - currentPrice) / currentPrice) * 100
-        : null,
-      reason: 'Position not in profit',
-    };
+  const hasReached = (price: number): boolean => (direction === 'LONG' ? currentPrice >= price : currentPrice <= price);
+  const isInProfit = currentPrice !== entryPrice && hasReached(entryPrice);
+  if (!isInProfit) {
+    return { canPyramid: false, triggerLevel: null, ...waitingFor(firstLevel), reason: 'Position not in profit' };
   }
 
-  const reachedLevels: FiboLevel[] = [];
-
-  for (const level of untriggeredLevels) {
-    const levelPrice = calculateFiboTargetPrice(entryPrice, stopLoss, direction, level);
-
-    const levelReached = direction === 'LONG'
-      ? currentPrice >= levelPrice
-      : currentPrice <= levelPrice;
-
-    if (levelReached) {
-      reachedLevels.push(level);
-
-      logger.info({
-        direction,
-        level,
-        levelPrice: levelPrice.toFixed(4),
-        currentPrice: currentPrice.toFixed(4),
-      }, '[FiboPyramid] Fibonacci level reached');
-    }
+  const reachedLevels = untriggeredLevels.filter((level) => hasReached(priceOf(level)));
+  for (const level of reachedLevels) {
+    logger.info({
+      direction,
+      level,
+      levelPrice: priceOf(level).toFixed(4),
+      currentPrice: currentPrice.toFixed(4),
+    }, '[FiboPyramid] Fibonacci level reached');
   }
 
-  const triggeredLevel = reachedLevels[reachedLevels.length - 1];
-  if (triggeredLevel) {
+  const triggerLevel = reachedLevels.at(-1);
+  if (triggerLevel) {
     const remainingLevels = untriggeredLevels.filter((level) => !reachedLevels.includes(level));
-    const nextLevel = remainingLevels[0] ?? null;
-    const nextLevelPrice = nextLevel
-      ? calculateFiboTargetPrice(entryPrice, stopLoss, direction, nextLevel)
-      : null;
-
     return {
       canPyramid: true,
-      triggerLevel: triggeredLevel,
+      triggerLevel,
       reachedLevels,
-      nextLevel,
-      priceAtLevel: calculateFiboTargetPrice(entryPrice, stopLoss, direction, triggeredLevel),
-      distanceToNextPercent: nextLevelPrice
-        ? Math.abs((nextLevelPrice - currentPrice) / currentPrice) * 100
-        : null,
-      reason: `Fibonacci ${triggeredLevel} level reached`,
+      ...waitingFor(remainingLevels[0] ?? null),
+      priceAtLevel: priceOf(triggerLevel),
+      reason: `Fibonacci ${triggerLevel} level reached`,
     };
   }
-
-  const nextLevel = untriggeredLevels[0] ?? null;
-  const nextLevelPrice = nextLevel
-    ? calculateFiboTargetPrice(entryPrice, stopLoss, direction, nextLevel)
-    : null;
 
   return {
     canPyramid: false,
     triggerLevel: null,
-    nextLevel,
-    priceAtLevel: nextLevelPrice,
-    distanceToNextPercent: nextLevelPrice
-      ? Math.abs((nextLevelPrice - currentPrice) / currentPrice) * 100
-      : null,
-    reason: `Waiting for Fibonacci ${nextLevel} level (${nextLevelPrice?.toFixed(4) ?? 'N/A'})`,
+    ...waitingFor(firstLevel),
+    reason: `Waiting for Fibonacci ${firstLevel} level (${priceOf(firstLevel).toFixed(4)})`,
   };
 };

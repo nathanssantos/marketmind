@@ -2,7 +2,7 @@ import pino from 'pino';
 import { ConsoleLog } from './console-log';
 import { DailyLogFile } from './daily-log-file';
 import { LOGS_DIR } from '../utils/runtime-dirs';
-import { CONSOLE_LOG, LOG_FILE } from './log-config';
+import { CONSOLE_LOG, LOG_FILE } from '../constants/logging';
 import { createLogDestination } from './log-destination';
 import { sanitizeLogFields } from './sanitize';
 
@@ -17,46 +17,39 @@ const MAX_ERROR_LENGTH = 500;
 const truncate = (msg: string): string =>
   msg.length <= MAX_ERROR_LENGTH ? msg : `${msg.slice(0, MAX_ERROR_LENGTH)}... [truncated, ${msg.length} chars total]`;
 
+const causeTextOf = ({ cause }: Error): string | undefined => {
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === 'string') return cause;
+  return cause === null || cause === undefined ? '' : JSON.stringify(cause);
+};
+
+const messageIn = (error: object): string | null => {
+  const fields = error as Record<string, unknown>;
+  for (const key of ['message', 'msg', 'error_message']) {
+    const message = fields[key];
+    if (typeof message === 'string') return message;
+  }
+  const { error: nested } = fields;
+  if (!nested || typeof nested !== 'object' || !('message' in nested)) return null;
+  return typeof nested.message === 'string' ? nested.message : null;
+};
+
+const describeObject = (error: object): string => {
+  const message = messageIn(error);
+  if (message !== null) return truncate(message);
+  try {
+    return truncate(JSON.stringify(error));
+  } catch {
+    return '[Circular or unserializable object]';
+  }
+};
+
 export const serializeError = (error: unknown): string => {
   if (error instanceof Error) {
-    const cause = (error as Error & { cause?: unknown }).cause;
-    const causeStr = cause instanceof Error
-      ? cause.message
-      : typeof cause === 'string'
-        ? cause
-        : cause !== null && cause !== undefined
-          ? JSON.stringify(cause)
-          : '';
-    const msg = causeStr ? `${causeStr} | ${error.message}` : error.message;
-    return truncate(msg);
+    const causeText = causeTextOf(error);
+    return truncate(causeText ? `${causeText} | ${error.message}` : error.message);
   }
-  if (error && typeof error === 'object') {
-    const obj = error as Record<string, unknown>;
-    // Try common error-message field names in priority order:
-    //   - `message`        (most JS errors)
-    //   - `msg`            (Binance API responses, some legacy SDKs)
-    //   - `error.message`  (axios-style nested)
-    //   - `error_message`  (snake_case APIs)
-    // This matters for catch blocks that don't get a thrown `Error`
-    // — e.g. the Binance SDK wraps API errors in a plain object
-    // `{ code: -2019, msg: "Margin is insufficient." }`. Without this
-    // check, the caller falls through to JSON.stringify which produces
-    // `{"code":-2019,"msg":"Margin is insufficient."}` — readable but
-    // not as nice as just the message.
-    for (const key of ['message', 'msg', 'error_message'] as const) {
-      const v = obj[key];
-      if (typeof v === 'string') return truncate(v);
-    }
-    if (obj['error'] && typeof obj['error'] === 'object') {
-      const nested = (obj['error'] as Record<string, unknown>)['message'];
-      if (typeof nested === 'string') return truncate(nested);
-    }
-    try {
-      return truncate(JSON.stringify(error));
-    } catch {
-      return '[Circular or unserializable object]';
-    }
-  }
+  if (error && typeof error === 'object') return describeObject(error);
   return truncate(String(error));
 };
 

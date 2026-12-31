@@ -103,6 +103,17 @@ const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrder
     return cleared;
   });
 
+interface LegToCancel {
+  wallet: Wallet;
+  execution: TradeExecution;
+  leg: LegOnRow;
+}
+
+const cancelOrderOfLeg = async ({ wallet, execution: { symbol, marketType }, leg }: LegToCancel): Promise<string | null> => {
+  if (!hasOrder(leg) || isPaperWallet(wallet)) return null;
+  return reasonProtectionOrderStays({ wallet, symbol, marketType: marketType ?? 'FUTURES', algoId: leg.algoId, orderId: leg.orderId });
+};
+
 const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
   const { executionId, field } = request;
   const walletId = wallet.id;
@@ -115,12 +126,10 @@ const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Prom
     const leg = legOf(execution, field);
     if (!leg.level && !hasOrder(leg)) return { removed: true, walletId };
 
-    if (hasOrder(leg) && !isPaperWallet(wallet)) {
-      const reason = await reasonProtectionOrderStays({ wallet, symbol: execution.symbol, marketType: execution.marketType ?? 'FUTURES', algoId: leg.algoId, orderId: leg.orderId });
-      if (reason !== null) {
-        logger.warn({ executionId, field, ...leg, reason }, '[ProtectionOrders] Protection order not cancelled, its link is kept');
-        return { removed: false, walletId, reason };
-      }
+    const reason = await cancelOrderOfLeg({ wallet, execution, leg });
+    if (reason !== null) {
+      logger.warn({ executionId, field, ...leg, reason }, '[ProtectionOrders] Protection order not cancelled, its link is kept');
+      return { removed: false, walletId, reason };
     }
 
     const cleared = await clearWhileTheRowHolds(execution, field);

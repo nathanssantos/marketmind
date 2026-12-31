@@ -5,7 +5,7 @@ import {
     type ReconnectionValidationResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult } from '@marketmind/logger';
-import { DIRECTION, ICONS, dimHeader, dirDisplay, header, joinParts } from './watcher-log-pieces';
+import { DIRECTION, ICONS, dimHeader, dirDisplay, header, joinParts, section, whenAny } from './watcher-log-pieces';
 
 const pnlDisplay = (value: number, suffix = ''): string => {
   if (value > 0) return colorize(`+${value.toFixed(2)}${suffix}`, 'green');
@@ -13,162 +13,115 @@ const pnlDisplay = (value: number, suffix = ''): string => {
   return `${value.toFixed(2)}${suffix}`;
 };
 
+const ISO_DATE_TIME_LENGTH = 19;
+const PRICE_DIGITS = 6;
+
+const priceDisplay = (price: number): string => price.toPrecision(PRICE_DIGITS);
+
+const countOrZero = (icon: string, count: number, noun: string, color: ColorName): string =>
+  count > 0 ? colorize(`${icon} ${count} ${noun}`, color) : `${ICONS.SUCCESS} 0 ${noun}`;
+
+const durationOf = ({ startTime, endTime }: { startTime: Date; endTime: Date }): number => endTime.getTime() - startTime.getTime();
+
+type Mismatch = ReconnectionValidationResult['mismatches'][number];
+
+const formatMismatch = (m: Mismatch): string => {
+  const timeStr = m.openTime.toISOString().replace('T', ' ').slice(0, ISO_DATE_TIME_LENGTH);
+  const status = m.fixed ? colorize(ICONS.SUCCESS, 'green') : colorize(ICONS.ERROR, 'red');
+  const diffStr = `${m.diffPercent.toFixed(2)}%`;
+  return `    ${colorize(ICONS.WARNING, 'yellow')} ${m.symbol}/${m.interval} ${colorize(timeStr, 'dim')} ` +
+    `${m.field.toUpperCase()} ${priceDisplay(m.dbValue)} -> ${priceDisplay(m.apiValue)} ${colorize(diffStr, 'yellow')} ${status}`;
+};
+
 export const formatReconnectionValidationResults = (result: ReconnectionValidationResult): string => {
-  const lines: string[] = [];
-  const durationMs = result.endTime.getTime() - result.startTime.getTime();
-
-  lines.push('');
-  lines.push(header('reconnection validation', result.startTime, durationMs));
-
-  lines.push(`  ${joinParts([
+  const summary = joinParts([
     `${result.pairsChecked} pairs`,
     `${result.klinesChecked} klines`,
-    result.totalMismatches > 0 ? colorize(`${ICONS.WARNING} ${result.totalMismatches} mismatches`, 'yellow') : `${ICONS.SUCCESS} 0 mismatches`,
-    result.totalFixed > 0 ? colorize(`${ICONS.SUCCESS} ${result.totalFixed} fixed`, 'green') : `${ICONS.SUCCESS} 0 fixed`,
-  ])}`);
-
-  if (result.mismatches.length > 0) {
-    lines.push('');
-    lines.push(colorize('  > OHLC corrections', 'yellow'));
-    for (const m of result.mismatches) {
-      const timeStr = m.openTime.toISOString().replace('T', ' ').slice(0, 19);
-      const status = m.fixed ? colorize(ICONS.SUCCESS, 'green') : colorize(ICONS.ERROR, 'red');
-      const diffStr = `${m.diffPercent.toFixed(2)}%`;
-      lines.push(
-        `    ${colorize(ICONS.WARNING, 'yellow')} ${m.symbol}/${m.interval} ${colorize(timeStr, 'dim')} ` +
-        `${m.field.toUpperCase()} ${m.dbValue.toPrecision(6)} -> ${m.apiValue.toPrecision(6)} ${colorize(diffStr, 'yellow')} ${status}`
-      );
-    }
-  }
-
-  lines.push('');
-  return lines.join('\n');
+    countOrZero(ICONS.WARNING, result.totalMismatches, 'mismatches', 'yellow'),
+    countOrZero(ICONS.SUCCESS, result.totalFixed, 'fixed', 'green'),
+  ]);
+  return [
+    '',
+    header('reconnection validation', result.startTime, durationOf(result)),
+    `  ${summary}`,
+    ...section('  > OHLC corrections', 'yellow', result.mismatches.map(formatMismatch)),
+    '',
+  ].join('\n');
 };
 
 export const formatPositionSyncResults = (result: PositionSyncResult): string => {
-  const lines: string[] = [];
-  const durationMs = result.endTime.getTime() - result.startTime.getTime();
-
-  const hasIssues = result.totalOrphaned > 0 || result.totalUnknown > 0;
-
-  lines.push('');
-  lines.push(hasIssues
-    ? header('position sync', result.startTime, durationMs)
-    : dimHeader('position sync', result.startTime, durationMs));
-
-  lines.push(`  ${joinParts([
+  const headerOf = result.totalOrphaned > 0 || result.totalUnknown > 0 ? header : dimHeader;
+  const summary = joinParts([
     `${result.walletsChecked} wallets`,
-    result.totalOrphaned > 0 ? colorize(`${ICONS.WARNING} ${result.totalOrphaned} orphaned`, 'yellow') : `${ICONS.SUCCESS} 0 orphaned`,
-    result.totalUnknown > 0 ? colorize(`${ICONS.ERROR} ${result.totalUnknown} unknown`, 'red') : `${ICONS.SUCCESS} 0 unknown`,
-    result.totalUpdated > 0 ? colorize(`${ICONS.SUCCESS} ${result.totalUpdated} updated`, 'cyan') : `${ICONS.SUCCESS} 0 updated`,
-  ])}`);
+    countOrZero(ICONS.WARNING, result.totalOrphaned, 'orphaned', 'yellow'),
+    countOrZero(ICONS.ERROR, result.totalUnknown, 'unknown', 'red'),
+    countOrZero(ICONS.SUCCESS, result.totalUpdated, 'updated', 'cyan'),
+  ]);
 
-  if (result.orphanedPositions.length > 0) {
-    lines.push('');
-    lines.push(colorize('  > orphaned positions (closed on exchange but open in DB)', 'yellow'));
-    for (const p of result.orphanedPositions) {
-      lines.push(
-        `    ${colorize(ICONS.WARNING, 'yellow')} ${p.symbol} ${dirDisplay(p.side)} ` +
-        `entry=${p.entryPrice.toPrecision(6)} exit=${p.exitPrice.toPrecision(6)} qty=${p.quantity.toPrecision(4)} ` +
-        `pnl=${pnlDisplay(p.pnl)} (${pnlDisplay(p.pnlPercent, '%')})`
-      );
-    }
-  }
+  return [
+    '',
+    headerOf('position sync', result.startTime, durationOf(result)),
+    `  ${summary}`,
+    ...section('  > orphaned positions (closed on exchange but open in DB)', 'yellow', result.orphanedPositions.map((p) =>
+      `    ${colorize(ICONS.WARNING, 'yellow')} ${p.symbol} ${dirDisplay(p.side)} ` +
+      `entry=${priceDisplay(p.entryPrice)} exit=${priceDisplay(p.exitPrice)} qty=${p.quantity.toPrecision(4)} ` +
+      `pnl=${pnlDisplay(p.pnl)} (${pnlDisplay(p.pnlPercent, '%')})`
+    )),
+    ...section(`  ${ICONS.ERROR} unknown positions (on exchange but NOT in DB - MANUAL CHECK REQUIRED)`, 'red', result.unknownPositions.map((p) =>
+      `    ${colorize(ICONS.ERROR, 'red')} ${p.symbol} qty=${p.positionAmt.toPrecision(4)} ` +
+      `entry=${priceDisplay(p.entryPrice)} pnl=${pnlDisplay(p.unrealizedPnl)} ` +
+      `${p.leverage}x ${p.marginType}`
+    )),
+    ...section('  > position updates (synced from exchange)', 'cyan', result.updatedPositions.map((p) =>
+      `    ${colorize(ICONS.SUCCESS, 'green')} ${p.symbol} ${p.field}: ${priceDisplay(p.oldValue)} -> ${priceDisplay(p.newValue)}`
+    )),
+    '',
+  ].join('\n');
+};
 
-  if (result.unknownPositions.length > 0) {
-    lines.push('');
-    lines.push(colorize(`  ${ICONS.ERROR} unknown positions (on exchange but NOT in DB - MANUAL CHECK REQUIRED)`, 'red'));
-    for (const p of result.unknownPositions) {
-      lines.push(
-        `    ${colorize(ICONS.ERROR, 'red')} ${p.symbol} qty=${p.positionAmt.toPrecision(4)} ` +
-        `entry=${p.entryPrice.toPrecision(6)} pnl=${pnlDisplay(p.unrealizedPnl)} ` +
-        `${p.leverage}x ${p.marginType}`
-      );
-    }
-  }
+type PendingOrderAction = PendingOrdersCheckResult['actions'][number];
 
-  if (result.updatedPositions.length > 0) {
-    lines.push('');
-    lines.push(colorize('  > position updates (synced from exchange)', 'cyan'));
-    for (const p of result.updatedPositions) {
-      lines.push(
-        `    ${colorize(ICONS.SUCCESS, 'green')} ${p.symbol} ${p.field}: ${p.oldValue.toPrecision(6)} -> ${p.newValue.toPrecision(6)}`
-      );
-    }
-  }
+const ACTION_LOOKS: Record<PendingOrderAction['action'], { color: ColorName; icon: string }> = {
+  FILLED: { color: 'green', icon: ICONS.ACTION },
+  EXPIRED: { color: 'yellow', icon: ICONS.SKIP },
+  INVALID: { color: 'red', icon: ICONS.ERROR },
+  ERROR: { color: 'red', icon: ICONS.WARNING },
+  PENDING: { color: 'dim', icon: ICONS.INFO },
+};
 
-  lines.push('');
-  return lines.join('\n');
+const detailsOf = ({ action, error, expiresAt, currentPrice }: PendingOrderAction): string => {
+  if (error !== undefined) return error;
+  if (action === 'EXPIRED' && expiresAt) return `expired at ${expiresAt.toLocaleTimeString()}`;
+  return action === 'FILLED' && currentPrice ? `filled at ${priceDisplay(currentPrice)}` : '';
+};
+
+const formatPendingOrderAction = (action: PendingOrderAction): string => {
+  const { color, icon } = ACTION_LOOKS[action.action];
+  const limit = action.limitPrice ? ` limit=${priceDisplay(action.limitPrice)}` : '';
+  const details = detailsOf(action);
+  const shownDetails = details ? ` ${colorize(details, 'dim')}` : '';
+  const sideColor = action.side === DIRECTION.LONG ? 'green' : 'red';
+  return `    ${colorize(icon, color)} ${action.symbol} ${colorize(action.side, sideColor)} ${colorize(action.action, color)}${limit}${shownDetails}`;
 };
 
 export const formatPendingOrdersCheckResults = (result: PendingOrdersCheckResult): string => {
-  const lines: string[] = [];
-  const durationMs = result.endTime.getTime() - result.startTime.getTime();
-
   const hasActivity = result.expiredCount > 0 || result.invalidCount > 0 || result.filledCount > 0 || result.errorCount > 0;
-
-  lines.push('');
-  lines.push(hasActivity
-    ? header('pending orders', result.startTime, durationMs)
-    : dimHeader('pending orders', result.startTime, durationMs));
-
-  const summaryParts = [
+  const headerOf = hasActivity ? header : dimHeader;
+  const summary = joinParts([
     `${result.totalChecked} orders`,
-    result.filledCount > 0 ? colorize(`${ICONS.SUCCESS} ${result.filledCount} filled`, 'green') : `${ICONS.SUCCESS} 0 filled`,
-    result.expiredCount > 0 ? colorize(`${ICONS.WARNING} ${result.expiredCount} expired`, 'yellow') : `${ICONS.SUCCESS} 0 expired`,
-    result.invalidCount > 0 ? colorize(`${ICONS.ERROR} ${result.invalidCount} invalid`, 'red') : `${ICONS.SUCCESS} 0 invalid`,
-    result.pendingCount > 0 ? colorize(`${ICONS.PENDING} ${result.pendingCount} pending`, 'cyan') : '',
-    result.errorCount > 0 ? colorize(`${ICONS.ERROR} ${result.errorCount} errors`, 'red') : '',
-  ].filter(Boolean);
-  lines.push(`  ${joinParts(summaryParts)}`);
+    countOrZero(ICONS.SUCCESS, result.filledCount, 'filled', 'green'),
+    countOrZero(ICONS.WARNING, result.expiredCount, 'expired', 'yellow'),
+    countOrZero(ICONS.ERROR, result.invalidCount, 'invalid', 'red'),
+    whenAny(result.pendingCount, `${ICONS.PENDING} ${result.pendingCount} pending`, 'cyan'),
+    whenAny(result.errorCount, `${ICONS.ERROR} ${result.errorCount} errors`, 'red'),
+  ]);
+  const actionLines = result.actions.filter((a) => a.action !== 'PENDING').map(formatPendingOrderAction);
 
-  const actionsToShow = result.actions.filter(a => a.action !== 'PENDING');
-  if (actionsToShow.length > 0) {
-    lines.push('');
-    for (const action of actionsToShow) {
-      const sideColor: ColorName = action.side === DIRECTION.LONG ? 'green' : 'red';
-      let actionColor: ColorName = 'dim';
-      let actionIcon: string = ICONS.INFO;
-
-      switch (action.action) {
-        case 'FILLED':
-          actionColor = 'green';
-          actionIcon = ICONS.ACTION;
-          break;
-        case 'EXPIRED':
-          actionColor = 'yellow';
-          actionIcon = ICONS.SKIP;
-          break;
-        case 'INVALID':
-          actionColor = 'red';
-          actionIcon = ICONS.ERROR;
-          break;
-        case 'ERROR':
-          actionColor = 'red';
-          actionIcon = ICONS.WARNING;
-          break;
-        case 'PENDING':
-          actionColor = 'dim';
-          actionIcon = ICONS.INFO;
-          break;
-      }
-
-      const details = action.error
-        ?? (action.action === 'EXPIRED' && action.expiresAt
-          ? `expired at ${action.expiresAt.toLocaleTimeString()}`
-          : action.action === 'FILLED' && action.currentPrice
-            ? `filled at ${action.currentPrice.toPrecision(6)}`
-            : '');
-
-      lines.push(
-        `    ${colorize(actionIcon, actionColor)} ${action.symbol} ${colorize(action.side, sideColor)} ` +
-        `${colorize(action.action, actionColor)}${ 
-        action.limitPrice ? ` limit=${action.limitPrice.toPrecision(6)}` : '' 
-        }${details ? ` ${colorize(details, 'dim')}` : ''}`
-      );
-    }
-  }
-
-  lines.push('');
-  return lines.join('\n');
+  return [
+    '',
+    headerOf('pending orders', result.startTime, durationOf(result)),
+    `  ${summary}`,
+    ...(actionLines.length > 0 ? ['', ...actionLines] : []),
+    '',
+  ].join('\n');
 };

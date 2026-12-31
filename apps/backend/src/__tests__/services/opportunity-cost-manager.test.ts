@@ -504,7 +504,7 @@ describe('OpportunityCostManagerService', () => {
       const service = new OpportunityCostManagerService();
       const results = await service.checkAllPositions();
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.symbol).toBe('BTCUSDT');
       expect(results[0]!.isStale).toBe(true);
     });

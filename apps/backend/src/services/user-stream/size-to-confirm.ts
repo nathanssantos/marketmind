@@ -4,6 +4,7 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
 import { withinReadLimit } from '../binance/bounded-exchange-call';
 import { getPosition } from '../binance/binance-futures-client';
+import { isPositive } from '../../utils/is-positive';
 import { logger, serializeError } from '../../logging/logger';
 import { scheduleProtectionRetry } from '../protection/protection-retry';
 import type { ProtectionLeg } from '../trading/entry-protection';
@@ -27,7 +28,7 @@ export interface AddOfUnconfirmedSize {
 interface SizeToConfirm extends AddOfUnconfirmedSize {
   since: number;
   triesDone: number;
-  cancelNextTry: () => void;
+  cancelNextTry: (() => void) | null;
 }
 
 export interface PositionSizeRead {
@@ -43,7 +44,7 @@ const keyOf = ({ walletId, symbol }: { walletId: string; symbol: string }): stri
 const isStillWaiting = (size: SizeToConfirm): boolean => sizesToConfirm.get(keyOf(size)) === size;
 
 const stopWaiting = (size: SizeToConfirm): void => {
-  size.cancelNextTry();
+  size.cancelNextTry?.();
   if (isStillWaiting(size)) sizesToConfirm.delete(keyOf(size));
 };
 
@@ -87,7 +88,7 @@ const storeSizeOnTheExchange = async (size: SizeToConfirm, executionAsRead: Trad
   const position = await withinReadLimit(getPosition(connection.apiClient, symbol));
   const quantity = sizeOnSide(parseFloat(position?.positionAmt ?? '0'), executionAsRead.side);
   const entryPrice = parseFloat(position?.entryPrice ?? '0');
-  if (!(quantity > 0) || !(entryPrice > 0)) {
+  if (!isPositive(quantity) || !isPositive(entryPrice)) {
     stopWaiting(size);
     return;
   }
@@ -153,14 +154,14 @@ const tryToConfirm = async (size: SizeToConfirm): Promise<void> => {
 export const confirmSizeLater = (add: AddOfUnconfirmedSize): void => {
   const waiting = sizesToConfirm.get(keyOf(add));
   const sameExecution = waiting?.executionId === add.executionId ? waiting : undefined;
-  waiting?.cancelNextTry();
+  waiting?.cancelNextTry?.();
 
   const size: SizeToConfirm = {
     ...add,
     addedQuantity: roundToDecimals(add.addedQuantity + (sameExecution?.addedQuantity ?? 0)),
     since: Date.now(),
     triesDone: 0,
-    cancelNextTry: () => {},
+    cancelNextTry: null,
   };
   sizesToConfirm.set(keyOf(add), size);
   scheduleNextTry(size);
@@ -176,6 +177,6 @@ export const settleSizeToConfirm = async (read: PositionSizeRead): Promise<void>
 };
 
 export const cancelSizesToConfirm = (): void => {
-  for (const size of sizesToConfirm.values()) size.cancelNextTry();
+  for (const size of sizesToConfirm.values()) size.cancelNextTry?.();
   sizesToConfirm.clear();
 };

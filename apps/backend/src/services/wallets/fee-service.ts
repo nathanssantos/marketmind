@@ -19,8 +19,6 @@ export interface CachedFees {
 const CACHE_DURATION_MS = TIME_MS.DAY;
 const MAX_FEE_CACHE_SIZE = 100;
 
-// Shared KeyedCache (TTL + FIFO size cap) instead of a bespoke Map — same
-// 1-day TTL and 100-wallet bound as before, now via the common util.
 const feeCache = new KeyedCache<CachedFees>(CACHE_DURATION_MS, MAX_FEE_CACHE_SIZE);
 
 export const getCachedFees = (walletId: string): CachedFees | null => feeCache.get(walletId);
@@ -46,8 +44,8 @@ export const fetchSpotFees = async (wallet: Wallet): Promise<MarketFees> => {
     const client = getSpotClient(wallet);
     const fees = await client.getTradeFees('BTCUSDT');
 
-    const firstFee = fees?.[0];
-    if (firstFee?.makerCommission && firstFee?.takerCommission) {
+    const firstFee = fees[0];
+    if (firstFee?.makerCommission && firstFee.takerCommission) {
       return {
         maker: firstFee.makerCommission,
         taker: firstFee.takerCommission,
@@ -90,22 +88,11 @@ const fetchFuturesFeesWithAccountInfo = async (wallet: Wallet): Promise<FuturesA
     ]);
 
     const bnbAsset = accountInfo.assets.find(a => a.asset === 'BNB');
-    const bnbBalance = bnbAsset ? parseFloat(String(bnbAsset.walletBalance)) : 0;
+    const bnbBalance = bnbAsset ? parseFloat(bnbAsset.walletBalance) : 0;
     const hasBnbDiscount = bnbBalance >= MIN_BNB_FOR_DISCOUNT;
 
-    // Resolve vipLevel with three fallbacks, in order:
-    //   1. account.feeTier (preferred, authoritative). /fapi/v3/account
-    //      omits this for some users despite the TS type promising it,
-    //      so `Number(undefined)` → NaN.
-    //   2. Reverse-lookup from the observed maker/taker rates against
-    //      our BINANCE_FUTURES_VIP_LEVELS table — covers the case
-    //      where rates are known but feeTier is missing.
-    //   3. Default to 0 (VIP 0) — the conservative floor.
-    // The serialization layer would otherwise emit `null` for NaN,
-    // which breaks the UI's vipLevel display.
-    const parsedFeeTier = Number(accountInfo.feeTier);
-    const vipLevel = Number.isFinite(parsedFeeTier)
-      ? parsedFeeTier
+    const vipLevel = Number.isFinite(accountInfo.feeTier)
+      ? accountInfo.feeTier
       : (getFuturesVIPLevelFromRates(commissionRate.makerCommissionRate, commissionRate.takerCommissionRate) ?? 0);
 
     return {
@@ -157,5 +144,4 @@ export const fetchAllFees = async (wallet: Wallet): Promise<CachedFees> => {
 
   return fees;
 };
-
 

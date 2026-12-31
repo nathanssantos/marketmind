@@ -1,3 +1,4 @@
+import { TIME_MS } from '@marketmind/types';
 import type { SpotOrder } from 'binance';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../../db';
@@ -130,7 +131,7 @@ export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<Se
   return { order, hasEnded, changes };
 };
 
-const NEW_ORDER_CAN_STILL_APPEAR_MS = 24 * 60 * 60 * 1000;
+const NEW_ORDER_CAN_STILL_APPEAR_MS = TIME_MS.DAY;
 
 export const settleOrEndSpotOrderInTurn = async (wallet: Wallet, stored: Order): Promise<void> => {
   const { symbol, orderId, time } = stored;

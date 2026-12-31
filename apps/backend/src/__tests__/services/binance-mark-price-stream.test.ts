@@ -46,8 +46,6 @@ describe('BinanceMarkPriceStreamService', () => {
     const observer = vi.fn();
     service.onMarkPriceUpdate(observer);
 
-    // Simulate the WS push. Cast to any because we're injecting via the
-    // private client created in start().
      
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
@@ -69,7 +67,6 @@ describe('BinanceMarkPriceStreamService', () => {
     expect(update.fundingRate).toBe(0.0001);
     expect(update.nextFundingTime).toBe(1_700_001_000_000);
 
-    // Cache is populated with the same values.
     const cached = service.getCached('BTCUSDT');
     expect(cached).toBeTruthy();
     expect(cached!.markPrice).toBe(79826.30);
@@ -165,10 +162,8 @@ describe('BinanceMarkPriceStreamService', () => {
       nextFundingTime: Date.now() + 60_000,
     });
 
-    // Just inserted — fresh.
     expect(service.getCached('BTCUSDT', 1_000)).toBeTruthy();
 
-    // Force the receivedAt to look stale.
      
     const cache = (service as any).cache as Map<string, { receivedAt: number }>;
     const entry = cache.get('BTCUSDT')!;

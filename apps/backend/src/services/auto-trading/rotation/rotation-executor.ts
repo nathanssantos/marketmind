@@ -264,6 +264,7 @@ export const restoreRotationStates = async (
   _getDynamicWatcherCount: (walletId: string) => number
 ): Promise<void> => {
   const dynamicWatchersByWallet = new Map<string, {
+    walletId: string;
     userId: string;
     interval: string;
     marketType: MarketType;
@@ -280,9 +281,10 @@ export const restoreRotationStates = async (
       existing.count++;
     } else {
       dynamicWatchersByWallet.set(key, {
+        walletId: pw.walletId,
         userId: pw.userId,
         interval: pw.interval,
-        marketType: (pw.marketType as MarketType) ?? 'FUTURES',
+        marketType: (pw.marketType as MarketType | null) ?? 'FUTURES',
         profileId: pw.profileId ?? undefined,
         count: 1,
       });
@@ -294,10 +296,7 @@ export const restoreRotationStates = async (
     return;
   }
 
-  for (const [key, watcherInfo] of dynamicWatchersByWallet.entries()) {
-    const walletId = key.split(':')[0]!;
-    const { userId, interval, marketType, profileId, count } = watcherInfo;
-
+  for (const { walletId, userId, interval, marketType, profileId, count } of dynamicWatchersByWallet.values()) {
     try {
       const settings = await loadRotationSettings({ walletId, interval, marketType, profileId, targetWatcherCount: count });
       await startDynamicRotation(walletId, userId, settings);

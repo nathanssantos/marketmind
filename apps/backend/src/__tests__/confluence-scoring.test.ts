@@ -144,7 +144,7 @@ describe('Confluence Scoring', () => {
           btcCorrelation: createPassingBtcResult(),
         }, LONG);
 
-        expect(result.contributions.length).toBe(2);
+        expect(result.contributions).toHaveLength(2);
         expect(result.contributions[0]?.filterName).toBe('MTF Filter');
         expect(result.contributions[1]?.filterName).toBe('BTC Correlation');
       });
@@ -224,7 +224,7 @@ describe('Confluence Scoring', () => {
         const result = calculateConfluenceScore({}, LONG);
 
         expect(result.totalScore).toBe(0);
-        expect(result.contributions.length).toBe(0);
+        expect(result.contributions).toHaveLength(0);
         expect(result.isAllowed).toBe(false);
       });
 
@@ -235,7 +235,7 @@ describe('Confluence Scoring', () => {
         }, LONG);
 
         expect(result.totalScore).toBe(0);
-        expect(result.contributions.length).toBe(0);
+        expect(result.contributions).toHaveLength(0);
       });
 
       it('should handle partial ADX value scoring', () => {

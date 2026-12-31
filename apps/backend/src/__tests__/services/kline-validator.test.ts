@@ -584,23 +584,12 @@ describe('KlineValidator.isKlineCorrupted - additional branch coverage', () => {
     expect(result?.reason).toContain('NaN values');
   });
 
-  it('should detect negative price in high', () => {
-    const kline = createDbKline({ open: '100', high: '-5', low: '-10', close: '-7' });
-    const result = KlineValidator.isKlineCorrupted(kline);
-    expect(result).not.toBeNull();
-    expect(result?.reason).toContain('Zero or negative prices');
-  });
-
-  it('should detect negative price in low', () => {
-    const kline = createDbKline({ open: '100', high: '105', low: '-1', close: '102' });
-    const result = KlineValidator.isKlineCorrupted(kline);
-    expect(result).not.toBeNull();
-    expect(result?.reason).toContain('Zero or negative prices');
-  });
-
-  it('should detect negative price in close', () => {
-    const kline = createDbKline({ open: '100', high: '105', low: '95', close: '-1' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+  it.each([
+    ['high', { open: '100', high: '-5', low: '-10', close: '-7' }],
+    ['low', { open: '100', high: '105', low: '-1', close: '102' }],
+    ['close', { open: '100', high: '105', low: '95', close: '-1' }],
+  ])('should detect negative price in %s', (_field, prices) => {
+    const result = KlineValidator.isKlineCorrupted(createDbKline(prices));
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Zero or negative prices');
   });

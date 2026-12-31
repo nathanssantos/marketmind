@@ -5,7 +5,7 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConsoleLog } from '../../logging/console-log';
 import { DailyLogFile } from '../../logging/daily-log-file';
-import { LOG_FILE } from '../../logging/log-config';
+import { LOG_FILE } from '../../constants/logging';
 import { createLogDestination } from '../../logging/log-destination';
 import { sanitizeLogFields } from '../../logging/sanitize';
 

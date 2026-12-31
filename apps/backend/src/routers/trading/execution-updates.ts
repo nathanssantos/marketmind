@@ -1,7 +1,8 @@
 import type { ProtectionUpdateLeg } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { tradeExecutions } from '../../db/schema';
+import type { DatabaseType } from '../../db/client';
+import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../logging/logger';
@@ -9,8 +10,10 @@ import { getMinNotionalFilterService } from '../../services/auto-trading/min-not
 import { formatPriceForBinance } from '../../utils/formatters';
 import { moveWaitingSpotEntry } from '../../services/spot/waiting-spot-orders';
 import { withProtectionTurn } from '../../services/protection/protection-turn';
+import { listOpenExecutions } from '../../services/executions/open-executions';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { moveLegByHand, readChangeableExecution, type MovedLeg } from '../../services/trading/move-protection-by-hand';
+import { orderStepsOf } from '../../services/trading/order-steps';
 import { removeProtectionLeg } from '../../services/trading/remove-protection-leg';
 import { linkedOrderOf } from '../../services/user-stream/placed-protection-leg';
 import { finishPendingLinkWrite } from '../../services/user-stream/protection-link-write';
@@ -31,6 +34,65 @@ const finishPendingLinkWriteOrRefuse = async (executionId: string): Promise<void
   }
 };
 
+const refuseTradeOfAnotherWallet = async (
+  db: Pick<DatabaseType, 'select'>,
+  { id, userId, walletId }: Pick<TradeExecution, 'id' | 'userId' | 'walletId'>,
+): Promise<void> => {
+  const [executionOfWallet] = await db
+    .select({ id: tradeExecutions.id })
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.userId, userId), eq(tradeExecutions.walletId, walletId)))
+    .limit(1);
+  if (!executionOfWallet) throw notFound('Trade execution');
+};
+
+interface RefusedLeg {
+  leg: ProtectionUpdateLeg;
+  error: unknown;
+}
+
+type MovedLegs = Partial<Record<ProtectionUpdateLeg, MovedLeg>>;
+
+const moveLegs = async (
+  own: { executionId: string; userId: string; wallet: Wallet },
+  prices: Partial<Record<ProtectionUpdateLeg, number>>,
+): Promise<{ moved: MovedLegs; refusedLegs: RefusedLeg[] }> => {
+  const refusedLegs: RefusedLeg[] = [];
+  const moved: MovedLegs = {};
+  for (const leg of ['stopLoss', 'takeProfit'] as const) {
+    const price = prices[leg];
+    if (price === undefined) continue;
+    try {
+      moved[leg] = await moveLegByHand({ ...own, field: leg, price });
+    } catch (error) {
+      refusedLegs.push({ leg, error });
+    }
+  }
+  return { moved, refusedLegs };
+};
+
+const refuseWhenALegWasRefused = (executionId: string, moved: MovedLegs, refusedLegs: RefusedLeg[]): void => {
+  const [firstRefusal] = refusedLegs;
+  if (!firstRefusal) return;
+
+  const refused = refusedLegs.map(({ leg, error }) => ({ leg, reason: serializeError(error) }));
+  for (const { leg, reason } of refused) {
+    logger.error({ executionId, leg, error: reason }, 'Failed to update a SL/TP order on Binance');
+  }
+
+  throw protectionUpdateRefused(
+    firstRefusal.error instanceof Error ? firstRefusal.error.message : 'Failed to update orders on Binance',
+    {
+      refused,
+      changed: [
+        ...(moved.stopLoss ? [{ leg: 'stopLoss' as const, price: moved.stopLoss.price }] : []),
+        ...(moved.takeProfit ? [{ leg: 'takeProfit' as const, price: moved.takeProfit.price }] : []),
+      ],
+    },
+    firstRefusal.error,
+  );
+};
+
 export const executionUpdatesRouter = router({
   updateTradeExecutionSLTP: protectedProcedure
     .input(
@@ -46,18 +108,7 @@ export const executionUpdatesRouter = router({
         throw badRequest('At least one of stopLoss or takeProfit must be provided');
       }
       return withProtectionTurn(input.id, async () => {
-        if (input.walletId !== undefined) {
-          const [executionOfWallet] = await ctx.db
-            .select({ id: tradeExecutions.id })
-            .from(tradeExecutions)
-            .where(and(
-              eq(tradeExecutions.id, input.id),
-              eq(tradeExecutions.userId, ctx.user.id),
-              eq(tradeExecutions.walletId, input.walletId),
-            ))
-            .limit(1);
-          if (!executionOfWallet) throw notFound('Trade execution');
-        }
+        if (input.walletId !== undefined) await refuseTradeOfAnotherWallet(ctx.db, { id: input.id, userId: ctx.user.id, walletId: input.walletId });
         await finishPendingLinkWriteOrRefuse(input.id);
 
         const own = { executionId: input.id, userId: ctx.user.id };
@@ -65,38 +116,8 @@ export const executionUpdatesRouter = router({
         const wallet = await walletQueries.getById(execution.walletId);
         if (!isLiveBinanceSpotWallet(wallet)) assertNotLiveSpot(wallet, execution.marketType);
         const isFutures = execution.marketType === 'FUTURES';
-        const refusedLegs: { leg: ProtectionUpdateLeg; error: unknown }[] = [];
-        const moved: Partial<Record<ProtectionUpdateLeg, MovedLeg>> = {};
-
-        for (const leg of ['stopLoss', 'takeProfit'] as const) {
-          const price = input[leg];
-          if (price === undefined) continue;
-          try {
-            moved[leg] = await moveLegByHand({ ...own, wallet, field: leg, price });
-          } catch (error) {
-            refusedLegs.push({ leg, error });
-          }
-        }
-
-        const [firstRefusal] = refusedLegs;
-        if (firstRefusal) {
-          const refused = refusedLegs.map(({ leg, error }) => ({ leg, reason: serializeError(error) }));
-          for (const { leg, reason } of refused) {
-            logger.error({ executionId: execution.id, leg, error: reason }, 'Failed to update a SL/TP order on Binance');
-          }
-
-          throw protectionUpdateRefused(
-            firstRefusal.error instanceof Error ? firstRefusal.error.message : 'Failed to update orders on Binance',
-            {
-              refused,
-              changed: [
-                ...(moved.stopLoss ? [{ leg: 'stopLoss' as const, price: moved.stopLoss.price }] : []),
-                ...(moved.takeProfit ? [{ leg: 'takeProfit' as const, price: moved.takeProfit.price }] : []),
-              ],
-            },
-            firstRefusal.error,
-          );
-        }
+        const { moved, refusedLegs } = await moveLegs({ ...own, wallet }, input);
+        refuseWhenALegWasRefused(execution.id, moved, refusedLegs);
 
         const stopLossOrder = moved.stopLoss ?? linkedOrderOf(execution, 'stopLoss');
         const takeProfitOrder = moved.takeProfit ?? linkedOrderOf(execution, 'takeProfit');
@@ -114,14 +135,7 @@ export const executionUpdatesRouter = router({
           takeProfitOrderId,
         }, 'Updated trade execution SL/TP');
 
-        const openExecutionsAfterUpdate = await ctx.db
-          .select()
-          .from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, execution.walletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
+        const openExecutionsAfterUpdate = await listOpenExecutions(ctx.db, { walletId: execution.walletId, userId: ctx.user.id });
 
         return {
           success: true,
@@ -166,8 +180,7 @@ export const executionUpdatesRouter = router({
       assertNotLiveSpot(wallet, marketType);
 
       const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters(marketType);
-      const filters = symbolFiltersMap.get(execution.symbol);
-      const tickSize = filters?.tickSize?.toString();
+      const { tickSize } = orderStepsOf(symbolFiltersMap.get(execution.symbol));
       const formattedPrice = formatPriceForBinance(input.newPrice, tickSize);
 
       if (isPaperWallet(wallet)) {
@@ -225,17 +238,9 @@ export const executionUpdatesRouter = router({
         }
       }
 
-      let openExecutions;
-      if (resolvedWalletId) {
-        openExecutions = await ctx.db
-          .select()
-          .from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, resolvedWalletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
-      }
+      const openExecutions = resolvedWalletId
+        ? await listOpenExecutions(ctx.db, { walletId: resolvedWalletId, userId: ctx.user.id })
+        : undefined;
 
       return { results, walletId: resolvedWalletId, openExecutions };
     }),

@@ -1,35 +1,30 @@
-import type { ExitReason, PositionSide, MarketType } from '@marketmind/types';
-import { calculateTotalFees } from '@marketmind/types';
+import { calculateTotalFees, type MarketType } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import type { TradeExecution, Wallet } from '../../db/schema';
 import { tradeExecutions, wallets } from '../../db/schema';
-import { getFuturesClient, getSpotClient } from '../../exchange';
-import { calculateNotional, calculateGrossPnl, formatQuantityForBinance, roundToDecimals } from '../../utils/formatters';
+import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
+import { calculateNotional, roundToDecimals } from '../../utils/formatters';
 import { isLiveWallet } from '../../utils/trading-validation';
-import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { isPaperWallet } from '../binance/binance-client';
 import { createBinanceFuturesClient } from '../binance/binance-futures-client';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
-import { cancelAllProtectionOrders } from '../protection/protection-orders';
-import { readSizeLeftOfEntry } from '../position-sync/entry-on-the-exchange';
-import { logger } from '../../logging/logger';
 import { strategyPerformanceService } from '../executions/strategy-performance';
+import { readSizeLeftOfEntry } from '../position-sync/entry-on-the-exchange';
 import { QUANTITY_TOLERANCE } from '../position-sync/position-sync-open-entries';
-import { recordExitOrder } from '../trading/exit-order-record';
-import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
-import { isLiveBinanceFuturesWallet, isLiveBinanceSpotWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallets/wallet-snapshot';
-import { getWebSocketService } from '../websocket';
-import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../wallets/commission-in-quote-asset';
+import { cancelAllProtectionOrders } from '../protection/protection-orders';
 import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
-import { fetchActualFeesFromExchange, fetchMissingEntryFee, recalcPnl } from './fee-reconciliation';
-
-export type AutomaticExitReason = Extract<ExitReason, 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_SIGNAL' | 'MAX_BARS'>;
+import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../wallets/commission-in-quote-asset';
+import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
+import { isLiveBinanceFuturesWallet, isLiveBinanceSpotWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallets/wallet-snapshot';
+import { notifyAutomaticExit } from './exit-notification';
+import { sendExitOrder, type ExitOrder } from './exit-order';
+import { type FeeReconciliationResult, fetchActualFeesFromExchange, fetchMissingEntryFee, recalcPnl } from './fee-reconciliation';
+import type { AutomaticExitReason } from './types';
 
 const processingExits = new Set<string>();
-
 
 const hasOwnOrderTriggered = ({ marketType, exitReason }: TradeExecution): boolean =>
   marketType === 'FUTURES' && (exitReason === 'STOP_LOSS' || exitReason === 'TAKE_PROFIT');
@@ -46,68 +41,218 @@ const isWholeEntryStillHeld = async (wallet: Wallet, execution: TradeExecution):
   }
 };
 
-const createExitOrder = async (
-  wallet: Wallet,
-  symbol: string,
-  quantity: number,
-  side: PositionSide,
-  marketType: MarketType = 'FUTURES'
-): Promise<{ orderId: string; filledPrice: number | null }> => {
-  const orderSide = side === 'LONG' ? 'SELL' : 'BUY';
+interface Exit {
+  execution: TradeExecution;
+  currentExecution: TradeExecution;
+  wallet: Wallet;
+  reason: AutomaticExitReason;
+}
 
-  const minNotionalFilter = getMinNotionalFilterService();
-  const symbolFilters = await minNotionalFilter.getSymbolFilters(marketType);
-  const filters = symbolFilters.get(symbol);
-  const stepSize = filters?.stepSize?.toString();
-  const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
+interface SizedExit extends Exit {
+  exitPrice: number;
+  quantity: number;
+  entryPrice: number;
+  marketType: MarketType;
+  isPaper: boolean;
+}
 
-  logger.info({ symbol, originalQuantity: quantity, formattedQuantity, stepSize }, 'Formatting quantity for exit order');
+const isLeftToTheProtectionOrder = ({ execution, currentExecution, reason }: Exit): boolean => {
+  const { stopLossAlgoId, stopLossOrderId, takeProfitAlgoId, takeProfitOrderId } = currentExecution;
+  const orderOfTheReason = {
+    STOP_LOSS: stopLossAlgoId ?? stopLossOrderId,
+    TAKE_PROFIT: takeProfitAlgoId ?? takeProfitOrderId,
+    EXIT_SIGNAL: null,
+    MAX_BARS: null,
+  }[reason];
+  if (!orderOfTheReason) return false;
 
-  if (marketType === 'FUTURES') {
-    const client = getFuturesClient(wallet);
-    const order = await client.submitOrder({
-      symbol,
-      side: orderSide,
-      type: 'MARKET',
-      quantity: String(formattedQuantity),
-      reduceOnly: true,
-      newOrderRespType: 'RESULT',
-    });
+  logger.trace(
+    { executionId: execution.id, symbol: execution.symbol, reason, stopLossAlgoId, takeProfitAlgoId },
+    'Deferring to exchange-side protection order - exchange will handle exit'
+  );
+  return true;
+};
 
-    logger.info({
-      orderId: order.orderId,
-      symbol,
-      side: orderSide,
-      quantity: formattedQuantity,
-      avgPrice: order.avgPrice,
-      executedQty: order.executedQty,
-      marketType: 'FUTURES',
-    }, 'Futures exit order created');
-
-    await recordExitOrder({ wallet, marketType, order });
-
-    return { orderId: order.orderId, filledPrice: Number(order.avgPrice) || null };
+const isExitLeftToTheExchange = async (exit: Exit): Promise<boolean> => {
+  const { execution, currentExecution, wallet, reason } = exit;
+  const { id: executionId, symbol } = execution;
+  if (execution.marketType === 'SPOT' && (isLiveBinanceSpotWallet(wallet) || isLiveWallet(wallet))) {
+    logger.trace({ executionId, symbol, reason }, 'Spot trades on an exchange leave by the orders placed there - no exit sent');
+    return true;
   }
 
-  const client = getSpotClient(wallet);
-  const order = await client.submitOrder({
-    symbol,
-    side: orderSide,
-    type: 'MARKET',
-    quantity: formattedQuantity,
+  if (isPaperWallet(wallet)) return false;
+  if (isLeftToTheProtectionOrder(exit)) return true;
+  if (!hasOwnOrderTriggered(currentExecution) || await isWholeEntryStillHeld(wallet, currentExecution)) return false;
+
+  logger.info({ executionId, symbol, reason }, '[PositionMonitor] An order of the trade triggered and the exchange does not show the whole entry as held - no exit sent');
+  return true;
+};
+
+const simulateExitOrder = ({ execution, wallet, reason }: SizedExit): ExitOrder => {
+  logger.info({
+    executionId: execution.id,
+    symbol: execution.symbol,
+    walletType: wallet.walletType,
+    reason,
+  }, 'Paper mode: simulating exit order');
+  return { exitOrderId: null, filledPrice: null, isPositionGone: false };
+};
+
+const readsFeesFromExchange = ({ isPaper, marketType }: SizedExit): boolean => !isPaper && marketType === 'FUTURES';
+
+const resultAtPrice = (exit: SizedExit, actualExitPrice: number, actualEntryFee: number): FeeReconciliationResult => {
+  const { execution, currentExecution, entryPrice, quantity, marketType } = exit;
+  const { exitFee: actualExitFee } = calculateTotalFees(0, calculateNotional(actualExitPrice, quantity), { marketType });
+  const actualFees = actualEntryFee + actualExitFee;
+  const accumulatedFunding = parseFloat(currentExecution.accumulatedFunding ?? '0');
+  const { pnl: actualPnl, pnlPercent: actualPnlPercent } = recalcPnl(entryPrice, actualExitPrice, quantity, execution.side, actualFees, accumulatedFunding);
+  return { actualExitPrice, actualEntryFee, actualExitFee, actualFees, actualPnl, actualPnlPercent };
+};
+
+const settleResult = async (exit: SizedExit, { filledPrice, isPositionGone }: ExitOrder, entryFeeFromRecord: number): Promise<FeeReconciliationResult> => {
+  const { execution, currentExecution, wallet, exitPrice, entryPrice, quantity, marketType, isPaper } = exit;
+  const accumulatedFunding = parseFloat(currentExecution.accumulatedFunding ?? '0');
+  const result = resultAtPrice(exit, filledPrice ?? exitPrice, entryFeeFromRecord);
+  if (marketType !== 'FUTURES') return result;
+
+  if (isPositionGone) {
+    return fetchActualFeesFromExchange(
+      wallet, execution, entryPrice, exitPrice, quantity,
+      accumulatedFunding, entryFeeFromRecord, result.actualExitFee
+    );
+  }
+  if (result.actualEntryFee !== 0 || !execution.entryOrderId || isPaper) return result;
+
+  const { actualEntryFee, actualExitFee, actualExitPrice } = result;
+  return {
+    ...result,
+    ...await fetchMissingEntryFee(wallet, execution, {
+      actualEntryFee, actualExitFee, actualExitPrice, accumulatedFunding, entryPrice, quantity,
+    }),
+  };
+};
+
+const cancelOrdersOfTheLiveTrade = async ({ execution, currentExecution, wallet }: SizedExit): Promise<void> => {
+  try {
+    await cancelStoredProtectionOrders(createBinanceFuturesClient(wallet), currentExecution, { quickAttempts: 1 });
+  } catch (cancelError) {
+    logger.error({ executionId: execution.id, symbol: execution.symbol, error: serializeError(cancelError) }, '[PositionMonitor] Protection orders of a closed trade not cancelled');
+  }
+};
+
+const cancelOtherProtectionOrders = async ({ execution, wallet, marketType, isPaper }: SizedExit): Promise<void> => {
+  const { id: executionId, symbol, stopLossAlgoId, stopLossOrderId, takeProfitAlgoId, takeProfitOrderId } = execution;
+  const hasProtectionOrders = stopLossAlgoId ?? stopLossOrderId ?? takeProfitAlgoId ?? takeProfitOrderId;
+  if (!hasProtectionOrders || isPaper) return;
+
+  try {
+    await cancelAllProtectionOrders({ wallet, symbol, marketType, stopLossAlgoId, stopLossOrderId, takeProfitAlgoId, takeProfitOrderId });
+    logger.info(
+      { executionId, symbol, stopLossAlgoId, takeProfitAlgoId },
+      '[PositionMonitor] Cancelled remaining protection orders after position exit'
+    );
+  } catch (cancelError) {
+    logger.warn(
+      { executionId, symbol, error: serializeError(cancelError) },
+      '[PositionMonitor] Failed to cancel protection orders - they may have already been filled or cancelled'
+    );
+  }
+};
+
+const exitSourceOf = ({ isPositionGone }: ExitOrder): 'EXCHANGE_SYNC' | 'ALGORITHM' => (isPositionGone ? 'EXCHANGE_SYNC' : 'ALGORITHM');
+
+const logClosedPosition = (exit: SizedExit, order: ExitOrder, { actualExitPrice, actualPnl, actualPnlPercent }: FeeReconciliationResult): void => {
+  const { execution, wallet, reason, entryPrice, quantity, isPaper } = exit;
+  const expectedNewBalance = roundToDecimals(parseFloat(wallet.currentBalance ?? '0') + actualPnl);
+  logger.info({
+    executionId: execution.id,
+    symbol: execution.symbol,
+    exitSource: exitSourceOf(order),
+    reason,
+    exitPrice: actualExitPrice,
+    entryPrice,
+    quantity,
+    pnl: actualPnl.toFixed(2),
+    pnlPercent: actualPnlPercent.toFixed(2),
+    expectedNewBalance: expectedNewBalance.toFixed(2),
+    isPaperTrading: isPaper,
+    positionSyncedFromExchange: order.isPositionGone,
+  }, order.isPositionGone
+    ? '[PositionMonitor] Position closed (synced from exchange - position not found)'
+    : '[PositionMonitor] Position closed automatically');
+};
+
+const exitAndClose = async (exit: SizedExit): Promise<void> => {
+  const { execution, currentExecution, wallet, reason, quantity, marketType, isPaper } = exit;
+  const entryFeeFromRecord = readsFeesFromExchange(exit) ? storedEntryFeeInQuoteAsset(currentExecution) : parseFloat(currentExecution.entryFee ?? '0');
+  const order = isPaper ? simulateExitOrder(exit) : await sendExitOrder({ wallet, execution, quantity, marketType }, reason);
+  const result = await settleResult(exit, order, entryFeeFromRecord);
+  const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
+
+  const close = await closeExecutionAndBroadcast(execution, {
+    exitPrice: result.actualExitPrice,
+    exitOrderId: order.exitOrderId,
+    pnl: result.actualPnl + parseFloat(currentExecution.partialClosePnl ?? '0'),
+    pnlPercent: result.actualPnlPercent,
+    fees: result.actualFees,
+    entryFee: result.actualEntryFee,
+    ...(readsFeesFromExchange(exit) && currentExecution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(execution.symbol) } : {}),
+    exitFee: result.actualExitFee,
+    exitSource: exitSourceOf(order),
+    exitReason: reason,
+  }, { exchangeReportsBalance, balanceChange: result.actualPnl });
+
+  if (!close.closed) return;
+
+  if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db }, wallet);
+
+  binancePriceStreamService.invalidateExecutionCache(execution.symbol);
+
+  if (exchangeReportsBalance && marketType === 'FUTURES') await cancelOrdersOfTheLiveTrade(exit);
+  else await cancelOtherProtectionOrders(exit);
+
+  logClosedPosition(exit, order, result);
+  notifyAutomaticExit(execution, reason, result);
+  await strategyPerformanceService.updatePerformance(execution.id);
+};
+
+const exitOpenExecution = async (execution: TradeExecution, exitPrice: number, reason: AutomaticExitReason): Promise<void> => {
+  const executionId = execution.id;
+  const currentExecution = await db.query.tradeExecutions.findFirst({
+    where: eq(tradeExecutions.id, executionId),
   });
 
-  logger.info({
-    orderId: order.orderId,
-    symbol,
-    side: orderSide,
-    quantity: formattedQuantity,
-    marketType: 'SPOT',
-  }, 'Spot exit order created');
+  if (currentExecution?.status !== 'open') {
+    logger.trace({ executionId, status: currentExecution?.status }, 'Skipping exit - position already closed or not found');
+    return;
+  }
 
-  await recordExitOrder({ wallet, marketType, order });
+  const [wallet] = await db
+    .select()
+    .from(wallets)
+    .where(eq(wallets.id, execution.walletId))
+    .limit(1);
 
-  return { orderId: order.orderId, filledPrice: null };
+  if (!wallet) throw new Error(`Wallet not found: ${execution.walletId}`);
+
+  const exit: Exit = { execution, currentExecution, wallet, reason };
+  if (await isExitLeftToTheExchange(exit)) return;
+
+  const quantity = parseFloat(execution.quantity);
+  if (quantity === 0) {
+    logger.warn({ executionId }, 'Cannot execute exit for zero quantity position');
+    return;
+  }
+
+  await exitAndClose({
+    ...exit,
+    exitPrice,
+    quantity,
+    entryPrice: parseFloat(execution.entryPrice),
+    marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
+    isPaper: isPaperWallet(wallet),
+  });
 };
 
 export const executeExit = async (
@@ -120,276 +265,7 @@ export const executeExit = async (
   processingExits.add(execution.id);
 
   try {
-    const currentExecution = await db.query.tradeExecutions.findFirst({
-      where: eq(tradeExecutions.id, execution.id),
-    });
-
-    if (currentExecution?.status !== 'open') {
-      logger.trace({
-        executionId: execution.id,
-        status: currentExecution?.status,
-      }, 'Skipping exit - position already closed or not found');
-      return;
-    }
-
-    const [wallet] = await db
-      .select()
-      .from(wallets)
-      .where(eq(wallets.id, execution.walletId))
-      .limit(1);
-
-    if (!wallet) throw new Error(`Wallet not found: ${execution.walletId}`);
-
-    const shouldExecuteReal = !isPaperWallet(wallet);
-    if (execution.marketType === 'SPOT' && (isLiveBinanceSpotWallet(wallet) || isLiveWallet(wallet))) {
-      logger.trace({ executionId: execution.id, symbol: execution.symbol, reason }, 'Spot trades on an exchange leave by the orders placed there - no exit sent');
-      return;
-    }
-
-    if (shouldExecuteReal) {
-      const hasExchangeSLProtection = currentExecution.stopLossAlgoId ?? currentExecution.stopLossOrderId;
-      const hasExchangeTPProtection = currentExecution.takeProfitAlgoId ?? currentExecution.takeProfitOrderId;
-
-      if ((reason === 'STOP_LOSS' && hasExchangeSLProtection) ||
-        (reason === 'TAKE_PROFIT' && hasExchangeTPProtection)) {
-        logger.trace({
-          executionId: execution.id,
-          symbol: execution.symbol,
-          reason,
-          stopLossAlgoId: currentExecution.stopLossAlgoId,
-          takeProfitAlgoId: currentExecution.takeProfitAlgoId,
-        }, 'Deferring to exchange-side protection order - exchange will handle exit');
-        return;
-      }
-    }
-
-    if (shouldExecuteReal && hasOwnOrderTriggered(currentExecution) && !(await isWholeEntryStillHeld(wallet, currentExecution))) {
-      logger.info({ executionId: execution.id, symbol: execution.symbol, reason }, '[PositionMonitor] An order of the trade triggered and the exchange does not show the whole entry as held - no exit sent');
-      return;
-    }
-
-    const quantity = parseFloat(execution.quantity);
-    if (quantity === 0) {
-      logger.warn({ executionId: execution.id }, 'Cannot execute exit for zero quantity position');
-      return;
-    }
-
-    const entryPrice = parseFloat(execution.entryPrice);
-    const grossPnl = calculateGrossPnl(entryPrice, exitPrice, quantity, execution.side);
-
-    const exitValue = calculateNotional(exitPrice, quantity);
-    const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
-    const readsFeesFromExchange = shouldExecuteReal && marketType === 'FUTURES';
-    const actualEntryFeeFromRecord = readsFeesFromExchange ? storedEntryFeeInQuoteAsset(currentExecution) : parseFloat(currentExecution.entryFee ?? '0');
-    const { exitFee: estimatedExitFee } = calculateTotalFees(0, exitValue, { marketType });
-    const totalFees = actualEntryFeeFromRecord + estimatedExitFee;
-    const accumulatedFunding = parseFloat(currentExecution.accumulatedFunding ?? '0');
-    const pnl = roundToDecimals(grossPnl - totalFees + accumulatedFunding, 8);
-
-    const pnlPercent = roundToDecimals(((exitPrice - entryPrice) / entryPrice) * 100, 4);
-    const adjustedPnlPercent = execution.side === 'LONG' ? pnlPercent : -pnlPercent;
-
-    let exitOrderId: string | null = null;
-    let filledPrice: number | null = null;
-    let positionSyncedFromExchange = false;
-
-    if (!shouldExecuteReal) {
-      logger.info({
-        executionId: execution.id,
-        symbol: execution.symbol,
-        walletType: wallet.walletType,
-        reason,
-      }, 'Paper mode: simulating exit order');
-    } else {
-      try {
-        ({ orderId: exitOrderId, filledPrice } = await createExitOrder(
-          wallet,
-          execution.symbol,
-          quantity,
-          execution.side,
-          marketType
-        ));
-      } catch (orderError) {
-        const errorMessage = serializeError(orderError);
-        const errorCode = (orderError as Record<string, unknown>)?.['code'];
-        if (errorMessage.includes('ReduceOnly Order is rejected') || errorCode === -2022) {
-          logger.warn({
-            executionId: execution.id,
-            symbol: execution.symbol,
-            side: execution.side,
-            reason,
-          }, 'Position not found on exchange (ReduceOnly rejected) - marking as synced closed');
-          positionSyncedFromExchange = true;
-        } else {
-          throw orderError;
-        }
-      }
-    }
-
-    let actualExitPrice = exitPrice;
-    let actualFees = totalFees;
-    let actualPnl = pnl;
-    let actualPnlPercent = adjustedPnlPercent;
-    let actualEntryFee = actualEntryFeeFromRecord;
-    let actualExitFee = estimatedExitFee;
-
-    if (filledPrice !== null) {
-      actualExitPrice = filledPrice;
-      actualExitFee = calculateTotalFees(0, calculateNotional(filledPrice, quantity), { marketType }).exitFee;
-      actualFees = actualEntryFee + actualExitFee;
-      ({ pnl: actualPnl, pnlPercent: actualPnlPercent } = recalcPnl(entryPrice, filledPrice, quantity, execution.side, actualFees, accumulatedFunding));
-    }
-
-    if (positionSyncedFromExchange && marketType === 'FUTURES') {
-      const result = await fetchActualFeesFromExchange(
-        wallet, execution, entryPrice, exitPrice, quantity,
-        accumulatedFunding, actualEntryFeeFromRecord, estimatedExitFee
-      );
-      actualExitPrice = result.actualExitPrice;
-      actualEntryFee = result.actualEntryFee;
-      actualExitFee = result.actualExitFee;
-      actualFees = result.actualFees;
-      actualPnl = result.actualPnl;
-      actualPnlPercent = result.actualPnlPercent;
-    }
-
-    if (actualEntryFee === 0 && !positionSyncedFromExchange && marketType === 'FUTURES' && execution.entryOrderId && !isPaperWallet(wallet)) {
-      const result = await fetchMissingEntryFee(wallet, execution, {
-        actualEntryFee, actualExitFee, actualExitPrice, accumulatedFunding, entryPrice, quantity,
-      });
-      actualEntryFee = result.actualEntryFee;
-      actualFees = result.actualFees;
-      actualPnl = result.actualPnl;
-    }
-
-    const exitSource = positionSyncedFromExchange ? 'EXCHANGE_SYNC' : 'ALGORITHM';
-    const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
-
-    const close = await closeExecutionAndBroadcast(execution, {
-      exitPrice: actualExitPrice,
-      exitOrderId,
-      pnl: actualPnl + parseFloat(currentExecution.partialClosePnl ?? '0'),
-      pnlPercent: actualPnlPercent,
-      fees: actualFees,
-      entryFee: actualEntryFee,
-      ...(readsFeesFromExchange && currentExecution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(execution.symbol) } : {}),
-      exitFee: actualExitFee,
-      exitSource,
-      exitReason: reason,
-    }, { exchangeReportsBalance, balanceChange: actualPnl });
-
-    if (!close.closed) {
-      // Race-loss — another process (user-stream handler or position-sync)
-      // already closed this exec. Their balance broadcast and emit
-      // covered the renderer; we only skip the downstream cleanup.
-      return;
-    }
-
-    if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db }, wallet);
-
-    binancePriceStreamService.invalidateExecutionCache(execution.symbol);
-
-    const isLiveFuturesTrade = exchangeReportsBalance && marketType === 'FUTURES';
-    if (isLiveFuturesTrade) {
-      try {
-        await cancelStoredProtectionOrders(createBinanceFuturesClient(wallet), currentExecution, { quickAttempts: 1 });
-      } catch (cancelError) {
-        logger.error({ executionId: execution.id, symbol: execution.symbol, error: serializeError(cancelError) }, '[PositionMonitor] Protection orders of a closed trade not cancelled');
-      }
-    }
-
-    const hasProtectionOrders = execution.stopLossAlgoId ?? execution.stopLossOrderId ??
-      execution.takeProfitAlgoId ?? execution.takeProfitOrderId;
-
-    if (hasProtectionOrders && !isPaperWallet(wallet) && !isLiveFuturesTrade) {
-      try {
-        await cancelAllProtectionOrders({
-          wallet,
-          symbol: execution.symbol,
-          marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
-          stopLossAlgoId: execution.stopLossAlgoId,
-          stopLossOrderId: execution.stopLossOrderId,
-          takeProfitAlgoId: execution.takeProfitAlgoId,
-          takeProfitOrderId: execution.takeProfitOrderId,
-        });
-        logger.info({
-          executionId: execution.id,
-          symbol: execution.symbol,
-          stopLossAlgoId: execution.stopLossAlgoId,
-          takeProfitAlgoId: execution.takeProfitAlgoId,
-        }, '[PositionMonitor] Cancelled remaining protection orders after position exit');
-      } catch (cancelError) {
-        logger.warn({
-          executionId: execution.id,
-          symbol: execution.symbol,
-          error: serializeError(cancelError),
-        }, '[PositionMonitor] Failed to cancel protection orders - they may have already been filled or cancelled');
-      }
-    }
-
-    const previousBalance = parseFloat(wallet.currentBalance ?? '0');
-    const expectedNewBalance = roundToDecimals(previousBalance + actualPnl, 8);
-    logger.info({
-      executionId: execution.id,
-      symbol: execution.symbol,
-      exitSource,
-      reason,
-      exitPrice: actualExitPrice,
-      entryPrice,
-      quantity,
-      pnl: actualPnl.toFixed(2),
-      pnlPercent: actualPnlPercent.toFixed(2),
-      expectedNewBalance: expectedNewBalance.toFixed(2),
-      isPaperTrading: isPaperWallet(wallet),
-      positionSyncedFromExchange,
-    }, positionSyncedFromExchange
-      ? '[PositionMonitor] Position closed (synced from exchange - position not found)'
-      : '[PositionMonitor] Position closed automatically');
-
-    const wsService = getWebSocketService();
-    if (wsService) {
-      const isProfit = actualPnl > 0;
-      const side = execution.side;
-      const sideLabel = side === 'LONG' ? 'Long' : 'Short';
-
-      let title: string;
-      if (reason === 'TAKE_PROFIT') {
-        title = 'Take Profit';
-      } else if (reason === 'EXIT_SIGNAL') {
-        title = 'Strategy exit';
-      } else if (reason === 'MAX_BARS') {
-        title = 'Time limit reached';
-      } else if (isProfit) {
-        title = '✓ Stop Loss (Profit)';
-      } else {
-        title = '✗ Stop Loss';
-      }
-
-      const pnlSign = actualPnl >= 0 ? '+' : '';
-      const body = `${sideLabel} ${execution.symbol}: ${pnlSign}$${actualPnl.toFixed(2)} (${pnlSign}${actualPnlPercent.toFixed(2)}%)`;
-
-      // Toast lives here (not in the helper) because the copy is
-      // exit-source-specific. closeExecutionAndBroadcast already fired
-      // the order:update + position:closed pair.
-      wsService.emitTradeNotification(execution.walletId, {
-        type: 'POSITION_CLOSED',
-        title,
-        body,
-        urgency: isProfit ? 'normal' : 'critical',
-        data: {
-          executionId: execution.id,
-          symbol: execution.symbol,
-          side,
-          entryPrice: entryPrice.toString(),
-          exitPrice: actualExitPrice.toString(),
-          pnl: actualPnl.toString(),
-          pnlPercent: actualPnlPercent.toString(),
-          exitReason: reason,
-        },
-      });
-    }
-
-    await strategyPerformanceService.updatePerformance(execution.id);
+    await exitOpenExecution(execution, exitPrice, reason);
   } catch (error) {
     logger.error({
       executionId: execution.id,

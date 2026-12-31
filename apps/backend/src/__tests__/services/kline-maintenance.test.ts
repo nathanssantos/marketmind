@@ -271,7 +271,7 @@ describe('KlineMaintenance', () => {
       await maintenance.start();
       const callCount = mockDbQueryActiveWatchersFindMany.mock.calls.length;
       await maintenance.start();
-      expect(mockDbQueryActiveWatchersFindMany.mock.calls.length).toBe(callCount);
+      expect(mockDbQueryActiveWatchersFindMany.mock.calls).toHaveLength(callCount);
     });
 
     it('should skip startup sync when skipStartupSync is true', async () => {
@@ -295,7 +295,7 @@ describe('KlineMaintenance', () => {
       maintenance.stop();
       const callCountAfterStop = mockDbQueryActiveWatchersFindMany.mock.calls.length;
       vi.advanceTimersByTime(10 * HOUR_MS);
-      expect(mockDbQueryActiveWatchersFindMany.mock.calls.length).toBe(callCountAfterStop);
+      expect(mockDbQueryActiveWatchersFindMany.mock.calls).toHaveLength(callCountAfterStop);
     });
 
     it('should be safe to call stop when not started', () => {
@@ -379,7 +379,7 @@ describe('KlineMaintenance', () => {
         return Promise.resolve(null);
       });
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should fill detected gaps using futures API for FUTURES market type', async () => {
@@ -932,7 +932,7 @@ describe('KlineMaintenance', () => {
 
       mockDbQueryKlinesFindMany.mockResolvedValue([]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
   });
 
@@ -1143,7 +1143,7 @@ describe('KlineMaintenance', () => {
       vi.advanceTimersByTime(10 * HOUR_MS);
       await Promise.resolve();
 
-      expect(mockDbQueryActiveWatchersFindMany.mock.calls.length).toBe(callsBefore);
+      expect(mockDbQueryActiveWatchersFindMany.mock.calls).toHaveLength(callsBefore);
     });
 
     it('should stop periodic checks after stop is called', async () => {
@@ -1153,7 +1153,7 @@ describe('KlineMaintenance', () => {
       const callsAfterStop = mockDbQueryActiveWatchersFindMany.mock.calls.length;
       vi.advanceTimersByTime(10 * HOUR_MS);
 
-      expect(mockDbQueryActiveWatchersFindMany.mock.calls.length).toBe(callsAfterStop);
+      expect(mockDbQueryActiveWatchersFindMany.mock.calls).toHaveLength(callsAfterStop);
     });
   });
 
@@ -1177,7 +1177,7 @@ describe('KlineMaintenance', () => {
   describe('checkCorruptionOnStartup - branch coverage', () => {
     it('should return pairsChecked 0 when no active pairs', async () => {
       mockDbQueryActiveWatchersFindMany.mockResolvedValue([]);
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should log corruption fix with success status when all corrupted klines are fixed', async () => {
@@ -1203,7 +1203,7 @@ describe('KlineMaintenance', () => {
       apiMap.set(corruptedKline.openTime.getTime(), fixedKline);
       mockFetchBinanceKlinesBatch.mockResolvedValue(apiMap);
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should log corruption fix with partial status when only some corrupted klines are fixed', async () => {
@@ -1230,7 +1230,7 @@ describe('KlineMaintenance', () => {
       apiMap.set(kline1.openTime.getTime(), createApiKline(kline1.openTime.getTime()));
       mockFetchBinanceKlinesBatch.mockResolvedValue(apiMap);
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should log corruption fix with error status when no corrupted klines are fixed', async () => {
@@ -1249,7 +1249,7 @@ describe('KlineMaintenance', () => {
 
       mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should handle per-pair errors in corruption check on startup', async () => {
@@ -1259,7 +1259,7 @@ describe('KlineMaintenance', () => {
       mockDbQueryPairMaintenanceLogFindFirst.mockResolvedValue(null);
       mockDbQueryKlinesFindMany.mockRejectedValue(new Error('DB error'));
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should handle global error in corruption check on startup', async () => {
@@ -1270,7 +1270,7 @@ describe('KlineMaintenance', () => {
       mockDbQueryPairMaintenanceLogFindFirst.mockResolvedValue(null);
       mockDbQueryKlinesFindMany.mockResolvedValue([]);
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
   });
 
@@ -1305,7 +1305,7 @@ describe('KlineMaintenance', () => {
         lastCorruptionCheck: new Date(Date.now() - 1000),
       });
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should add gap fill with partial status when gaps found but none filled', async () => {
@@ -1322,7 +1322,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should add gap fill with success status when totalFilled > 0', async () => {
@@ -1339,7 +1339,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([createApiKline(baseTime + HOUR_MS)]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should handle per-pair error with logBuffer adding error entry', async () => {
@@ -1348,7 +1348,7 @@ describe('KlineMaintenance', () => {
       ]);
       mockDbQueryPairMaintenanceLogFindFirst.mockRejectedValue(new Error('DB pair error'));
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should handle per-pair error with non-Error object', async () => {
@@ -1357,13 +1357,13 @@ describe('KlineMaintenance', () => {
       ]);
       mockDbQueryPairMaintenanceLogFindFirst.mockRejectedValue('string error');
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
 
     it('should handle global error in checkAllStoredPairs', async () => {
       mockDbQueryActiveWatchersFindMany.mockRejectedValue(new Error('DB connection error'));
 
-      await maintenance.start();
+      await expect(maintenance.start()).resolves.toBeUndefined();
     });
   });
 
@@ -1381,7 +1381,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([createApiKline(baseTime + HOUR_MS)]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should log with partial status when gaps found but totalFilled is 0', async () => {
@@ -1397,7 +1397,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should check and fix corrupted klines with partial fix status', async () => {
@@ -1427,7 +1427,7 @@ describe('KlineMaintenance', () => {
       apiMap.set(kline1.openTime.getTime(), createApiKline(kline1.openTime.getTime()));
       mockFetchBinanceKlinesBatch.mockResolvedValue(apiMap);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should check and fix corrupted klines with error status when none fixed', async () => {
@@ -1448,7 +1448,7 @@ describe('KlineMaintenance', () => {
       mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero' });
       mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should not log gap fill when no gaps and no filled candles', async () => {
@@ -1464,7 +1464,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
   });
 
@@ -1476,8 +1476,7 @@ describe('KlineMaintenance', () => {
       const callsBeforeRun = mockDbQueryKlinesFindMany.mock.calls.length;
       const result = await maintenance.forceCheckSymbol('POLITIFI', '1d', 'SPOT');
 
-      // No klines fetch (DB) and no Binance fetch should occur for a custom symbol.
-      expect(mockDbQueryKlinesFindMany.mock.calls.length).toBe(callsBeforeRun);
+      expect(mockDbQueryKlinesFindMany.mock.calls).toHaveLength(callsBeforeRun);
       expect(mockFetchHistoricalKlinesFromAPI).not.toHaveBeenCalled();
       expect(result.gapsFilled).toBe(0);
 
@@ -1520,7 +1519,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
 
     it('should not add gap at beginning when missingAtStart < MIN_GAP_SIZE_TO_FILL', async () => {
@@ -1534,7 +1533,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
 
     it('should skip gap between klines when missingCandles < MIN_GAP_SIZE_TO_FILL', async () => {
@@ -1548,7 +1547,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
 
     it('should not add gap at end when missingAtEnd < MIN_GAP_SIZE_TO_FILL + 1', async () => {
@@ -1560,7 +1559,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
 
     it('should handle single kline with null prevKline and currKline check', async () => {
@@ -1572,7 +1571,7 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
   });
 
@@ -1625,7 +1624,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(null);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
 
     it('should handle klines with missing takerBuyBaseVolume and takerBuyQuoteVolume', async () => {
@@ -1689,7 +1688,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([createApiKline(baseTime + HOUR_MS)]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(null);
 
-      await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
+      await expect(maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES')).resolves.toBeDefined();
     });
   });
 
@@ -2189,7 +2188,7 @@ describe('KlineMaintenance', () => {
         { symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' },
       ]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should add SPOT subscriptions that are not already in the set', async () => {
@@ -2200,7 +2199,7 @@ describe('KlineMaintenance', () => {
       ]);
       mockFuturesGetActiveSubscriptions.mockReturnValue([]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should add FUTURES subscriptions that are not already in the set', async () => {
@@ -2211,7 +2210,7 @@ describe('KlineMaintenance', () => {
         { symbol: 'SOLUSDT', interval: '4h' },
       ]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should not add SPOT subscription when already seen from watchers', async () => {
@@ -2225,7 +2224,7 @@ describe('KlineMaintenance', () => {
       mockDbQueryPairMaintenanceLogFindFirst.mockResolvedValue(null);
       mockDbQueryKlinesFindMany.mockResolvedValue([]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
 
     it('should not add FUTURES subscription when already seen from watchers', async () => {
@@ -2239,14 +2238,12 @@ describe('KlineMaintenance', () => {
       mockDbQueryPairMaintenanceLogFindFirst.mockResolvedValue(null);
       mockDbQueryKlinesFindMany.mockResolvedValue([]);
 
-      await maintenance.checkAndFillGaps();
+      await expect(maintenance.checkAndFillGaps()).resolves.toBeUndefined();
     });
   });
 
   describe('custom-symbol filtering', () => {
     afterEach(() => {
-      // Reset to default behavior (no custom symbols) so other tests
-      // aren't affected by suite-level state.
       mockIsCustomSymbol.mockReturnValue(false);
     });
 
@@ -2263,8 +2260,6 @@ describe('KlineMaintenance', () => {
 
       await maintenance.checkAndFillGaps();
 
-      // POLITIFI should never reach the kline-detect path (so the klines
-      // query was never called for POLITIFI/1h/SPOT).
       const klinesCalls = mockDbQueryKlinesFindMany.mock.calls;
       const politifiCalled = klinesCalls.some((call) => {
         const where = call[0]?.where;

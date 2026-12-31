@@ -104,7 +104,7 @@ describe('Chaos Testing - System Resilience', () => {
       const corrupted = network.corruptData(original);
 
       expect(corrupted).not.toBe(original);
-      expect(corrupted.length).toBe(original.length);
+      expect(corrupted).toHaveLength(original.length);
     });
 
     it('should not corrupt data when disabled', () => {

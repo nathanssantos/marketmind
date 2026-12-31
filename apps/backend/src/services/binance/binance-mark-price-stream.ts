@@ -1,9 +1,10 @@
-/* eslint-disable @typescript-eslint/no-base-to-string -- Binance WS message values are unknown but documented strings; explicit cast at every read would be 50+ lines of noise */
 import type { MarkPriceUpdate } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
+import { asStreamMessage, textIn } from './stream-message';
+import { StreamObservers } from './stream-observers';
 
 type MarkPriceObserver = (update: MarkPriceUpdate) => void;
 
@@ -11,31 +12,10 @@ interface CachedMarkPrice extends MarkPriceUpdate {
   receivedAt: number;
 }
 
-/**
- * Subscribes to Binance Futures `<symbol>@markPrice@1s` streams.
- *
- * One message per second per symbol carries:
- *  - markPrice (mark price used for liquidation / unrealized PnL)
- *  - indexPrice (composite index used for derivative pricing)
- *  - estimatedSettlePrice
- *  - fundingRate (`r`) — current funding rate
- *  - nextFundingTime (`T`) — ms timestamp of next funding payment
- *
- * Replaces three REST polls:
- *  - `getMarkPrice` on-demand RPC inside order/position mutation flows
- *    (read from cache; falls back to REST only if cache empty).
- *  - `funding-rate-service.ts` 5-minute setInterval on
- *    `/fapi/v1/premiumIndex` (cache + nextFundingTime drives payment
- *    application without periodic REST hits).
- *  - any future "current funding rate" or "live mark price" widget on
- *    the frontend.
- */
 export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'MarkPrice';
   private subscribedSymbols = new Set<string>();
-  private observers: MarkPriceObserver[] = [];
-  // Per-symbol cache so consumers can read the latest mark/funding
-  // values synchronously without an async REST round-trip.
+  private readonly observers = new StreamObservers<MarkPriceUpdate>('MarkPrice observer error');
   private cache = new Map<string, CachedMarkPrice>();
 
   protected override onStop(): void {
@@ -52,9 +32,6 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
     if (!this.client || this.subscribedSymbols.has(s)) return;
 
     try {
-      // 1000ms = `<symbol>@markPrice@1s` in raw stream form. The 3000ms
-      // alternative would be `<symbol>@markPrice` and is too slow for
-      // a live funding-rate / mark-price widget.
       void this.client.subscribeMarkPrice(s, 'usdm', 1000);
       this.subscribedSymbols.add(s);
       logger.trace({ symbol: s }, 'Subscribed to markPrice');
@@ -70,24 +47,9 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
   }
 
   onMarkPriceUpdate(handler: MarkPriceObserver): () => void {
-    this.observers.push(handler);
-    return () => {
-      const idx = this.observers.indexOf(handler);
-      if (idx >= 0) this.observers.splice(idx, 1);
-    };
+    return this.observers.add(handler);
   }
 
-  /**
-   * Returns the latest cached MarkPriceUpdate for a symbol, or null if
-   * the stream hasn't published one yet. Callers that need
-   * authoritative mark price (mutations, paper-position MTM) should
-   * fall back to REST when this returns null.
-   *
-   * `maxAgeMs` lets the caller reject stale cache entries — useful
-   * during stream disconnects where the last value could be many
-   * seconds old. Default 10s matches typical Binance stream latency
-   * tolerance.
-   */
   getCached(symbol: string, maxAgeMs = 10_000): MarkPriceUpdate | null {
     const cached = this.cache.get(symbol.toUpperCase());
     if (!cached) return null;
@@ -97,21 +59,18 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
 
   protected handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) return;
+      const msg = asStreamMessage(data);
+      if (!msg || textIn(msg, 'eventType', 'e') !== 'markPriceUpdate') return;
 
-      const msg = data as Record<string, unknown>;
-      const eventType = msg['eventType'] ?? msg['e'];
-      if (eventType !== 'markPriceUpdate') return;
-
-      const symbol = ((msg['symbol'] ?? msg['s']) as string)?.toUpperCase();
+      const symbol = textIn(msg, 'symbol', 's')?.toUpperCase();
       if (!symbol) return;
 
-      const markPrice = parseFloat(String(msg['markPrice'] ?? msg['p'] ?? '0'));
-      const indexPrice = parseFloat(String(msg['indexPrice'] ?? msg['i'] ?? '0'));
-      const estimatedSettlePrice = parseFloat(String(msg['estimatedSettlePrice'] ?? msg['P'] ?? '0'));
-      const fundingRate = parseFloat(String(msg['fundingRate'] ?? msg['r'] ?? '0'));
-      const nextFundingTime = parseInt(String(msg['nextFundingTime'] ?? msg['T'] ?? '0'), 10);
-      const eventTime = parseInt(String(msg['eventTime'] ?? msg['E'] ?? Date.now()), 10);
+      const markPrice = parseFloat(textIn(msg, 'markPrice', 'p') ?? '0');
+      const indexPrice = parseFloat(textIn(msg, 'indexPrice', 'i') ?? '0');
+      const estimatedSettlePrice = parseFloat(textIn(msg, 'estimatedSettlePrice', 'P') ?? '0');
+      const fundingRate = parseFloat(textIn(msg, 'fundingRate', 'r') ?? '0');
+      const nextFundingTime = parseInt(textIn(msg, 'nextFundingTime', 'T') ?? '0', 10);
+      const eventTime = parseInt(textIn(msg, 'eventTime', 'E') ?? String(Date.now()), 10);
 
       if (markPrice <= 0) return;
 
@@ -132,13 +91,7 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
         wsService.emitMarkPriceUpdate(symbol, update);
       }
 
-      for (const observer of this.observers) {
-        try {
-          observer(update);
-        } catch (err) {
-          logger.warn({ error: err }, 'MarkPrice observer error');
-        }
-      }
+      this.observers.notify(update);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling markPrice message');
     }

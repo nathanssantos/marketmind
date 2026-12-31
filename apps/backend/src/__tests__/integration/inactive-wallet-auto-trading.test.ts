@@ -98,7 +98,7 @@ const watcherOf = (wallet: Wallet): ActiveWatcher =>
 const enterFromWatcher = async (walletAsCached: Wallet) => {
   const [config] = await getTestDatabase().query.autoTradingConfig.findMany();
   if (!config) throw new Error('Config was not stored');
-  return executeLiveOrder({ watcher: watcherOf(walletAsCached), setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet: walletAsCached, config, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, INTERVAL, 'FUTURES') });
+  return executeLiveOrder({ watcher: watcherOf(walletAsCached), setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet: walletAsCached, config, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', logBuffer: new WatcherLogBuffer('watcher', SYMBOL, INTERVAL, 'FUTURES') });
 };
 
 describe('auto-trading of an inactive wallet', () => {

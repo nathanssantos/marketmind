@@ -6,6 +6,8 @@ import { logger } from '../../logging/logger';
 
 const FUTURES_BASE_URL = 'https://fapi.binance.com';
 const SPOT_BASE_URL = 'https://api.binance.com';
+const PRICE_CACHE_TTL_MS = 300_000;
+const QUANTITY_DECIMALS_SHOWN = 6;
 
 export interface SymbolFilters {
   minNotional: number;
@@ -40,19 +42,54 @@ interface PriceCache {
   timestamp: number;
 }
 
+interface ExchangeFilter {
+  filterType: string;
+  notional?: string;
+  minNotional?: string;
+  minQty?: string;
+  stepSize?: string;
+  tickSize?: string;
+}
+
+interface ExchangeInfo {
+  symbols: {
+    symbol: string;
+    status: string;
+    contractType?: string;
+    filters: ExchangeFilter[];
+  }[];
+}
+
+const readMinNotional = ({ filterType, notional, minNotional }: ExchangeFilter, marketType: MarketType): number | null => {
+  const standard = getDefaultMinNotional(marketType).toString();
+  if (filterType === 'MIN_NOTIONAL' && marketType === 'FUTURES') return parseFloat(notional ?? minNotional ?? standard);
+  if ((filterType === 'NOTIONAL' || filterType === 'MIN_NOTIONAL') && marketType === 'SPOT') return parseFloat(minNotional ?? standard);
+  return null;
+};
+
+const readFilters = (filters: ExchangeFilter[], marketType: MarketType): SymbolFilters => {
+  const read: SymbolFilters = { minNotional: getDefaultMinNotional(marketType), minQty: 0, stepSize: 0, tickSize: 0 };
+  for (const filter of filters) {
+    read.minNotional = readMinNotional(filter, marketType) ?? read.minNotional;
+    if (filter.filterType === 'LOT_SIZE') {
+      read.minQty = parseFloat(filter.minQty ?? '0');
+      read.stepSize = parseFloat(filter.stepSize ?? '0');
+    }
+    if (filter.filterType === 'PRICE_FILTER') read.tickSize = parseFloat(filter.tickSize ?? '0');
+  }
+  return read;
+};
+
 export class MinNotionalFilterService {
   private futuresFiltersCache: CacheEntry<Map<string, SymbolFilters>> | null = null;
   private spotFiltersCache: CacheEntry<Map<string, SymbolFilters>> | null = null;
   private futuresPriceCache: PriceCache | null = null;
   private spotPriceCache: PriceCache | null = null;
   private cacheTTL = TIME_MS.HOUR;
-  private priceCacheTTL = TIME_MS.MINUTE * 5;
+  private priceCacheTTL = PRICE_CACHE_TTL_MS;
 
   async getSymbolFilters(marketType: MarketType): Promise<Map<string, SymbolFilters>> {
-    if (marketType === 'FUTURES') {
-      return this.getFuturesFilters();
-    }
-    return this.getSpotFilters();
+    return marketType === 'FUTURES' ? this.getFuturesFilters() : this.getSpotFilters();
   }
 
   private async getFuturesFilters(): Promise<Map<string, SymbolFilters>> {
@@ -64,39 +101,18 @@ export class MinNotionalFilterService {
       const response = await withRetryFetch(`${FUTURES_BASE_URL}/fapi/v1/exchangeInfo`);
       if (!response.ok) {
         logger.warn({ status: response.status }, '[MinNotionalFilter] Failed to fetch futures exchange info');
-        return this.futuresFiltersCache?.data ?? new Map();
+        return this.futuresFiltersCache?.data ?? new Map<string, SymbolFilters>();
       }
 
-      const data = await response.json();
-      const filtersMap = new Map<string, SymbolFilters>();
-
-      for (const symbol of data.symbols) {
-        if (symbol.contractType !== 'PERPETUAL' || symbol.status !== 'TRADING') continue;
-
-        let minNotional = 5;
-        let minQty = 0;
-        let stepSize = 0;
-        let tickSize = 0;
-
-        for (const filter of symbol.filters) {
-          if (filter.filterType === 'MIN_NOTIONAL') {
-            minNotional = parseFloat(filter.notional ?? filter.minNotional ?? '5');
-          } else if (filter.filterType === 'LOT_SIZE') {
-            minQty = parseFloat(filter.minQty ?? '0');
-            stepSize = parseFloat(filter.stepSize ?? '0');
-          } else if (filter.filterType === 'PRICE_FILTER') {
-            tickSize = parseFloat(filter.tickSize ?? '0');
-          }
-        }
-
-        filtersMap.set(symbol.symbol, { minNotional, minQty, stepSize, tickSize });
-      }
+      const { symbols } = await response.json() as ExchangeInfo;
+      const traded = symbols.filter(({ contractType, status }) => contractType === 'PERPETUAL' && status === 'TRADING');
+      const filtersMap = new Map(traded.map(({ symbol, filters }) => [symbol, readFilters(filters, 'FUTURES')]));
 
       this.futuresFiltersCache = { data: filtersMap, timestamp: Date.now() };
       return filtersMap;
     } catch (error) {
       logger.error({ error }, '[MinNotionalFilter] Error fetching futures exchange info');
-      return this.futuresFiltersCache?.data ?? new Map();
+      return this.futuresFiltersCache?.data ?? new Map<string, SymbolFilters>();
     }
   }
 
@@ -109,34 +125,12 @@ export class MinNotionalFilterService {
       const response = await withRetryFetch(`${SPOT_BASE_URL}/api/v3/exchangeInfo`);
       if (!response.ok) {
         logger.warn({ status: response.status }, '[MinNotionalFilter] Failed to fetch spot exchange info');
-        return this.spotFiltersCache?.data ?? new Map();
+        return this.spotFiltersCache?.data ?? new Map<string, SymbolFilters>();
       }
 
-      const data = await response.json();
-      const filtersMap = new Map<string, SymbolFilters>();
-
-      for (const symbol of data.symbols) {
-        if (symbol.status !== 'TRADING') continue;
-        if (!symbol.symbol.endsWith('USDT') && !symbol.symbol.endsWith('BUSD')) continue;
-
-        let minNotional = 10;
-        let minQty = 0;
-        let stepSize = 0;
-        let tickSize = 0;
-
-        for (const filter of symbol.filters) {
-          if (filter.filterType === 'NOTIONAL' || filter.filterType === 'MIN_NOTIONAL') {
-            minNotional = parseFloat(filter.minNotional ?? '10');
-          } else if (filter.filterType === 'LOT_SIZE') {
-            minQty = parseFloat(filter.minQty ?? '0');
-            stepSize = parseFloat(filter.stepSize ?? '0');
-          } else if (filter.filterType === 'PRICE_FILTER') {
-            tickSize = parseFloat(filter.tickSize ?? '0');
-          }
-        }
-
-        filtersMap.set(symbol.symbol, { minNotional, minQty, stepSize, tickSize });
-      }
+      const { symbols } = await response.json() as ExchangeInfo;
+      const traded = symbols.filter(({ symbol, status }) => status === 'TRADING' && (symbol.endsWith('USDT') || symbol.endsWith('BUSD')));
+      const filtersMap = new Map(traded.map(({ symbol, filters }) => [symbol, readFilters(filters, 'SPOT')]));
 
       this.spotFiltersCache = { data: filtersMap, timestamp: Date.now() };
       logger.info({ symbolCount: filtersMap.size }, '[MinNotionalFilter] Spot exchange info cached');
@@ -144,7 +138,7 @@ export class MinNotionalFilterService {
       return filtersMap;
     } catch (error) {
       logger.error({ error }, '[MinNotionalFilter] Error fetching spot exchange info');
-      return this.spotFiltersCache?.data ?? new Map();
+      return this.spotFiltersCache?.data ?? new Map<string, SymbolFilters>();
     }
   }
 
@@ -155,33 +149,26 @@ export class MinNotionalFilterService {
     }
 
     try {
-      const baseUrl = marketType === 'FUTURES' ? FUTURES_BASE_URL : SPOT_BASE_URL;
-      const endpoint = marketType === 'FUTURES' ? '/fapi/v1/ticker/price' : '/api/v3/ticker/price';
-      const response = await withRetryFetch(`${baseUrl}${endpoint}`);
+      const url = marketType === 'FUTURES' ? `${FUTURES_BASE_URL}/fapi/v1/ticker/price` : `${SPOT_BASE_URL}/api/v3/ticker/price`;
+      const response = await withRetryFetch(url);
 
       if (!response.ok) {
         logger.warn({ status: response.status, marketType }, '[MinNotionalFilter] Failed to fetch prices');
-        return cache?.prices ?? new Map();
+        return cache?.prices ?? new Map<string, number>();
       }
 
-      const data: { symbol: string; price: string }[] = await response.json();
-      const pricesMap = new Map<string, number>();
+      const tickers = await response.json() as { symbol: string; price: string }[];
+      const newCache: PriceCache = {
+        prices: new Map(tickers.map(({ symbol, price }) => [symbol, parseFloat(price)])),
+        timestamp: Date.now(),
+      };
+      if (marketType === 'FUTURES') this.futuresPriceCache = newCache;
+      else this.spotPriceCache = newCache;
 
-      for (const ticker of data) {
-        pricesMap.set(ticker.symbol, parseFloat(ticker.price));
-      }
-
-      const newCache: PriceCache = { prices: pricesMap, timestamp: Date.now() };
-      if (marketType === 'FUTURES') {
-        this.futuresPriceCache = newCache;
-      } else {
-        this.spotPriceCache = newCache;
-      }
-
-      return pricesMap;
+      return newCache.prices;
     } catch (error) {
       logger.error({ error, marketType }, '[MinNotionalFilter] Error fetching prices');
-      return cache?.prices ?? new Map();
+      return cache?.prices ?? new Map<string, number>();
     }
   }
 
@@ -214,7 +201,7 @@ export class MinNotionalFilterService {
       const minValueRequired = minQty * entryPrice;
       return {
         isValid: false,
-        reason: `Quantity ${quantity.toFixed(6)} below minQty ${minQty} for ${symbol}. Need at least $${minValueRequired.toFixed(2)} per position.`,
+        reason: `Quantity ${quantity.toFixed(QUANTITY_DECIMALS_SHOWN)} below minQty ${minQty} for ${symbol}. Need at least $${minValueRequired.toFixed(2)} per position.`,
         minQty,
         minValue: minValueRequired,
       };
@@ -226,7 +213,7 @@ export class MinNotionalFilterService {
         const minValueRequired = minQty * entryPrice;
         return {
           isValid: false,
-          reason: `Quantity ${quantity.toFixed(6)} rounds to ${adjustedQty.toFixed(6)} (stepSize: ${stepSize}), below minQty ${minQty}. Need at least $${minValueRequired.toFixed(2)} per position.`,
+          reason: `Quantity ${quantity.toFixed(QUANTITY_DECIMALS_SHOWN)} rounds to ${adjustedQty.toFixed(QUANTITY_DECIMALS_SHOWN)} (stepSize: ${stepSize}), below minQty ${minQty}. Need at least $${minValueRequired.toFixed(2)} per position.`,
           minQty,
           minValue: minValueRequired,
         };

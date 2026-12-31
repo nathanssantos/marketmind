@@ -314,7 +314,6 @@ describe('BinanceFuturesUserStreamService', () => {
     });
   });
 
-
   describe('handleOrderUpdate - stop loss filled', () => {
     it('should close position when stop loss is filled', async () => {
       const { user } = await createAuthenticatedUser();
@@ -1589,20 +1588,6 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('mergeIntoExistingPosition — pyramid double-count race', () => {
-    // Regression: 2026-05-14 04:26 BTCUSDT. The three WS events of a
-    // pyramid fill (TRADE_LITE + ACCOUNT_UPDATE + ORDER_TRADE_UPDATE)
-    // arrive in the same WS frame and dispatch in parallel via `void`.
-    // If `handle-account-events` syncPositionsFromAccountUpdate wins
-    // the race, it writes `quantity = exchangeAbsQty` (the POST-fill
-    // size) to the DB before `mergeIntoExistingPosition` runs. The old
-    // additive math (`existingQty + addedQty`) then double-counts the
-    // fill — concretely observed: position 0.221 → exchange reports
-    // 0.331 → DB now 0.331; merge adds 0.110 → DB ends at 0.441.
-    // Symptom: the debounced SL/TP update placed a SL sized for the
-    // bogus 0.441 (algoId 4000001309952396 q="0.441") while the real
-    // exchange position was 0.331. Next ACCOUNT_UPDATE / position-sync
-    // corrected the DB but the over-sized SL stayed live until the
-    // next debounced refresh.
     it('uses exchange positionAmt/entryPrice over additive math (race-safe)', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
@@ -1615,9 +1600,6 @@ describe('BinanceFuturesUserStreamService', () => {
       });
 
       const executionId = generateEntityId();
-      // Seed the DB in the racy state: handle-account-events already
-      // wrote the post-fill size (0.331) before mergeIntoExistingPosition
-      // got a chance to run.
       await db.insert(tradeExecutions).values({
         id: executionId,
         userId: user.id,
@@ -1661,7 +1643,6 @@ describe('BinanceFuturesUserStreamService', () => {
         .from(tradeExecutions)
         .where(eq(tradeExecutions.id, executionId));
 
-      // Must be 0.331 (exchange authority) — NOT 0.441 (additive).
       expect(parseFloat(updated!.quantity)).toBe(0.331);
       expect(parseFloat(updated!.entryPrice)).toBeCloseTo(79305.30966767, 5);
 
@@ -1716,9 +1697,7 @@ describe('BinanceFuturesUserStreamService', () => {
         .from(tradeExecutions)
         .where(eq(tradeExecutions.id, executionId));
 
-      // Fallback: 0.221 + 0.110 = 0.331 (additive — exchange unavailable).
       expect(parseFloat(updated!.quantity)).toBe(0.331);
-      // Fallback entry price is the weighted average.
       expect(parseFloat(updated!.entryPrice)).toBeCloseTo(
         ((0.221 * 79308.5) + (0.110 * 79298.9)) / 0.331,
         4,

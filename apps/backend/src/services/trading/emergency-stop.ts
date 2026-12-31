@@ -3,7 +3,7 @@ import { db } from '../../db';
 import { getPositions } from '../binance/binance-futures-client';
 import { logger, serializeError } from '../../logging/logger';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallets/wallet-snapshot';
-import { closeAfterAShortWait, takeTurn, type RequestTurn } from '../executions/write-op-mutex';
+import { closeAfterAShortWait, takeTurn } from '../executions/write-op-mutex';
 import { stopSymbol, type SymbolStop } from './emergency-stop-close';
 import { waitForAutomaticEntries } from './emergency-stop-entries';
 import { cancelEntries, readOpenOrders, readSymbolsWithOpenTrades, type ExchangeAccount, type OpenOrdersRead } from './emergency-stop-orders';
@@ -36,7 +36,7 @@ const symbolsOfOpenTrades = async (walletId: string): Promise<string[]> =>
   (await continueWhenRecordsFail({ walletId, step: 'read the symbols with an open trade', run: () => readSymbolsWithOpenTrades(walletId) })) ?? [];
 
 interface PassedLocks {
-  turn: RequestTurn;
+  turn: number;
   symbols: Set<string>;
   stillHeld: Set<string>;
 }

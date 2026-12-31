@@ -19,6 +19,10 @@ export interface MarketStatus {
   earlyCloseTime?: string;
 }
 
+const MINUTES_PER_HOUR = 60;
+const SUNDAY = 0;
+const SATURDAY = 6;
+
 const NYSE_CALENDAR: MarketCalendar = {
   timezone: 'America/New_York',
   sessions: [
@@ -54,7 +58,7 @@ const parseTime = (timeStr: string): { hours: number; minutes: number } => {
 };
 
 const getTimeInMinutes = (hours: number, minutes: number): number => {
-  return hours * 60 + minutes;
+  return hours * MINUTES_PER_HOUR + minutes;
 };
 
 const getNYTime = (date: Date = new Date()): { hours: number; minutes: number; dayOfWeek: number; dateKey: string } => {
@@ -114,7 +118,7 @@ export class MarketHoursService {
 
   isWeekend(date: Date = new Date()): boolean {
     const { dayOfWeek } = getNYTime(date);
-    return dayOfWeek === 0 || dayOfWeek === 6;
+    return dayOfWeek === SUNDAY || dayOfWeek === SATURDAY;
   }
 
   getCurrentSession(date: Date = new Date()): SessionType {

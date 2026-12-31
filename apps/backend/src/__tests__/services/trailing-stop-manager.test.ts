@@ -123,6 +123,7 @@ import { tradeExecutions, wallets } from '../../db/schema';
 import type { TrailingStopUpdate } from '../../services/trailing-stop/trailing-stop';
 import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop/trailing-stop-price';
 import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
+import { computeTrailingCandidate } from '../../services/trailing-stop/trailing-stop-candidate';
 
 const makeExecution = (overrides: Partial<TradeExecution> = {}): TradeExecution => ({
   id: 'exec-1',
@@ -681,7 +682,7 @@ describe('TrailingStopService - Manager Methods', () => {
       });
       setupUpdateChain();
 
-      await processSymbolGroup(service)('BTCUSDT', [exec]);
+      await expect(processSymbolGroup(service)('BTCUSDT', [exec])).resolves.toBeInstanceOf(Array);
     });
 
     it('should warn and continue when fibonacci data is invalid JSON', async () => {
@@ -720,13 +721,11 @@ describe('TrailingStopService - Manager Methods', () => {
       });
       setupUpdateChain();
 
-      await processSymbolGroup(service)('BTCUSDT', [exec]);
+      await expect(processSymbolGroup(service)('BTCUSDT', [exec])).resolves.toBeInstanceOf(Array);
     });
   });
 
-  describe('calculateTrailingStopWithConfig', () => {
-    const calculateTrailingStopWithConfig = (svc: TrailingStopService) =>
-      (svc as unknown as Record<string, (...args: unknown[]) => TrailingStopUpdate | null>)['calculateTrailingStopWithConfig']!.bind(svc);
+  describe('computeTrailingCandidate', () => {
 
     const baseKlines = makeKlineRows(30, Date.now() - 86400000 - 3600000).map((k, i) => ({
       symbol: k.symbol,
@@ -755,14 +754,15 @@ describe('TrailingStopService - Manager Methods', () => {
       useBnbDiscount: false,
     };
 
+    const candidateAt = (execution: TradeExecution, currentPrice: number): TrailingStopUpdate | null =>
+      computeTrailingCandidate(execution, { currentPrice, swingPoints: [], klines: baseKlines, atr: undefined }, config, null);
+
     it('should return null when no klines exist after entry', () => {
       const exec = makeExecution({
         openedAt: new Date(Date.now() + 3600000),
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 110, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 110);
       expect(result).toBeNull();
     });
 
@@ -771,9 +771,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[baseKlines.length - 1]!.openTime),
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 110, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 110);
       expect(result).toBeNull();
     });
 
@@ -788,9 +786,7 @@ describe('TrailingStopService - Manager Methods', () => {
         lowestPriceSinceTrailingActivation: '98',
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 120, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 120);
 
       if (result) {
         expect(result.isFirstActivation).toBe(false);
@@ -807,9 +803,7 @@ describe('TrailingStopService - Manager Methods', () => {
         trailingActivatedAt: null,
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 115, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 115);
 
       if (result) {
         expect(result.isFirstActivation).toBe(true);
@@ -826,9 +820,7 @@ describe('TrailingStopService - Manager Methods', () => {
         highestPriceSinceTrailingActivation: '110',
       });
 
-      calculateTrailingStopWithConfig(service)(
-        exec, 115, [], baseKlines, undefined, config, null
-      );
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should update lowest price for SHORT when current price is below stored extreme', () => {
@@ -841,9 +833,7 @@ describe('TrailingStopService - Manager Methods', () => {
         lowestPriceSinceTrailingActivation: '95',
       });
 
-      calculateTrailingStopWithConfig(service)(
-        exec, 90, [], baseKlines, undefined, config, null
-      );
+      expect(() => candidateAt(exec, 90)).not.toThrow();
     });
 
     it('should pass take profit from execution to trailing stop computation', () => {
@@ -854,9 +844,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      calculateTrailingStopWithConfig(service)(
-        exec, 115, [], baseKlines, undefined, config, null
-      );
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should handle execution without take profit', () => {
@@ -867,9 +855,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      calculateTrailingStopWithConfig(service)(
-        exec, 115, [], baseKlines, undefined, config, null
-      );
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should handle execution without current stop loss', () => {
@@ -879,9 +865,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      calculateTrailingStopWithConfig(service)(
-        exec, 115, [], baseKlines, undefined, config, null
-      );
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should include currentExtremePrice in result for LONG', () => {
@@ -894,9 +878,7 @@ describe('TrailingStopService - Manager Methods', () => {
         highestPriceSinceTrailingActivation: '115',
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 112, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 112);
 
       if (result) {
         expect(result.currentExtremePrice).toBe(115);
@@ -913,9 +895,7 @@ describe('TrailingStopService - Manager Methods', () => {
         lowestPriceSinceTrailingActivation: '88',
       });
 
-      const result = calculateTrailingStopWithConfig(service)(
-        exec, 90, [], baseKlines, undefined, config, null
-      );
+      const result = candidateAt(exec, 90);
 
       if (result) {
         expect(result.currentExtremePrice).toBe(88);

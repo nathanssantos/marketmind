@@ -41,7 +41,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
-import { PENDING_GRACE_PERIOD_MS } from '../../services/audit/audit-types';
+import { PENDING_GRACE_PERIOD_MS } from '../../constants/timing';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';

@@ -4,6 +4,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
+import { isPositive } from '../../utils/is-positive';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { isOrderNotFound } from '../binance/binance-errors';
 import { getOpenAlgoOrders } from '../binance/binance-futures-client';
@@ -85,7 +86,7 @@ const findFilledExitOrder = async (client: USDMClient, entry: TradeExecution, op
 };
 
 const planReduction = async ({ client, symbol, entries, position }: OpenEntriesOnSide, missingQuantity: number): Promise<EntriesCorrection | null> => {
-  const openAlgoIds = new Set((await getOpenAlgoOrders(client, symbol)).map(({ algoId }) => String(algoId)));
+  const openAlgoIds = new Set((await getOpenAlgoOrders(client, symbol)).map(({ algoId }) => algoId));
   const filledExitOrderByEntry = new Map<string, string>();
   for (const entry of entries) {
     const exitOrderId = await findFilledExitOrder(client, entry, openAlgoIds);
@@ -128,7 +129,7 @@ const planIncrease = ({ walletId, symbol, side, entries, position }: OpenEntries
   const costOfOthers = others.reduce((total, entry) => total + parseFloat(entry.quantity) * parseFloat(entry.entryPrice), 0);
   const entryPrice = roundToDecimals((costOnExchange - costOfOthers) / quantity);
 
-  if (!(entryPrice > 0)) {
+  if (!isPositive(entryPrice)) {
     logger.warn(
       { walletId, symbol, side, executionId: oldest.id, extraQuantity, entryPrice },
       '[PositionSync] Exchange holds more than the open entries, but no valid entry price explains it — nothing changed',

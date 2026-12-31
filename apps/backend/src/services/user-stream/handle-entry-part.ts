@@ -67,11 +67,12 @@ const openExecutionOfPart = async (
         updatedAt: now,
       })
       .returning();
+    if (!opened) throw new Error('The part of the entry was not stored');
     return { resting, opened };
   });
   if (resting) broadcastStoredExecution(resting);
-  await completeOpenedEntry({ ...part, execution: opened! });
-  return opened!.id;
+  await completeOpenedEntry({ ...part, execution: opened });
+  return opened.id;
 };
 
 const growExecutionByPart = async (

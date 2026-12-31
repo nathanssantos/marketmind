@@ -168,40 +168,17 @@ describe('OpportunityScoringService', () => {
       mockDbChainTwoCalls([], []);
     };
 
-    it('should score 100 for rank <= 10', async () => {
-      setupForMarketCapTest(5);
+    it.each([
+      ['100 for rank <= 10', 5, 100],
+      ['90 for rank 11-25', 20, 90],
+      ['80 for rank 26-50', 40, 80],
+      ['70 for rank 51-75', 60, 70],
+      ['max(50, 100 - rank * 0.5) for rank > 75', 80, 100 - 80 * 0.5],
+      ['50 at least for very high ranks', 200, 50],
+    ])('should score %s', async (_case, rank, expected) => {
+      setupForMarketCapTest(rank);
       const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(100);
-    });
-
-    it('should score 90 for rank 11-25', async () => {
-      setupForMarketCapTest(20);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(90);
-    });
-
-    it('should score 80 for rank 26-50', async () => {
-      setupForMarketCapTest(40);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(80);
-    });
-
-    it('should score 70 for rank 51-75', async () => {
-      setupForMarketCapTest(60);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(70);
-    });
-
-    it('should score max(50, 100 - rank * 0.5) for rank > 75', async () => {
-      setupForMarketCapTest(80);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(100 - 80 * 0.5);
-    });
-
-    it('should floor at 50 for very high ranks', async () => {
-      setupForMarketCapTest(200);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.marketCapScore).toBe(50);
+      expect(scores[0]!.breakdown.marketCapScore).toBe(expected);
     });
   });
 
@@ -215,40 +192,17 @@ describe('OpportunityScoringService', () => {
       mockDbChainTwoCalls([], []);
     };
 
-    it('should score 30 for price change < 0.5%', async () => {
-      setupForPriceChangeTest(0.2);
+    it.each([
+      ['score 30 below 0.5%', 0.2, 30],
+      ['score between 70 and 100 from 0.5% to 3%', 2.0, 70 + 2.0 * 10],
+      ['score 100 from 3% to 8%', 5.0, 100],
+      ['score 90 from 8% to 15%', 10.0, 90],
+      ['score 70 above 15%', 20.0, 70],
+      ['use the absolute value of negative price changes', -5.0, 100],
+    ])('should %s', async (_case, priceChange, expected) => {
+      setupForPriceChangeTest(priceChange);
       const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(30);
-    });
-
-    it('should score between 70-100 for price change 0.5-3%', async () => {
-      setupForPriceChangeTest(2.0);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(70 + 2.0 * 10);
-    });
-
-    it('should score 100 for price change 3-8%', async () => {
-      setupForPriceChangeTest(5.0);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(100);
-    });
-
-    it('should score 90 for price change 8-15%', async () => {
-      setupForPriceChangeTest(10.0);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(90);
-    });
-
-    it('should score 70 for price change > 15%', async () => {
-      setupForPriceChangeTest(20.0);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(70);
-    });
-
-    it('should use absolute value for negative price changes', async () => {
-      setupForPriceChangeTest(-5.0);
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.breakdown.priceChangeScore).toBe(100);
+      expect(scores[0]!.breakdown.priceChangeScore).toBe(expected);
     });
   });
 

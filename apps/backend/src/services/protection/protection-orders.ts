@@ -34,6 +34,8 @@ export interface ProtectionOrderResult {
   triggerPrice?: string;
 }
 
+export type CreatedProtectionOrder = { triggerPrice: string } & ({ algoId: string; orderId?: undefined; isAlgoOrder: true } | { algoId?: undefined; orderId: string; isAlgoOrder: false });
+
 export interface CancelProtectionOrderParams {
   wallet: Wallet;
   symbol: string;
@@ -47,8 +49,8 @@ async function getSymbolFilters(symbol: string, marketType: MarketType) {
   const symbolFilters = await minNotionalFilter.getSymbolFilters(marketType);
   const filters = symbolFilters.get(symbol);
   return {
-    stepSize: filters?.stepSize?.toString(),
-    tickSize: filters?.tickSize?.toString(),
+    stepSize: filters?.stepSize.toString(),
+    tickSize: filters?.tickSize.toString(),
   };
 }
 
@@ -97,7 +99,16 @@ export async function cancelProtectionOrder(params: CancelProtectionOrderParams)
   }
 }
 
-export async function createStopLossOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
+interface ProtectionOrderKind {
+  label: 'SL' | 'TP';
+  futuresType: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
+  spotType: 'STOP_LOSS_LIMIT' | 'TAKE_PROFIT_LIMIT';
+}
+
+const STOP_LOSS_ORDER: ProtectionOrderKind = { label: 'SL', futuresType: 'STOP_MARKET', spotType: 'STOP_LOSS_LIMIT' };
+const TAKE_PROFIT_ORDER: ProtectionOrderKind = { label: 'TP', futuresType: 'TAKE_PROFIT_MARKET', spotType: 'TAKE_PROFIT_LIMIT' };
+
+async function createProtectionOrder(params: ProtectionOrderParams, { label, futuresType, spotType }: ProtectionOrderKind): Promise<CreatedProtectionOrder> {
   const { wallet, symbol, side, quantity, triggerPrice, marketType } = params;
   const closeSide = side === 'LONG' ? 'SELL' : 'BUY';
   const { stepSize, tickSize } = await getSymbolFilters(symbol, marketType);
@@ -110,7 +121,7 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
     const order = await client.submitAlgoOrder({
       symbol,
       side: closeSide,
-      type: 'STOP_MARKET',
+      type: futuresType,
       triggerPrice: formattedPrice,
       quantity: formattedQuantity,
       reduceOnly: true,
@@ -118,7 +129,7 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
       priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
     });
 
-    logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures SL algo order');
+    logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, `[ProtectionOrders] Created futures ${label} algo order`);
     return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
   }
 
@@ -129,75 +140,36 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
   const order = await client.submitOrder({
     symbol,
     side: closeSide,
-    type: 'STOP_LOSS_LIMIT',
+    type: spotType,
     stopPrice: formattedPrice,
     price: formattedPrice,
     quantity: formattedQuantity,
     timeInForce: 'GTC',
   });
 
-  logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot SL order');
+  logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, `[ProtectionOrders] Created spot ${label} order`);
   return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
-export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
-  const { wallet, symbol, side, quantity, triggerPrice, marketType } = params;
-  const closeSide = side === 'LONG' ? 'SELL' : 'BUY';
-  const { stepSize, tickSize } = await getSymbolFilters(symbol, marketType);
+export async function createStopLossOrder(params: ProtectionOrderParams): Promise<CreatedProtectionOrder> {
+  return createProtectionOrder(params, STOP_LOSS_ORDER);
+}
 
-  if (marketType === 'FUTURES') {
-    const client = getFuturesClient(wallet);
-    const formattedQuantity = formatQuantityForBinance(quantity, stepSize);
-    const formattedPrice = formatPriceForBinance(triggerPrice, tickSize);
-
-    const order = await client.submitAlgoOrder({
-      symbol,
-      side: closeSide,
-      type: 'TAKE_PROFIT_MARKET',
-      triggerPrice: formattedPrice,
-      quantity: formattedQuantity,
-      reduceOnly: true,
-      workingType: ALGO_ORDER_DEFAULTS.workingType,
-      priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
-    });
-
-    logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures TP algo order');
-    return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
-  }
-
-  const client = getSpotClient(wallet);
-  const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
-  const sentPrice = formatPriceForBinance(triggerPrice, tickSize);
-  const formattedPrice = parseFloat(sentPrice);
-  const order = await client.submitOrder({
-    symbol,
-    side: closeSide,
-    type: 'TAKE_PROFIT_LIMIT',
-    stopPrice: formattedPrice,
-    price: formattedPrice,
-    quantity: formattedQuantity,
-    timeInForce: 'GTC',
-  });
-
-  logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot TP order');
-  return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
+export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<CreatedProtectionOrder> {
+  return createProtectionOrder(params, TAKE_PROFIT_ORDER);
 }
 
 async function cancelWithRetry(params: CancelProtectionOrderParams, label: string): Promise<boolean> {
-  try {
-    const cancelled = await cancelProtectionOrder(params);
-    if (cancelled || (!params.algoId && !params.orderId)) return true;
+  const { symbol, algoId, orderId } = params;
+  const cancelled = await cancelProtectionOrder(params);
+  if (cancelled || (!algoId && !orderId)) return true;
 
-    logger.warn({ symbol: params.symbol, algoId: params.algoId, orderId: params.orderId }, `[ProtectionOrders] Old ${label} cancel failed — retrying`);
-    const retried = await cancelProtectionOrder(params);
-    if (!retried) {
-      logger.error({ symbol: params.symbol, algoId: params.algoId, orderId: params.orderId }, `[ProtectionOrders] Old ${label} cancel failed after retry — two ${label} orders may be live (ghost risk)`);
-    }
-    return retried;
-  } catch (error) {
-    if (error instanceof BinanceIpBannedError) throw error;
-    throw error;
+  logger.warn({ symbol, algoId, orderId }, `[ProtectionOrders] Old ${label} cancel failed — retrying`);
+  const retried = await cancelProtectionOrder(params);
+  if (!retried) {
+    logger.error({ symbol, algoId, orderId }, `[ProtectionOrders] Old ${label} cancel failed after retry — two ${label} orders may be live (ghost risk)`);
   }
+  return retried;
 }
 
 const MARGIN_RELEASE_DELAY_MS = 300;
@@ -336,7 +308,7 @@ export async function cancelAllOpenProtectionOrdersOnExchange(params: {
 
     await Promise.allSettled(
       protectionOrders.map((order) =>
-        client.cancelAlgoOrder(order.algoId).catch((_e) => {})
+        client.cancelAlgoOrder(order.algoId)
       )
     );
     logger.info({ symbol, cancelled: protectionOrders.length, total: openAlgoOrders.length }, '[ProtectionOrders] Cancelled reduceOnly algo orders on exchange (pyramid cleanup)');

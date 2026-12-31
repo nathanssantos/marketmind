@@ -20,7 +20,7 @@ import { handleEntryPart, waitForPartsUnderWay } from '../user-stream/handle-ent
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { getWebSocketService } from '../websocket';
-import { takeTurn, withWriteLock, type RequestTurn } from '../executions/write-op-mutex';
+import { takeTurn, withWriteLock } from '../executions/write-op-mutex';
 import { cancelLiveConditionalEntry } from './cancel-live-conditional-entry';
 import { FEE_NOT_REPORTED, readEndedEntryOrder, storeEndOfEntryOrder } from './cancelled-live-entry';
 import { keepEntryInDoubt } from './entry-in-doubt';
@@ -48,7 +48,7 @@ interface MoveInProgress extends LiveEntryMove {
   side: 'BUY' | 'SELL';
   isConditional: boolean;
   newClientOrderId: string;
-  turn: RequestTurn;
+  turn: number;
 }
 
 type OrderRow = typeof orders.$inferInsert;

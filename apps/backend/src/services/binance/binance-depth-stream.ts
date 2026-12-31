@@ -4,7 +4,10 @@ import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
+import { binanceErrorCode } from './binance-errors';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
+import { asStreamMessage, textIn } from './stream-message';
+import { StreamObservers } from './stream-observers';
 
 const SNAPSHOT_RETRY_MS = 2_000;
 const SNAPSHOT_LEVELS = 1_000;
@@ -48,18 +51,16 @@ const applyChange = (book: LocalBook, change: BookChange): void => {
   book.lastUpdateId = change.updateId;
 };
 
+const INVALID_SYMBOL_CODE = -1121;
+
 export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'Depth';
   private restClient: USDMClient | null = null;
   private subscribedSymbols = new Set<string>();
-  private observers: DepthObserver[] = [];
+  private readonly observers = new StreamObservers<DepthUpdate>('Depth observer error');
   private books = new Map<string, LocalBook>();
   private snapshotTimer: ReturnType<typeof setInterval> | null = null;
 
-  // Optional param keeps the override assignable to the base's `start()`
-  // while every caller passes the REST client (used for periodic depth
-  // snapshots). Captured before the base wires the WS client; base.start()
-  // no-ops if already running.
   override start(restClient?: USDMClient): void {
     if (restClient) this.restClient = restClient;
     super.start();
@@ -105,11 +106,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   }
 
   onDepthUpdate(handler: DepthObserver): () => void {
-    this.observers.push(handler);
-    return () => {
-      const idx = this.observers.indexOf(handler);
-      if (idx >= 0) this.observers.splice(idx, 1);
-    };
+    return this.observers.add(handler);
   }
 
   getBook(symbol: string): { bids: DepthLevel[]; asks: DepthLevel[] } | null {
@@ -130,13 +127,10 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
 
   protected handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) return;
+      const msg = asStreamMessage(data);
+      if (!msg || textIn(msg, 'eventType', 'e') !== 'depthUpdate') return;
 
-      const msg = data as Record<string, unknown>;
-      const eventType = msg['eventType'] ?? msg['e'];
-      if (eventType !== 'depthUpdate') return;
-
-      const symbol = ((msg['symbol'] ?? msg['s']) as string)?.toLowerCase();
+      const symbol = textIn(msg, 'symbol', 's')?.toLowerCase();
       if (!symbol) return;
 
       const book = this.books.get(symbol);
@@ -174,13 +168,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
         wsService.emitDepthUpdate(symbol.toUpperCase(), update);
       }
 
-      for (const observer of this.observers) {
-        try {
-          observer(update);
-        } catch (err) {
-          logger.warn({ error: err }, 'Depth observer error');
-        }
-      }
+      this.observers.notify(update);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling depth message');
     }
@@ -222,7 +210,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
       logger.trace({ symbol, bids: book.bids.size, asks: book.asks.size }, 'Depth snapshot loaded');
     } catch (error) {
       const errStr = JSON.stringify(error);
-      if (errStr.includes('Invalid symbol') || (error && typeof error === 'object' && 'code' in error && (error as Record<string, unknown>)['code'] === -1121)) {
+      if (errStr.includes('Invalid symbol') || binanceErrorCode(error) === INVALID_SYMBOL_CODE) {
         logger.warn({ symbol }, 'Invalid symbol for depth, unsubscribing');
         this.subscribedSymbols.delete(symbol);
         this.books.delete(symbol);

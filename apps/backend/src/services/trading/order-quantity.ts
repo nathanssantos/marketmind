@@ -1,9 +1,9 @@
 import type { MarketType } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
+import type { USDMClient } from 'binance';
 import type { WalletRecord } from '../database/walletQueries';
-import { isPaperWallet } from '../binance/binance-client';
 import { createBinanceFuturesClient, getConfiguredLeverage, LeverageUnavailableError } from '../binance/binance-futures-client';
-import { createBinanceClient } from '../binance/binance-client';
+import { createBinanceClient, isPaperWallet } from '../binance/binance-client';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { formatQuantityForBinance } from '../../utils/formatters';
@@ -25,6 +25,58 @@ export interface CalculateQtyResult {
   balance: number;
 }
 
+export const MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL = 5;
+
+interface BuyingPower {
+  balance: number;
+  leverage: number;
+}
+
+const readLeverageToSize = async (client: USDMClient, symbol: string, walletId: string): Promise<number> => {
+  try {
+    return await getConfiguredLeverage(client, symbol);
+  } catch (error) {
+    if (!(error instanceof LeverageUnavailableError)) throw error;
+
+    logger.error({ symbol, walletId }, 'Refusing to size order — leverage unavailable for symbol');
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: `Could not read leverage for ${symbol}. Open the leverage popover to set it explicitly, then retry.`,
+    });
+  }
+};
+
+const availableBalanceOf = ({ availableBalance }: { availableBalance?: number | string }): number =>
+  parseFloat(String(availableBalance ?? '0'));
+
+const freeUsdtOf = ({ balances }: { balances?: { asset: string; free: number | string }[] }): number => {
+  const usdt = balances?.find((b) => b.asset === 'USDT');
+  return usdt?.free ? parseFloat(String(usdt.free)) : 0;
+};
+
+const readFuturesBuyingPower = async (wallet: WalletRecord, symbol: string): Promise<BuyingPower> => {
+  const client = createBinanceFuturesClient(wallet);
+  const balance = availableBalanceOf(await guardBinanceCall(() => client.getAccountInformationV3()));
+  if (balance <= 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `No available balance on wallet ${wallet.name}.`,
+    });
+  }
+
+  return { balance, leverage: await readLeverageToSize(client, symbol, wallet.id) };
+};
+
+const readSpotBuyingPower = async (wallet: WalletRecord): Promise<BuyingPower> => {
+  const client = createBinanceClient(wallet);
+  return { balance: freeUsdtOf(await guardBinanceCall(() => client.getAccountInformation())), leverage: 1 };
+};
+
+const readBuyingPower = async (wallet: WalletRecord, symbol: string, marketType: MarketType): Promise<BuyingPower> => {
+  if (isPaperWallet(wallet)) return { balance: parseFloat(wallet.currentBalance ?? '0'), leverage: 1 };
+  return marketType === 'FUTURES' ? readFuturesBuyingPower(wallet, symbol) : readSpotBuyingPower(wallet);
+};
+
 export async function calculateQtyFromPercent(input: CalculateQtyInput): Promise<CalculateQtyResult> {
   const { wallet, symbol, marketType, percent, price } = input;
 
@@ -45,53 +97,9 @@ export async function calculateQtyFromPercent(input: CalculateQtyInput): Promise
   const pct = percent / 100;
   const filtersMap = await getMinNotionalFilterService().getSymbolFilters(marketType);
   const filters = filtersMap.get(symbol);
-  const stepSize = filters?.stepSize?.toString();
+  const stepSize = filters?.stepSize.toString();
 
-  let balance: number;
-  let leverage: number;
-
-  if (isPaperWallet(wallet)) {
-    balance = parseFloat(wallet.currentBalance ?? '0');
-    leverage = 1;
-  } else if (marketType === 'FUTURES') {
-    const client = createBinanceFuturesClient(wallet);
-
-    // V3 dropped the leverage field from accountInfoV3.positions. Use
-    // the canonical helper that pulls from /fapi/v1/symbolConfig with
-    // a defensive notional/initialMargin fallback. If neither yields a
-    // usable value the helper throws LeverageUnavailableError — refuse
-    // to size from a default 1× because that silently produces a
-    // tiny order (95% × 15× intent → 95% × 1× = 6.3% of intended
-    // notional).
-    const accountInfo = await guardBinanceCall(() => client.getAccountInformationV3());
-
-    balance = parseFloat(String(accountInfo.availableBalance ?? '0'));
-    if (balance <= 0) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: `No available balance on wallet ${wallet.name}.`,
-      });
-    }
-
-    try {
-      leverage = await getConfiguredLeverage(client, symbol);
-    } catch (error) {
-      if (error instanceof LeverageUnavailableError) {
-        logger.error({ symbol, walletId: wallet.id }, 'Refusing to size order — leverage unavailable for symbol');
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: `Could not read leverage for ${symbol}. Open the leverage popover to set it explicitly, then retry.`,
-        });
-      }
-      throw error;
-    }
-  } else {
-    const client = createBinanceClient(wallet);
-    const accountInfo = await guardBinanceCall(() => client.getAccountInformation());
-    const usdt = accountInfo.balances?.find((b) => b.asset === 'USDT');
-    balance = usdt?.free ? parseFloat(String(usdt.free)) : 0;
-    leverage = 1;
-  }
+  const { balance, leverage } = await readBuyingPower(wallet, symbol, marketType);
 
   const marginPower = balance * leverage;
   const rawQty = (marginPower * pct) / price;
@@ -100,7 +108,7 @@ export async function calculateQtyFromPercent(input: CalculateQtyInput): Promise
   const notional = qtyNum * price;
   const marginUsed = notional / leverage;
 
-  const minNotional = filters?.minNotional ?? 5;
+  const minNotional = filters?.minNotional ?? MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL;
   if (notional < minNotional) {
     throw new TRPCError({
       code: 'BAD_REQUEST',

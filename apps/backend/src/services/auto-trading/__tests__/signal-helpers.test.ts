@@ -36,7 +36,8 @@ vi.mock('../../indicator-engine', () => ({
   detectSetups: vi.fn(() => Promise.resolve([])),
 }));
 
-import { getIntervalMs, emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
+import { getIntervalMs } from '../interval-ms';
+import { emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
 import { getWebSocketService } from '../../websocket';
 import { detectSetups } from '../../indicator-engine';
 import type { ActiveWatcher } from '../types';
@@ -81,7 +82,7 @@ describe('emitLogsToWebSocket', () => {
   it('does nothing when websocket service is null', () => {
     vi.mocked(getWebSocketService).mockReturnValue(null);
 
-    emitLogsToWebSocket([], new Map());
+    expect(() => emitLogsToWebSocket([], new Map())).not.toThrow();
   });
 
   it('does nothing when watcher not found in map', () => {

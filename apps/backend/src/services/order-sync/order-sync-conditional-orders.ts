@@ -4,6 +4,7 @@ import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { logger, serializeError } from '../../logging/logger';
+import { readOrderFields } from './order-fields-on-exchange';
 import { isChangeLeftToTheStream } from './order-sync-stream-grace';
 import type { FuturesAlgoOrderUpdate } from '../user-stream/types';
 
@@ -68,7 +69,7 @@ const readOrderPlacedByTheTrigger = async (
   { client, walletId, row }: ConditionalOrderToRead,
   algoOrder: AlgoOrderOnExchange,
 ): Promise<ExchangeOrderReading> => {
-  const algoStatus = String(algoOrder.algoStatus);
+  const { algoStatus } = algoOrder;
   const status = ORDER_STATUS_BY_ALGO_STATUS[algoStatus] ?? `${UNKNOWN_ALGO_STATUS_PREFIX}${algoStatus}`;
   if (status !== ALGO_FIRED) return readingWithoutFill(status);
 
@@ -77,8 +78,7 @@ const readOrderPlacedByTheTrigger = async (
 
   try {
     const placedOrder = await guardBinanceCall(() => client.getOrder({ symbol: algoOrder.symbol, orderId: placedOrderId }));
-    const placedOrderStatus = String(placedOrder.status ?? '').toUpperCase();
-    const executedQty = String(placedOrder.executedQty ?? NOTHING_EXECUTED);
+    const { status: placedOrderStatus, executedQty, avgPrice } = readOrderFields(placedOrder);
 
     if (STATUSES_STILL_IN_THE_MATCHING_ENGINE.has(placedOrderStatus)) return readingWithoutFill(placedOrderStatus);
 
@@ -92,7 +92,7 @@ const readOrderPlacedByTheTrigger = async (
       );
     }
 
-    return { status: ORDER_FILLED, avgPrice: String(placedOrder.avgPrice ?? NOTHING_EXECUTED), executedQty, filledAlgoOrder: algoOrder };
+    return { status: ORDER_FILLED, avgPrice, executedQty, filledAlgoOrder: algoOrder };
   } catch (error) {
     logger.warn(
       { walletId, orderId: row.orderId, symbol: row.symbol, placedOrderId, error: serializeError(error) },
@@ -105,7 +105,7 @@ const readOrderPlacedByTheTrigger = async (
 export const readConditionalOrderOnExchange = async (order: ConditionalOrderToRead): Promise<ExchangeOrderReading> => {
   const { client, row } = order;
   const algoOrder = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(row.orderId) }));
-  const hasTriggered = ALGO_STATUSES_OF_A_TRIGGERED_ORDER.has(String(algoOrder.algoStatus));
+  const hasTriggered = ALGO_STATUSES_OF_A_TRIGGERED_ORDER.has(algoOrder.algoStatus);
   return { ...(await readOrderPlacedByTheTrigger(order, algoOrder)), hasTriggered };
 };
 

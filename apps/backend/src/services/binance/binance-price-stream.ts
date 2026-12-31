@@ -3,11 +3,14 @@ import { serializeError } from '../../utils/errors';
 import { WebsocketClient, getWsKeyForProductGroup, type WsKey } from 'binance';
 import { and, eq, inArray } from 'drizzle-orm';
 import { ROOM_PREFIXES } from '@marketmind/types';
-import { AUTO_TRADING_TIMING, TIME_MS, WEBSOCKET_CONFIG } from '../../constants';
+import { AUTO_TRADING_TIMING, WEBSOCKET_CONFIG } from '../../constants';
 import { db } from '../../db';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
 import { silentWsLogger } from './binance-client';
+import { asStreamMessage, listenToUntypedEvent, textIn } from './stream-message';
+import { StreamObservers } from './stream-observers';
+import { isPositive } from '../../utils/is-positive';
 import { logger } from '../../logging/logger';
 import { customSymbolComponents, isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { getWebSocketService } from '../websocket';
@@ -48,6 +51,10 @@ interface StreamRequest {
   params?: string[];
 }
 
+interface ConnectionEvent {
+  wsKey?: string;
+}
+
 interface StreamAnswer {
   wsKey?: string;
   id?: number;
@@ -85,8 +92,10 @@ export type TradeTickHandler = (tick: TradeTick) => void;
 
 const POSITION_CHECK_THROTTLE_MS = AUTO_TRADING_TIMING.POSITION_CHECK_THROTTLE_MS;
 const SUBSCRIPTION_RECONCILE_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
-const LONGEST_PAUSE_BETWEEN_REQUESTS_MS = 5 * TIME_MS.MINUTE;
+const LONGEST_PAUSE_BETWEEN_REQUESTS_MS = 300_000;
 const EXECUTION_CACHE_TTL_MS = 10_000;
+const DUPLICATE_RECONNECT_WINDOW_MS = 2000;
+const TRADE_EVENTS = new Set(['aggTrade', 'trade']);
 
 const pauseAfter = (requestCount: number): number =>
   Math.min(SUBSCRIPTION_RECONCILE_INTERVAL_MS * 2 ** (requestCount - 1), LONGEST_PAUSE_BETWEEN_REQUESTS_MS);
@@ -106,14 +115,13 @@ export class BinancePriceStreamService {
   private symbolsWithFuturesTicks = new Set<string>();
   private reconcileInProgress: Promise<void> | null = null;
   private needsChangedWhileReconciling = false;
-  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isReconnecting = false;
   private subscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private lastPositionCheck = new Map<string, number>();
   private readonly reportedUntradedStreamMarkets = new Set<string>();
   private openExecutionsCache = new Map<string, { executions: TradeExecution[]; timestamp: number }>();
-  private priceObservers: ((update: PriceUpdate) => void)[] = [];
-  private tradeTickObservers: TradeTickHandler[] = [];
+  private readonly priceObservers = new StreamObservers<PriceUpdate>('Price observer error');
+  private readonly tradeTickObservers = new StreamObservers<TradeTick>('tradeTick observer error');
 
   watchPositionsWith(positionMonitor: PositionPriceMonitor): void {
     this.positionMonitor = positionMonitor;
@@ -137,11 +145,8 @@ export class BinancePriceStreamService {
       this.handleMessage(data);
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (this.client as any).on('error', (error: unknown) => {
-      logger.error({
-        error: serializeError(error),
-      }, 'Binance WebSocket error');
+    listenToUntypedEvent(this.client, 'error', (error) => {
+      logger.error({ error: serializeError(error) }, 'Binance WebSocket error');
     });
 
     this.client.on('response', (answer) => {
@@ -152,23 +157,22 @@ export class BinancePriceStreamService {
       this.handleStreamAnswer(answer as StreamAnswer);
     });
 
-    this.client.on('open', (data) => {
+    this.client.on('open', (data?: ConnectionEvent) => {
       this.noteConnectionOpened(data?.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket connection opened');
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (this.client as any).on('close', () => {
+    listenToUntypedEvent(this.client, 'close', () => {
       logger.warn('Binance WebSocket connection closed');
     });
 
-    this.client.on('reconnecting', (data) => {
-      this.openConnections.delete(data?.wsKey);
+    this.client.on('reconnecting', (data?: ConnectionEvent) => {
+      if (data?.wsKey) this.openConnections.delete(data.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket reconnecting...');
       if (data?.wsKey === connectionOf('FUTURES')) this.symbolsWithFuturesTicks.clear();
     });
 
-    this.client.on('reconnected', (data) => {
+    this.client.on('reconnected', (data?: ConnectionEvent) => {
       this.noteConnectionOpened(data?.wsKey);
       if (this.isReconnecting) {
         logger.trace('Ignoring duplicate reconnected event');
@@ -181,7 +185,7 @@ export class BinancePriceStreamService {
       this.requestStreams('subscribe', Array.from(this.subscriptions.values()));
       setTimeout(() => {
         this.isReconnecting = false;
-      }, 2000);
+      }, DUPLICATE_RECONNECT_WINDOW_MS);
     });
 
     void this.reconcileSubscriptions();
@@ -195,11 +199,6 @@ export class BinancePriceStreamService {
     if (this.subscriptionInterval) {
       clearInterval(this.subscriptionInterval);
       this.subscriptionInterval = null;
-    }
-
-    if (this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-      this.reconnectTimeout = null;
     }
 
     if (this.client) {
@@ -217,80 +216,30 @@ export class BinancePriceStreamService {
 
   private handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) {
-        return;
-      }
+      const message = asStreamMessage(data);
+      if (!message || !TRADE_EVENTS.has(textIn(message, 'eventType', 'e') ?? '')) return;
 
-      const message = data as Record<string, unknown>;
-      const eventType = message['eventType'] ?? message['e'];
+      const symbol = textIn(message, 'symbol', 's');
+      const price = parseFloat(textIn(message, 'price', 'p') ?? '');
+      if (!symbol || !isPositive(price)) return;
 
-      if (eventType === 'aggTrade' || eventType === 'trade') {
-        const symbol = (message['symbol'] ?? message['s']) as string;
-        if (!symbol) return;
+      const timestamp = Number(textIn(message, 'tradeTime', 'T') ?? Date.now());
+      const quantity = parseFloat(textIn(message, 'quantity', 'q') ?? '0');
 
-        const priceValue = message['price'] ?? message['p'];
-        const price = typeof priceValue === 'number'
-          ? priceValue
-          : typeof priceValue === 'string'
-            ? parseFloat(priceValue)
-            : NaN;
+      if (!isNaN(quantity)) this.tradeTickObservers.notify({ symbol, price, quantity, timestamp, marketType: 'FUTURES' });
 
-        if (isNaN(price) || price <= 0) return;
-
-        const timestamp = (message['tradeTime'] ?? message['T'] ?? Date.now()) as number;
-
-        const quantityValue = message['quantity'] ?? message['q'];
-        const quantity = typeof quantityValue === 'number'
-          ? quantityValue
-          : typeof quantityValue === 'string'
-            ? parseFloat(quantityValue)
-            : 0;
-
-        if (this.tradeTickObservers.length > 0 && !isNaN(quantity)) {
-          const tick: TradeTick = {
-            symbol,
-            price,
-            quantity,
-            timestamp,
-            marketType: 'FUTURES',
-          };
-          for (const observer of this.tradeTickObservers) {
-            try {
-              observer(tick);
-            } catch (err) {
-              logger.warn({ error: serializeError(err) }, 'tradeTick observer error');
-            }
-          }
-        }
-
-        void this.processPriceUpdate({
-          symbol,
-          price,
-          timestamp,
-          marketType: this.marketTypeOfStreamMessage(message),
-        });
-      }
+      void this.processPriceUpdate({ symbol, price, timestamp, marketType: this.marketTypeOfStreamMessage(message) });
     } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, 'Error handling Binance message');
+      logger.error({ error: serializeError(error) }, 'Error handling Binance message');
     }
   }
 
   public onPriceUpdate(handler: (update: PriceUpdate) => void): () => void {
-    this.priceObservers.push(handler);
-    return () => {
-      const idx = this.priceObservers.indexOf(handler);
-      if (idx >= 0) this.priceObservers.splice(idx, 1);
-    };
+    return this.priceObservers.add(handler);
   }
 
   public onTradeTick(handler: TradeTickHandler): () => void {
-    this.tradeTickObservers.push(handler);
-    return () => {
-      const idx = this.tradeTickObservers.indexOf(handler);
-      if (idx >= 0) this.tradeTickObservers.splice(idx, 1);
-    };
+    return this.tradeTickObservers.add(handler);
   }
 
   private async processPriceUpdate(update: PriceUpdate): Promise<void> {
@@ -302,13 +251,7 @@ export class BinancePriceStreamService {
         wsService.emitPriceUpdate(update.symbol, update.price, update.timestamp);
       }
 
-      for (const observer of this.priceObservers) {
-        try {
-          observer(update);
-        } catch (err) {
-          logger.warn({ error: err }, 'Price observer error');
-        }
-      }
+      this.priceObservers.notify(update);
 
       const { marketType } = update;
       const { positionMonitor } = this;
@@ -410,10 +353,16 @@ export class BinancePriceStreamService {
   }
 
   private async reconcileUntilNeedsSettle(): Promise<void> {
+    this.needsChangedWhileReconciling = false;
     do {
-      this.needsChangedWhileReconciling = false;
       await this.reconcileOnce();
-    } while (this.needsChangedWhileReconciling);
+    } while (this.takeChangeOfNeeds());
+  }
+
+  private takeChangeOfNeeds(): boolean {
+    const hasChanged = this.needsChangedWhileReconciling;
+    this.needsChangedWhileReconciling = false;
+    return hasChanged;
   }
 
   private async reconcileOnce(): Promise<void> {
@@ -459,7 +408,8 @@ export class BinancePriceStreamService {
   }
 
   private subscribe(wanted: PriceSubscription[]): PriceSubscription[] {
-    if (!this.client) return [];
+    const { client } = this;
+    if (!client) return [];
 
     const requested = wanted.filter((subscription) => this.needsRequest(subscription));
     this.warnAboutUnconfirmed(requested);
@@ -467,7 +417,7 @@ export class BinancePriceStreamService {
       const key = subscriptionKey(subscription);
       const requestCount = (this.requestStates.get(key)?.requestCount ?? 0) + 1;
       this.subscriptions.set(key, subscription);
-      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount, askedAfterRequestId: this.client?.lastRequestId ?? 0 });
+      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount, askedAfterRequestId: client.lastRequestId });
     }
     this.requestStreams('subscribe', requested);
     return requested;

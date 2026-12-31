@@ -1,3 +1,4 @@
+import type { TRPCError } from '@trpc/server';
 import type { USDMClient } from 'binance';
 import type { FuturesAlgoOrder } from '../binance/binance-futures-client';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -105,7 +106,7 @@ const readWhatIsLeft = async (client: USDMClient, target: SymbolOrders): Promise
   }
 };
 
-export const cancelsNotConfirmed = (count: number) =>
+export const cancelsNotConfirmed = (count: number): TRPCError =>
   internalServerError(`Not every cancel was confirmed. Orders that may still be open on Binance: ${count}.`);
 
 const cancelEveryOrder = async (target: SymbolOrders): Promise<string[]> => {

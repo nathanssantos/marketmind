@@ -35,12 +35,7 @@ const createKlines = (count: number, lastClose = 100): Kline[] =>
   );
 
 const createKlinesPrev = (count: number, prevClose: number, lastClose = prevClose): Kline[] =>
-  Array.from({ length: count }, (_, i) =>
-    createKline(
-      i === count - 1 ? lastClose : i === count - 2 ? prevClose : 100,
-      i,
-    ),
-  );
+  createKlines(count, lastClose).map((kline, i) => (i === count - 2 ? createKline(prevClose, i) : kline));
 
 const buildEmaArray = (length: number, lastValue: number, slopeDirection: 'up' | 'down' | 'flat' = 'flat'): (number | null)[] => {
   const arr: (number | null)[] = new Array(length).fill(null);

@@ -694,7 +694,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
           )
         );
 
-      expect(openPositions.length).toBe(2);
+      expect(openPositions).toHaveLength(2);
 
       const totalQuantity = openPositions.reduce(
         (sum, pos) => sum + parseFloat(pos.quantity),
@@ -802,7 +802,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         )
         .orderBy(desc(schema.setupDetections.detectedAt));
 
-      expect(activeSetups.length).toBe(3);
+      expect(activeSetups).toHaveLength(3);
     });
   });
 
@@ -829,7 +829,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .orderBy(desc(schema.klines.openTime))
         .limit(50);
 
-      expect(fetchedKlines.length).toBe(50);
+      expect(fetchedKlines).toHaveLength(50);
       expect(fetchedKlines[0]!.symbol).toBe(symbol);
       expect(fetchedKlines[0]!.interval).toBe(interval);
     });
@@ -863,7 +863,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         )
         .orderBy(schema.klines.openTime);
 
-      expect(fetchedKlines.length).toBe(100);
+      expect(fetchedKlines).toHaveLength(100);
 
       const firstPrice = parseFloat(fetchedKlines[0]!.close);
       const lastPrice = parseFloat(fetchedKlines[99]!.close);
@@ -917,7 +917,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .from(schema.activeWatchers)
         .where(eq(schema.activeWatchers.walletId, wallet.id));
 
-      expect(allWatchers.length).toBe(1);
+      expect(allWatchers).toHaveLength(1);
     });
   });
 

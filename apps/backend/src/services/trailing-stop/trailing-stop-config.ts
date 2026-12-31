@@ -20,60 +20,35 @@ export const DEFAULT_TRAILING_STOP_CONFIG: TrailingStopOptimizationConfig = {
   useBnbDiscount: false,
 };
 
+const numberIn = (stored: string | null | undefined): number | undefined => stored ? parseFloat(stored) : undefined;
+
+const trailingDistanceIn = (config: SymbolTrailingStopOverride | AutoTradingConfig | null, side: PositionSide): number | undefined =>
+  numberIn(side === 'LONG' ? config?.trailingDistancePercentLong : config?.trailingDistancePercentShort);
+
+const isActivatedByHand = (override: SymbolTrailingStopOverride | null, side: PositionSide): boolean =>
+  (side === 'LONG' ? override?.manualTrailingActivatedLong : override?.manualTrailingActivatedShort) ?? false;
+
 export const resolveTrailingStopConfig = (
   side: PositionSide,
   symbolOverride: SymbolTrailingStopOverride | null,
   walletConfig: AutoTradingConfig | null,
   baseConfig: TrailingStopOptimizationConfig
 ): TrailingStopOptimizationConfig => {
-  const useOverride = symbolOverride?.useIndividualConfig === true;
-
-  const activationPercentLong = resolveConfiguredTrailingActivationLevel({ side: 'LONG', symbolConfig: symbolOverride, walletConfig });
-  const activationPercentShort = resolveConfiguredTrailingActivationLevel({ side: 'SHORT', symbolConfig: symbolOverride, walletConfig });
-
-  const distanceLong = useOverride && symbolOverride.trailingDistancePercentLong !== null
-    ? parseFloat(symbolOverride.trailingDistancePercentLong)
-    : walletConfig?.trailingDistancePercentLong
-      ? parseFloat(walletConfig.trailingDistancePercentLong)
-      : baseConfig.trailingDistancePercent;
-
-  const distanceShort = useOverride && symbolOverride.trailingDistancePercentShort !== null
-    ? parseFloat(symbolOverride.trailingDistancePercentShort)
-    : walletConfig?.trailingDistancePercentShort
-      ? parseFloat(walletConfig.trailingDistancePercentShort)
-      : baseConfig.trailingDistancePercent;
-
-  const trailingDistancePercent = side === 'LONG' ? distanceLong : distanceShort;
-
-  const trailingDistanceMode = useOverride && symbolOverride.trailingDistanceMode !== null
-    ? symbolOverride.trailingDistanceMode
-    : walletConfig?.trailingDistanceMode ?? baseConfig.trailingDistanceMode ?? 'fixed';
-
-  const trailingStopOffsetPercent = useOverride && symbolOverride.trailingStopOffsetPercent !== null
-    ? parseFloat(symbolOverride.trailingStopOffsetPercent)
-    : walletConfig?.trailingStopOffsetPercent
-      ? parseFloat(walletConfig.trailingStopOffsetPercent)
-      : baseConfig.trailingStopOffsetPercent ?? 0;
-
-  const useVolatilityBasedThresholds = useOverride && symbolOverride.useAdaptiveTrailing !== null
-    ? symbolOverride.useAdaptiveTrailing
-    : walletConfig?.useAdaptiveTrailing ?? baseConfig.useVolatilityBasedThresholds;
-
+  const ownConfig = symbolOverride?.useIndividualConfig === true ? symbolOverride : null;
   const activationMode = resolveTrailingActivationMode({ side, symbolConfig: symbolOverride, walletConfig });
-  const isManuallyActivated = side === 'LONG'
-    ? (symbolOverride?.manualTrailingActivatedLong ?? false)
-    : (symbolOverride?.manualTrailingActivatedShort ?? false);
-  const forceActivated = activationMode === 'manual' && isManuallyActivated;
 
   return {
     ...baseConfig,
-    activationPercentLong,
-    activationPercentShort,
-    trailingDistancePercent,
-    trailingDistanceMode,
-    trailingStopOffsetPercent,
-    useVolatilityBasedThresholds,
-    forceActivated,
+    activationPercentLong: resolveConfiguredTrailingActivationLevel({ side: 'LONG', symbolConfig: symbolOverride, walletConfig }),
+    activationPercentShort: resolveConfiguredTrailingActivationLevel({ side: 'SHORT', symbolConfig: symbolOverride, walletConfig }),
+    trailingDistancePercent: trailingDistanceIn(ownConfig, side) ?? trailingDistanceIn(walletConfig, side) ?? baseConfig.trailingDistancePercent,
+    trailingDistanceMode: ownConfig?.trailingDistanceMode ?? walletConfig?.trailingDistanceMode ?? baseConfig.trailingDistanceMode ?? 'fixed',
+    trailingStopOffsetPercent: numberIn(ownConfig?.trailingStopOffsetPercent)
+      ?? numberIn(walletConfig?.trailingStopOffsetPercent)
+      ?? baseConfig.trailingStopOffsetPercent
+      ?? 0,
+    useVolatilityBasedThresholds: ownConfig?.useAdaptiveTrailing ?? walletConfig?.useAdaptiveTrailing ?? baseConfig.useVolatilityBasedThresholds,
+    forceActivated: activationMode === 'manual' && isActivatedByHand(symbolOverride, side),
   };
 };
 

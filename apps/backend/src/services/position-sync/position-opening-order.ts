@@ -12,7 +12,7 @@ import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 export const TRADES_PER_PAGE = 1000;
 export const MAX_OLDER_TRADE_PAGES = 4;
 const MAX_CONDITIONAL_ORDERS_ASKED = 20;
-const TRADE_HISTORY_MS = 7 * TIME_MS.DAY;
+const TRADE_HISTORY_MS = TIME_MS.WEEK;
 const SMALLEST_KNOWN_STEP = 0.00000001;
 const ORDER_STATUSES_THAT_NEVER_FILLED: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED']);
 
@@ -82,7 +82,7 @@ const readOldestRecentTradeId = async ({ client, symbol }: HeldPosition): Promis
 export const findOpeningTrade = async ({ client, symbol, positionAmt, positionSide }: HeldPosition): Promise<FuturesPositionTrade | null> => {
   const tolerance = await readStepTolerance(symbol);
   const ofPosition = (trades: FuturesPositionTrade[]): FuturesPositionTrade[] =>
-    trades.filter((trade) => String(trade.positionSide) === positionSide);
+    trades.filter((trade) => trade.positionSide === positionSide);
 
   const recentTrades = await guardBinanceCall(() => client.getAccountTrades({ symbol, limit: TRADES_PER_PAGE }));
   const recentWalk = walkBackToZero({ trades: ofPosition(recentTrades), positionAmt, tolerance });

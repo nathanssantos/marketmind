@@ -1,4 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
+
 export interface OpportunityCostConfig {
   opportunityCostEnabled: boolean;
   maxHoldingPeriodBars: number;
@@ -32,19 +33,12 @@ export const calculatePriceMovementPercent = (
   entryPrice: number,
   highestPrice: number,
   lowestPrice: number,
-  side: PositionSide,
+  _side: PositionSide,
 ): number => {
   if (entryPrice === 0) return 0;
-
-  if (side === 'LONG') {
-    const upMove = ((highestPrice - entryPrice) / entryPrice) * 100;
-    const downMove = ((entryPrice - lowestPrice) / entryPrice) * 100;
-    return Math.max(upMove, downMove);
-  } else {
-    const downMove = ((entryPrice - lowestPrice) / entryPrice) * 100;
-    const upMove = ((highestPrice - entryPrice) / entryPrice) * 100;
-    return Math.max(downMove, upMove);
-  }
+  const upMove = ((highestPrice - entryPrice) / entryPrice) * 100;
+  const downMove = ((entryPrice - lowestPrice) / entryPrice) * 100;
+  return Math.max(upMove, downMove);
 };
 
 export const calculateProfitPercent = (
@@ -53,10 +47,6 @@ export const calculateProfitPercent = (
   side: PositionSide,
 ): number => {
   if (entryPrice === 0) return 0;
-
-  if (side === 'LONG') {
-    return ((currentPrice - entryPrice) / entryPrice) * 100;
-  } else {
-    return ((entryPrice - currentPrice) / entryPrice) * 100;
-  }
+  const profit = side === 'LONG' ? currentPrice - entryPrice : entryPrice - currentPrice;
+  return (profit / entryPrice) * 100;
 };

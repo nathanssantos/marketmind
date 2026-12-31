@@ -1,21 +1,21 @@
 import { createHash } from 'node:crypto';
+import { TIME_MS } from '@marketmind/types';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { userLayouts, userLayoutsAudit, userLayoutsHistory } from '../db/schema';
 import { protectedProcedure, router } from '../trpc';
+import { firstRowOf } from '../utils/first-row';
 import { notFound, preconditionFailed } from '../utils/trpc-errors';
 
-const SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const HISTORY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const AUDIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const HISTORY_RETENTION_DAYS = 30;
+const AUDIT_RETENTION_DAYS = 90;
+const SOURCE_LENGTH_MAX = 64;
+const CLIENT_VERSION_LENGTH_MAX = 20;
+
+const daysAgo = (days: number): Date => new Date(Date.now() - days * TIME_MS.DAY);
 
 const sha256 = (input: string): string => createHash('sha256').update(input).digest('hex');
 
-// V1: single/dual/quad (pre-v1.10).
-// V2: trading/autotrading/scalping (#423).
-// V3: 8-preset / 6-tab seed with `seed-*` ids (curated user setup).
-// We accept all three so untouched-default layouts at any version
-// still trigger the overwrite guard; new users (post-V3) ship V3.
 const DEFAULT_PRESET_IDS_V1 = ['dual', 'quad', 'single'];
 const DEFAULT_PRESET_IDS_V2 = ['autotrading', 'scalping', 'trading'];
 
@@ -28,20 +28,15 @@ const isDefaultLayoutData = (raw: string): boolean => {
     const tabs = parsed.symbolTabs ?? [];
     const presets = parsed.layoutPresets ?? [];
 
-    // V3: every preset id starts with `seed-`. Tab list and preset
-    // count are fixed by the seed but we don't pin them here — any
-    // edit to the seed shouldn't break the guard.
     if (presets.length > 0 && presets.every((p) => typeof p.id === 'string' && p.id.startsWith('seed-'))) {
       return tabs.every((t) => t.id === 'default' || (typeof t.id === 'string' && t.id.startsWith('seed-tab-')));
     }
 
-    // V1 / V2: single tab + 3 fixed presets.
-    if (tabs.length !== 1) return false;
-    if (tabs[0]?.id !== 'default' || tabs[0]?.symbol !== 'BTCUSDT') return false;
-    if (presets.length !== 3) return false;
-    const presetIds = presets.map((p) => p.id).sort();
+    const [tab] = tabs;
+    if (tabs.length !== 1 || tab?.id !== 'default' || tab.symbol !== 'BTCUSDT') return false;
+    const presetIds = new Set(presets.map((p) => p.id));
     const matches = (expected: string[]): boolean =>
-      presetIds[0] === expected[0] && presetIds[1] === expected[1] && presetIds[2] === expected[2];
+      presets.length === expected.length && expected.every((id) => presetIds.has(id));
     return matches(DEFAULT_PRESET_IDS_V1) || matches(DEFAULT_PRESET_IDS_V2);
   } catch {
     return false;
@@ -66,8 +61,8 @@ export const layoutRouter = router({
   save: protectedProcedure
     .input(z.object({
       data: z.string(),
-      source: z.string().max(64).optional(),
-      clientVersion: z.string().max(20).optional(),
+      source: z.string().max(SOURCE_LENGTH_MAX).optional(),
+      clientVersion: z.string().max(CLIENT_VERSION_LENGTH_MAX).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const existing = await ctx.db.query.userLayouts.findFirst({
@@ -82,19 +77,19 @@ export const layoutRouter = router({
 
       if (existing) {
         const ageMs = Date.now() - existing.updatedAt.getTime();
-        if (ageMs >= SNAPSHOT_INTERVAL_MS && existing.data !== input.data) {
+        if (ageMs >= TIME_MS.DAY && existing.data !== input.data) {
           await ctx.db.insert(userLayoutsHistory).values({
             userId: ctx.user.id,
             data: existing.data,
           });
-          const cutoff = new Date(Date.now() - HISTORY_RETENTION_MS);
+          const cutoff = daysAgo(HISTORY_RETENTION_DAYS);
           await ctx.db
             .delete(userLayoutsHistory)
             .where(and(eq(userLayoutsHistory.userId, ctx.user.id), lt(userLayoutsHistory.snapshotAt, cutoff)));
         }
       }
 
-      const [result] = await ctx.db
+      const rows = await ctx.db
         .insert(userLayouts)
         .values({
           userId: ctx.user.id,
@@ -114,12 +109,12 @@ export const layoutRouter = router({
         clientVersion: input.clientVersion ?? null,
       });
 
-      const auditCutoff = new Date(Date.now() - AUDIT_RETENTION_MS);
+      const auditCutoff = daysAgo(AUDIT_RETENTION_DAYS);
       await ctx.db
         .delete(userLayoutsAudit)
         .where(and(eq(userLayoutsAudit.userId, ctx.user.id), lt(userLayoutsAudit.ts, auditCutoff)));
 
-      return { success: true, id: result!.id };
+      return { success: true, id: firstRowOf(rows).id };
     }),
 
   listSnapshots: protectedProcedure.query(async ({ ctx }) => {

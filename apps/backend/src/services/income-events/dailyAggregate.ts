@@ -1,4 +1,4 @@
-import { and, eq, gte, lt, inArray, sql, asc } from 'drizzle-orm';
+import { and, eq, gte, lt, inArray, sql, asc, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { incomeEvents } from '../../db/schema';
 import {
@@ -16,28 +16,25 @@ export interface DailyIncomeQuery {
   asset?: string;
 }
 
+const isIncomeOf = ({ walletId, userId, from, to, types = PNL_CONTRIBUTING_TYPES, asset = 'USDT' }: DailyIncomeQuery): SQL | undefined =>
+  and(
+    eq(incomeEvents.walletId, walletId),
+    eq(incomeEvents.userId, userId),
+    eq(incomeEvents.asset, asset),
+    gte(incomeEvents.incomeTime, from),
+    lt(incomeEvents.incomeTime, to),
+    inArray(incomeEvents.incomeType, [...types]),
+  );
 
 export const getDailyIncomeSum = async (query: DailyIncomeQuery): Promise<Map<string, number>> => {
   const tz = query.tz ?? 'UTC';
-  const types = query.types ?? PNL_CONTRIBUTING_TYPES;
-  const asset = query.asset ?? 'USDT';
-
   const rows = await db
     .select({
       day: sql<string>`TO_CHAR(${incomeEvents.incomeTime} AT TIME ZONE ${tz}, 'YYYY-MM-DD')`.as('day'),
       total: sql<string>`COALESCE(SUM(${incomeEvents.amount}), 0)`,
     })
     .from(incomeEvents)
-    .where(
-      and(
-        eq(incomeEvents.walletId, query.walletId),
-        eq(incomeEvents.userId, query.userId),
-        eq(incomeEvents.asset, asset),
-        gte(incomeEvents.incomeTime, query.from),
-        lt(incomeEvents.incomeTime, query.to),
-        inArray(incomeEvents.incomeType, types as unknown as IncomeType[]),
-      ),
-    )
+    .where(isIncomeOf(query))
     .groupBy(sql`1`);
 
   const map = new Map<string, number>();
@@ -56,9 +53,6 @@ export interface EquityCurvePoint {
 }
 
 export const getEquityCurvePoints = async (query: DailyIncomeQuery): Promise<EquityCurvePoint[]> => {
-  const types = query.types ?? PNL_CONTRIBUTING_TYPES;
-  const asset = query.asset ?? 'USDT';
-
   const rows = await db
     .select({
       time: incomeEvents.incomeTime,
@@ -66,16 +60,7 @@ export const getEquityCurvePoints = async (query: DailyIncomeQuery): Promise<Equ
       incomeType: incomeEvents.incomeType,
     })
     .from(incomeEvents)
-    .where(
-      and(
-        eq(incomeEvents.walletId, query.walletId),
-        eq(incomeEvents.userId, query.userId),
-        eq(incomeEvents.asset, asset),
-        gte(incomeEvents.incomeTime, query.from),
-        lt(incomeEvents.incomeTime, query.to),
-        inArray(incomeEvents.incomeType, types as unknown as IncomeType[]),
-      ),
-    )
+    .where(isIncomeOf(query))
     .orderBy(asc(incomeEvents.incomeTime));
 
   let cumulative = 0;

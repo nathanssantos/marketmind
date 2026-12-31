@@ -37,9 +37,7 @@ describe('IB Kline Stream', () => {
     });
 
     it('should accept kline update handler', () => {
-      const handler = vi.fn();
-      stream.onKlineUpdate(handler);
-      expect(true).toBe(true);
+      expect(() => stream.onKlineUpdate(vi.fn())).not.toThrow();
     });
   });
 

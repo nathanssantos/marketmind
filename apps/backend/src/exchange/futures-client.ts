@@ -75,9 +75,9 @@ export interface IncomeHistoryRecord {
   income: string;
   asset: string;
   time: number;
-  info: string;
+  info?: string;
   tranId: number;
-  tradeId: string;
+  tradeId?: string;
 }
 
 export interface AccountTradeRecord {

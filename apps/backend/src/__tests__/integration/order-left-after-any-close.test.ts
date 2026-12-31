@@ -41,7 +41,7 @@ import { positionMonitorService } from '../../services/position-monitor';
 import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
-import { cancelPendingEntryOrders } from '../../services/user-stream/handle-account-events';
+import { cancelPendingEntryOrders } from '../../services/user-stream/cancel-pending-entries';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = 0.01;

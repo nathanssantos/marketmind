@@ -1,5 +1,5 @@
 import { getPreviousOpenTime, INTERVAL_MS, type ExchangeId, type MarketType, type TimeInterval } from '@marketmind/types';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import { db } from '../../../db';
 import {
   activeWatchers as activeWatchersTable,
@@ -24,6 +24,41 @@ import { log } from '../utils';
 import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer';
 
 const isInterval = (interval: string): interval is TimeInterval => interval in INTERVAL_MS;
+
+type WatcherRow = Pick<typeof activeWatchersTable.$inferSelect, 'walletId' | 'symbol' | 'interval' | 'marketType'>;
+
+const storedMarketTypeOf = ({ marketType }: { marketType?: MarketType | null }): MarketType => marketType ?? 'FUTURES';
+
+const isRowOf = ({ walletId, symbol, interval, marketType }: WatcherRow): SQL | undefined =>
+  and(
+    eq(activeWatchersTable.walletId, walletId),
+    eq(activeWatchersTable.symbol, symbol),
+    eq(activeWatchersTable.interval, interval),
+    eq(activeWatchersTable.marketType, marketType)
+  );
+
+const readProfile = async (profileId: string): Promise<typeof tradingProfiles.$inferSelect | undefined> => {
+  const [profile] = await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, profileId)).limit(1);
+  return profile;
+};
+
+interface NewWatcherRow extends WatcherRow {
+  id: string;
+  userId: string;
+  exchange: ExchangeId;
+  profileId: string | null;
+  isManual: boolean;
+}
+
+const storeWatcher = async (row: NewWatcherRow): Promise<void> => {
+  const [existing] = await db.select().from(activeWatchersTable).where(isRowOf(row)).limit(1);
+
+  if (!existing) {
+    await db.insert(activeWatchersTable).values({ ...row, startedAt: new Date() });
+  } else if (existing.profileId !== row.profileId) {
+    await db.update(activeWatchersTable).set({ profileId: row.profileId }).where(eq(activeWatchersTable.id, row.id));
+  }
+};
 
 export class WatcherManager {
   private activeWatchers = new Map<string, ActiveWatcher>();
@@ -54,8 +89,10 @@ export class WatcherManager {
   ): Promise<void> {
     const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
 
+    const say = silent ? () => undefined : log;
+
     if (this.activeWatchers.has(watcherId)) {
-      if (!silent) log('! Watcher already exists', { watcherId });
+      say('! Watcher already exists', { watcherId });
       return;
     }
 
@@ -65,91 +102,48 @@ export class WatcherManager {
     }
 
     if (!(await isWalletActive(walletId))) {
-      if (!silent) log('! Wallet is inactive, watcher not started', { walletId });
+      say('! Wallet is inactive, watcher not started', { walletId });
       await db.delete(activeWatchersTable).where(eq(activeWatchersTable.walletId, walletId));
       return;
     }
 
     if (marketType === 'SPOT' && (await isLiveWalletId(walletId))) {
-      if (!silent) log('! Orders on live spot wallets are turned off, watcher not started', { watcherId });
+      say('! Orders on live spot wallets are turned off, watcher not started', { watcherId });
       return;
     }
 
     const config = await this.deps.getCachedConfig(walletId, userId);
 
-    if (!config || !(config as { isEnabled?: boolean }).isEnabled) {
-      if (!silent) log('! Auto-trading not enabled for wallet', { walletId });
+    if (!config?.isEnabled) {
+      say('! Auto-trading not enabled for wallet', { walletId });
       await db
         .delete(activeWatchersTable)
         .where(eq(activeWatchersTable.walletId, walletId));
-      if (!silent) log('✗ Removed stale watcher from database', { walletId });
+      say('✗ Removed stale watcher from database', { walletId });
       return;
     }
 
-    const [profile] = profileId
-      ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, profileId)).limit(1)
-      : [];
-    if (profileId && !profile && !silent) log('! Profile not found, falling back to global config', { profileId });
+    const profile = profileId ? await readProfile(profileId) : undefined;
+    if (profileId && !profile) say('! Profile not found, falling back to global config', { profileId });
 
     const profileName = profile?.name;
-    const enabledStrategies = enabledStrategyIdsOf({ config: config as { enabledSetupTypes: string }, profile }) ?? [];
+    const enabledStrategies = enabledStrategyIdsOf({ config, profile }) ?? [];
+    const row = { walletId, symbol, interval, marketType };
 
     if (enabledStrategies.length === 0) {
-      if (!silent) log('! No strategies enabled', { walletId, enabledStrategies, profileId });
-      await db
-        .delete(activeWatchersTable)
-        .where(
-          and(
-            eq(activeWatchersTable.walletId, walletId),
-            eq(activeWatchersTable.symbol, symbol),
-            eq(activeWatchersTable.interval, interval),
-            eq(activeWatchersTable.marketType, marketType)
-          )
-        );
+      say('! No strategies enabled', { walletId, enabledStrategies, profileId });
+      await db.delete(activeWatchersTable).where(isRowOf(row));
       return;
     }
 
-    if (!skipDbPersist) {
-      const existingWatcher = await db
-        .select()
-        .from(activeWatchersTable)
-        .where(
-          and(
-            eq(activeWatchersTable.walletId, walletId),
-            eq(activeWatchersTable.symbol, symbol),
-            eq(activeWatchersTable.interval, interval),
-            eq(activeWatchersTable.marketType, marketType)
-          )
-        )
-        .limit(1);
-
-      if (existingWatcher.length === 0) {
-        await db.insert(activeWatchersTable).values({
-          id: watcherId,
-          userId,
-          walletId,
-          symbol,
-          interval,
-          marketType,
-          exchange,
-          profileId: profileId ?? null,
-          startedAt: new Date(),
-          isManual,
-        });
-      } else if (existingWatcher[0] && existingWatcher[0].profileId !== profileId) {
-        await db
-          .update(activeWatchersTable)
-          .set({ profileId: profileId ?? null })
-          .where(eq(activeWatchersTable.id, watcherId));
-      }
-    }
+    if (!skipDbPersist) await storeWatcher({ ...row, id: watcherId, userId, exchange, profileId: profileId ?? null, isManual });
 
     const isFromRotation = targetCandleClose !== undefined;
     const newestClosed = newestClosedOpenTimeOf(interval);
     const lastProcessedCandleOpenTime = isFromRotation ? getPreviousOpenTime(newestClosed, interval) : newestClosed;
 
-    if (isFromRotation && !silent) {
-      log('> [Rotation] Watcher initialized for rotation', {
+    if (isFromRotation) {
+      say('> [Rotation] Watcher initialized for rotation', {
         watcherId,
         targetCandleClose: new Date(targetCandleClose).toISOString(),
         lastProcessedCandleOpenTime: new Date(lastProcessedCandleOpenTime).toISOString(),
@@ -210,14 +204,7 @@ export class WatcherManager {
 
     await db
       .delete(activeWatchersTable)
-      .where(
-        and(
-          eq(activeWatchersTable.walletId, walletId),
-          eq(activeWatchersTable.symbol, symbol),
-          eq(activeWatchersTable.interval, interval),
-          eq(activeWatchersTable.marketType, marketType)
-        )
-      );
+      .where(isRowOf({ walletId, symbol, interval, marketType }));
 
     log('✗ Watcher stopped', { watcherId, marketType });
   }
@@ -330,7 +317,7 @@ export class WatcherManager {
       watcherDetails.push({
         symbol: w.symbol,
         interval: w.interval,
-        marketType: (w.marketType) ?? 'FUTURES',
+        marketType: storedMarketTypeOf(w),
         profileId: w.profileId ?? undefined,
         profileName,
         isManual: w.isManual,
@@ -372,8 +359,8 @@ export class WatcherManager {
     }
 
     for (const pw of persistedWatchers) {
-      const marketType = (pw.marketType) ?? 'FUTURES';
-      const exchange = (pw.exchange as ExchangeId) ?? 'BINANCE';
+      const marketType = storedMarketTypeOf(pw);
+      const exchange = (pw.exchange as ExchangeId | null) ?? 'BINANCE';
 
       try {
         await this.startWatcher(

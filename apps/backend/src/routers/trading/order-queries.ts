@@ -9,6 +9,7 @@ import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
 import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
+import { LISTED_ROWS } from '../../constants/listed-rows';
 import { badRequest, internalServerError } from '../../utils/trpc-errors';
 
 export const orderQueriesRouter = router({
@@ -18,7 +19,7 @@ export const orderQueriesRouter = router({
         walletId: z.string(),
         symbol: z.string().optional(),
         search: z.string().optional(),
-        limit: z.number().min(1).max(500).default(50),
+        limit: z.number().min(1).max(LISTED_ROWS.MAX).default(LISTED_ROWS.DEFAULT),
         offset: z.number().min(0).default(0),
       })
     )

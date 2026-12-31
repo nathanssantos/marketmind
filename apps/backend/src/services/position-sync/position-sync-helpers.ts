@@ -110,7 +110,7 @@ const placeLeg = async ({ leg, level, price, position }: {
       : await autoTradingService.createTakeProfitOrder(wallet, symbol, quantity, triggerPrice, side, 'FUTURES');
     logger.info({ executionId, symbol, leg, level }, '[PositionSync] Placed protection of the order that opened the position');
     return {
-      placed: { algoId: order.isAlgoOrder ? order.algoId ?? null : null, orderId: order.isAlgoOrder ? null : order.orderId ?? null, isAlgo: order.isAlgoOrder },
+      placed: { algoId: order.isAlgoOrder ? order.algoId : null, orderId: order.isAlgoOrder ? null : order.orderId, isAlgo: order.isAlgoOrder },
       levelToStore: level,
       failure: null,
     };
@@ -175,7 +175,7 @@ const hasOrderFor = (execution: TradeExecution, leg: ProtectionLeg): boolean =>
 const protectRecognisedEntry = async (position: PositionToProtect): Promise<void> => {
   const { wallet, symbol, executionId } = position;
   try {
-    await linkProtectionLeftUnlinked({ getCachedWallet: async () => wallet }, executionId);
+    await linkProtectionLeftUnlinked({ getCachedWallet: () => Promise.resolve(wallet) }, executionId);
     const [execution] = await db.select().from(tradeExecutions).where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'open'))).limit(1);
     const currentPosition = await readUnchangedPosition(position);
     if (!execution || !currentPosition) {
@@ -210,7 +210,7 @@ export const takeIntendedEntry = async ({ wallet, client, position }: { wallet: 
   const { symbol } = position;
   const held = {
     wallet, walletId: wallet.id, client, symbol, side: sideOfPosition(position),
-    positionAmt: parseFloat(String(position.positionAmt)), positionSide: String(position.positionSide),
+    positionAmt: parseFloat(position.positionAmt), positionSide: position.positionSide,
   };
   const intent = await findIntentOfPosition(held);
   if (intent.state !== 'FOUND') return intent.state === 'NOT_READ';
@@ -218,10 +218,10 @@ export const takeIntendedEntry = async ({ wallet, client, position }: { wallet: 
   const opened = await openIntendedEntry({
     clientOrderId: intent.clientOrderId,
     entryOrderId: intent.entryOrderId,
-    entryPrice: parseFloat(String(position.entryPrice)),
+    entryPrice: parseFloat(position.entryPrice),
     quantity: Math.abs(held.positionAmt),
-    leverage: Number(position.leverage) || 1,
-    liquidationPrice: position.liquidationPrice?.toString(),
+    leverage: position.leverage || 1,
+    liquidationPrice: position.liquidationPrice,
   });
   if (!opened) return true;
 

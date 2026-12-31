@@ -25,7 +25,6 @@ vi.mock('binance', () => {
 
 import { BinanceDepthStreamService } from '../../services/binance/binance-depth-stream';
 
-// Minimal REST client stub for the snapshot path (not exercised here).
 const fakeRest = { getOrderBook: vi.fn().mockResolvedValue({ lastUpdateId: 1, bids: [], asks: [] }) };
 
 const client = (s: BinanceDepthStreamService) =>
@@ -57,7 +56,6 @@ describe('BinanceDepthStreamService', () => {
     const observer = vi.fn();
     service.onDepthUpdate(observer);
     client(service).emitMessage({ e: 'depthUpdate', s: 'BTCUSDT', U: 1, u: 5, b: [['100', '1']], a: [['101', '1']] });
-    // No snapshot → the diff can't be applied yet → no emit.
     expect(observer).not.toHaveBeenCalled();
   });
 

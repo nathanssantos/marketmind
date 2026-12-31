@@ -29,14 +29,14 @@ export const readProtectionOrdersInPlace = async (position: {
     if (!filters) return NOTHING_IN_PLACE;
 
     const openOrders = await getFuturesClient(wallet).getOpenAlgoOrders(symbol);
-    const quantityAsSent = parseFloat(formatQuantityForBinance(quantity, filters.stepSize?.toString()));
+    const quantityAsSent = parseFloat(formatQuantityForBinance(quantity, filters.stepSize.toString()));
 
     return ({ algoId, orderId }, wantedPrice) => {
       if (!algoId || orderId) return null;
       const order = openOrders.find((openOrder) => openOrder.algoId === algoId);
       if (!order?.triggerPrice) return null;
 
-      const priceAsSent = parseFloat(formatPriceForBinance(parseFloat(wantedPrice), filters.tickSize?.toString()));
+      const priceAsSent = parseFloat(formatPriceForBinance(parseFloat(wantedPrice), filters.tickSize.toString()));
       const isAsWanted = parseFloat(order.quantity) === quantityAsSent && parseFloat(order.triggerPrice) === priceAsSent;
       return isAsWanted ? { algoId, isAlgoOrder: true, triggerPrice: order.triggerPrice } : null;
     };

@@ -548,7 +548,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       const results = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(parseFloat(results[0]!.price)).toBe(52000);
     });
   });
@@ -666,7 +666,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('safe');
       expect(mockEmitRiskAlert).not.toHaveBeenCalled();
     });
@@ -689,7 +689,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('warning');
       expect(mockEmitLiquidationWarning).toHaveBeenCalled();
       expect(mockEmitRiskAlert).toHaveBeenCalled();
@@ -713,7 +713,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('danger');
     });
 
@@ -735,7 +735,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('critical');
     });
 
@@ -757,7 +757,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('critical');
     });
 
@@ -777,7 +777,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should skip execution with zero liquidation price', async () => {
@@ -796,7 +796,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should skip symbol when getMarkPrice returns null', async () => {
@@ -815,7 +815,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should handle API error and continue with other symbols', async () => {
@@ -834,7 +834,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
 
       const { logger } = await import('../../logging/logger');
       expect(logger.error).toHaveBeenCalled();
@@ -893,9 +893,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
         })
       );
 
-      // The close trio (order:update + position:closed) is now fired
-      // by closeExecutionAndBroadcast, not by an inline emitPositionUpdate.
-      // Assert the DB row reached the closed state with the expected fields.
       const [closed] = await db
         .select()
         .from(schema.tradeExecutions)

@@ -1,5 +1,5 @@
-import { SecType, OrderAction, OrderType, TimeInForce } from '@stoqey/ib';
-import type { Contract, Order } from '@stoqey/ib';
+import { OrderAction, OrderType, TimeInForce } from '@stoqey/ib';
+import type { Contract, Order, OrderState } from '@stoqey/ib';
 import { firstValueFrom, take } from 'rxjs';
 import type {
   CancelOrderResult,
@@ -19,7 +19,34 @@ import {
   IB_PORTS,
 } from './constants';
 import { estimateCommissionRate, type IBAccountType } from './fee-calculator';
+import { createStockContract } from './stock-contract';
 import type { IBAccountSummary } from './types';
+
+const BASIS_POINTS = 10_000;
+
+interface OpenOrderAsSent {
+  orderId: number;
+  contract: Contract;
+  order: Partial<Order>;
+  orderState?: Partial<OrderState>;
+}
+
+const toOpenOrderResult = ({ orderId, contract, order, orderState }: OpenOrderAsSent): SpotOrderResult => ({
+  orderId: String(orderId),
+  symbol: contract.symbol ?? '',
+  side: order.action === OrderAction.BUY ? 'BUY' : 'SELL',
+  type: order.orderType ?? 'LIMIT',
+  status: orderState?.status ?? 'UNKNOWN',
+  price: order.lmtPrice?.toString(),
+  origQty: order.totalQuantity?.toString(),
+  executedQty: '0',
+  timeInForce: order.tif,
+  time: Date.now(),
+  updateTime: Date.now(),
+});
+
+const amountIn = ({ value }: { value?: string }): number | undefined =>
+  value === undefined ? undefined : parseFloat(value) || 0;
 
 export class IBStockClient implements IExchangeSpotClient {
   readonly exchangeId: ExchangeId = 'INTERACTIVE_BROKERS';
@@ -37,15 +64,6 @@ export class IBStockClient implements IExchangeSpotClient {
     if (!this.connectionManager.isConnected) {
       await this.connectionManager.connect();
     }
-  }
-
-  private createStockContract(symbol: string): Contract {
-    return {
-      symbol: symbol.toUpperCase(),
-      secType: SecType.STK,
-      exchange: 'SMART',
-      currency: 'USD',
-    };
   }
 
   private mapOrderTypeToIB(type: SpotOrderParams['type']): OrderType {
@@ -74,7 +92,7 @@ export class IBStockClient implements IExchangeSpotClient {
   async submitOrder(params: SpotOrderParams): Promise<SpotOrderResult> {
     await this.ensureConnected();
 
-    const contract: Contract = this.createStockContract(params.symbol);
+    const contract: Contract = createStockContract(params.symbol);
     const order: Order = {
       action: params.side === 'BUY' ? OrderAction.BUY : OrderAction.SELL,
       orderType: this.mapOrderTypeToIB(params.type),
@@ -129,19 +147,7 @@ export class IBStockClient implements IExchangeSpotClient {
       ? openOrders.filter((o) => o.contract.symbol === symbol.toUpperCase())
       : openOrders;
 
-    return filtered.map((o) => ({
-      orderId: String(o.orderId),
-      symbol: o.contract.symbol ?? '',
-      side: (o.order.action === OrderAction.BUY ? 'BUY' : 'SELL'),
-      type: o.order.orderType ?? 'LIMIT',
-      status: o.orderState?.status ?? 'UNKNOWN',
-      price: o.order.lmtPrice?.toString(),
-      origQty: o.order.totalQuantity?.toString(),
-      executedQty: '0',
-      timeInForce: o.order.tif,
-      time: Date.now(),
-      updateTime: Date.now(),
-    }));
+    return filtered.map(toOpenOrderResult);
   }
 
   async getAllOrders(symbol: string, _limit = 100): Promise<SpotOrderResult[]> {
@@ -152,7 +158,7 @@ export class IBStockClient implements IExchangeSpotClient {
   async submitOcoOrder(params: OcoOrderParams): Promise<OcoOrderResult> {
     await this.ensureConnected();
 
-    const contract: Contract = this.createStockContract(params.symbol);
+    const contract: Contract = createStockContract(params.symbol);
     const ocaGroup = `OCA_${Date.now()}`;
 
     const limitOrder: Order = {
@@ -201,8 +207,8 @@ export class IBStockClient implements IExchangeSpotClient {
     const baseRate = estimateCommissionRate(0, this.accountType);
 
     return {
-      makerCommission: baseRate * 10000,
-      takerCommission: baseRate * 10000,
+      makerCommission: baseRate * BASIS_POINTS,
+      takerCommission: baseRate * BASIS_POINTS,
       canTrade: summary.availableFunds > 0 && summary.cushion > 0,
       balances: [
         { asset: 'USD', free: summary.availableFunds.toString(), locked: '0' },
@@ -222,9 +228,8 @@ export class IBStockClient implements IExchangeSpotClient {
     for (const [_accountId, accountTagValues] of summaryUpdate.all) {
       for (const [tag, currencyValues] of accountTagValues) {
         for (const [_currency, summaryValue] of currencyValues) {
-          if (summaryValue.value !== undefined) {
-            values[tag] = parseFloat(summaryValue.value) || 0;
-          }
+          const amount = amountIn(summaryValue);
+          if (amount !== undefined) values[tag] = amount;
         }
       }
     }
@@ -249,16 +254,10 @@ export class IBStockClient implements IExchangeSpotClient {
     };
   }
 
-  async getTradeFees(_symbol?: string): Promise<SpotTradeFees[]> {
+  getTradeFees(_symbol?: string): Promise<SpotTradeFees[]> {
     const rate = estimateCommissionRate(0, this.accountType);
 
-    return [
-      {
-        symbol: 'DEFAULT',
-        makerCommission: rate,
-        takerCommission: rate,
-      },
-    ];
+    return Promise.resolve([{ symbol: 'DEFAULT', makerCommission: rate, takerCommission: rate }]);
   }
 
   async disconnect(): Promise<void> {

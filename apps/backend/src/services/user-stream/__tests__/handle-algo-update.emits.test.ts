@@ -104,8 +104,6 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       takeProfitOrderId: null,
     };
 
-    // select #1: pendingEntryExecution → empty (not a pyramid path)
-    // select #2: open executions for symbol → [openExec]
     let callNum = 0;
     mockDbSelect.mockImplementation(() => {
       callNum++;

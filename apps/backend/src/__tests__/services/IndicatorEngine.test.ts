@@ -2138,32 +2138,10 @@ describe('IndicatorEngine', () => {
       expect(result['fp']!.type).toBe('floorPivots');
     });
 
-    it('should handle floorPivots with woodie pivot type', async () => {
+    it.each(['woodie', 'demark', 'camarilla'])('should handle floorPivots with %s pivot type', async (pivotType) => {
       const klines = generateKlines(30);
       const indicators: Record<string, IndicatorDefinition> = {
-        fp: { type: 'floorPivots', params: { pivotType: 'woodie' } },
-      };
-
-      const result = await engine.computeIndicators(klines, indicators, {});
-
-      expect(result['fp']!.type).toBe('floorPivots');
-    });
-
-    it('should handle floorPivots with demark pivot type', async () => {
-      const klines = generateKlines(30);
-      const indicators: Record<string, IndicatorDefinition> = {
-        fp: { type: 'floorPivots', params: { pivotType: 'demark' } },
-      };
-
-      const result = await engine.computeIndicators(klines, indicators, {});
-
-      expect(result['fp']!.type).toBe('floorPivots');
-    });
-
-    it('should handle floorPivots with camarilla pivot type', async () => {
-      const klines = generateKlines(30);
-      const indicators: Record<string, IndicatorDefinition> = {
-        fp: { type: 'floorPivots', params: { pivotType: 'camarilla' } },
+        fp: { type: 'floorPivots', params: { pivotType } },
       };
 
       const result = await engine.computeIndicators(klines, indicators, {});

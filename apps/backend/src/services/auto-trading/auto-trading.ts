@@ -7,6 +7,7 @@ import { db } from '../../db';
 import type { AutoTradingConfig, SetupDetection, Wallet } from '../../db/schema';
 import { klines, tradeExecutions } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
+import { isPositive } from '../../utils/is-positive';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import {
   calculateVolatilityAdjustment as calculateVolatilityAdjustmentCore,
@@ -22,7 +23,14 @@ import {
   setFuturesPositionMode as setFuturesPositionModeImpl,
   type AcceptedBinanceOrder,
 } from '../binance/binance-order-executor';
-import { createStopLossOrder as createSLOrder, createTakeProfitOrder as createTPOrder } from '../protection/protection-orders';
+import { createStopLossOrder as createSLOrder, createTakeProfitOrder as createTPOrder, type CreatedProtectionOrder } from '../protection/protection-orders';
+
+const STOP_WHEN_THE_SETUP_HAS_NONE = 0.98;
+const VOLATILITY_KLINES = 50;
+const MAX_KELLY_FRACTION = 0.1;
+const DEFAULT_REWARD_TO_RISK = 1.5;
+const FEE_SAFETY_FACTOR = 1.5;
+const LIMIT_BEYOND_STOP = { SELL: 0.99, BUY: 1.01 } as const;
 
 interface AlgoOrderResult {
   algoId: string;
@@ -59,6 +67,16 @@ export interface PositionSizeCalculation {
   riskAmount: number;
 }
 
+const toOrderResult = (created: CreatedProtectionOrder): OrderResult =>
+  created.algoId === undefined
+    ? { orderId: created.orderId, isAlgoOrder: false }
+    : { algoId: created.algoId, isAlgoOrder: true };
+
+const positiveOr = (value: string | null, fallback: number): number => {
+  const average = Number(value);
+  return isPositive(average) ? average : fallback;
+};
+
 export class AutoTradingService {
   async createOrderFromSetup(
     setup: SetupDetection,
@@ -66,7 +84,7 @@ export class AutoTradingService {
     walletBalance: number
   ): Promise<OrderParams> {
     const entryPrice = parseFloat(setup.entryPrice);
-    const stopLoss = setup.stopLoss ? parseFloat(setup.stopLoss) : entryPrice * 0.98;
+    const stopLoss = setup.stopLoss ? parseFloat(setup.stopLoss) : entryPrice * STOP_WHEN_THE_SETUP_HAS_NONE;
 
     const positionSize = await this.calculatePositionSize(
       config, walletBalance, entryPrice, stopLoss,
@@ -146,7 +164,7 @@ export class AutoTradingService {
         .from(klines)
         .where(and(eq(klines.symbol, symbol), eq(klines.interval, interval), eq(klines.marketType, marketType)))
         .orderBy(sql`${klines.openTime} DESC`)
-        .limit(50);
+        .limit(VOLATILITY_KLINES);
 
       if (recentKlines.length < VOLATILITY_DEFAULTS.ATR_PERIOD) return 1.0;
 
@@ -218,7 +236,7 @@ export class AutoTradingService {
 
     const kelly = (winRate * avgRR - (1 - winRate)) / avgRR;
     const fractionalKelly = Math.max(0, kelly * FRACTIONAL_KELLY);
-    return Math.min(fractionalKelly, 0.1);
+    return Math.min(fractionalKelly, MAX_KELLY_FRACTION);
   }
 
   private async getStrategyStatistics(
@@ -228,10 +246,10 @@ export class AutoTradingService {
     try {
       const results = await db
         .select({
-          totalTrades: sql<number>`COUNT(*)`,
-          wins: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN 1 ELSE 0 END)`,
-          avgWin: sql<number>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
-          avgLoss: sql<number>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+          totalTrades: sql<string>`COUNT(*)`,
+          wins: sql<string | null>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN 1 ELSE 0 END)`,
+          avgWin: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+          avgLoss: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
         })
         .from(tradeExecutions)
         .where(
@@ -243,14 +261,12 @@ export class AutoTradingService {
         );
 
       const row = results[0];
-      if (!row?.totalTrades || row.totalTrades === 0) return null;
+      const totalTrades = Number(row?.totalTrades ?? 0);
+      if (!row || totalTrades === 0) return null;
 
-      const totalTrades = Number(row.totalTrades);
-      const wins = Number(row.wins || 0);
+      const wins = Number(row.wins ?? 0);
       const winRate = wins / totalTrades;
-      const avgWin = Number(row.avgWin || 1.5);
-      const avgLoss = Number(row.avgLoss || 1.0);
-      const avgRR = avgLoss > 0 ? avgWin / avgLoss : 1.5;
+      const avgRR = positiveOr(row.avgWin, DEFAULT_REWARD_TO_RISK) / positiveOr(row.avgLoss, 1);
 
       return { winRate, avgRR, totalTrades };
     } catch (error) {
@@ -324,7 +340,7 @@ export class AutoTradingService {
     const actualRR = reward / risk;
     const minRR = totalFees / (1 - totalFees);
 
-    return { isViable: actualRR > minRR * 1.5, minRR, actualRR };
+    return { isViable: actualRR > minRR * FEE_SAFETY_FACTOR, minRR, actualRR };
   }
 
   async createStopLossOrder(
@@ -337,7 +353,7 @@ export class AutoTradingService {
   ): Promise<OrderResult> {
     if (marketType === 'FUTURES') {
       const result = await createSLOrder({ wallet, symbol, side, quantity, triggerPrice: stopLoss, marketType });
-      return { algoId: result.algoId!, isAlgoOrder: true };
+      return toOrderResult(result);
     }
 
     const orderSide = side === 'LONG' ? 'SELL' : 'BUY';
@@ -347,7 +363,7 @@ export class AutoTradingService {
       type: 'STOP_LOSS_LIMIT',
       quantity,
       stopPrice: stopLoss,
-      price: stopLoss * (orderSide === 'SELL' ? 0.99 : 1.01),
+      price: stopLoss * LIMIT_BEYOND_STOP[orderSide],
       timeInForce: 'GTC',
     };
 
@@ -365,7 +381,7 @@ export class AutoTradingService {
   ): Promise<OrderResult> {
     if (marketType === 'FUTURES') {
       const result = await createTPOrder({ wallet, symbol, side, quantity, triggerPrice: takeProfit, marketType });
-      return { algoId: result.algoId!, isAlgoOrder: true };
+      return toOrderResult(result);
     }
 
     const orderSide = side === 'LONG' ? 'SELL' : 'BUY';

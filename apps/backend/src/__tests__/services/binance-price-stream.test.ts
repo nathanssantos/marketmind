@@ -353,15 +353,6 @@ describe('BinancePriceStreamService', () => {
       expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
-    // Regression for 2026-05-14 reconnect loop. With no open execs in DB
-    // but the chart subscribed to BTCUSDT via the prices room, resubscribeAll
-    // was routing every symbol to 'spot' (wsKey `main`) instead of 'usdm'
-    // (wsKey `usdmMarket`) — chart never recovered futures prices, Binance
-    // closed the misrouted spot connection, immediate reconnect loop every
-    // ~7s. Fix: resubscribeAll consults getActiveRooms(ROOM_PREFIXES.prices)
-    // the same way reconcileSubscriptions does, treating chart-driven
-    // subscriptions as FUTURES (the only wsKey wired to the renderer's
-    // price-update events).
     it('routes chart-room subscriptions to usdm on reconnect (no DB execs)', async () => {
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
@@ -419,11 +410,6 @@ describe('BinancePriceStreamService', () => {
       expect(service.getSubscribedSymbols()).not.toContain('ethusdt');
     });
 
-    // Regression for POLITIFI custom-symbol live updates. Boot order is
-    // CustomSymbolService.start() → fastify.listen → priceStream.start(),
-    // so the inline subscribeSymbol calls inside subscribeToComponentStreams
-    // silently no-op against a null WS client. Reconcile must pull
-    // components from CustomSymbolService and add them to the right market.
     it('subscribes to custom-symbol components during reconcile', async () => {
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({

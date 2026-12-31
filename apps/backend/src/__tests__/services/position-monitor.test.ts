@@ -184,7 +184,7 @@ describe('PositionMonitorService', () => {
 
     it('should warn when already running', () => {
       service.start();
-      service.start();
+      expect(() => service.start()).not.toThrow();
     });
   });
 
@@ -446,7 +446,7 @@ describe('PositionMonitorService', () => {
         .from(schema.tradeExecutions)
         .where(eq(schema.tradeExecutions.id, execution!.id));
 
-      expect(executions.length).toBe(1);
+      expect(executions).toHaveLength(1);
     });
   });
 
@@ -512,7 +512,7 @@ describe('PositionMonitorService', () => {
       await service.checkAllPositions();
 
       const executions = await db.select().from(schema.tradeExecutions);
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
   });
 

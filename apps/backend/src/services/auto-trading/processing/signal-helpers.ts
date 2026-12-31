@@ -1,12 +1,13 @@
 import type { Interval, Kline, PositionSide, TimeInterval, TradingSetup } from '@marketmind/types';
 import { alignToIntervalStart } from '@marketmind/types';
-import { TIME_MS, UNIT_MS } from '../../../constants';
 import { db } from '../../../db';
 import { signalSuggestions } from '../../../db/schema';
-import type { WatcherLogBuffer, SetupLogEntry, WatcherResult } from '../watcher-batch-logger';
+import type { WatcherLogBuffer, WatcherResult } from '../watcher-batch-logger';
 import { autoTradingLogBuffer } from '../auto-trading-log-buffer';
 import { getWebSocketService } from '../../websocket';
 import { generateEntityId } from '../../../utils/id';
+import { toStoredPrice } from '../../../utils/stored-decimals';
+import { getIntervalMs } from '../interval-ms';
 import type { AutoTradingConfig } from '../../../db/schema';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { minRewardToRiskOf } from '../validation/entry-levels';
@@ -16,17 +17,6 @@ import { detectSetups } from '../../indicator-engine';
 import { fetchKlinesFromDbWithBackfill } from '../../backtesting/kline-fetcher';
 import { BACKTEST_ENGINE } from '../../../constants';
 
-/**
- * Process-local HTF kline cache for the live watcher loop. Keyed by
- * `${symbol}_${tf}`. Each entry stores the klines + the last-fetched
- * timestamp; we refresh when the entry's age exceeds the HTF interval
- * (so each HTF bar gets at most one DB hit per LTF tick window).
- *
- * Without this cache the watcher would re-fetch HTF history on EVERY
- * LTF bar close — for a 15m watcher with a 4h HTF, that's 16 fetches
- * for the same 4h candle, each pulling ~200 bars of warmup. Cache
- * brings it to 1 fetch per 4h.
- */
 interface HtfCacheEntry {
   klines: Kline[];
   fetchedAt: number;
@@ -36,21 +26,8 @@ const htfCache = new Map<string, HtfCacheEntry>();
 
 const cacheTfKey = (symbol: string, tf: string): string => `${symbol}_${tf}`;
 
-const tfToIntervalMs = (tf: string): number => {
-  const match = /^(\d+)([mhdw])$/.exec(tf);
-  if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
-  const unitMs = UNIT_MS[match[2]];
-  if (!unitMs) return 4 * TIME_MS.HOUR;
-  return parseInt(match[1]) * unitMs;
-};
+const requiredTimeframesOf = ({ requiresTimeframes }: Partial<PineStrategy['metadata']>): string[] => requiresTimeframes ?? [];
 
-/**
- * Fetch HTF klines (with EMA200 warmup) for every timeframe declared
- * via `@requires-tf` across the given strategies. Returns a map keyed
- * by TF label, suitable to pass as `detectSetups({ secondaryKlines })`.
- * Cache-aware: skips the DB roundtrip when the cached entry is fresher
- * than one HTF bar.
- */
 const fetchSecondaryKlinesForStrategies = async (
   symbol: string,
   marketType: 'SPOT' | 'FUTURES',
@@ -58,7 +35,7 @@ const fetchSecondaryKlinesForStrategies = async (
 ): Promise<Record<string, Kline[]>> => {
   const requiredTfs = new Set<string>();
   for (const s of strategies) {
-    for (const tf of s.metadata.requiresTimeframes ?? []) requiredTfs.add(tf);
+    for (const tf of requiredTimeframesOf(s.metadata)) requiredTfs.add(tf);
   }
   if (requiredTfs.size === 0) return {};
 
@@ -67,7 +44,7 @@ const fetchSecondaryKlinesForStrategies = async (
 
   for (const tf of requiredTfs) {
     const cacheKey = cacheTfKey(symbol, tf);
-    const htfIntervalMs = tfToIntervalMs(tf);
+    const htfIntervalMs = getIntervalMs(tf);
     const cached = htfCache.get(cacheKey);
 
     if (cached && now < alignToIntervalStart(cached.fetchedAt, tf as TimeInterval) + htfIntervalMs) {
@@ -75,8 +52,6 @@ const fetchSecondaryKlinesForStrategies = async (
       continue;
     }
 
-    // EMA200 warmup so HTF indicators have history. The DB query
-    // includes the live window automatically via end=now.
     const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * htfIntervalMs;
     const startTime = new Date(now - warmupMs);
     const endTime = new Date(now);
@@ -95,20 +70,64 @@ const fetchSecondaryKlinesForStrategies = async (
   return out;
 };
 
-/**
- * Test/CLI helper. Strips the live HTF cache so a backtest harness or
- * vitest suite can run against fresh fetches without process-restart.
- */
 export const __resetHtfCacheForTests = (): void => {
   htfCache.clear();
 };
 
-export const getIntervalMs = (interval: string): number => {
-  const match = /^(\d+)([mhdw])$/.exec(interval);
-  if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
-  const unitMs = UNIT_MS[match[2]];
-  if (!unitMs) return 4 * TIME_MS.HOUR;
-  return parseInt(match[1]) * unitMs;
+const MIN_CONFIDENCE = 50;
+const DETAILS_SHOWN_APART: ReadonlySet<string> = new Set(['direction', 'entryPrice']);
+
+type DetectionResult = Awaited<ReturnType<typeof detectSetups>>[number];
+
+interface DetectionRejection {
+  strategyName: string;
+  confidence: number;
+  rejection: NonNullable<DetectionResult['rejection']>;
+  lastKline: Kline | undefined;
+  logBuffer: WatcherLogBuffer;
+}
+
+const logDetectionRejection = ({ strategyName, confidence, rejection: { reason, details }, lastKline, logBuffer }: DetectionRejection): void => {
+  const direction = details?.['direction'] as string | undefined;
+  const entryPrice = details?.['entryPrice'] as number | undefined;
+
+  if (direction && direction !== '-') {
+    logBuffer.startSetupValidation({
+      type: strategyName,
+      direction: direction as PositionSide,
+      entryPrice: entryPrice ?? (lastKline ? parseFloat(lastKline.close) : 0),
+      confidence,
+    });
+
+    const detailValues = Object.entries(details ?? {})
+      .filter(([name]) => !DETAILS_SHOWN_APART.has(name))
+      .map(([name, value]) => `${name}=${value}`)
+      .join(', ');
+
+    logBuffer.addValidationCheck({
+      name: reason.split(':')[0]?.trim() ?? reason,
+      passed: false,
+      reason: detailValues || reason,
+    });
+
+    logBuffer.completeSetupValidation('blocked', reason);
+  }
+
+  logBuffer.addRejection({ setupType: strategyName, direction: direction ?? '-', reason, details });
+};
+
+const logDetectedSetup = (setup: TradingSetup, confidence: number, logBuffer: WatcherLogBuffer): void => {
+  const { type, direction, entryPrice, stopLoss, takeProfit, riskRewardRatio } = setup;
+  logBuffer.addSetup({
+    type,
+    direction,
+    confidence,
+    entryPrice: toStoredPrice(entryPrice),
+    stopLoss: stopLoss === undefined ? '-' : toStoredPrice(stopLoss),
+    takeProfit: takeProfit === undefined ? '-' : toStoredPrice(takeProfit),
+    riskReward: riskRewardRatio.toFixed(2),
+  });
+  logBuffer.log('>', 'Setup detected', { type, direction, confidence });
 };
 
 export const runSetupDetection = async (
@@ -122,16 +141,9 @@ export const runSetupDetection = async (
 ): Promise<TradingSetup[]> => {
   const currentIndex = closedKlines.length - 1;
 
-  // Multi-TF wiring: if any of the filtered strategies declares
-  // `@requires-tf 4h, 1d` etc., pre-load those HTF klines from the
-  // DB (with EMA200 warmup) before invoking detectSetups. Without
-  // this, the strategy's `request.security(...)` call throws "no
-  // klines registered" at run time. Cached across watcher ticks so
-  // we don't refetch on every 15m close.
-  const marketType: 'SPOT' | 'FUTURES' = watcher.marketType ?? 'FUTURES';
   const secondaryKlines = await fetchSecondaryKlinesForStrategies(
     watcher.symbol,
-    marketType,
+    watcher.marketType,
     filteredStrategies,
   );
 
@@ -140,14 +152,14 @@ export const runSetupDetection = async (
     strategies: filteredStrategies,
     currentIndex,
     config: {
-      minConfidence: 50,
+      minConfidence: MIN_CONFIDENCE,
       minRiskReward: Math.min(minRewardToRiskOf(effectiveConfig, 'LONG'), minRewardToRiskOf(effectiveConfig, 'SHORT')),
       silent: true,
       interval: watcher.interval as TimeInterval,
       directionMode: directionMode !== 'auto' ? directionMode as 'long_only' | 'short_only' : undefined,
       maxFibonacciEntryProgressPercentLong: effectiveConfig?.maxFibonacciEntryProgressPercentLong ? parseFloat(effectiveConfig.maxFibonacciEntryProgressPercentLong) : undefined,
       maxFibonacciEntryProgressPercentShort: effectiveConfig?.maxFibonacciEntryProgressPercentShort ? parseFloat(effectiveConfig.maxFibonacciEntryProgressPercentShort) : undefined,
-      fibonacciSwingRange: (effectiveConfig?.fibonacciSwingRange) ?? undefined,
+      fibonacciSwingRange: effectiveConfig?.fibonacciSwingRange,
     },
     ...(Object.keys(secondaryKlines).length > 0 ? { secondaryKlines } : {}),
     ...(evaluateLastCandle ? { evaluateLastCandle } : {}),
@@ -156,76 +168,19 @@ export const runSetupDetection = async (
   const detectedSetups: TradingSetup[] = [];
 
   for (const result of detectionResults) {
-    const strategy = filteredStrategies.find(s => s.metadata.id === result.strategyId);
-    const strategyName = strategy?.metadata.name ?? result.strategyId;
+    const strategyName = filteredStrategies.find((s) => s.metadata.id === result.strategyId)?.metadata.name ?? result.strategyId;
+    if (result.rejection) logDetectionRejection({ strategyName, confidence: result.confidence, rejection: result.rejection, lastKline: closedKlines.at(-1), logBuffer });
 
-    if (result.rejection) {
-      const rejectionDirection = result.rejection.details?.['direction'] as string | undefined;
-      const entryPrice = result.rejection.details?.['entryPrice'] as number | undefined;
-
-      if (rejectionDirection && rejectionDirection !== '-') {
-        const lastKline = closedKlines[closedKlines.length - 1];
-        const currentPrice = lastKline ? parseFloat(lastKline.close) : 0;
-
-        logBuffer.startSetupValidation({
-          type: strategyName,
-          direction: rejectionDirection as PositionSide,
-          entryPrice: entryPrice ?? currentPrice,
-          confidence: result.confidence ?? 0,
-        });
-
-        const reasonKey = result.rejection.reason.split(':')[0]?.trim() ?? result.rejection.reason;
-        const detailValues = result.rejection.details
-          ? Object.entries(result.rejection.details)
-              .filter(([k]) => k !== 'direction' && k !== 'entryPrice')
-              .map(([k, v]) => `${k}=${v}`)
-              .join(', ')
-          : '';
-
-        logBuffer.addValidationCheck({
-          name: reasonKey,
-          passed: false,
-          reason: detailValues || result.rejection.reason,
-        });
-
-        logBuffer.completeSetupValidation('blocked', result.rejection.reason);
-      }
-
-      logBuffer.addRejection({
-        setupType: strategyName,
-        direction: rejectionDirection ?? '-',
-        reason: result.rejection.reason,
-        details: result.rejection.details,
-      });
-    }
-
-    if (result.setup && result.confidence >= 50) {
-      const setupWithTriggerData = {
-        ...result.setup,
-        triggerKlineIndex: result.triggerKlineIndex,
-      };
-      detectedSetups.push(setupWithTriggerData);
-
-      const setupEntry: SetupLogEntry = {
-        type: result.setup.type,
-        direction: result.setup.direction,
-        confidence: result.confidence,
-        entryPrice: result.setup.entryPrice?.toFixed(6) ?? '-',
-        stopLoss: result.setup.stopLoss?.toFixed(6) ?? '-',
-        takeProfit: result.setup.takeProfit?.toFixed(6) ?? '-',
-        riskReward: result.setup.riskRewardRatio?.toFixed(2) ?? '-',
-      };
-      logBuffer.addSetup(setupEntry);
-      logBuffer.log('>', 'Setup detected', {
-        type: result.setup.type,
-        direction: result.setup.direction,
-        confidence: result.confidence,
-      });
+    if (result.setup && result.confidence >= MIN_CONFIDENCE) {
+      detectedSetups.push({ ...result.setup, triggerKlineIndex: result.triggerKlineIndex });
+      logDetectedSetup(result.setup, result.confidence, logBuffer);
     }
   }
 
   return detectedSetups;
 };
+
+const textOrNull = (value: number | null | undefined): string | null => (value == null ? null : String(value));
 
 export const handleSemiAssistedSetups = async (
   detectedSetups: TradingSetup[],
@@ -256,23 +211,25 @@ export const handleSemiAssistedSetups = async (
       continue;
     }
 
-    const suggestionId = generateEntityId();
-
-    await db.insert(signalSuggestions).values({
-      id: suggestionId,
-      userId,
+    const suggestion = {
+      id: generateEntityId(),
       walletId: watcher.walletId,
-      watcherId,
       symbol: watcher.symbol,
       interval: watcher.interval,
       side: setup.direction,
       setupType: setup.type,
+      entryPrice: textOrNull(setup.entryPrice) ?? '0',
+      stopLoss: textOrNull(setup.stopLoss),
+      takeProfit: textOrNull(setup.takeProfit),
+      riskRewardRatio: textOrNull(setup.riskRewardRatio),
+      confidence: setup.confidence,
+    };
+
+    await db.insert(signalSuggestions).values({
+      ...suggestion,
+      userId,
+      watcherId,
       strategyId: setup.type,
-      entryPrice: String(setup.entryPrice ?? 0),
-      stopLoss: setup.stopLoss !== null && setup.stopLoss !== undefined ? String(setup.stopLoss) : null,
-      takeProfit: setup.takeProfit !== null && setup.takeProfit !== undefined ? String(setup.takeProfit) : null,
-      riskRewardRatio: setup.riskRewardRatio !== null && setup.riskRewardRatio !== undefined ? String(setup.riskRewardRatio) : null,
-      confidence: setup.confidence ?? null,
       fibonacciProjection: setup.fibonacciProjection ? JSON.stringify(setup.fibonacciProjection) : null,
       triggerKlineOpenTime: lastCandle.openTime,
       status: 'pending',
@@ -286,22 +243,7 @@ export const handleSemiAssistedSetups = async (
       entryPrice: setup.entryPrice,
     });
 
-    if (wsService) {
-      wsService.emitSignalSuggestion(userId, {
-        id: suggestionId,
-        walletId: watcher.walletId,
-        symbol: watcher.symbol,
-        interval: watcher.interval,
-        side: setup.direction,
-        setupType: setup.type,
-        entryPrice: String(setup.entryPrice ?? 0),
-        stopLoss: setup.stopLoss !== null && setup.stopLoss !== undefined ? String(setup.stopLoss) : null,
-        takeProfit: setup.takeProfit !== null && setup.takeProfit !== undefined ? String(setup.takeProfit) : null,
-        riskRewardRatio: setup.riskRewardRatio !== null && setup.riskRewardRatio !== undefined ? String(setup.riskRewardRatio) : null,
-        confidence: setup.confidence ?? null,
-        expiresAt: expiresAt.toISOString(),
-      });
-    }
+    wsService?.emitSignalSuggestion(userId, { ...suggestion, expiresAt: expiresAt.toISOString() });
   }
 };
 

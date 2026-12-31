@@ -7,30 +7,11 @@ import { klines as klinesTable } from '../../db/schema';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatcherBacktestEngine';
 
-/**
- * Integration test: BacktestEngine ↔ MultiWatcherBacktestEngine parity.
- *
- * This is the CI counterpart of `scripts/backtest/validate-pipeline.ts`.
- * That script is the manual smoke (runs against real BTC klines pre-
- * loaded into your dev DB); this test seeds a small synthetic kline
- * set + a one-off Pine strategy into a containerized DB so every
- * commit re-proves the invariant: for the same config the two engines
- * produce identical trade counts + win rates.
- *
- * Position-sizing P&L delta is documented in BACKTEST.md — out of scope
- * for this parity check.
- */
-
 const SYMBOL = 'TESTUSDT';
 const INTERVAL = '1h';
 const PINE_DIR = mkdtempSync(join(tmpdir(), 'pine-parity-'));
 const PINE_FILE = join(PINE_DIR, 'parity-test-strategy.pine');
 
-/**
- * Always-fire LONG strategy. Every 5th bar emits a setup at close,
- * stop = close × 0.99, target = close × 1.02. Deterministic =>
- * the parity test can assert exact trade counts.
- */
 const STRATEGY_SOURCE = `
 // @id parity-test-strategy
 // @name Parity Test
@@ -46,10 +27,6 @@ plot(tp, 'takeProfit', display=display.none)
 plot(conf, 'confidence', display=display.none)
 `;
 
-// `ABSOLUTE_MINIMUM_KLINES = 2000` — fewer than this triggers a Binance
-// backfill in `fetchKlinesFromDbWithBackfill`. Synthetic symbol 'TESTUSDT'
-// returns 400 from Binance, so we must always seed ≥ 2000 to keep the
-// test fully self-contained (no network).
 const seedSyntheticKlines = async (count = 2500): Promise<{ startDate: string; endDate: string }> => {
   const db = getTestDatabase();
   const intervalMs = 60 * 60 * 1000;
@@ -57,8 +34,6 @@ const seedSyntheticKlines = async (count = 2500): Promise<{ startDate: string; e
   const rows = Array.from({ length: count }, (_, i) => {
     const openTime = new Date(startMs + i * intervalMs);
     const closeTime = new Date(openTime.getTime() + intervalMs - 1);
-    // Random walk-ish: base price + sinusoid + linear drift. Stable
-    // enough that the strategy fires the same way every run.
     const base = 50000 + Math.sin(i * 0.05) * 1000 + i * 2;
     return {
       symbol: SYMBOL,
@@ -78,7 +53,6 @@ const seedSyntheticKlines = async (count = 2500): Promise<{ startDate: string; e
     };
   });
   await db.insert(klinesTable).values(rows);
-  // Leave 200 bars of warmup at the start; user period starts at bar 200.
   return {
     startDate: new Date(startMs + 200 * intervalMs).toISOString().slice(0, 10),
     endDate: new Date(startMs + (count - 1) * intervalMs).toISOString().slice(0, 10),
@@ -121,8 +95,6 @@ describe('Backtest engine parity (BacktestEngine ↔ MultiWatcherBacktestEngine)
       simulateFundingRates: false,
       simulateLiquidation: false,
       silent: true,
-      // Explicitly disable every filter to isolate the strategy + engine
-      // parity from filter-default drift between the two engines.
       useMomentumTimingFilter: false,
       useBtcCorrelationFilter: false,
       useVolumeFilter: false,
@@ -170,30 +142,13 @@ describe('Backtest engine parity (BacktestEngine ↔ MultiWatcherBacktestEngine)
     const cliShort = cliTrades.filter((t) => t.side === 'SHORT').length;
     const multiShort = multiTrades.filter((t) => t.side === 'SHORT').length;
 
-    // Parity invariant: same config + same data + same concurrency cap
-    // → near-identical trade outcomes.
-    //
-    // Tolerance ±1 trade accounts for edge-bar handling between the two
-    // engines: BacktestEngine starts at `calculateWarmupPeriod` (dynamic
-    // based on strategy params), MultiWatcher starts at fixed
-    // `EMA200_WARMUP_BARS=200`. On real data with our smoke configs the
-    // two converge exactly (validate-pipeline.ts: 182=182), but synthetic
-    // tight data can produce a single extra setup at the boundary.
     expect(Math.abs(cliResult.metrics.totalTrades - multiResult.metrics.totalTrades)).toBeLessThanOrEqual(1);
     expect(Math.abs(cliLong - multiLong)).toBeLessThanOrEqual(1);
     expect(Math.abs(cliShort - multiShort)).toBeLessThanOrEqual(1);
-    // Win rate must match within ~3% — small denominator (45 trades)
-    // amplifies one extra trade into ~2% win-rate swing.
     expect(Math.abs(cliResult.metrics.winRate - multiResult.metrics.winRate)).toBeLessThan(3);
 
-    // Sanity: the strategy MUST have fired enough to be a meaningful
-    // smoke. Synthetic data + every-5th-bar trigger should yield
-    // dozens of setups across ~450 testable bars.
     expect(cliResult.metrics.totalTrades).toBeGreaterThanOrEqual(10);
 
-    // Setup count: MultiWatcher exposes this via watcherStats.totalSetups;
-    // BacktestEngine doesn't separately expose it, but trade-count parity
-    // already implies setup-count parity at the same concurrency cap.
     const wstats = (multiResult as { watcherStats?: Array<{ totalSetups: number }> }).watcherStats;
     expect(wstats?.[0]?.totalSetups).toBeGreaterThanOrEqual(cliResult.metrics.totalTrades);
   }, 60_000);

@@ -353,14 +353,12 @@ const placeOrWarn = async (wallet: Wallet, trade: TradeExecution, levels: Protec
       return false;
     }
 
-    let isPriceKnown = true;
     const wasSold = await sellAtThePassedLevel(wallet, current, inForce).catch((saleError: unknown) => {
       logger.error({ executionId: trade.id, error: serializeError(saleError) }, '[SpotProtection] The sale at the passed level failed');
-      isPriceKnown = false;
-      return false;
+      return 'NOT_KNOWN' as const;
     });
-    if (wasSold) return false;
-    if (!isPriceKnown || staysForTheNextPass(error)) {
+    if (wasSold === true) return false;
+    if (wasSold === 'NOT_KNOWN' || staysForTheNextPass(error)) {
       announceProtectionNotPlacedYet(current, mainLegOf(levels), reason);
       return false;
     }
@@ -428,13 +426,31 @@ const isStillReceivingCoins = async (market: SpotMarket, { stopLoss, takeProfit 
   return (await listWorkingSpotOrders(market)).some(({ side, executedQty }) => side === 'BUY' && Number(executedQty) > 0);
 };
 
+const levelsInForce = ({ stopLossOrderId, takeProfitOrderId }: TradeExecution, rows: Order[]): ProtectionLevels => ({
+  stopLoss: rows.find(({ orderId }) => orderId === stopLossOrderId)?.price ?? null,
+  takeProfit: rows.find(({ orderId }) => orderId === takeProfitOrderId)?.price ?? null,
+});
+
+const giveUpProtectionThatRan = async (trade: TradeExecution): Promise<void> => {
+  const { id: executionId, walletId, symbol } = trade;
+  logger.info({ walletId, executionId, symbol }, '[SpotProtection] The stop or target ran and other sell orders hold the rest');
+  for (const field of FIELDS) {
+    const orderId = trade[ORDER_ID_COLUMN[field]];
+    if (trade[field] !== null && orderId !== null) notifyProtectionGoneOnce({ position: trade, field, orderId });
+  }
+  await updateOpenSpotTrade(executionId, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
+};
+
+const hasBoughtWhileClosing = async (market: SpotMarket): Promise<boolean> =>
+  (await cancelBuysLeftAfterTheClose(market)) > 0
+  && (await findOpenSpotTrade(db, { walletId: market.wallet.id, symbol: market.symbol })) !== undefined;
+
 export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promise<void> => {
   const { wallet, symbol } = market;
   await confirmSpotOrdersInTurn(market);
   const found = await findOpenSpotTrade(db, { walletId: wallet.id, symbol });
   if (!found) {
-    const hasBoughtMeanwhile = (await cancelBuysLeftAfterTheClose(market)) > 0 && (await findOpenSpotTrade(db, { walletId: wallet.id, symbol })) !== undefined;
-    if (hasBoughtMeanwhile) await keepSpotProtectionInStepInTurn(market);
+    if (await hasBoughtWhileClosing(market)) await keepSpotProtectionInStepInTurn(market);
     return;
   }
   const trade = await noticeOrdersRemovedElsewhere(market, found);
@@ -451,17 +467,9 @@ export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promis
     return;
   }
 
-  const inForce: ProtectionLevels = {
-    stopLoss: rows.find(({ orderId }) => orderId === trade.stopLossOrderId)?.price ?? null,
-    takeProfit: rows.find(({ orderId }) => orderId === trade.takeProfitOrderId)?.price ?? null,
-  };
+  const inForce = levelsInForce(trade, rows);
   if (Number(quantity) === 0 && rows.some(hasSold)) {
-    logger.info({ walletId: wallet.id, executionId: trade.id, symbol }, '[SpotProtection] The stop or target ran and other sell orders hold the rest');
-    for (const field of FIELDS) {
-      const orderId = trade[ORDER_ID_COLUMN[field]];
-      if (trade[field] !== null && orderId !== null) notifyProtectionGoneOnce({ position: trade, field, orderId });
-    }
-    await updateOpenSpotTrade(trade.id, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
+    await giveUpProtectionThatRan(trade);
     return;
   }
   if (Number(quantity) === 0 || (!hasLevels(inForce) && (await isStillReceivingCoins(market, trade, quantity, rules.minNotional)))) {
