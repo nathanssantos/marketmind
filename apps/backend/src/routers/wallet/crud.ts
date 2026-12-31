@@ -196,13 +196,7 @@ export const walletCrudRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const [existing] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!existing) throw notFound('Wallet');
+      const existing = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
 
       const updateData: Partial<typeof wallets.$inferInsert> = {
         updatedAt: new Date(),
@@ -242,13 +236,7 @@ export const walletCrudRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.string(), leaveExchangePositionsOpen: z.boolean().default(false) }))
     .mutation(async ({ input, ctx }) => {
-      const [existing] = await ctx.db
-        .select()
-        .from(wallets)
-        .where(and(eq(wallets.id, input.id), eq(wallets.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!existing) throw notFound('Wallet');
+      const existing = await walletQueries.getByIdAndUser(input.id, ctx.user.id);
 
       if (getWalletType(existing) === 'live' && (await hasActiveTradeOrRestingOrder(ctx.db, input.id))) {
         if (!(await doesExchangeRefuseKeyOf(existing))) throw preconditionFailed(LIVE_WALLET_STILL_TRADING);

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import type { Interval, MarketType } from '@marketmind/types';
@@ -29,6 +29,19 @@ export interface KlineRange {
 
 const GAP_TOLERANCE_IN_INTERVALS = 1.5;
 
+const findFirstOf = async (
+  { symbol, interval, marketType }: Pick<KlineQueryParams, 'symbol' | 'interval' | 'marketType'>,
+  order: SQL,
+): Promise<KlineRecord | null> => {
+  const [result] = await db
+    .select()
+    .from(klines)
+    .where(and(eq(klines.symbol, symbol), eq(klines.interval, interval), eq(klines.marketType, marketType)))
+    .orderBy(order)
+    .limit(1);
+  return result ?? null;
+};
+
 export const klineQueries = {
   async findMany(params: KlineQueryParams): Promise<KlineRecord[]> {
     const { symbol, interval, marketType, startTime, endTime, limit } = params;
@@ -53,46 +66,12 @@ export const klineQueries = {
     return query;
   },
 
-  async findLatest(
-    symbol: string,
-    interval: Interval,
-    marketType: MarketType
-  ): Promise<KlineRecord | null> {
-    const [result] = await db
-      .select()
-      .from(klines)
-      .where(
-        and(
-          eq(klines.symbol, symbol),
-          eq(klines.interval, interval),
-          eq(klines.marketType, marketType)
-        )
-      )
-      .orderBy(desc(klines.openTime))
-      .limit(1);
-
-    return result ?? null;
+  findLatest(symbol: string, interval: Interval, marketType: MarketType): Promise<KlineRecord | null> {
+    return findFirstOf({ symbol, interval, marketType }, desc(klines.openTime));
   },
 
-  async findEarliest(
-    symbol: string,
-    interval: Interval,
-    marketType: MarketType
-  ): Promise<KlineRecord | null> {
-    const [result] = await db
-      .select()
-      .from(klines)
-      .where(
-        and(
-          eq(klines.symbol, symbol),
-          eq(klines.interval, interval),
-          eq(klines.marketType, marketType)
-        )
-      )
-      .orderBy(asc(klines.openTime))
-      .limit(1);
-
-    return result ?? null;
+  findEarliest(symbol: string, interval: Interval, marketType: MarketType): Promise<KlineRecord | null> {
+    return findFirstOf({ symbol, interval, marketType }, asc(klines.openTime));
   },
 
   async count(

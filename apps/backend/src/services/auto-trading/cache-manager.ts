@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { AUTO_TRADING_CACHE } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, klines } from '../../db/schema';
+import { mapDbKlineToApi } from '../../utils/kline-mapper';
 import { EXTERNAL_KLINES_NEEDED } from '../filters/external-klines';
 import type { StoredSeries } from '../klines/stored-candle-repair';
 import { readFilledKlines } from './entry-filter-klines';
@@ -28,21 +29,7 @@ const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries
   });
 
   rows.reverse();
-  return rows.map((k) => ({
-    symbol: k.symbol,
-    interval: k.interval as Interval,
-    openTime: k.openTime.getTime(),
-    closeTime: k.closeTime.getTime(),
-    open: k.open,
-    high: k.high,
-    low: k.low,
-    close: k.close,
-    volume: k.volume,
-    quoteVolume: k.quoteVolume ?? '0',
-    trades: k.trades ?? 0,
-    takerBuyBaseVolume: k.takerBuyBaseVolume ?? '0',
-    takerBuyQuoteVolume: k.takerBuyQuoteVolume ?? '0',
-  }));
+  return rows.map((row) => ({ symbol: row.symbol, interval: row.interval as Interval, ...mapDbKlineToApi(row) }));
 };
 
 const nextCloseOf = (held: Kline[], interval: Interval): number => {

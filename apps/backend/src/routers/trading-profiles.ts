@@ -117,6 +117,9 @@ const importFromBacktestSchema = z.object({
   ...profileConfigFields,
 });
 
+const givenConfigFields = (input: Record<string, unknown>): Partial<NewTradingProfileRow> =>
+  Object.fromEntries(Object.keys(profileConfigFields).flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])));
+
 export const tradingProfilesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     await reconcileUserProfilesConfluence(ctx.user.id);
@@ -157,15 +160,7 @@ export const tradingProfilesRouter = router({
       confluenceConditions: stringifyConfluenceConditions(defaultConfluence),
     };
 
-    const configFieldKeys = Object.keys(profileConfigFields) as (keyof typeof profileConfigFields)[];
-    for (const key of configFieldKeys) {
-      const val = (input as Record<string, unknown>)[key];
-      if (val !== undefined) {
-        (values as Record<string, unknown>)[key] = val;
-      }
-    }
-
-    await db.insert(tradingProfiles).values(values);
+    await db.insert(tradingProfiles).values({ ...values, ...givenConfigFields(input) });
 
     const profile = await tradingProfileQueries.getById(id);
     return transformTradingProfile(profile);
@@ -250,15 +245,7 @@ export const tradingProfilesRouter = router({
         confluenceConditions: stringifyConfluenceConditions(defaultConfluence),
       };
 
-      const configFieldKeys = Object.keys(profileConfigFields) as (keyof typeof profileConfigFields)[];
-      for (const key of configFieldKeys) {
-        const val = (input as Record<string, unknown>)[key];
-        if (val !== undefined) {
-          (values as Record<string, unknown>)[key] = val;
-        }
-      }
-
-      await db.insert(tradingProfiles).values(values);
+      await db.insert(tradingProfiles).values({ ...values, ...givenConfigFields(input) });
 
       const profile = await tradingProfileQueries.getById(id);
       return transformTradingProfile(profile);
