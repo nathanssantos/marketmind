@@ -89,61 +89,40 @@ const isRetryableError = (
   return false;
 };
 
+const toError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error), { cause: error });
+
+const isWorthRetrying = (attempt: number, error: Error, options: Partial<RetryOptions>, maxRetries: number): boolean => {
+  if (attempt > maxRetries) {
+    logger.error({ attempt, maxRetries, error: error.message }, 'Max retries exceeded');
+    return false;
+  }
+  if (isRetryableError(error, options.retryableErrors, options.nonRetryableErrors)) return true;
+
+  logger.trace({ attempt, error: error.message }, 'Non-retryable error, failing immediately');
+  return false;
+};
+
 export const withRetry = async <T>(
   fn: () => Promise<T>,
   options: Partial<RetryOptions> = {}
 ): Promise<T> => {
-  const config = { ...DEFAULT_OPTIONS, ...options };
-  const { maxRetries, initialDelayMs, maxDelayMs, backoffMultiplier, onRetry } = config;
-  const retryablePatterns = options.retryableErrors ?? BINANCE_RETRYABLE_ERRORS;
-  const nonRetryablePatterns = options.nonRetryableErrors ?? BINANCE_NON_RETRYABLE_ERRORS;
+  const { maxRetries, initialDelayMs, maxDelayMs, backoffMultiplier, onRetry } = { ...DEFAULT_OPTIONS, ...options };
 
-  let lastError: Error | null = null;
-
-  for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error), { cause: error });
+    } catch (failure) {
+      const error = toError(failure);
+      if (!isWorthRetrying(attempt, error, options, maxRetries)) throw error;
 
-      if (attempt > maxRetries) {
-        logger.error({
-          attempt,
-          maxRetries,
-          error: lastError.message,
-        }, 'Max retries exceeded');
-        throw lastError;
-      }
-
-      if (!isRetryableError(lastError, retryablePatterns, nonRetryablePatterns)) {
-        logger.trace({
-          attempt,
-          error: lastError.message,
-        }, 'Non-retryable error, failing immediately');
-        throw lastError;
-      }
-
-      const delayMs = Math.min(
-        initialDelayMs * Math.pow(backoffMultiplier, attempt - 1),
-        maxDelayMs
-      );
-
-      if (onRetry) {
-        onRetry(attempt, lastError, delayMs);
-      } else {
-        logger.warn({
-          attempt,
-          maxRetries,
-          delayMs,
-          error: lastError.message,
-        }, 'Retryable error, waiting before retry');
-      }
+      const delayMs = Math.min(initialDelayMs * Math.pow(backoffMultiplier, attempt - 1), maxDelayMs);
+      if (onRetry) onRetry(attempt, error, delayMs);
+      else logger.warn({ attempt, maxRetries, delayMs, error: error.message }, 'Retryable error, waiting before retry');
 
       await sleep(delayMs);
     }
   }
-
-  throw lastError ?? new Error('Retry failed with unknown error');
 };
 
 export type RetryResult<T> =
@@ -160,12 +139,16 @@ export const withRetrySafe = async <T>(
   } catch (error) {
     return {
       success: false,
-      lastError: error instanceof Error ? error : new Error(String(error), { cause: error }),
+      lastError: toError(error),
     };
   }
 };
 
 const BINANCE_DOMAIN = 'binance.com';
+const IP_BANNED_STATUS = 418;
+const TOO_MANY_REQUESTS_STATUS = 429;
+const REFUSED_FOR_RATE_STATUSES = new Set([IP_BANNED_STATUS, TOO_MANY_REQUESTS_STATUS]);
+const FIRST_SERVER_ERROR_STATUS = 500;
 
 const isBinanceUrl = (url: string): boolean => {
   if (!URL.canParse(url)) return false;
@@ -198,14 +181,14 @@ export const withRetryFetch = async (
         signal: controller.signal,
       });
 
-      if (response.status === 418 || response.status === 429) {
+      if (REFUSED_FOR_RATE_STATUSES.has(response.status)) {
         const body = await response.text();
         binanceApiCache.checkAndSetBan(body);
         const waitSeconds = Math.ceil(binanceApiCache.getBanExpiresIn() / 1000);
         throw new BinanceIpBannedError(waitSeconds);
       }
 
-      if (!response.ok && response.status >= 500) {
+      if (response.status >= FIRST_SERVER_ERROR_STATUS) {
         throw new Error(`Server error: ${response.status} ${response.statusText}`);
       }
 

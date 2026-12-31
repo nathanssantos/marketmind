@@ -3,6 +3,7 @@ import { WebsocketClient } from 'binance';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { serializeError } from '../../utils/errors';
 import { silentWsLogger } from './binance-client';
+import { listenToUntypedEvent } from './stream-message';
 import { logger } from '../../logging/logger';
 import { priceCache } from '../market-data/price-cache';
 import { getWebSocketService } from '../websocket';
@@ -52,7 +53,7 @@ const STREAM_HEALTH_CHECK_INTERVAL_MS = 15_000;
 const WATCHDOG_SUSPENSION_GAP_MS = 2 * STREAM_HEALTH_CHECK_INTERVAL_MS;
 const STREAM_STALE_THRESHOLD_MS = 60_000;
 const STREAM_FORCED_RECONNECT_COOLDOWN_MS = 120_000;
-const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 30 * 60_000;
+const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 1_800_000;
 
 export abstract class BinanceKlineStreamBase {
   protected client: WebsocketClient | null = null;
@@ -99,12 +100,9 @@ export abstract class BinanceKlineStreamBase {
 
     this.client.on('message', (data) => this.handleMessage(data));
 
-    (this.client as unknown as { on: (e: string, cb: (a: unknown) => void) => void }).on(
-      'error',
-      (error) => {
-        logger.error({ error: serializeError(error) }, `Binance ${this.logLabel} WebSocket error`);
-      },
-    );
+    listenToUntypedEvent(this.client, 'error', (error) => {
+      logger.error({ error: serializeError(error) }, `Binance ${this.logLabel} WebSocket error`);
+    });
 
     this.client.on('reconnected', () => this.resubscribeAll());
 

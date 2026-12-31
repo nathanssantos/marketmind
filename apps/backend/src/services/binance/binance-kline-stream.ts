@@ -16,11 +16,11 @@ export class BinanceKlineStreamService extends BinanceKlineStreamBase {
   protected readonly logLabel = 'kline';
 
   protected subscribeOnClient(symbol: string, interval: string): void {
-    void this.client!.subscribeSpotKline(symbol, interval as KlineInterval);
+    void this.client?.subscribeSpotKline(symbol, interval as KlineInterval);
   }
 
   protected unsubscribeOnClient(streams: KlineStreamTarget[]): void {
-    void this.client!.unsubscribe(streams.map(klineTopicOf), getWsKeyForProductGroup('spot', KLINE_STREAM_NAME));
+    void this.client?.unsubscribe(streams.map(klineTopicOf), getWsKeyForProductGroup('spot', KLINE_STREAM_NAME));
   }
 }
 
@@ -33,11 +33,11 @@ export class BinanceFuturesKlineStreamService extends BinanceKlineStreamBase {
   protected override readonly autoStartOnSubscribe = true;
 
   protected subscribeOnClient(symbol: string, interval: string): void {
-    void this.client!.subscribeKlines(symbol, interval as KlineInterval, 'usdm');
+    void this.client?.subscribeKlines(symbol, interval as KlineInterval, 'usdm');
   }
 
   protected unsubscribeOnClient(streams: KlineStreamTarget[]): void {
-    void this.client!.unsubscribe(streams.map(klineTopicOf), getWsKeyForProductGroup('usdm', KLINE_STREAM_NAME));
+    void this.client?.unsubscribe(streams.map(klineTopicOf), getWsKeyForProductGroup('usdm', KLINE_STREAM_NAME));
   }
 }
 

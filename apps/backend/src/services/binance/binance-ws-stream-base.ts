@@ -1,6 +1,7 @@
 import { WebsocketClient } from 'binance';
 import { serializeError } from '../../utils/errors';
 import { silentWsLogger } from './binance-client';
+import { listenToUntypedEvent } from './stream-message';
 import { logger } from '../../logging/logger';
 
 const RECONNECT_DEDUPE_MS = 2000;
@@ -16,8 +17,8 @@ export abstract class BinanceWebSocketStreamBase {
   protected abstract handleMessage(data: unknown): void;
   protected abstract onReconnected(): void;
 
-  protected onStart(): void {}
-  protected onStop(): void {}
+  protected onStart?(client: WebsocketClient): void;
+  protected onStop?(): void;
 
   start(): void {
     if (this.client) return;
@@ -29,12 +30,9 @@ export abstract class BinanceWebSocketStreamBase {
 
     this.client.on('message', (data) => this.handleMessage(data));
 
-    (this.client as unknown as { on: (event: string, cb: (arg: unknown) => void) => void }).on(
-      'error',
-      (error) => {
-        logger.error({ error: serializeError(error) }, `${this.label} WebSocket error`);
-      },
-    );
+    listenToUntypedEvent(this.client, 'error', (error) => {
+      logger.error({ error: serializeError(error) }, `${this.label} WebSocket error`);
+    });
 
     this.client.on('reconnected', () => {
       if (this.isReconnecting) return;
@@ -47,13 +45,13 @@ export abstract class BinanceWebSocketStreamBase {
       setTimeout(() => { this.isReconnecting = false; }, RECONNECT_DEDUPE_MS);
     });
 
-    this.onStart();
+    this.onStart?.(this.client);
     logger.trace(`${this.label} stream service started`);
   }
 
   stop(): void {
     if (!this.client) return;
-    this.onStop();
+    this.onStop?.();
     this.client.closeAll(true);
     this.client = null;
     logger.info(`${this.label} stream service stopped`);

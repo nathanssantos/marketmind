@@ -1,16 +1,17 @@
-/* eslint-disable @typescript-eslint/no-base-to-string -- Binance WS message values are unknown but documented strings; explicit cast at every read would be 50+ lines of noise */
 import type { BookTickerUpdate } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
+import { asStreamMessage, textIn } from './stream-message';
+import { StreamObservers } from './stream-observers';
 
 type BookTickerObserver = (update: BookTickerUpdate) => void;
 
 export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'BookTicker';
   private subscribedSymbols = new Set<string>();
-  private observers: BookTickerObserver[] = [];
+  private readonly observers = new StreamObservers<BookTickerUpdate>('BookTicker observer error');
 
   protected override onStop(): void {
     this.subscribedSymbols.clear();
@@ -39,28 +40,21 @@ export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
   }
 
   onBookTickerUpdate(handler: BookTickerObserver): () => void {
-    this.observers.push(handler);
-    return () => {
-      const idx = this.observers.indexOf(handler);
-      if (idx >= 0) this.observers.splice(idx, 1);
-    };
+    return this.observers.add(handler);
   }
 
   protected handleMessage(data: unknown): void {
     try {
-      if (typeof data !== 'object' || data === null) return;
+      const msg = asStreamMessage(data);
+      if (!msg || textIn(msg, 'eventType', 'e') !== 'bookTicker') return;
 
-      const msg = data as Record<string, unknown>;
-      const eventType = msg['eventType'] ?? msg['e'];
-      if (eventType !== 'bookTicker') return;
-
-      const symbol = (msg['symbol'] ?? msg['s']) as string;
+      const symbol = textIn(msg, 'symbol', 's');
       if (!symbol) return;
 
-      const bidPrice = parseFloat(String(msg['bestBidPrice'] ?? msg['b'] ?? '0'));
-      const bidQty = parseFloat(String(msg['bestBidQuantity'] ?? msg['B'] ?? '0'));
-      const askPrice = parseFloat(String(msg['bestAskPrice'] ?? msg['a'] ?? '0'));
-      const askQty = parseFloat(String(msg['bestAskQuantity'] ?? msg['A'] ?? '0'));
+      const bidPrice = parseFloat(textIn(msg, 'bestBidPrice', 'b') ?? '0');
+      const bidQty = parseFloat(textIn(msg, 'bestBidQuantity', 'B') ?? '0');
+      const askPrice = parseFloat(textIn(msg, 'bestAskPrice', 'a') ?? '0');
+      const askQty = parseFloat(textIn(msg, 'bestAskQuantity', 'A') ?? '0');
 
       if (bidPrice <= 0 || askPrice <= 0) return;
 
@@ -85,13 +79,7 @@ export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
         wsService.emitBookTickerUpdate(symbol, update);
       }
 
-      for (const observer of this.observers) {
-        try {
-          observer(update);
-        } catch (err) {
-          logger.warn({ error: err }, 'BookTicker observer error');
-        }
-      }
+      this.observers.notify(update);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling bookTicker message');
     }

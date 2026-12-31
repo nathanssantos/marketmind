@@ -8,7 +8,7 @@ import type { FuturesOrderParams, SpotOrderParams } from '../../exchange';
 import { isPaperWallet } from './binance-client';
 import { isBenignMarginTypeError } from './binance-errors';
 import { logger } from '../../logging/logger';
-import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
+import { getMinNotionalFilterService, type SymbolFilters } from '../auto-trading/min-notional-filter';
 import type { OrderParams } from '../auto-trading/auto-trading';
 import type { ExchangeOrder } from '../trading/order-record';
 import { assertNotLiveSpot } from '../../utils/trading-validation';
@@ -19,6 +19,80 @@ export interface AcceptedBinanceOrder {
   price: string;
   order: ExchangeOrder;
 }
+
+const readFilters = async (symbol: string, marketType: MarketType): Promise<SymbolFilters | undefined> =>
+  (await getMinNotionalFilterService().getSymbolFilters(marketType)).get(symbol);
+
+const roundToStep = (quantity: number, filters: SymbolFilters | undefined): number =>
+  parseFloat(formatQuantityForBinance(quantity, filters?.stepSize.toString()));
+
+const roundToTick = (price: number, filters: SymbolFilters | undefined): string =>
+  formatPriceForBinance(price, filters?.tickSize.toString());
+
+const assertAboveMinNotional = (
+  { symbol, price = 0 }: OrderParams,
+  quantity: number,
+  minNotional: number = AUTO_TRADING_ORDER.DEFAULT_MIN_NOTIONAL,
+): void => {
+  const requiredNotional = minNotional * AUTO_TRADING_ORDER.MIN_NOTIONAL_BUFFER;
+  const notional = quantity * price;
+  if (price <= 0 || notional >= requiredNotional) return;
+
+  const errorMsg = `Order notional ${notional.toFixed(2)} is below minimum ${requiredNotional.toFixed(2)} (minNotional: ${minNotional}, buffer: 10%)`;
+  logger.warn({ symbol, quantity, price, notional, minNotional, requiredNotional }, errorMsg);
+  throw new Error(errorMsg);
+};
+
+const toFuturesParams = (orderParams: OrderParams, quantity: number, filters: SymbolFilters | undefined): FuturesOrderParams => ({
+  symbol: orderParams.symbol,
+  side: orderParams.side,
+  type: orderParams.type as 'LIMIT' | 'MARKET' | 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
+  quantity: String(quantity),
+  newOrderRespType: 'RESULT',
+  ...(orderParams.price !== undefined && orderParams.type !== 'MARKET' && { price: roundToTick(orderParams.price, filters) }),
+  ...(orderParams.stopPrice !== undefined && { stopPrice: roundToTick(orderParams.stopPrice, filters) }),
+  ...(orderParams.timeInForce && { timeInForce: orderParams.timeInForce }),
+  ...(orderParams.reduceOnly && { reduceOnly: true }),
+  ...(orderParams.clientOrderId && { clientOrderIdToRecover: orderParams.clientOrderId }),
+});
+
+const toSpotParams = (orderParams: OrderParams, quantity: number, filters: SymbolFilters | undefined): SpotOrderParams => ({
+  symbol: orderParams.symbol,
+  side: orderParams.side,
+  type: orderParams.type as SpotOrderParams['type'],
+  quantity,
+  ...(orderParams.price !== undefined && orderParams.type !== 'MARKET' && { price: parseFloat(roundToTick(orderParams.price, filters)) }),
+  ...(orderParams.stopPrice !== undefined && { stopPrice: parseFloat(roundToTick(orderParams.stopPrice, filters)) }),
+  ...(orderParams.timeInForce && { timeInForce: orderParams.timeInForce }),
+});
+
+const effectivePriceOf = ({ price, avgPrice }: ExchangeOrder): string => {
+  const isPriced = price !== undefined && parseFloat(price) > 0;
+  return isPriced ? price : avgPrice ?? '0';
+};
+
+const logExecuted = (wallet: Wallet, order: ExchangeOrder, message: string): void =>
+  logger.info({
+    orderId: order.orderId,
+    symbol: order.symbol,
+    side: order.side,
+    quantity: order.origQty,
+    price: order.price,
+    walletType: wallet.walletType,
+    marketType: 'FUTURES',
+  }, message);
+
+const sendFuturesOrder = async (wallet: Wallet, params: FuturesOrderParams): Promise<AcceptedBinanceOrder> => {
+  const order: ExchangeOrder = await getFuturesClient(wallet).submitOrder(params);
+  logExecuted(wallet, order, 'Futures order executed');
+  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: effectivePriceOf(order), order };
+};
+
+const sendSpotOrder = async (wallet: Wallet, params: SpotOrderParams): Promise<AcceptedBinanceOrder> => {
+  const order = await getSpotClient(wallet).submitOrder(params);
+  logExecuted(wallet, order, 'Spot order executed');
+  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: order.price ?? '0', order };
+};
 
 export const executeBinanceOrder = async (
   wallet: Wallet,
@@ -31,129 +105,21 @@ export const executeBinanceOrder = async (
   assertNotLiveSpot(wallet, marketType);
 
   try {
-    const minNotionalFilter = getMinNotionalFilterService();
-    const symbolFilters = await minNotionalFilter.getSymbolFilters(marketType);
-    const filters = symbolFilters.get(orderParams.symbol);
-    const stepSize = filters?.stepSize?.toString();
-    const tickSize = filters?.tickSize?.toString();
+    const filters = await readFilters(orderParams.symbol, marketType);
+    const quantity = roundToStep(orderParams.quantity, filters);
+    assertAboveMinNotional(orderParams, quantity, filters?.minNotional);
 
-    const formattedQuantity = parseFloat(formatQuantityForBinance(orderParams.quantity, stepSize));
-
-    const minNotional = filters?.minNotional ?? AUTO_TRADING_ORDER.DEFAULT_MIN_NOTIONAL;
-    const MIN_NOTIONAL_BUFFER = AUTO_TRADING_ORDER.MIN_NOTIONAL_BUFFER;
-    const requiredNotional = minNotional * MIN_NOTIONAL_BUFFER;
-    const orderPrice = orderParams.price ?? 0;
-    const estimatedNotional = formattedQuantity * orderPrice;
-
-    if (orderPrice > 0 && estimatedNotional < requiredNotional) {
-      const errorMsg = `Order notional ${estimatedNotional.toFixed(2)} is below minimum ${requiredNotional.toFixed(2)} (minNotional: ${minNotional}, buffer: 10%)`;
-      logger.warn({
-        symbol: orderParams.symbol,
-        quantity: formattedQuantity,
-        price: orderPrice,
-        notional: estimatedNotional,
-        minNotional,
-        requiredNotional,
-      }, errorMsg);
-      throw new Error(errorMsg);
-    }
-
-    if (marketType === 'FUTURES') {
-      const client = getFuturesClient(wallet);
-
-      const futuresParams: FuturesOrderParams = {
-        symbol: orderParams.symbol,
-        side: orderParams.side,
-        type: orderParams.type as 'LIMIT' | 'MARKET' | 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
-        quantity: String(formattedQuantity),
-        newOrderRespType: 'RESULT',
-      };
-
-      if (orderParams.price !== undefined && orderParams.type !== 'MARKET') {
-        futuresParams.price = formatPriceForBinance(orderParams.price, tickSize);
-      }
-      if (orderParams.stopPrice !== undefined) {
-        futuresParams.stopPrice = formatPriceForBinance(orderParams.stopPrice, tickSize);
-      }
-      if (orderParams.timeInForce) {
-        futuresParams.timeInForce = orderParams.timeInForce;
-      }
-      if (orderParams.reduceOnly) {
-        futuresParams.reduceOnly = true;
-      }
-      if (orderParams.clientOrderId) {
-        futuresParams.clientOrderIdToRecover = orderParams.clientOrderId;
-      }
-
-      logger.trace({
-        symbol: orderParams.symbol,
-        originalQuantity: orderParams.quantity,
-        formattedQuantity,
-        stepSize,
-        tickSize,
-      }, 'Formatted order parameters');
-
-      const order = await client.submitOrder(futuresParams);
-
-      logger.info({
-        orderId: order.orderId,
-        symbol: order.symbol,
-        side: order.side,
-        quantity: order.origQty,
-        price: order.price,
-        walletType: wallet.walletType,
-        marketType: 'FUTURES',
-      }, 'Futures order executed');
-
-      const effectivePrice = parseFloat(order.price?.toString() || '0') > 0
-        ? order.price?.toString() || '0'
-        : order.avgPrice?.toString() || '0';
-
-      return {
-        orderId: order.orderId,
-        executedQty: order.executedQty?.toString() || '0',
-        price: effectivePrice,
-        order,
-      };
-    }
-
-    const client = getSpotClient(wallet);
-
-    const spotParams: SpotOrderParams = {
+    logger.trace({
       symbol: orderParams.symbol,
-      side: orderParams.side,
-      type: orderParams.type as SpotOrderParams['type'],
-      quantity: formattedQuantity,
-    };
+      originalQuantity: orderParams.quantity,
+      formattedQuantity: quantity,
+      stepSize: filters?.stepSize,
+      tickSize: filters?.tickSize,
+    }, 'Formatted order parameters');
 
-    if (orderParams.price !== undefined && orderParams.type !== 'MARKET') {
-      spotParams.price = parseFloat(formatPriceForBinance(orderParams.price, tickSize));
-    }
-    if (orderParams.stopPrice !== undefined) {
-      spotParams.stopPrice = parseFloat(formatPriceForBinance(orderParams.stopPrice, tickSize));
-    }
-    if (orderParams.timeInForce) {
-      spotParams.timeInForce = orderParams.timeInForce;
-    }
-
-    const order = await client.submitOrder(spotParams);
-
-    logger.info({
-      orderId: order.orderId,
-      symbol: order.symbol,
-      side: order.side,
-      quantity: order.origQty,
-      price: order.price,
-      walletType: wallet.walletType,
-      marketType: 'FUTURES',
-    }, 'Spot order executed');
-
-    return {
-      orderId: order.orderId,
-      executedQty: order.executedQty?.toString() ?? '0',
-      price: order.price?.toString() ?? '0',
-      order,
-    };
+    return marketType === 'FUTURES'
+      ? await sendFuturesOrder(wallet, toFuturesParams(orderParams, quantity, filters))
+      : await sendSpotOrder(wallet, toSpotParams(orderParams, quantity, filters));
   } catch (error) {
     logger.error({
       error: serializeError(error),
@@ -165,56 +131,50 @@ export const executeBinanceOrder = async (
   }
 };
 
+interface ClosedPosition {
+  orderId: string;
+  avgPrice: number;
+}
+
+const closeOnFutures = async (wallet: Wallet, symbol: string, quantity: number, side: 'BUY' | 'SELL'): Promise<ClosedPosition> => {
+  const result = await getFuturesClient(wallet).submitOrder({
+    symbol,
+    side,
+    type: 'MARKET',
+    quantity: String(quantity),
+    reduceOnly: true,
+    newOrderRespType: 'RESULT',
+  });
+  logger.info({ symbol, orderId: result.orderId, avgPrice: result.avgPrice }, 'Futures position closed');
+  return { orderId: result.orderId, avgPrice: parseFloat(result.avgPrice || result.price || '0') };
+};
+
+const closeOnSpot = async (wallet: Wallet, symbol: string, quantity: number, side: 'BUY' | 'SELL'): Promise<ClosedPosition> => {
+  const result = await getSpotClient(wallet).submitOrder({ symbol, side, type: 'MARKET', quantity });
+  logger.info({ symbol, orderId: result.orderId, price: result.price }, 'Spot position closed');
+  return { orderId: result.orderId, avgPrice: result.price ? parseFloat(result.price) : 0 };
+};
+
 export const closePosition = async (
   wallet: Wallet,
   symbol: string,
   quantity: number,
   side: 'BUY' | 'SELL',
   marketType: MarketType
-): Promise<{ orderId: string; avgPrice: number } | null> => {
+): Promise<ClosedPosition | null> => {
   if (isPaperWallet(wallet)) {
     logger.info({ symbol, quantity, side, marketType }, 'Paper wallet: simulating position close');
     return { orderId: '0', avgPrice: 0 };
   }
 
   try {
-    const minNotionalFilter = getMinNotionalFilterService();
-    const symbolFilters = await minNotionalFilter.getSymbolFilters(marketType);
-    const filters = symbolFilters.get(symbol);
-    const stepSize = filters?.stepSize?.toString();
-    const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
+    const filters = await readFilters(symbol, marketType);
+    const formattedQuantity = roundToStep(quantity, filters);
 
-    logger.info({ symbol, originalQuantity: quantity, formattedQuantity, stepSize }, 'Formatting quantity for close position');
+    logger.info({ symbol, originalQuantity: quantity, formattedQuantity, stepSize: filters?.stepSize }, 'Formatting quantity for close position');
 
-    if (marketType === 'FUTURES') {
-      const client = getFuturesClient(wallet);
-      const result = await client.submitOrder({
-        symbol,
-        side,
-        type: 'MARKET',
-        quantity: String(formattedQuantity),
-        reduceOnly: true,
-        newOrderRespType: 'RESULT',
-      });
-      logger.info({ symbol, orderId: result.orderId, avgPrice: result.avgPrice }, 'Futures position closed');
-      return {
-        orderId: result.orderId,
-        avgPrice: parseFloat(String(result.avgPrice || result.price || '0')),
-      };
-    }
-
-    const client = getSpotClient(wallet);
-    const result = await client.submitOrder({
-      symbol,
-      side,
-      type: 'MARKET',
-      quantity: formattedQuantity,
-    });
-    logger.info({ symbol, orderId: result.orderId, price: result.price }, 'Spot position closed');
-    return {
-      orderId: result.orderId,
-      avgPrice: result.price ? parseFloat(result.price) : 0,
-    };
+    const close = marketType === 'FUTURES' ? closeOnFutures : closeOnSpot;
+    return await close(wallet, symbol, formattedQuantity, side);
   } catch (error) {
     logger.error({ symbol, quantity, side, marketType, error: serializeError(error) }, 'Failed to close position');
     return null;

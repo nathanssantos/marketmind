@@ -1,4 +1,3 @@
-import type { LogParams } from 'binance';
 import { MainClient, USDMClient } from 'binance';
 import type { WalletType } from '@marketmind/types';
 import { decryptApiKey } from '../account/encryption';
@@ -40,7 +39,7 @@ const credentialOptions = (creds: BinanceCredentials): AuthedClientOptions => ({
   disableTimeSync: true,
 });
 
-const noop = (): void => {};
+const noop = (): void => undefined;
 
 export const silentWsLogger = {
   silly: noop,
@@ -50,7 +49,7 @@ export const silentWsLogger = {
   warning: noop,
   error: noop,
   trace: noop,
-} satisfies LogParams & { trace: () => void };
+};
 
 export function isPaperWallet(wallet: Wallet): boolean {
   return wallet.walletType === 'paper' || wallet.apiKeyEncrypted === 'paper-trading';

@@ -1,8 +1,9 @@
 import { USDMClient } from 'binance';
-import { TIME_MS } from '../../constants';
 import { logger, serializeError } from '../../logging/logger';
 
-const REFRESH_INTERVAL_MS = 5 * TIME_MS.MINUTE;
+const REFRESH_INTERVAL_MS = 300_000;
+
+const NOTABLE_SHIFT_MS = 500;
 
 let currentOffset = 0;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -39,7 +40,7 @@ const refresh = async (): Promise<void> => {
     const next = await fetchOffset();
     const previous = currentOffset;
     currentOffset = next;
-    if (Math.abs(next - previous) > 500) {
+    if (Math.abs(next - previous) > NOTABLE_SHIFT_MS) {
       logger.warn(
         { previousOffsetMs: previous, newOffsetMs: next },
         '[binance-time-sync] Clock offset shifted >500ms — local clock drifting vs Binance',
