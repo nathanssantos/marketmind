@@ -18,11 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A drawing can lose its border or its background** — select a rectangle, ellipse, area, price range or channel and use the two new buttons in its toolbar. One of the two always stays. A drawing without background lets the click through and is selected by its border.
 - **The background of the area and the price range follows the colour you choose** — before, only the border did.
 - **A spot wallet can use the key of the futures wallet** — in Create New Wallet, choose Live Trading and Spot, then the wallet that has the key. It works the other way too. One key opens one wallet for each market.
+- **The form texts are translated** — about 130 texts that were always in English now follow the chosen language.
+- **Trailing stop percentages of a profile use the same ranges as the wallet** — activation from 50% to 200%, distance from 10% to 80%, offset from 0% to 10%.
+- **Backtests use the options you choose** — position size, VIP level, BNB discount and your own stop and target. A trade also closes on the exit signal of its strategy. Results of runs with other options than the default can change.
+- **The backtest command line refuses options that did nothing** — see `docs/backtesting/CLI.md`. Results go to `apps/backend/output/`.
+- **From source, the app needs Node.js 24 or 26** — Node.js 25 is out of support.
+- **Stricter checks on every change** — one ESLint configuration for the whole repository, plus unused code (knip) and repeated code (jscpd). `pnpm analyze` runs them all.
 
 ### Removed
 
 - **Interactive Brokers and stocks are gone** — the connection, the stock wallets, the Stocks choice in the symbol search and in the screener, and the stock states of the ticket. The app trades on Binance, spot and futures. Create New Wallet no longer asks for the exchange.
 - **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
+- **The economic calendar is gone** — it never loaded an event. The market session flags on the chart stay.
+- **Code nobody used** — server routes, screens, texts, scripts and settings with no way to reach them.
 
 ### Fixed
 
@@ -45,6 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Closing a trade by hand takes off its funding and its real entry fee** — on the screen and in the stored result.
 - **The orders list shows the stored result** — gross, fees, funding and net come from the trade itself, for buys and sells. The cards show the exit price and the funding, an order that did not fill has no fill date, and the total counts each order once.
 - **The open position result takes off the funding already paid** — in the panel, and in what the stop and the target would give.
+- **Starting, stopping or rotating watchers says why it was refused** — the dialog stays open with your choices.
+- **Cancel all and reverse hide the orders of their own symbol only** — before, orders of the other charts left the screen for a moment.
+- **Changing the symbol does not flash the last candle of the previous one.**
+- **Two chart settings changed quickly are both saved.**
+- **The Portfolio total counts every position with a filter on.**
+- **The screener compares an indicator at two periods** — EMA 9 with EMA 21, for example. The funding filter works on futures, and a result opens in its own market.
+- **The robot's symbol rotation checks the trend strength with the BTC filter off.**
+- **The e-mail verification page sends the code once.**
+- **A field with an error is red again.**
 
 ## [1.31.0] - 2026-12-30
 
