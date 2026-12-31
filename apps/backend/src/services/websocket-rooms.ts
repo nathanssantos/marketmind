@@ -19,7 +19,7 @@ import { binancePriceStreamService } from './binance/binance-price-stream';
 import { isCustomSymbol } from './custom-symbols/custom-symbol-registry';
 import { liquidityHeatmapAggregator } from './market-data/liquidity-heatmap-aggregator';
 import { orderFlowService } from './order-flow/order-flow-service';
-import { klineRoomOf, type RoomHandler, type SocketSession, type TypedSocket } from './websocket';
+import { klineRoomOf, type RoomHandler, type SocketSession, type TypedSocket, type WebSocketService } from './websocket';
 
 const skipCustomSymbol = (symbol: string, action: () => void): void => {
   if (!isCustomSymbol(symbol)) action();
@@ -71,6 +71,11 @@ const ownsWallet = async (walletId: unknown, session: SocketSession): Promise<bo
   return owned !== undefined;
 };
 
+const watchPrices = (symbols: string[], service: WebSocketService): void => {
+  for (const symbol of symbols) skipCustomSymbol(symbol, () => binancePriceStreamService.subscribeSymbol(symbol));
+  service.emitActiveSymbolsChanged();
+};
+
 export const ROOM_HANDLERS: RoomHandler<keyof ClientToServerEvents>[] = [
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeOrders,
@@ -96,23 +101,14 @@ export const ROOM_HANDLERS: RoomHandler<keyof ClientToServerEvents>[] = [
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribePrices,
     unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribePrices,
     room: (symbol) => ROOMS.prices(symbol as string),
-    onJoin: (symbol, _, svc) => {
-      skipCustomSymbol(symbol as string, () => binancePriceStreamService.subscribeSymbol(symbol as string));
-      svc.emitActiveSymbolsChanged();
-    },
+    onJoin: (symbol, _, svc) => watchPrices([symbol as string], svc),
     onLeave: (_, __, svc) => svc.emitActiveSymbolsChanged(),
   },
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribePricesBatch,
     unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribePrices,
-    room: (symbols) => Array.isArray(symbols) ? (symbols).map(ROOMS.prices) : null,
-    onJoin: (symbols, _, svc) => {
-      if (!Array.isArray(symbols)) return;
-      for (const symbol of symbols) {
-        skipCustomSymbol(symbol, () => binancePriceStreamService.subscribeSymbol(symbol));
-      }
-      svc.emitActiveSymbolsChanged();
-    },
+    room: (symbols) => Array.isArray(symbols) ? symbols.map(ROOMS.prices) : null,
+    onJoin: (symbols, _, svc) => Array.isArray(symbols) ? watchPrices(symbols, svc) : undefined,
   },
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeKlines,
@@ -125,7 +121,7 @@ export const ROOM_HANDLERS: RoomHandler<keyof ClientToServerEvents>[] = [
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeSetups,
     unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeSetups,
     room: (userId) => ROOMS.user(userId as string),
-    canJoin: async (userId, session) => userId === session.userId,
+    canJoin: (userId, session) => Promise.resolve(userId === session.userId),
   },
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeAutoTradingLogs,

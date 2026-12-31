@@ -33,6 +33,7 @@ import { TIME_MS } from '../constants';
 import { db } from '../db';
 import { tradeExecutions } from '../db/schema';
 import { serializeError } from '../utils/errors';
+import { compareCodeUnits } from '../utils/compare-code-units';
 import { runAt } from '../utils/run-at';
 import { readSessionCookie } from '../utils/session-cookie';
 import { validateSession } from './account/auth';
@@ -55,7 +56,8 @@ export type TypedSocket = IOSocket<ClientToServerEvents, ServerToClientEvents, R
 type TypedServer = SocketIOServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 const NOTICES_KEPT_PER_WALLET = 20;
-const NOTICE_MAX_AGE_MS = 12 * TIME_MS.HOUR;
+const NOTICE_MAX_AGE_HOURS = 12;
+const NOTICE_MAX_AGE_MS = NOTICE_MAX_AGE_HOURS * TIME_MS.HOUR;
 
 const RISK_ALERTS_RAISED_ONCE: ReadonlySet<RiskAlertType> = new Set([
   RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
@@ -116,6 +118,10 @@ const closedExecutionsNamedBy = async (notices: KeptNotice[]): Promise<Set<strin
     return new Set();
   }
 };
+
+interface PayloadEvents {
+  on(event: string, listener: (payload: never) => void): unknown;
+}
 
 export interface RoomHandler<E extends keyof ClientToServerEvents> {
   subscribe: E;
@@ -247,10 +253,9 @@ export class WebSocketService {
       }
       handler.onLeave?.(payload, socket, this);
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (socket.on as any)(handler.subscribe, onSubscribe);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (socket.on as any)(handler.unsubscribe, onUnsubscribe);
+    const events: PayloadEvents = socket;
+    events.on(handler.subscribe, onSubscribe);
+    events.on(handler.unsubscribe, onUnsubscribe);
   }
 
   private async canJoin<E extends keyof ClientToServerEvents>(
@@ -446,7 +451,7 @@ export class WebSocketService {
       const key = roomName.slice(prefix.length);
       if (key) result.add(key);
     }
-    return Array.from(result).sort();
+    return Array.from(result).sort(compareCodeUnits);
   }
 
   public getActivelyViewedSymbols(): string[] {
