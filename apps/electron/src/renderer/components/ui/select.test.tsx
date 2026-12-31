@@ -38,6 +38,15 @@ const renderInsideOpenDialog = async (ui: ReactElement) => {
 };
 
 describe('Select', () => {
+  it('does not open by click or key while disabled', () => {
+    renderWithChakra(<Select value="1" options={mockOptions} onChange={vi.fn()} disabled />);
+    const trigger = screen.getByRole('button');
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
   describe('Basic Rendering', () => {
     it('should render with placeholder when no value selected', () => {
       renderWithChakra(

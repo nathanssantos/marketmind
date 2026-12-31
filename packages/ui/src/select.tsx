@@ -42,6 +42,7 @@ export interface SelectProps {
   size?: SelectSize;
   variant?: SelectVariant;
   usePortal?: boolean;
+  disabled?: boolean;
 }
 
 const filterOptions = (options: SelectOption[], searchQuery: string): SelectOption[] => {
@@ -68,6 +69,7 @@ export const Select = ({
   size = 'md',
   variant = 'bordered',
   usePortal = true,
+  disabled = false,
 }: SelectProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -136,7 +138,7 @@ export const Select = ({
 
   const handleClosedKeyDown = (event: ReactKeyboardEvent) => {
     const resolveOpeningIndex = findOpeningIndexResolver(event.key);
-    if (!resolveOpeningIndex) return;
+    if (disabled || !resolveOpeningIndex) return;
 
     event.preventDefault();
     const openingIndex = selectedIndex === NO_OPTION_INDEX ? resolveOpeningIndex(lastIndex) : selectedIndex;
@@ -208,6 +210,7 @@ export const Select = ({
         description={description}
         selectedLabel={options.find((opt) => opt.value === value)?.label}
         placeholder={placeholder}
+        disabled={disabled}
       />
 
       {isOpen && (usePortal || rendersInDialogLayer) && (

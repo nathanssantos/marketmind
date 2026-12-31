@@ -27,6 +27,7 @@ interface SelectTriggerProps {
   description?: string;
   selectedLabel?: string;
   placeholder: string;
+  disabled: boolean;
 }
 
 export const SelectTrigger = ({
@@ -42,6 +43,7 @@ export const SelectTrigger = ({
   description,
   selectedLabel,
   placeholder,
+  disabled,
 }: SelectTriggerProps) => {
   const { px, py, fontSize, captionSize } = SIZE_STYLES[size];
   const frame = variant === 'bordered' ? BORDERED_FRAME : BORDERLESS_FRAME;
@@ -59,7 +61,8 @@ export const SelectTrigger = ({
       py={py}
       {...frame}
       textAlign="left"
-      cursor="pointer"
+      cursor={disabled ? 'not-allowed' : 'pointer'}
+      {...(disabled ? { opacity: 0.5, disabled: true } : {})}
       borderRadius="md"
       onClick={onToggle}
     >

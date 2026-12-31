@@ -11,7 +11,7 @@ interface DirectionModeSelectorProps {
   size?: 'xs' | '2xs' | 'sm';
 }
 
-export const DirectionModeSelector = ({ value, onChange, size = 'sm' }: DirectionModeSelectorProps): ReactElement => {
+export const DirectionModeSelector = ({ value, onChange, disabled = false, size = 'sm' }: DirectionModeSelectorProps): ReactElement => {
   const { t } = useTranslation();
   return (
     <Select
@@ -22,6 +22,7 @@ export const DirectionModeSelector = ({ value, onChange, size = 'sm' }: Directio
         { value: 'short_only', label: t('settings.algorithmicAutoTrading.directionMode.shortOnly') },
       ]}
       onChange={(v) => onChange(v as DirectionMode)}
+      disabled={disabled}
       size={size === '2xs' ? 'xs' : size}
       usePortal={false}
     />
