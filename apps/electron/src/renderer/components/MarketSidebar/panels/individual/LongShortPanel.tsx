@@ -17,8 +17,8 @@ export const LongShortPanel = (): ReactElement => {
       title={`${t('marketSidebar.indicators.longShortRatio')} (BTC)`}
       badges={accounts && (
         <IndicatorBadges>
-          <IndicatorBadge palette="green">Long: {(accounts.longAccount * 100).toFixed(0)}%</IndicatorBadge>
-          <IndicatorBadge palette="red">Short: {(accounts.shortAccount * 100).toFixed(0)}%</IndicatorBadge>
+          <IndicatorBadge palette="green">{t('analytics.long')}: {(accounts.longAccount * 100).toFixed(0)}%</IndicatorBadge>
+          <IndicatorBadge palette="red">{t('analytics.short')}: {(accounts.shortAccount * 100).toFixed(0)}%</IndicatorBadge>
         </IndicatorBadges>
       )}
       isLoading={isLoading}

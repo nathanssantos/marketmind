@@ -67,7 +67,9 @@
     "quantity": "Quantity",
     "options": "Options",
     "clear": "Clear",
-    "create": "Create"
+    "create": "Create",
+    "rename": "Rename",
+    "neutral": "Neutral"
   },
   "app": {
     "title": "MarketMind",
@@ -701,11 +703,26 @@
         "addConstraint": "Add constraint",
         "constraintsHint": "All constraints AND-ed. Reference bars as b0 (newest), b1, b2, … and parameters as params.<key>. Available: open / high / low / close / volume / body / range / upperWick / lowerWick / topBody / bottomBody / midBody / direction.",
         "previewInvalid": "Preview unavailable — fix the errors above to see matches.",
-        "previewMatches": "Matches in last {{n}} bars: {{count}}"
+        "previewMatches": "Matches in last {{n}} bars: {{count}}",
+        "labelPlaceholder": "My Custom Pattern",
+        "descriptionPlaceholder": "Bullish reversal at support — long lower wick, small body near the top.",
+        "newParam": "New parameter",
+        "paramLabelPlaceholder": "Min lower wick / body",
+        "removeParam": "Remove parameter",
+        "removeConstraint": "Remove constraint",
+        "constraintRequired": "Required",
+        "constraintInvalid": "Invalid expression"
       },
       "new": "New",
       "deleteTitle": "Delete pattern",
-      "deleteDescription": "Permanently delete \"{{label}}\"? This cannot be undone."
+      "deleteDescription": "Permanently delete \"{{label}}\"? This cannot be undone.",
+      "sentiments": {
+        "bullish": "Bullish",
+        "bearish": "Bearish",
+        "neutral": "Neutral"
+      },
+      "barCount_one": "{{count}} bar",
+      "barCount_other": "{{count}} bars"
     },
     "toolsMenu": {
       "title": "Tools",
@@ -867,6 +884,11 @@
     "navigation": {
       "resetView": "Reset to initial view",
       "nextKline": "Next kline"
+    },
+    "candleRow": {
+      "volume": "Vol",
+      "quoteVolume": "QVol",
+      "trades": "Trades"
     }
   },
   "update": {
@@ -938,7 +960,14 @@
       "deleteFailed": "Failed to delete wallet",
       "syncFailed": "Failed to sync balance",
       "syncTransfersFailed": "Failed to sync transfers",
-      "backfillFailed": "Failed to backfill history"
+      "backfillFailed": "Failed to backfill history",
+      "apiKeyPlaceholder": "Enter your Binance API Key",
+      "apiSecretPlaceholder": "Enter your Binance API Secret",
+      "typeBadge": {
+        "testnet": "Testnet",
+        "live": "Live",
+        "paper": "Paper"
+      }
     },
     "ticket": {
       "title": "Ticket",
@@ -1053,7 +1082,8 @@
       "page": "Page {{page}} of {{total}}",
       "search": "Search by symbol...",
       "noResults": "No orders match your search.",
-      "exitPrice": "Exit Price"
+      "exitPrice": "Exit Price",
+      "options": "Order options"
     },
     "notifications": {
       "orderFilled": {
@@ -1221,6 +1251,12 @@
       "shortNotAllowed": "Spot wallets cannot open short positions.",
       "nothingToSell": "Nothing to sell: this wallet holds none of this asset.",
       "liveOrdersOff": "Live spot orders need a Binance spot wallet. For other wallets, use the exchange or the broker."
+    },
+    "badges": {
+      "spot": "SPOT",
+      "futures": "FUTURES",
+      "auto": "AUTO",
+      "futuresShort": "FUT"
     }
   },
   "about": {
@@ -1420,7 +1456,9 @@
       "quickStartTitle": "Quick Start from Rankings",
       "quickStartDescription": "Start watchers for the top symbols by score",
       "quickStartButton": "Start Top {{count}}",
-      "insufficientCapital": "Insufficient capital for minimum trade size"
+      "insufficientCapital": "Insufficient capital for minimum trade size",
+      "maxCount": "/ {{max}} max",
+      "capitalTooltip": "{{balance}} × {{percent}}% | Per position: {{value}}"
     },
     "import": {
       "title": "Import profile from backtest",
@@ -1434,6 +1472,24 @@
       "strategiesCount": "{{count}} strategies",
       "openImport": "Import",
       "importFailed": "Could not import the profile"
+    },
+    "options": "Profile options",
+    "directionBadge": {
+      "longOnly": "LONG ONLY (SHORT blocked)",
+      "shortOnly": "SHORT ONLY (LONG blocked)",
+      "longBlocked": "(LONG blocked)",
+      "shortBlocked": "(SHORT blocked)",
+      "trends": {
+        "BULLISH": "BULLISH",
+        "BEARISH": "BEARISH",
+        "NEUTRAL": "NEUTRAL"
+      }
+    },
+    "optionLabels": {
+      "fiboTarget": "Fibonacci Target",
+      "nearestSwing": "Nearest Swing",
+      "defaultAtr": "Default (ATR)",
+      "localTrailing": "Local"
     }
   },
   "watcherManager": {
@@ -1542,6 +1598,31 @@
     "logs": {
       "title": "Logs",
       "waiting": "Waiting for logs..."
+    },
+    "adxTrend": {
+      "choppy": "Choppy Market",
+      "strong": "Strong Trend",
+      "weak": "Weak Trend"
+    },
+    "altSeason": {
+      "altSeason": "Alt Season",
+      "btcSeason": "BTC Season",
+      "index": "Index"
+    },
+    "orderBook": {
+      "buying": "Buying Pressure",
+      "selling": "Selling Pressure",
+      "ratio": "Ratio: {{ratio}}",
+      "bids": "Bids ${{volume}}",
+      "asks": "Asks ${{volume}}",
+      "walls": "Walls",
+      "wallCounts": "{{bids}} bid / {{asks}} ask"
+    },
+    "productionCost": {
+      "cost": "Cost: {{value}}",
+      "price": "Price: {{value}}",
+      "above": "Above Cost",
+      "below": "Below Cost"
     }
   },
   "walletSelector": {
@@ -1881,6 +1962,12 @@
     },
     "footer": {
       "results": "{{matched}} matched / {{scanned}} scanned ({{time}}ms)"
+    },
+    "conditions": {
+      "CROSSES_ABOVE": "{{indicator}} crosses above {{value}}",
+      "CROSSES_BELOW": "{{indicator}} crosses below {{value}}",
+      "INCREASING": "{{indicator}} increasing",
+      "DECREASING": "{{indicator}} decreasing"
     }
   },
   "positionTrailingStop": {
@@ -2210,6 +2297,23 @@
     },
     "orderBook": {
       "title": "Order Book"
+    },
+    "loadFailed": "Failed to load data",
+    "layouts": {
+      "rename": "Rename Layout",
+      "new": "New Layout",
+      "template": "Template",
+      "name": "Name",
+      "namePlaceholder": "Layout name",
+      "templates": {
+        "empty": "Empty",
+        "autoTrading": "Auto-Trading",
+        "marketIndicators": "Market Indicators"
+      }
+    },
+    "tabs": {
+      "close": "Close tab",
+      "new": "New tab"
     }
   },
   "notices": {
@@ -2383,5 +2487,11 @@
       "title": "Binance session renewed",
       "message": "The Binance session expired and was renewed. The data has been updated."
     }
+  },
+  "errorScreen": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. This might be due to a temporary connection issue.",
+    "reload": "Reload App",
+    "retry": "Try Again"
   }
 }

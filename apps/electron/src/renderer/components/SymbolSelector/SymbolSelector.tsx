@@ -83,10 +83,10 @@ export const SymbolSelector = ({
         <Flex direction="column" maxH="400px">
           <Flex p={2} gap={1} borderBottomWidth="1px" borderColor="border" flexShrink={0}>
             <ToggleChoice isActive={!isFutures} onClick={() => changeMarketType('SPOT')}>
-              Spot
+              {t('trading.wallets.marketSpot')}
             </ToggleChoice>
             <ToggleChoice isActive={isFutures} onClick={() => changeMarketType('FUTURES')}>
-              Futures
+              {t('trading.wallets.marketFutures')}
             </ToggleChoice>
           </Flex>
           <Box p={2} borderBottomWidth="1px" borderColor="border" flexShrink={0}>

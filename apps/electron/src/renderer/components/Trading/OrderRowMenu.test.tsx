@@ -38,7 +38,7 @@ describe.each(['table', 'cards'])('the menu of a row in the %s view', (view) => 
   };
 
   const openTheMenu = async () => {
-    const trigger = screen.getByLabelText('Order options');
+    const trigger = screen.getByLabelText('trading.orders.options');
     await act(async () => { fireEvent.click(trigger); });
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   };
@@ -66,6 +66,6 @@ describe.each(['table', 'cards'])('the menu of a row in the %s view', (view) => 
   it('is not there for a filled order of the exchange', () => {
     show(row('9001', 'FILLED'));
 
-    expect(screen.queryByLabelText('Order options')).toBeNull();
+    expect(screen.queryByLabelText('trading.orders.options')).toBeNull();
   });
 });

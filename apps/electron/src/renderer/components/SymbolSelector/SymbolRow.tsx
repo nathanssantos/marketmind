@@ -1,6 +1,7 @@
 import { Badge, CryptoIcon } from '@renderer/components/ui';
 import { Box, Flex, Text } from '@chakra-ui/react';
 import type { ReactElement, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SymbolInfo } from './popularSymbols';
 
 interface SelectableRowProps {
@@ -49,6 +50,8 @@ interface SymbolRowProps {
 }
 
 export const SymbolRow = ({ info, isFutures, hasOpenPositionDot = false, isSelected, onSelect }: SymbolRowProps): ReactElement => {
+  const { t } = useTranslation();
+
   return (
     <SelectableRow
       title={`${info.baseAsset}/${info.quoteAsset}`}
@@ -58,7 +61,7 @@ export const SymbolRow = ({ info, isFutures, hasOpenPositionDot = false, isSelec
         <Flex align="center" gap={1}>
           {hasOpenPositionDot && <Box w="6px" h="6px" borderRadius="full" bg="green.fg" />}
           <Badge size="xs" colorPalette={isFutures ? 'orange' : 'blue'} variant="subtle" px={2}>
-            {isFutures ? 'FUT' : 'SPOT'}
+            {t(isFutures ? 'trading.badges.futuresShort' : 'trading.badges.spot')}
           </Badge>
         </Flex>
       }

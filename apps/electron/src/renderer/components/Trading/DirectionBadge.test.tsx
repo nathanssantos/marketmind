@@ -14,12 +14,12 @@ const renderBadge = (props: Parameters<typeof DirectionBadge>[0]) =>
 describe('DirectionBadge', () => {
   it('renders LONG ONLY label when directionMode=long_only', () => {
     renderBadge({ directionMode: 'long_only', showBtcTrend: false });
-    expect(screen.getByText(/LONG ONLY/)).toBeDefined();
+    expect(screen.getByText('tradingProfiles.directionBadge.longOnly')).toBeDefined();
   });
 
   it('renders SHORT ONLY label when directionMode=short_only', () => {
     renderBadge({ directionMode: 'short_only', showBtcTrend: false });
-    expect(screen.getByText(/SHORT ONLY/)).toBeDefined();
+    expect(screen.getByText('tradingProfiles.directionBadge.shortOnly')).toBeDefined();
   });
 
   it('returns null when showBtcTrend=false (auto mode)', () => {
@@ -35,24 +35,24 @@ describe('DirectionBadge', () => {
   it('renders BTC: BULLISH badge when trend is bullish', () => {
     const trend: BtcTrendStatus = { trend: 'BULLISH', canLong: true, canShort: true };
     renderBadge({ directionMode: 'auto', showBtcTrend: true, btcTrendStatus: trend });
-    expect(screen.getByText(/BTC: BULLISH/)).toBeDefined();
+    expect(screen.getByText(/BTC: tradingProfiles.directionBadge.trends.BULLISH/)).toBeDefined();
   });
 
   it('renders BTC: BEARISH badge when trend is bearish', () => {
     const trend: BtcTrendStatus = { trend: 'BEARISH', canLong: true, canShort: true };
     renderBadge({ directionMode: 'auto', showBtcTrend: true, btcTrendStatus: trend });
-    expect(screen.getByText(/BTC: BEARISH/)).toBeDefined();
+    expect(screen.getByText(/BTC: tradingProfiles.directionBadge.trends.BEARISH/)).toBeDefined();
   });
 
   it('appends LONG blocked when canLong is false', () => {
     const trend: BtcTrendStatus = { trend: 'BEARISH', canLong: false, canShort: true };
     renderBadge({ directionMode: 'auto', showBtcTrend: true, btcTrendStatus: trend });
-    expect(screen.getByText(/\(LONG blocked\)/)).toBeDefined();
+    expect(screen.getByText(/directionBadge.longBlocked/)).toBeDefined();
   });
 
   it('appends SHORT blocked when canShort is false', () => {
     const trend: BtcTrendStatus = { trend: 'BULLISH', canLong: true, canShort: false };
     renderBadge({ directionMode: 'auto', showBtcTrend: true, btcTrendStatus: trend });
-    expect(screen.getByText(/\(SHORT blocked\)/)).toBeDefined();
+    expect(screen.getByText(/directionBadge.shortBlocked/)).toBeDefined();
   });
 });

@@ -9,9 +9,9 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const BALANCED_INDEX = 50;
 
-const SEASON_LABELS: Partial<Record<string, string>> = {
-  ALT_SEASON: 'Alt Season',
-  BTC_SEASON: 'BTC Season',
+const SEASON_LABEL_KEYS: Partial<Record<string, string>> = {
+  ALT_SEASON: 'marketSidebar.altSeason.altSeason',
+  BTC_SEASON: 'marketSidebar.altSeason.btcSeason',
 };
 
 export const AltcoinSeasonPanel = (): ReactElement => {
@@ -24,8 +24,8 @@ export const AltcoinSeasonPanel = (): ReactElement => {
       title={t('marketSidebar.indicators.altcoinSeason')}
       badges={data && (
         <IndicatorBadges flexWrap="wrap">
-          <IndicatorBadge palette={palette}>{SEASON_LABELS[data.seasonType] ?? 'Neutral'}</IndicatorBadge>
-          <IndicatorBadge palette="gray">Index: {data.altSeasonIndex.toFixed(0)}%</IndicatorBadge>
+          <IndicatorBadge palette={palette}>{t(SEASON_LABEL_KEYS[data.seasonType] ?? 'common.neutral')}</IndicatorBadge>
+          <IndicatorBadge palette="gray">{t('marketSidebar.altSeason.index')}: {data.altSeasonIndex.toFixed(0)}%</IndicatorBadge>
           <ChangeBadge change={data.change24h} />
         </IndicatorBadges>
       )}
@@ -37,7 +37,7 @@ export const AltcoinSeasonPanel = (): ReactElement => {
         points={data?.history}
         dataKey="value"
         palette={palette}
-        seriesName="Index"
+        seriesName={t('marketSidebar.altSeason.index')}
         formatValue={(value) => `${value.toFixed(0)}%`}
         yDomain={[0, 100]}
         referenceLevels={[{ y: BALANCED_INDEX }]}

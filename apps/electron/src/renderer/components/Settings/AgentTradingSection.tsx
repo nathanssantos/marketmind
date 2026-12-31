@@ -51,7 +51,7 @@ export const AgentTradingSection = (): ReactElement => {
                 <Box color="fg.muted"><LuBot size={14} /></Box>
                 <Text fontSize="sm">{name}</Text>
                 <Badge size="sm" colorPalette={walletType === 'paper' ? 'gray' : 'orange'}>
-                  {walletType ?? 'paper'}
+                  {t(`trading.wallets.typeBadge.${walletType ?? 'paper'}`)}
                 </Badge>
               </HStack>
             }

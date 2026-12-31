@@ -39,7 +39,7 @@ export const ProfileCard = ({ profile, onEdit, onDelete, onDuplicate, isDeleting
         </Flex>
         <OptionsMenu
           id={`profile-menu-${profile.id}`}
-          label="Profile options"
+          label={t('tradingProfiles.options')}
           minW="180px"
           isDisabled={isDeleting}
           options={[

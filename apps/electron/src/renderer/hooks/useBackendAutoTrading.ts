@@ -2,6 +2,7 @@ import { AUTO_TRADING_CONFIG, type MarketType } from '@marketmind/types';
 import { QUERY_CONFIG } from '@shared/constants';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 import { usePollingInterval } from './usePollingInterval';
@@ -193,13 +194,20 @@ export const useCapitalLimits = (
   walletId: string,
   marketType: MarketType,
 ): { formatCapitalTooltip: () => string } => {
+  const { t } = useTranslation();
   const { data } = trpc.autoTrading.getCapitalLimits.useQuery(
     { walletId, marketType },
     { enabled: !!walletId, staleTime: CAPITAL_LIMITS_STALE_TIME_MS }
   );
 
-  const formatCapitalTooltip = (): string =>
-    data ? `$${data.walletBalance.toFixed(2)} × ${data.positionSizePercent}% | Per position: $${data.orderValue.toFixed(2)}` : '';
+  const formatCapitalTooltip = (): string => {
+    if (!data) return '';
+    return t('tradingProfiles.dynamicSelection.capitalTooltip', {
+      balance: `$${data.walletBalance.toFixed(2)}`,
+      percent: data.positionSizePercent,
+      value: `$${data.orderValue.toFixed(2)}`,
+    });
+  };
 
   return { formatCapitalTooltip };
 };

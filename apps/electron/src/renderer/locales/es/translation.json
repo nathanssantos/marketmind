@@ -67,7 +67,9 @@
     "minimize": "Minimizar",
     "maximize": "Maximizar",
     "restore": "Restaurar",
-    "create": "Crear"
+    "create": "Crear",
+    "rename": "Renombrar",
+    "neutral": "Neutral"
   },
   "app": {
     "title": "MarketMind",
@@ -703,9 +705,24 @@
         "addConstraint": "Agregar restricción",
         "constraintsHint": "Todas las restricciones se combinan con Y. Referencia las barras como b0 (la más reciente), b1, b2, … y parámetros como params.<clave>. Disponibles: open / high / low / close / volume / body / range / upperWick / lowerWick / topBody / bottomBody / midBody / direction.",
         "previewMatches": "Coincidencias en las últimas {{n}} barras: {{count}}",
-        "previewInvalid": "Vista previa no disponible — corrige los errores anteriores para ver coincidencias."
+        "previewInvalid": "Vista previa no disponible — corrige los errores anteriores para ver coincidencias.",
+        "labelPlaceholder": "Mi patrón",
+        "descriptionPlaceholder": "Reversión alcista en el soporte — mecha inferior larga, cuerpo pequeño cerca del máximo.",
+        "newParam": "Nuevo parámetro",
+        "paramLabelPlaceholder": "Mecha inferior mínima / cuerpo",
+        "removeParam": "Quitar parámetro",
+        "removeConstraint": "Quitar restricción",
+        "constraintRequired": "Obligatorio",
+        "constraintInvalid": "Expresión no válida"
       },
-      "create": "Nuevo patrón"
+      "create": "Nuevo patrón",
+      "sentiments": {
+        "bullish": "Alcista",
+        "bearish": "Bajista",
+        "neutral": "Neutral"
+      },
+      "barCount_one": "{{count}} barra",
+      "barCount_other": "{{count}} barras"
     },
     "controls": {
       "timeframe": "Marco Temporal",
@@ -867,6 +884,11 @@
         "title": "Línea Horizontal",
         "price": "Precio"
       }
+    },
+    "candleRow": {
+      "volume": "Vol",
+      "quoteVolume": "VolQ",
+      "trades": "Trades"
     }
   },
   "update": {
@@ -937,7 +959,14 @@
       "deleteFailed": "Error al eliminar la cartera",
       "syncFailed": "Error al sincronizar el saldo",
       "syncTransfersFailed": "Error al sincronizar las transferencias",
-      "backfillFailed": "Error al recargar el historial"
+      "backfillFailed": "Error al recargar el historial",
+      "apiKeyPlaceholder": "Introduce tu API Key de Binance",
+      "apiSecretPlaceholder": "Introduce tu API Secret de Binance",
+      "typeBadge": {
+        "testnet": "Testnet",
+        "live": "Real",
+        "paper": "Paper"
+      }
     },
     "ticket": {
       "title": "Orden",
@@ -1052,7 +1081,8 @@
       "entryFee": "Comisión de Entrada",
       "exitFee": "Comisión de Salida",
       "funding": "Funding",
-      "exitPrice": "Precio de Salida"
+      "exitPrice": "Precio de Salida",
+      "options": "Opciones de la orden"
     },
     "notifications": {
       "orderFilled": {
@@ -1221,6 +1251,12 @@
       "shortNotAllowed": "Las carteras spot no pueden abrir posiciones cortas.",
       "nothingToSell": "Nada que vender: esta cartera no tiene este activo.",
       "liveOrdersOff": "Las órdenes spot reales necesitan una cartera spot de Binance. En las demás carteras, usa el exchange o el bróker."
+    },
+    "badges": {
+      "spot": "SPOT",
+      "futures": "FUTUROS",
+      "auto": "AUTO",
+      "futuresShort": "FUT"
     }
   },
   "about": {
@@ -1420,7 +1456,9 @@
       "quickStartTitle": "Inicio Rápido desde Rankings",
       "quickStartDescription": "Iniciar watchers para los mejores símbolos por puntuación",
       "quickStartButton": "Iniciar Top {{count}}",
-      "insufficientCapital": "Capital insuficiente para el tamaño mínimo de operación"
+      "insufficientCapital": "Capital insuficiente para el tamaño mínimo de operación",
+      "maxCount": "/ {{max}} máx",
+      "capitalTooltip": "{{balance}} × {{percent}}% | Por posición: {{value}}"
     },
     "import": {
       "title": "Importar perfil desde backtest",
@@ -1434,6 +1472,24 @@
       "strategiesCount": "{{count}} estrategias",
       "openImport": "Importar",
       "importFailed": "No se pudo importar el perfil"
+    },
+    "options": "Opciones del perfil",
+    "directionBadge": {
+      "longOnly": "SOLO LONG (SHORT bloqueado)",
+      "shortOnly": "SOLO SHORT (LONG bloqueado)",
+      "longBlocked": "(LONG bloqueado)",
+      "shortBlocked": "(SHORT bloqueado)",
+      "trends": {
+        "BULLISH": "ALCISTA",
+        "BEARISH": "BAJISTA",
+        "NEUTRAL": "NEUTRAL"
+      }
+    },
+    "optionLabels": {
+      "fiboTarget": "Objetivo Fibonacci",
+      "nearestSwing": "Swing más cercano",
+      "defaultAtr": "Predeterminado (ATR)",
+      "localTrailing": "Local"
     }
   },
   "watcherManager": {
@@ -1542,6 +1598,31 @@
     "logs": {
       "title": "Logs",
       "waiting": "Esperando logs..."
+    },
+    "adxTrend": {
+      "choppy": "Mercado sin dirección",
+      "strong": "Tendencia fuerte",
+      "weak": "Tendencia débil"
+    },
+    "altSeason": {
+      "altSeason": "Alt Season",
+      "btcSeason": "BTC Season",
+      "index": "Índice"
+    },
+    "orderBook": {
+      "buying": "Presión compradora",
+      "selling": "Presión vendedora",
+      "ratio": "Ratio: {{ratio}}",
+      "bids": "Compras ${{volume}}",
+      "asks": "Ventas ${{volume}}",
+      "walls": "Muros",
+      "wallCounts": "{{bids}} compra / {{asks}} venta"
+    },
+    "productionCost": {
+      "cost": "Costo: {{value}}",
+      "price": "Precio: {{value}}",
+      "above": "Por encima del costo",
+      "below": "Por debajo del costo"
     }
   },
   "walletSelector": {
@@ -1881,6 +1962,12 @@
     },
     "footer": {
       "results": "{{matched}} encontrados / {{scanned}} escaneados ({{time}}ms)"
+    },
+    "conditions": {
+      "CROSSES_ABOVE": "{{indicator}} cruza por encima de {{value}}",
+      "CROSSES_BELOW": "{{indicator}} cruza por debajo de {{value}}",
+      "INCREASING": "{{indicator}} subiendo",
+      "DECREASING": "{{indicator}} bajando"
     }
   },
   "positionTrailingStop": {
@@ -2372,6 +2459,23 @@
     },
     "orderBook": {
       "title": "Order Book"
+    },
+    "loadFailed": "No se pudieron cargar los datos",
+    "layouts": {
+      "rename": "Renombrar layout",
+      "new": "Nuevo layout",
+      "template": "Plantilla",
+      "name": "Nombre",
+      "namePlaceholder": "Nombre del layout",
+      "templates": {
+        "empty": "Vacío",
+        "autoTrading": "Auto-Trading",
+        "marketIndicators": "Indicadores de mercado"
+      }
+    },
+    "tabs": {
+      "close": "Cerrar pestaña",
+      "new": "Nueva pestaña"
     }
   },
   "streamReconnected": {
@@ -2383,5 +2487,11 @@
       "title": "Sesión de Binance renovada",
       "message": "La sesión de Binance expiró y se renovó. Los datos se han actualizado."
     }
+  },
+  "errorScreen": {
+    "title": "Algo salió mal",
+    "description": "Ocurrió un error inesperado. Puede ser un fallo temporal de conexión.",
+    "reload": "Recargar la app",
+    "retry": "Intentar de nuevo"
   }
 }

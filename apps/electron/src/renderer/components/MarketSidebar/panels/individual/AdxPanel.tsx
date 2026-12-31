@@ -13,9 +13,10 @@ interface TrendStrength {
 }
 
 const TrendBadge = ({ isChoppy, isStrongTrend }: TrendStrength): ReactElement => {
-  if (isChoppy) return <IndicatorBadge palette="red">Choppy Market</IndicatorBadge>;
-  if (isStrongTrend) return <IndicatorBadge palette="green">Strong Trend</IndicatorBadge>;
-  return <IndicatorBadge palette="yellow">Weak Trend</IndicatorBadge>;
+  const { t } = useTranslation();
+  if (isChoppy) return <IndicatorBadge palette="red">{t('marketSidebar.adxTrend.choppy')}</IndicatorBadge>;
+  if (isStrongTrend) return <IndicatorBadge palette="green">{t('marketSidebar.adxTrend.strong')}</IndicatorBadge>;
+  return <IndicatorBadge palette="yellow">{t('marketSidebar.adxTrend.weak')}</IndicatorBadge>;
 };
 
 export const AdxPanel = (): ReactElement => {

@@ -10,7 +10,7 @@ export const PatternParamsSection = ({ form: { params }, onChange }: PatternForm
   const { t } = useTranslation();
 
   const addParam = (): void => onChange({
-    params: [...params, { key: `p${params.length + 1}`, label: 'New parameter', type: 'number', default: 1 }],
+    params: [...params, { key: `p${params.length + 1}`, label: t('chart.patterns.dialog.newParam'), type: 'number', default: 1 }],
   });
 
   const changeParam = (index: number, param: PatternParamDef): void => onChange({ params: params.with(index, param) });
@@ -32,7 +32,7 @@ export const PatternParamsSection = ({ form: { params }, onChange }: PatternForm
             <Input value={param.key} onChange={(e) => changeParam(index, { ...param, key: e.target.value })} placeholder="wickRatio" />
           </Field>
           <Field label={t('chart.patterns.dialog.paramLabel')}>
-            <Input value={param.label} onChange={(e) => changeParam(index, { ...param, label: e.target.value })} placeholder="Min lower wick / body" />
+            <Input value={param.label} onChange={(e) => changeParam(index, { ...param, label: e.target.value })} placeholder={t('chart.patterns.dialog.paramLabelPlaceholder')} />
           </Field>
           <Field label={t('chart.patterns.dialog.paramDefault')}>
             <NumberInput
@@ -41,7 +41,7 @@ export const PatternParamsSection = ({ form: { params }, onChange }: PatternForm
             />
           </Field>
           <Box pt={6}>
-            <RemoveRowButton label="Remove parameter" onRemove={() => onChange({ params: params.toSpliced(index, 1) })} />
+            <RemoveRowButton label={t('chart.patterns.dialog.removeParam')} onRemove={() => onChange({ params: params.toSpliced(index, 1) })} />
           </Box>
         </HStack>
       ))}

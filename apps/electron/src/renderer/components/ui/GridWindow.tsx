@@ -3,6 +3,7 @@ import { IconButton } from '@marketmind/ui';
 import { GridEditOverlay } from './GridEditOverlay';
 import { TooltipWrapper } from './Tooltip';
 import { memo, useCallback, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuMaximize2, LuMinimize2, LuMinus } from 'react-icons/lu';
 
 export type GridWindowState = 'normal' | 'minimized' | 'maximized';
@@ -36,6 +37,7 @@ export const GridWindow = memo(({
   onClose,
   editMode = false,
 }: GridWindowProps) => {
+  const { t } = useTranslation();
   const isMaximized = windowState === 'maximized';
 
   const handleFocus = useCallback(() => onFocus(id), [onFocus, id]);
@@ -81,13 +83,13 @@ export const GridWindow = memo(({
           {header}
         </Box>
         <HStack gap={0} flexShrink={0}>
-          <TooltipWrapper label="Minimize" showArrow>
-            <IconButton aria-label="Minimize" size="2xs" variant="ghost" onClick={handleMinimize}>
+          <TooltipWrapper label={t('common.minimize')} showArrow>
+            <IconButton aria-label={t('common.minimize')} size="2xs" variant="ghost" onClick={handleMinimize}>
               <LuMinus />
             </IconButton>
           </TooltipWrapper>
-          <TooltipWrapper label={isMaximized ? 'Restore' : 'Maximize'} showArrow>
-            <IconButton aria-label={isMaximized ? 'Restore' : 'Maximize'} size="2xs" variant="ghost" onClick={handleToggleMaximize}>
+          <TooltipWrapper label={isMaximized ? t('common.restore') : t('common.maximize')} showArrow>
+            <IconButton aria-label={isMaximized ? t('common.restore') : t('common.maximize')} size="2xs" variant="ghost" onClick={handleToggleMaximize}>
               {isMaximized ? <LuMinimize2 /> : <LuMaximize2 />}
             </IconButton>
           </TooltipWrapper>

@@ -39,7 +39,7 @@ const BTC_1M_FUTURES = { symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES
 type StreamTarget = Parameters<typeof useStreamHealth>[0];
 
 const emitKline = (target: StreamTarget) => {
-  emit('kline:update', { symbol: target.symbol, interval: target.interval });
+  emit('kline:update', target);
 };
 
 const emitBackendDegraded = (target: StreamTarget) => {
@@ -163,7 +163,7 @@ describe('useStreamHealth', () => {
     expect(result.current.status).toBe('degraded');
 
     act(() => {
-      emit('kline:update', { symbol: 'BTCUSDT', interval: '1m' });
+      emitKline(BTC_1M_FUTURES);
     });
 
     expect(result.current.status).toBe('degraded');
@@ -199,7 +199,7 @@ describe('useStreamHealth', () => {
     for (let i = 0; i < 5; i++) {
       act(() => {
         vi.advanceTimersByTime(15_000);
-        emit('kline:update', { symbol: 'BTCUSDT', interval: '1m' });
+        emitKline(BTC_1M_FUTURES);
       });
     }
 
@@ -214,7 +214,7 @@ describe('useStreamHealth', () => {
     );
 
     act(() => {
-      emit('kline:update', { symbol: 'BTCUSDT', interval: '1m' });
+      emitKline(BTC_1M_FUTURES);
     });
 
     expect(result.current.status).toBe('healthy');
@@ -252,7 +252,7 @@ describe('useStreamHealth', () => {
     expect(result.current.status).toBe('degraded');
 
     act(() => {
-      emit('kline:update', { symbol: BTC_1M_FUTURES.symbol, interval: BTC_1M_FUTURES.interval, marketType: 'SPOT' });
+      emitKline({ ...BTC_1M_FUTURES, marketType: 'SPOT' });
     });
 
     expect(result.current.status).toBe('degraded');
@@ -269,7 +269,7 @@ describe('useStreamHealth', () => {
     for (let elapsed = 0; elapsed < SILENCE_PAST_LOCAL_THRESHOLD_MS; elapsed += OTHER_MARKET_KLINE_EVERY_MS) {
       act(() => {
         vi.advanceTimersByTime(OTHER_MARKET_KLINE_EVERY_MS);
-        emit('kline:update', { symbol: BTC_1M_FUTURES.symbol, interval: BTC_1M_FUTURES.interval, marketType: 'SPOT' });
+        emitKline({ ...BTC_1M_FUTURES, marketType: 'SPOT' });
       });
     }
 

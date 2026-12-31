@@ -4,7 +4,7 @@ import { Textarea } from '@renderer/components/ui';
 import { useMemo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PatternRowsSection, RemoveRowButton } from './PatternRowsSection';
-import { constraintError, previewPattern, type PatternFormSectionProps } from './patternForm';
+import { constraintProblem, previewPattern, type PatternFormSectionProps } from './patternForm';
 
 interface PatternConstraintsSectionProps extends PatternFormSectionProps {
   previewKlines: readonly Kline[] | undefined;
@@ -17,7 +17,8 @@ interface ConstraintRowProps {
 }
 
 const ConstraintRow = ({ constraint, onChange, onRemove }: ConstraintRowProps): ReactElement => {
-  const error = constraintError(constraint);
+  const { t } = useTranslation();
+  const problem = constraintProblem(constraint);
 
   return (
     <Stack gap={1}>
@@ -34,10 +35,14 @@ const ConstraintRow = ({ constraint, onChange, onRemove }: ConstraintRowProps): 
           />
         </Box>
         <Box pt={1}>
-          <RemoveRowButton label="Remove constraint" onRemove={onRemove} />
+          <RemoveRowButton label={t('chart.patterns.dialog.removeConstraint')} onRemove={onRemove} />
         </Box>
       </HStack>
-      {error && <Text fontSize="2xs" color="trading.loss" pl={2}>{error}</Text>}
+      {problem && (
+        <Text fontSize="2xs" color="trading.loss" pl={2}>
+          {'detail' in problem ? problem.detail : t(problem.textKey)}
+        </Text>
+      )}
     </Stack>
   );
 };

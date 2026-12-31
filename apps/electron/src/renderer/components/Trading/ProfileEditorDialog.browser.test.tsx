@@ -123,7 +123,7 @@ describe('ProfileEditorDialog selects', () => {
 
     await userEvent.click(trigger);
 
-    const firstOption = await screen.findByRole('option', { name: 'Auto' });
+    const firstOption = await screen.findByRole('option', { name: 'settings.algorithmicAutoTrading.directionMode.auto' });
     await waitFor(() => expect(isWhatThePointerHits(firstOption)).toBe(true));
     expect(isInsideViewport(listOpenedBy(trigger))).toBe(true);
 

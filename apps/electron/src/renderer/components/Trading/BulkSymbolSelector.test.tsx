@@ -68,7 +68,7 @@ describe('BulkSymbolSelector', () => {
 
   it('changes the market', () => {
     const { onMarketTypeChange } = renderSelector(['BTCUSDT']);
-    fireEvent.click(screen.getByText('Spot'));
+    fireEvent.click(screen.getByText('trading.wallets.marketSpot'));
     expect(onMarketTypeChange).toHaveBeenCalledWith('SPOT');
   });
 

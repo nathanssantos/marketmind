@@ -50,6 +50,16 @@ const layer = (files, regex, message) => ({
   },
 });
 
+const FIXED_TEXT_MESSAGE = 'Text shown to the user comes from the translations.';
+const TEXT_ATTRIBUTES = '/^(label|title|placeholder|aria-label|alt|description|helper|submitLabel|tooltip)$/';
+const FIXED_TEXTS = [
+  'JSXText[value=/[A-Z][a-z]{2,}/]',
+  `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > Literal[value=/^[A-Z][a-z]{2,}/]`,
+  `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > JSXExpressionContainer > ConditionalExpression > Literal[value=/^[A-Z][a-z]{2,}/]`,
+  'JSXElement > JSXExpressionContainer > ConditionalExpression > Literal[value=/^[A-Z][a-z]{2,}/]',
+  'JSXElement > JSXExpressionContainer > LogicalExpression > Literal[value=/^[A-Z][a-z]{2,}/]',
+].map((selector) => ({ selector, message: FIXED_TEXT_MESSAGE }));
+
 export default tseslint.config(
   {
     ignores: [
@@ -148,6 +158,7 @@ export default tseslint.config(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
       'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
+      'no-restricted-syntax': ['error', ...FIXED_TEXTS],
     },
   },
   { files: DATA_TABLES, rules: { '@typescript-eslint/no-magic-numbers': 'off', 'max-lines': 'off' } },

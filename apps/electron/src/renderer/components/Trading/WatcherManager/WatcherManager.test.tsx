@@ -102,9 +102,9 @@ describe('WatcherManager', () => {
   it('starts the quick selection with the chosen market and interval', async () => {
     renderManager();
     expect(screen.getByTitle('capital FUTURES')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Spot'));
+    fireEvent.click(screen.getByText('trading.wallets.marketSpot'));
     fireEvent.click(screen.getByText('use 4h'));
-    expect(screen.getByTitle('capital SPOT')).toHaveTextContent('/ 9 max');
+    expect(screen.getByTitle('capital SPOT').parentElement?.querySelector('input')).toHaveAttribute('max', '9');
     fireEvent.click(screen.getByText('tradingProfiles.dynamicSelection.quickStartButton'));
     await waitFor(() => expect(calls.startWatchersBulk).toHaveBeenCalledWith(['BTCUSDT', 'ETHUSDT'], '4h', undefined, 'SPOT', 20));
   });

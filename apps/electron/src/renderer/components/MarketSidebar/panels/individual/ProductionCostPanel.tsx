@@ -33,10 +33,10 @@ export const ProductionCostPanel = (): ReactElement => {
       badges={
         hasMetric ? (
           <Flex align="center" gap={2} flexWrap="wrap">
-            <Badge colorPalette="orange" size="xs" px={2}>Cost: {formatUsd(currentCost)}</Badge>
-            <Badge colorPalette="blue" size="xs" px={2}>Price: {formatUsd(currentPrice)}</Badge>
+            <Badge colorPalette="orange" size="xs" px={2}>{t('marketSidebar.productionCost.cost', { value: formatUsd(currentCost) })}</Badge>
+            <Badge colorPalette="blue" size="xs" px={2}>{t('marketSidebar.productionCost.price', { value: formatUsd(currentPrice) })}</Badge>
             <Badge colorPalette={aboveCost ? 'green' : 'red'} size="xs" px={2}>
-              {aboveCost ? 'Above Cost' : 'Below Cost'}
+              {aboveCost ? t('marketSidebar.productionCost.above') : t('marketSidebar.productionCost.below')}
             </Badge>
           </Flex>
         ) : undefined

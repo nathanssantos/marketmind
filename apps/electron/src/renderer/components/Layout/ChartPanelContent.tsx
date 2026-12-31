@@ -6,6 +6,7 @@ import { useKlineLiveStream } from '@renderer/hooks/useKlineLiveStream';
 import type { MarketType, TimeInterval } from '@marketmind/types';
 import type { ChartPanelConfig } from '@shared/types/layout';
 import { memo, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface ChartPanelContentProps {
   symbol: string;
@@ -14,6 +15,7 @@ interface ChartPanelContentProps {
 }
 
 export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: ChartPanelContentProps) => {
+  const { t } = useTranslation();
   const interval = panelConfig.timeframe as TimeInterval;
   const {
     allKlines: paginatedKlines,
@@ -51,7 +53,7 @@ export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: Char
 
   if (error) {return (
     <Flex align="center" justify="center" h="100%">
-      <ErrorMessage title="Failed to load data" message={error.message} onRetry={() => window.location.reload()} />
+      <ErrorMessage title={t('panels.loadFailed')} message={error.message} onRetry={() => window.location.reload()} />
     </Flex>
   );}
 

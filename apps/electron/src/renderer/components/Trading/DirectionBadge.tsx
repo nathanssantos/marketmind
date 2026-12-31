@@ -1,6 +1,7 @@
 import { Badge, type DirectionMode } from '@renderer/components/ui';
 import type { RouterOutputs } from '@renderer/services/trpc';
 import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export type BtcTrendStatus = Pick<RouterOutputs['autoTrading']['getBtcTrendStatus'], 'trend' | 'canLong' | 'canShort'>;
 
@@ -17,10 +18,12 @@ export const DirectionBadge = ({
   btcTrendStatus,
   showBtcTrend,
 }: DirectionBadgeProps): ReactElement | null => {
+  const { t } = useTranslation();
+
   if (directionMode === 'long_only') {
     return (
       <Badge colorPalette="green" size="sm">
-        LONG ONLY (SHORT blocked)
+        {t('tradingProfiles.directionBadge.longOnly')}
       </Badge>
     );
   }
@@ -28,7 +31,7 @@ export const DirectionBadge = ({
   if (directionMode === 'short_only') {
     return (
       <Badge colorPalette="red" size="sm">
-        SHORT ONLY (LONG blocked)
+        {t('tradingProfiles.directionBadge.shortOnly')}
       </Badge>
     );
   }
@@ -37,9 +40,9 @@ export const DirectionBadge = ({
 
   return (
     <Badge colorPalette={TREND_PALETTES[btcTrendStatus.trend] ?? 'gray'} size="sm">
-      BTC: {btcTrendStatus.trend}
-      {!btcTrendStatus.canLong && ' (LONG blocked)'}
-      {!btcTrendStatus.canShort && ' (SHORT blocked)'}
+      BTC: {t(`tradingProfiles.directionBadge.trends.${btcTrendStatus.trend}`)}
+      {!btcTrendStatus.canLong && ` ${t('tradingProfiles.directionBadge.longBlocked')}`}
+      {!btcTrendStatus.canShort && ` ${t('tradingProfiles.directionBadge.shortBlocked')}`}
     </Badge>
   );
 };

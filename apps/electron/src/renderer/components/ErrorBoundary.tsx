@@ -4,6 +4,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 import { ErrorBoundary as ReactErrorBoundary } from 'react-error-boundary';
 import type { FallbackProps } from 'react-error-boundary';
+import { useTranslation } from 'react-i18next';
 
 const STACK_LINES_SHOWN = 5;
 
@@ -23,6 +24,7 @@ const toError = (e: unknown): Error | null => {
 };
 
 const ErrorFallback = ({ error, resetErrorBoundary }: FallbackProps) => {
+  const { t } = useTranslation();
   const err = toError(error);
   return (
     <Box
@@ -35,10 +37,10 @@ const ErrorFallback = ({ error, resetErrorBoundary }: FallbackProps) => {
     >
       <VStack gap={6} maxW="600px" textAlign="center">
         <Heading size="xl" color="red.fg">
-          Something went wrong
+          {t('errorScreen.title')}
         </Heading>
         <Text color="fg.muted">
-          An unexpected error occurred. This might be due to a temporary connection issue.
+          {t('errorScreen.description')}
         </Text>
         {err && (
           <Box
@@ -61,10 +63,10 @@ const ErrorFallback = ({ error, resetErrorBoundary }: FallbackProps) => {
         )}
         <Box display="flex" gap={4}>
           <Button colorScheme="blue" onClick={() => window.location.reload()}>
-            Reload App
+            {t('errorScreen.reload')}
           </Button>
           <Button variant="outline" onClick={resetErrorBoundary}>
-            Try Again
+            {t('errorScreen.retry')}
           </Button>
         </Box>
       </VStack>

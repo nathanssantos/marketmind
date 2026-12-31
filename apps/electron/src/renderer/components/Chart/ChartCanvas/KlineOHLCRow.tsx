@@ -11,6 +11,7 @@ import {
   getKlineTrades,
   getKlineVolume,
 } from '@marketmind/types';
+import { useTranslation } from 'react-i18next';
 
 const BILLION = 1_000_000_000;
 const MILLION = 1_000_000;
@@ -37,6 +38,7 @@ const formatTradesCount = (value: number): string => {
 };
 
 export const KlineOHLCRow = ({ kline, compact = false }: KlineOHLCRowProps) => {
+  const { t } = useTranslation();
   const open = getKlineOpen(kline);
   const high = getKlineHigh(kline);
   const low = getKlineLow(kline);
@@ -84,15 +86,15 @@ export const KlineOHLCRow = ({ kline, compact = false }: KlineOHLCRowProps) => {
         {isBullish ? '+' : ''}{changePercent.toFixed(2)}%
       </Text>
       <HStack gap={1} flexShrink={0}>
-        <Text color="fg.muted">Vol</Text>
+        <Text color="fg.muted">{t('chart.candleRow.volume')}</Text>
         <Text fontWeight="medium">{volume.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
       </HStack>
       <HStack gap={1} flexShrink={0}>
-        <Text color="fg.muted">QVol</Text>
+        <Text color="fg.muted">{t('chart.candleRow.quoteVolume')}</Text>
         <Text fontWeight="medium">{formatQuoteVolume(quoteVolume)}</Text>
       </HStack>
       <HStack gap={1} flexShrink={0}>
-        <Text color="fg.muted">Trades</Text>
+        <Text color="fg.muted">{t('chart.candleRow.trades')}</Text>
         <Text fontWeight="medium">{formatTradesCount(trades)}</Text>
       </HStack>
       <HStack gap={1} flexShrink={0}>

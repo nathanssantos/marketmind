@@ -1,16 +1,14 @@
 import type { MarketType, TimeInterval } from '@marketmind/types';
 import { HStack } from '@chakra-ui/react';
-import { Select, type SelectOption } from '@renderer/components/ui';
+import { Select } from '@renderer/components/ui';
+import { MARKET_TYPES, MARKET_TYPE_LABEL_KEYS } from '@renderer/constants/marketTypeLabels';
 import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useScreenerStore } from '../../store/screenerStore';
 import { SCREENER_INTERVAL_OPTIONS } from './constants';
 
-const MARKET_TYPE_OPTIONS: SelectOption[] = [
-  { value: 'SPOT', label: 'Spot' },
-  { value: 'FUTURES', label: 'Futures' },
-];
-
 export const ScreenerMarketControls = (): ReactElement => {
+  const { t } = useTranslation();
   const marketType = useScreenerStore((s) => s.marketType);
   const setMarketType = useScreenerStore((s) => s.setMarketType);
   const interval = useScreenerStore((s) => s.interval);
@@ -21,7 +19,7 @@ export const ScreenerMarketControls = (): ReactElement => {
       <Select
         size="xs"
         value={marketType}
-        options={MARKET_TYPE_OPTIONS}
+        options={MARKET_TYPES.map((type) => ({ value: type, label: t(MARKET_TYPE_LABEL_KEYS[type]) }))}
         onChange={(chosen) => setMarketType(chosen as MarketType)}
         minWidth="90px"
       />

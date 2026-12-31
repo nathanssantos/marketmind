@@ -26,10 +26,10 @@ interface WalletCardProps {
 
 type Performance = NonNullable<BackendAnalytics['performance']>;
 
-const TYPE_BADGES: Record<WalletView['walletType'], { label: string; colorPalette: string }> = {
-  testnet: { label: '🧪 Testnet', colorPalette: 'yellow' },
-  live: { label: '🔴 Live', colorPalette: 'red' },
-  paper: { label: '📝 Paper', colorPalette: 'green' },
+const TYPE_BADGES: Record<WalletView['walletType'], { icon: string; colorPalette: string }> = {
+  testnet: { icon: '🧪', colorPalette: 'yellow' },
+  live: { icon: '🔴', colorPalette: 'red' },
+  paper: { icon: '📝', colorPalette: 'green' },
 };
 
 const MINUTES_PER_HOUR = 60;
@@ -179,7 +179,7 @@ export const WalletCard = ({
   return (
     <Box
       p={3}
-      bg={isActive ? 'accent.subtle' : 'bg.muted'}
+      bg={isActive ? 'accent.solid/10' : 'bg.muted'}
       borderRadius="md"
       borderWidth={isActive ? '1px' : 0}
       borderColor={isActive ? 'accent.solid' : 'transparent'}
@@ -190,7 +190,7 @@ export const WalletCard = ({
             {wallet.name}
           </Text>
           <Badge size="xs" colorPalette={typeBadge.colorPalette} variant="subtle" px={2}>
-            {typeBadge.label}
+            {typeBadge.icon} {t(`trading.wallets.typeBadge.${wallet.walletType}`)}
           </Badge>
         </Flex>
         <Flex align="center" gap={1}>

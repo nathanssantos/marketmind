@@ -44,5 +44,5 @@ export const OrderActionsMenu = ({ order, shownIn, onCancel, onClose }: OrderAct
     }] : []),
   ];
 
-  return <OptionsMenu label="Order options" options={options} {...LAYOUTS[shownIn]} />;
+  return <OptionsMenu label={t('trading.orders.options')} options={options} {...LAYOUTS[shownIn]} />;
 };

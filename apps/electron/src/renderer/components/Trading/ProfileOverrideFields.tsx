@@ -1,5 +1,5 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react';
-import { Field, NumberInput, Select, Slider, Switch, type SelectOption, type SelectProps } from '@renderer/components/ui';
+import { Field, NumberInput, Select, Slider, Switch, type SelectProps } from '@renderer/components/ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isOverrideOn, numberOverride, textOverride, type ProfileOverrideActions } from './profileOverrides';
@@ -38,22 +38,32 @@ interface OverrideFieldProps {
   label: string;
 }
 
+export type OverrideOption = { value: string } & ({ label: string } | { labelKey: string });
+
 interface OverrideSelectProps extends OverrideFieldProps {
   fallback: string;
-  options: SelectOption[];
+  options: OverrideOption[];
   size?: SelectProps['size'];
 }
 
-export const OverrideSelect = ({ actions, name, label, fallback, options, size = 'sm' }: OverrideSelectProps): ReactElement => (
-  <OverrideRow label={label} isActive={actions.isActive(name)} onToggle={actions.toggleOverride(name, fallback)}>
-    <Select
-      value={textOverride(actions.overrides, name, fallback)}
-      options={options}
-      onChange={(value) => actions.setOverride(name, value)}
-      size={size}
-    />
-  </OverrideRow>
-);
+export const OverrideSelect = ({ actions, name, label, fallback, options, size = 'sm' }: OverrideSelectProps): ReactElement => {
+  const { t } = useTranslation();
+  const shownOptions = options.map((option) => ({
+    value: option.value,
+    label: 'labelKey' in option ? t(option.labelKey) : option.label,
+  }));
+
+  return (
+    <OverrideRow label={label} isActive={actions.isActive(name)} onToggle={actions.toggleOverride(name, fallback)}>
+      <Select
+        value={textOverride(actions.overrides, name, fallback)}
+        options={shownOptions}
+        onChange={(value) => actions.setOverride(name, value)}
+        size={size}
+      />
+    </OverrideRow>
+  );
+};
 
 interface PercentSliderProps {
   percent: number;

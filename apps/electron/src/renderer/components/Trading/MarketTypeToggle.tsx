@@ -1,7 +1,9 @@
 import { Group } from '@chakra-ui/react';
 import type { MarketType } from '@marketmind/types';
 import { Button } from '@renderer/components/ui';
+import { MARKET_TYPES, MARKET_TYPE_LABEL_KEYS } from '@renderer/constants/marketTypeLabels';
 import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface MarketTypeToggleProps {
   value: MarketType;
@@ -10,23 +12,22 @@ interface MarketTypeToggleProps {
   flex?: string;
 }
 
-const MARKETS: { marketType: MarketType; label: string }[] = [
-  { marketType: 'SPOT', label: 'Spot' },
-  { marketType: 'FUTURES', label: 'Futures' },
-];
+export const MarketTypeToggle = ({ value, onChange, size, flex }: MarketTypeToggleProps): ReactElement => {
+  const { t } = useTranslation();
 
-export const MarketTypeToggle = ({ value, onChange, size, flex }: MarketTypeToggleProps): ReactElement => (
-  <Group attached flex={flex}>
-    {MARKETS.map(({ marketType, label }) => (
-      <Button
-        key={marketType}
-        size={size}
-        variant={value === marketType ? 'solid' : 'outline'}
-        onClick={() => onChange(marketType)}
-        flex={1}
-      >
-        {label}
-      </Button>
-    ))}
-  </Group>
-);
+  return (
+    <Group attached flex={flex}>
+      {MARKET_TYPES.map((marketType) => (
+        <Button
+          key={marketType}
+          size={size}
+          variant={value === marketType ? 'solid' : 'outline'}
+          onClick={() => onChange(marketType)}
+          flex={1}
+        >
+          {t(MARKET_TYPE_LABEL_KEYS[marketType])}
+        </Button>
+      ))}
+    </Group>
+  );
+};

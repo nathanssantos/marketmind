@@ -64,14 +64,14 @@ const ObvCheckRow = ({ actions }: ProfileFiltersSectionProps): ReactElement => {
             onCheckedChange={(checked) => setOverride('useObvCheckLong', checked)}
             size="sm"
           >
-            <Text fontSize="xs">Long</Text>
+            <Text fontSize="xs">{t('analytics.long')}</Text>
           </Switch>
           <Switch
             checked={isOverrideOn(overrides, 'useObvCheckShort')}
             onCheckedChange={(checked) => setOverride('useObvCheckShort', checked)}
             size="sm"
           >
-            <Text fontSize="xs">Short</Text>
+            <Text fontSize="xs">{t('analytics.short')}</Text>
           </Switch>
         </HStack>
         <SimpleGrid columns={2} gap={2}>

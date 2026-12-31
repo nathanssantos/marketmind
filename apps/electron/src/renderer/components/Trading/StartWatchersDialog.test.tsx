@@ -107,8 +107,8 @@ describe('StartWatchersDialog', () => {
 
   it('renders Spot/Futures market type toggle', () => {
     renderModal();
-    expect(screen.getByRole('button', { name: 'Spot' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Futures' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'trading.wallets.marketSpot' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'trading.wallets.marketFutures' })).toBeDefined();
   });
 
   it('renders direction toggles (long/auto/short)', () => {

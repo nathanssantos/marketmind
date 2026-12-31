@@ -2,6 +2,7 @@ import { Box, Flex } from '@chakra-ui/react';
 import { IconButton, TooltipWrapper } from '@renderer/components/ui';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuPlus } from 'react-icons/lu';
 import { LayoutNameDialog } from './LayoutNameDialog';
 import { LayoutTab } from './LayoutTab';
@@ -9,6 +10,7 @@ import { useLayoutNameForm } from './useLayoutNameForm';
 import { ZoomControls } from './ZoomControls';
 
 export const LayoutTabBar = memo(() => {
+  const { t } = useTranslation();
   const layoutPresets = useLayoutStore((s) => s.layoutPresets);
   const nameForm = useLayoutNameForm();
 
@@ -20,8 +22,8 @@ export const LayoutTabBar = memo(() => {
             <LayoutTab key={id} layoutId={id} name={name} onRename={() => nameForm.openToRename(id, name)} />
           ))}
         </Flex>
-        <TooltipWrapper label="New layout" showArrow>
-          <IconButton aria-label="Add layout" size="2xs" variant="outline" color="fg.muted" mx={1} onClick={nameForm.openToCreate}>
+        <TooltipWrapper label={t('panels.layouts.new')} showArrow>
+          <IconButton aria-label={t('panels.layouts.new')} size="2xs" variant="outline" color="fg.muted" mx={1} onClick={nameForm.openToCreate}>
             <LuPlus />
           </IconButton>
         </TooltipWrapper>

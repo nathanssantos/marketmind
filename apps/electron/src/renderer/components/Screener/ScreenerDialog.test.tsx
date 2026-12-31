@@ -94,7 +94,7 @@ describe('ScreenerDialog', () => {
 
   it('changes the market and the interval of the scan', async () => {
     renderDialog();
-    await pick('Futures', 'Spot');
+    await pick('trading.wallets.marketFutures', 'trading.wallets.marketSpot');
     await pick('30m', '4h');
     expect(useScreenerStore.getState()).toMatchObject({ marketType: 'SPOT', interval: '4h' });
   });

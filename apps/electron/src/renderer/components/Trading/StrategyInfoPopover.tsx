@@ -33,7 +33,7 @@ const CandlePatternTable = memo(({ candles }: { candles: TriggerCandleSnapshot[]
           <Table.ColumnHeader px={1} py={1}>H</Table.ColumnHeader>
           <Table.ColumnHeader px={1} py={1}>L</Table.ColumnHeader>
           <Table.ColumnHeader px={1} py={1}>C</Table.ColumnHeader>
-          <Table.ColumnHeader px={1} py={1}>Vol</Table.ColumnHeader>
+          <Table.ColumnHeader px={1} py={1}>{t('chart.candleRow.volume')}</Table.ColumnHeader>
         </Table.Row>
       </Table.Header>
       <Table.Body>

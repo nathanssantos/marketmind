@@ -41,8 +41,8 @@ const submitButton = (): HTMLButtonElement => screen.getByText('trading.wallets.
 
 const fillNewKey = (): void => {
   type('trading.wallets.namePlaceholder', ' Mine ');
-  type('Enter your Binance API Key', ' key ');
-  type('Enter your Binance API Secret', ' secret ');
+  type('trading.wallets.apiKeyPlaceholder', ' key ');
+  type('trading.wallets.apiSecretPlaceholder', ' secret ');
 };
 
 describe('CreateWalletDialog for real wallets', () => {
@@ -99,7 +99,7 @@ describe('CreateWalletDialog for real wallets', () => {
     await pick('trading.wallets.walletType', 'trading.wallets.testnet');
     await pick('trading.wallets.keySource', 'trading.wallets.sameKeyAs');
 
-    expect(screen.queryByPlaceholderText('Enter your Binance API Key')).toBeNull();
+    expect(screen.queryByPlaceholderText('trading.wallets.apiKeyPlaceholder')).toBeNull();
     type('trading.wallets.namePlaceholder', 'Futures one');
     fireEvent.click(submitButton());
 

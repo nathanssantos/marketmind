@@ -33,7 +33,7 @@ export const WalletKeyFields = ({ form, change, keyOwners, keyOwner }: WalletKey
               size="xs"
               value={form.apiKey}
               onChange={(e) => change({ apiKey: e.target.value })}
-              placeholder="Enter your Binance API Key"
+              placeholder={t('trading.wallets.apiKeyPlaceholder')}
               fontFamily="mono"
             />
           </Field>
@@ -44,7 +44,7 @@ export const WalletKeyFields = ({ form, change, keyOwners, keyOwner }: WalletKey
               type="password"
               value={form.apiSecret}
               onChange={(e) => change({ apiSecret: e.target.value })}
-              placeholder="Enter your Binance API Secret"
+              placeholder={t('trading.wallets.apiSecretPlaceholder')}
               fontFamily="mono"
             />
           </Field>

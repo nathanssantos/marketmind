@@ -35,24 +35,28 @@ export const patternFormOf = (definition?: PatternDefinition): PatternForm => ({
 export const definitionOf = ({ description, ...form }: PatternForm): PatternDefinition => ({
   ...form,
   id: form.id || slugify(form.label),
-  label: form.label.trim() || 'Untitled Pattern',
+  label: form.label.trim(),
   constraints: form.constraints.map((constraint) => constraint.trim()).filter(Boolean),
   ...(description.trim() ? { description: description.trim() } : {}),
 });
 
-export const constraintError = (constraint: string): string | null => {
+type ConstraintProblem = { textKey: string } | { detail: string };
+
+export const constraintProblem = (constraint: string): ConstraintProblem | null => {
   const expression = constraint.trim();
-  if (!expression) return 'Required';
+  if (!expression) return { textKey: 'chart.patterns.dialog.constraintRequired' };
   try {
     parsePatternExpression(expression);
     return null;
   } catch (error) {
-    return error instanceof PatternParseError ? error.message : 'Invalid expression';
+    return error instanceof PatternParseError
+      ? { detail: error.message }
+      : { textKey: 'chart.patterns.dialog.constraintInvalid' };
   }
 };
 
 export const canSavePattern = ({ label, constraints }: PatternForm): boolean =>
-  label.trim().length > 0 && constraints.length > 0 && constraints.every((constraint) => constraintError(constraint) === null);
+  label.trim().length > 0 && constraints.length > 0 && constraints.every((constraint) => constraintProblem(constraint) === null);
 
 interface PatternPreview {
   barCount: number;
@@ -60,7 +64,7 @@ interface PatternPreview {
 }
 
 const countMatches = (form: PatternForm, klines: Kline[]): number | null => {
-  if (form.constraints.length === 0 || form.constraints.some((constraint) => constraintError(constraint) !== null)) return null;
+  if (form.constraints.length === 0 || form.constraints.some((constraint) => constraintProblem(constraint) !== null)) return null;
   try {
     return detectPatterns(klines, [compilePattern(definitionOf(form))]).length;
   } catch {

@@ -32,7 +32,7 @@ const SyncBalanceButton = ({ walletId }: { walletId: string }): ReactElement => 
       <IconButton
         size="2xs"
         variant="ghost"
-        aria-label="Sync balance"
+        aria-label={t('trading.wallets.syncBalance')}
         onClick={() => { void handleSyncBalance(); }}
         disabled={isSyncing}
       >

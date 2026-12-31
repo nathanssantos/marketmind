@@ -63,7 +63,7 @@ describe('PatternConfigDialog', () => {
     save('common.create');
     expect(onSubmit).not.toHaveBeenCalled();
 
-    type(screen.getByPlaceholderText('My Custom Pattern'), '  My Pat! ');
+    type(screen.getByPlaceholderText('chart.patterns.dialog.labelPlaceholder'), '  My Pat! ');
     save('common.create');
 
     expect(onSubmit.mock.calls).toEqual([[{
@@ -93,23 +93,23 @@ describe('PatternConfigDialog', () => {
     if (!addedKey) throw new Error('the new parameter is not on screen');
     type(addedKey, 'other');
     type(screen.getByDisplayValue('1'), '7');
-    const [removeFirst] = screen.getAllByLabelText('Remove parameter');
+    const [removeFirst] = screen.getAllByLabelText('chart.patterns.dialog.removeParam');
     if (!removeFirst) throw new Error('no remove button');
     fireEvent.click(removeFirst);
     save('common.save');
 
-    expect(onSubmit.mock.calls[0]?.[0].params).toEqual([{ key: 'other', label: 'New parameter', type: 'number', default: 7 }]);
+    expect(onSubmit.mock.calls[0]?.[0].params).toEqual([{ key: 'other', label: 'chart.patterns.dialog.newParam', type: 'number', default: 7 }]);
   });
 
   it('does not save while a constraint is blank or invalid, and tells why', () => {
     const onSubmit = renderDialog({ mode: 'edit', pattern: HAMMER_ROW });
 
     fireEvent.click(screen.getByText('chart.patterns.dialog.addConstraint'));
-    expect(screen.getByText('Required')).toBeDefined();
+    expect(screen.getByText('chart.patterns.dialog.constraintRequired')).toBeDefined();
     const added = constraintFields().at(-1);
     if (!added) throw new Error('no constraint field');
     type(added, 'nope((');
-    expect(screen.queryByText('Required')).toBeNull();
+    expect(screen.queryByText('chart.patterns.dialog.constraintRequired')).toBeNull();
     save('common.save');
     expect(onSubmit).not.toHaveBeenCalled();
 
@@ -122,7 +122,7 @@ describe('PatternConfigDialog', () => {
     const onSubmit = renderDialog({ mode: 'edit', pattern: HAMMER_ROW });
 
     for (const _constraint of HAMMER.constraints) {
-      const [removeFirst] = screen.getAllByLabelText('Remove constraint');
+      const [removeFirst] = screen.getAllByLabelText('chart.patterns.dialog.removeConstraint');
       if (removeFirst) fireEvent.click(removeFirst);
     }
     expect(screen.queryByPlaceholderText(CONSTRAINT_PLACEHOLDER)).toBeNull();

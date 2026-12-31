@@ -53,7 +53,7 @@ const openTheMenu = async () => {
       </ColorModeContext.Provider>
     </ChakraProvider>,
   );
-  await userEvent.click(await screen.findByRole('button', { name: 'Order options' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'trading.orders.options' }));
   return screen.findByRole('menuitem', { name: 'trading.orders.close', hidden: true });
 };
 

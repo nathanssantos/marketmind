@@ -79,7 +79,7 @@ describe('StartWatchersDialog start', () => {
 
   it('asks for the symbols of the chosen market and keeps the ones of extreme funding on spot', async () => {
     renderDialog();
-    fireEvent.click(screen.getByText('Spot'));
+    fireEvent.click(screen.getByText('trading.wallets.marketSpot'));
     expect(asked).toHaveBeenLastCalledWith({
       walletId: 'w1', marketType: 'SPOT', interval: expect.any(String), limit: 20, useBtcCorrelationFilter: true,
     });

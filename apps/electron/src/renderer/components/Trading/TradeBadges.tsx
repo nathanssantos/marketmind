@@ -15,10 +15,16 @@ export const SideBadge = ({ isLong }: { isLong: boolean }): ReactElement => {
   );
 };
 
-export const FuturesBadge = (): ReactElement => <Badge colorPalette="orange" size="xs">FUTURES</Badge>;
+export const FuturesBadge = (): ReactElement => {
+  const { t } = useTranslation();
+  return <Badge colorPalette="orange" size="xs">{t('trading.badges.futures')}</Badge>;
+};
 
-export const MarketTypeBadge = ({ marketType }: { marketType?: MarketType }): ReactElement =>
-  marketType === 'FUTURES' ? <FuturesBadge /> : <Badge colorPalette="gray" size="xs">SPOT</Badge>;
+export const MarketTypeBadge = ({ marketType }: { marketType?: MarketType }): ReactElement => {
+  const { t } = useTranslation();
+  if (marketType === 'FUTURES') return <FuturesBadge />;
+  return <Badge colorPalette="gray" size="xs">{t('trading.badges.spot')}</Badge>;
+};
 
 export const LeverageBadge = ({ leverage }: { leverage: number }): ReactElement | null =>
   leverage > 1 ? <Badge colorPalette="purple" size="xs">{leverage}x</Badge> : null;
@@ -29,14 +35,17 @@ export const EntriesBadge = ({ count }: { count: number }): ReactElement | null 
   return <Badge colorPalette="yellow" size="xs">{t('trading.portfolio.entriesCount', { count })}</Badge>;
 };
 
-export const AutoTradeBadge = (): ReactElement => (
-  <Badge colorPalette="blue" size="xs">
-    <Flex align="center" gap={1}>
-      <LuBot size={10} />
-      AUTO
-    </Flex>
-  </Badge>
-);
+export const AutoTradeBadge = (): ReactElement => {
+  const { t } = useTranslation();
+  return (
+    <Badge colorPalette="blue" size="xs">
+      <Flex align="center" gap={1}>
+        <LuBot size={10} />
+        {t('trading.badges.auto')}
+      </Flex>
+    </Badge>
+  );
+};
 
 export const AutoTradeIcon = (): ReactElement => {
   const { t } = useTranslation();
