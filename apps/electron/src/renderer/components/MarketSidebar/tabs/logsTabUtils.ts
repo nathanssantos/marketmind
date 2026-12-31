@@ -1,4 +1,10 @@
-export const LOGS_TAB_FONT_SIZE_STEPS = [6, 7, 8, 9, 10, 11, 12, 13, 14] as const;
+const SMALLEST_FONT_SIZE = 6;
+const LARGEST_FONT_SIZE = 14;
+
+export const LOGS_TAB_FONT_SIZE_STEPS: readonly number[] = Array.from(
+  { length: LARGEST_FONT_SIZE - SMALLEST_FONT_SIZE + 1 },
+  (_step, index) => SMALLEST_FONT_SIZE + index,
+);
 
 export const LOGS_TAB_DEFAULT_FONT_SIZE_INDEX = 6;
 
