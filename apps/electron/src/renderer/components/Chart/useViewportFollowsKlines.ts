@@ -122,7 +122,7 @@ export const useViewportFollowsKlines = ({ managerRef, klines, symbol }: UseView
 
     const lastKline = klines.at(-1);
     const closePrice = lastKline ? getKlineClose(lastKline) : 0;
-    if (symbol && closePrice > 0) usePriceStore.getState().updatePrice(symbol, closePrice, 'chart');
+    if (symbol && closePrice > 0) usePriceStore.getState().updatePrice(symbol, closePrice);
 
     previousEdgesRef.current = current;
   }, [managerRef, klines, symbol]);

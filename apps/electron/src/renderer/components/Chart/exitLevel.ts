@@ -29,7 +29,7 @@ const exitFillColor = (type: ExitType, isInProfit: boolean): string => {
   return isInProfit ? ORDER_LINE_COLORS.SL_PROFIT_FILL : ORDER_LINE_COLORS.SL_LOSS_FILL;
 };
 
-export const exitLabel = (type: ExitType, resultPercent: number): string =>
+const exitLabel = (type: ExitType, resultPercent: number): string =>
   `${EXIT_NAMES[type].label} (${formatSignedPercent(resultPercent)})`;
 
 export const drawExitPreview = (rc: RenderContext, { type, price, resultPercent, isInProfit }: ExitLevel): void => {

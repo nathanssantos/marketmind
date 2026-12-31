@@ -1,7 +1,6 @@
 import type { ChartType, MarketType } from '@marketmind/types';
 import type { Timeframe } from '@renderer/components/Chart/TimeframeSelector';
 import { useLayoutStore } from '@renderer/store/layoutStore';
-import { useSetupStore } from '@renderer/store/setupStore';
 import { useChartPref } from '@renderer/store/preferencesStore';
 import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
 import { useCallback } from 'react';
@@ -29,7 +28,6 @@ export const useLayoutSync = (): LayoutSyncResult => {
   const setPanelTimeframe = useLayoutStore(s => s.setPanelTimeframe);
   const setPanelChartType = useLayoutStore(s => s.setPanelChartType);
   const updateTabSymbol = useLayoutStore(s => s.updateTabSymbol);
-  const clearDetectedSetups = useSetupStore(s => s.clearDetectedSetups);
 
   const focusedChartPanel = focusedPanel?.kind === 'chart' ? focusedPanel : undefined;
   const effectiveSymbol = activeTab?.symbol ?? symbol;
@@ -39,11 +37,10 @@ export const useLayoutSync = (): LayoutSyncResult => {
   const effectiveChartType: ChartType = rawChartType === 'line' ? 'line' : 'kline';
 
   const handleSymbolChange = useCallback((newSymbol: string, newMarketType?: MarketType): void => {
-    clearDetectedSetups();
     if (activeTab) updateTabSymbol(activeTab.id, newSymbol, newMarketType ?? activeTab.marketType);
     setSymbol(newSymbol);
     if (newMarketType) setMarketType(newMarketType);
-  }, [activeTab, updateTabSymbol, setSymbol, setMarketType, clearDetectedSetups]);
+  }, [activeTab, updateTabSymbol, setSymbol, setMarketType]);
 
   const handleTimeframeChange = useCallback((tf: Timeframe) => {
     if (focusedPanel && activeLayout) setPanelTimeframe(activeLayout.id, focusedPanel.id, tf);

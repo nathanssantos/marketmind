@@ -19,7 +19,6 @@ interface ChartLiveDataState {
   entries: Map<string, ChartLiveDataEntry>;
   setEntry: (key: string, entry: ChartLiveDataEntry) => void;
   clearEntry: (key: string) => void;
-  getEntry: (key: string) => ChartLiveDataEntry | undefined;
 }
 
 export const buildChartLiveDataKey = (
@@ -28,7 +27,7 @@ export const buildChartLiveDataKey = (
   marketType: MarketType,
 ): string => `${marketType}:${symbol}:${interval}`;
 
-export const useChartLiveDataStore = create<ChartLiveDataState>((set, get) => ({
+export const useChartLiveDataStore = create<ChartLiveDataState>((set) => ({
   entries: new Map(),
   setEntry: (key, entry) =>
     set((state) => {
@@ -43,5 +42,4 @@ export const useChartLiveDataStore = create<ChartLiveDataState>((set, get) => ({
       next.delete(key);
       return { entries: next };
     }),
-  getEntry: (key) => get().entries.get(key),
 }));

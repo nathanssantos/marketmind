@@ -46,7 +46,6 @@ import { usePatternLayer } from './ChartCanvas/usePatternLayer';
 import { usePositionActions } from './ChartCanvas/usePositionActions';
 import { useStrategyLayer } from './ChartCanvas/useStrategyLayer';
 import { useVisibleLayers } from './ChartCanvas/useVisibleLayers';
-import { useVisibleSetupsRef } from './ChartCanvas/useVisibleSetupsRef';
 import { ChartContextMenuManager } from './ChartContextMenuManager';
 import { ChartNavigation } from './ChartNavigation';
 import { ChartPerfOverlay } from './ChartPerfOverlay';
@@ -119,7 +118,6 @@ const ChartCanvasInternal = ({
     symbol,
     onNearLeftEdge,
   });
-  const visibleSetupsRef = useVisibleSetupsRef(managerRef);
   useChartCanvasSync({ manager, klineSource, isPanning, colors, isFlipped: chartFlipped, advancedConfig });
 
   const [orderToClose, setOrderToClose] = useState<string | null>(null);
@@ -193,7 +191,6 @@ const ChartCanvasInternal = ({
     hasTradingEnabled,
     hoveredOrderIdRef,
     executions: allExecutions,
-    pendingSetupsRef: visibleSetupsRef,
     showProfitLossAreas,
     orderLoadingMapRef,
     orderFlashMapRef: tradingData.orderFlashMapRef,

@@ -28,6 +28,6 @@ export const useLivePriceFeed = (walletId: string | undefined): void => {
   usePriceSubscription(liveSymbols);
 
   useSocketEvent('price:update', ({ symbol, price }) => {
-    usePriceStore.getState().updatePrice(symbol, price, 'websocket');
+    usePriceStore.getState().updatePrice(symbol, price);
   });
 };

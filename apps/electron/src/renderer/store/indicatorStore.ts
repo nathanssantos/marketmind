@@ -1,7 +1,7 @@
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { create } from 'zustand';
 import { createUniqueId } from '../utils/uniqueId';
-import { usePreferencesStore } from './preferencesStore';
+import { savePreferenceOnceHydrated } from './savePreference';
 
 export interface IndicatorInstance {
   id: string;
@@ -14,11 +14,8 @@ export interface IndicatorInstance {
   zIndex?: number;
 }
 
-const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
-  const prefs = usePreferencesStore.getState();
-  if (!prefs.isHydrated) return;
-  prefs.set('chart', 'indicatorInstances', instances);
-};
+const saveInstances = (instances: IndicatorInstance[]): void =>
+  savePreferenceOnceHydrated('chart', 'indicatorInstances', instances);
 
 interface IndicatorState {
   instances: IndicatorInstance[];
@@ -30,11 +27,6 @@ interface IndicatorState {
   removeInstancesByUserIndicatorId: (userIndicatorId: string, panelId?: string) => void;
   updateInstance: (id: string, patch: Partial<Omit<IndicatorInstance, 'id'>>) => void;
   toggleInstanceVisible: (id: string) => void;
-  reorderInstances: (ids: string[]) => void;
-  getVisibleInstances: () => IndicatorInstance[];
-  getInstancesByPaneId: (paneId: string) => IndicatorInstance[];
-  getInstancesByPanelId: (panelId: string) => IndicatorInstance[];
-  pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 
 const sanitizeInstance = (raw: unknown): IndicatorInstance | null => {
@@ -62,7 +54,7 @@ const sanitizeInstances = (raw: unknown): IndicatorInstance[] => {
     .filter((inst): inst is IndicatorInstance => inst !== null);
 };
 
-export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
+export const useIndicatorStore = create<IndicatorState>()((set) => ({
   instances: [],
 
   hydrate: (data) => {
@@ -84,7 +76,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
     };
     set((state) => {
       const instances = [...state.instances, next];
-      syncInstancesToPreferences(instances);
+      saveInstances(instances);
       return { instances };
     });
     return id;
@@ -94,7 +86,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
     set((state) => {
       const instances = state.instances.filter((inst) => inst.id !== id);
       if (instances.length === state.instances.length) return state;
-      syncInstancesToPreferences(instances);
+      saveInstances(instances);
       return { instances };
     }),
 
@@ -106,7 +98,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
         return false;
       });
       if (instances.length === state.instances.length) return state;
-      syncInstancesToPreferences(instances);
+      saveInstances(instances);
       return { instances };
     }),
 
@@ -116,7 +108,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
       const instances = state.instances.map((inst) => (inst.id === id
         ? { ...inst, ...patch, id, params: patch.params ? { ...inst.params, ...patch.params } : inst.params }
         : inst));
-      syncInstancesToPreferences(instances);
+      saveInstances(instances);
       return { instances };
     }),
 
@@ -124,32 +116,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
     set((state) => {
       if (!state.instances.some((inst) => inst.id === id)) return state;
       const instances = state.instances.map((inst) => (inst.id === id ? { ...inst, visible: !inst.visible } : inst));
-      syncInstancesToPreferences(instances);
-      return { instances };
-    }),
-
-  reorderInstances: (ids) =>
-    set((state) => {
-      const order = new Map(ids.map((id, idx) => [id, idx]));
-      const positionOf = ({ id }: IndicatorInstance): number => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-      const instances = [...state.instances].sort((a, b) => positionOf(a) - positionOf(b));
-      syncInstancesToPreferences(instances);
-      return { instances };
-    }),
-
-  getVisibleInstances: () => get().instances.filter((inst) => inst.visible),
-
-  getInstancesByPaneId: (paneId) => get().instances.filter((inst) => inst.paneId === paneId),
-
-  getInstancesByPanelId: (panelId) => get().instances.filter((inst) => inst.panelId === panelId),
-
-  pruneRemovedPanels: (knownPanelIds) =>
-    set((state) => {
-      const instances = state.instances.filter(
-        (inst) => inst.panelId === undefined || knownPanelIds.has(inst.panelId),
-      );
-      if (instances.length === state.instances.length) return state;
-      syncInstancesToPreferences(instances);
+      saveInstances(instances);
       return { instances };
     }),
 }));

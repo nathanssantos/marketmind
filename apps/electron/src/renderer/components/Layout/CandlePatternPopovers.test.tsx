@@ -41,6 +41,7 @@ import { useLayoutStore } from '@renderer/store/layoutStore';
 import { usePatternStore } from '@renderer/store/patternStore';
 import { LayersTogglePopover } from './LayersTogglePopover';
 import { PatternTogglePopover } from './PatternTogglePopover';
+import { chartLayerFlagsOf } from '../../../tests/chartLayerFlags';
 
 const PANEL_ID = 'panel-1';
 
@@ -55,7 +56,7 @@ const openPopover = async (popover: 'layers' | 'patterns'): Promise<void> => {
 };
 
 const getSwitch = (name: string): HTMLElement => screen.getByRole('checkbox', { name, hidden: true });
-const isLayerOn = (): boolean => useChartLayersStore.getState().getFlags(PANEL_ID).candlePatterns;
+const isLayerOn = (): boolean => chartLayerFlagsOf(PANEL_ID).candlePatterns;
 
 beforeEach(() => {
   useLayoutStore.setState({ focusedPanelId: PANEL_ID });
@@ -88,7 +89,7 @@ describe('PatternTogglePopover', () => {
   it('shows a pattern enabled on a new panel', async () => {
     await openPopover('patterns');
     fireEvent.click(getSwitch('Hammer'));
-    await waitFor(() => expect(usePatternStore.getState().getEnabledForPanel(PANEL_ID)).toEqual(['user-hammer']));
+    await waitFor(() => expect(usePatternStore.getState().enabledIdsByPanelId[PANEL_ID]).toEqual(['user-hammer']));
     expect(isLayerOn()).toBe(true);
   });
 
@@ -105,7 +106,7 @@ describe('PatternTogglePopover', () => {
     useChartLayersStore.getState().setFlag(PANEL_ID, 'candlePatterns', false);
     await openPopover('patterns');
     fireEvent.click(getSwitch('Hammer'));
-    await waitFor(() => expect(usePatternStore.getState().getEnabledForPanel(PANEL_ID)).toEqual(['user-doji']));
+    await waitFor(() => expect(usePatternStore.getState().enabledIdsByPanelId[PANEL_ID]).toEqual(['user-doji']));
     expect(isLayerOn()).toBe(false);
   });
 });

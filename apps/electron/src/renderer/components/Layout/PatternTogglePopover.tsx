@@ -13,7 +13,7 @@ import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfig
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
 import { useChartLayersStore } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
-import { usePatternStore } from '@renderer/store';
+import { usePatternStore } from '@renderer/store/patternStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuFlag, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';

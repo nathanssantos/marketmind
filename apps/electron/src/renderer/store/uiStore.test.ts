@@ -7,7 +7,6 @@ describe('uiStore', () => {
       ordersFilterStatus: 'pending',
       ordersSortBy: 'newest',
       performancePeriod: 'all',
-      setupStatsPeriod: 'all',
     });
   });
 
@@ -55,25 +54,12 @@ describe('uiStore', () => {
     });
   });
 
-  describe('setupStatsPeriod', () => {
-    it('should initialize with all period', () => {
-      const state = useUIStore.getState();
-      expect(state.setupStatsPeriod).toBe('all');
-    });
-
-    it.each(['day', 'week', 'month'] as const)('should update to %s', (value) => {
-      useUIStore.getState().setSetupStatsPeriod(value);
-      expect(useUIStore.getState().setupStatsPeriod).toBe(value);
-    });
-  });
-
   describe('Store Function Existence', () => {
     it('should expose all setter functions', () => {
       const state = useUIStore.getState();
       expect(typeof state.setActiveWalletId).toBe('function');
       expect(typeof state.setOrdersFilterStatus).toBe('function');
       expect(typeof state.setPerformancePeriod).toBe('function');
-      expect(typeof state.setSetupStatsPeriod).toBe('function');
       expect(typeof state.setPortfolioFilterOption).toBe('function');
       expect(typeof state.setPortfolioSortBy).toBe('function');
       expect(typeof state.setOrdersViewMode).toBe('function');
@@ -89,7 +75,6 @@ describe('uiStore', () => {
       expect(state.activeWalletId).toBeDefined();
       expect(state.ordersFilterStatus).toBeDefined();
       expect(state.performancePeriod).toBeDefined();
-      expect(state.setupStatsPeriod).toBeDefined();
       expect(state.portfolioFilterOption).toBeDefined();
       expect(state.portfolioSortBy).toBeDefined();
       expect(state.ordersViewMode).toBeDefined();

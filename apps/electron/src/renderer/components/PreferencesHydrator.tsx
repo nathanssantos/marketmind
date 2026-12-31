@@ -2,12 +2,11 @@ import { Box, Spinner } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 import { useIndicatorStore } from '../store/indicatorStore';
-import { usePatternStore } from '../store/patternStore';
+import { PATTERNS_PREFERENCE_KEY, usePatternStore } from '../store/patternStore';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { useStrategyStore, STRATEGIES_PREFERENCE_KEY } from '../store/strategyStore';
 import { useScreenerStore } from '../store/screenerStore';
 import { useQuickTradeStore } from '../store/quickTradeStore';
-import { useSetupStore } from '../store/setupStore';
 import { useUIStore } from '../store/uiStore';
 import { useCurrencyStore } from '../store/currencyStore';
 import { hydrateLayoutStore } from '../store/layoutPersistence';
@@ -23,7 +22,7 @@ const hydrateDomainStores = (prefs: Record<string, Record<string, unknown>>) => 
   });
 
   usePatternStore.getState().hydrate({
-    enabledIdsByPanelId: chart['patternsByPanel'],
+    enabledIdsByPanelId: chart[PATTERNS_PREFERENCE_KEY],
   });
 
   useStrategyStore.getState().hydrate({
@@ -33,7 +32,6 @@ const hydrateDomainStores = (prefs: Record<string, Record<string, unknown>>) => 
   useUIStore.getState().hydrate(ui);
   useScreenerStore.getState().hydrate(ui);
   useCurrencyStore.getState().hydrate(ui);
-  useSetupStore.getState().hydrate(trading);
   useQuickTradeStore.getState().hydrate(trading);
   void hydrateLayoutStore();
 };

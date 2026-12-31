@@ -38,7 +38,7 @@ pnpm --filter @marketmind/electron test:perf:update
 
 Driver helpers live in [`../helpers/chartTestSetup.ts`](../helpers/chartTestSetup.ts):
 
-- `pushPriceTicks(page, {sym: price})` — `window.__priceStore.getState().updatePriceBatch(Map)`
+- `pushPriceTicks(page, {sym: price})` — `window.__priceStore.getState().updatePrice(symbol, price)` for each symbol
 - `updateLatestKline(page, {close, volume})` / `appendKline(page, TestKline)` — mutate `window.__queryClient` cache keyed on `['kline', 'list']`
 - `drivePan(page, frames, amplitudePx)` / `driveWheelZoom(page, frames, deltaPx)` — synthetic `page.mouse.*` paced with rAF
 - `driveFrames(page, frames)` — synthetic mousemove on every rAF tick (this is what marks the chart dirty)

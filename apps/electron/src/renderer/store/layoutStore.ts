@@ -49,7 +49,6 @@ interface LayoutActions {
   removeSymbolTab: (tabId: string) => void;
   setActiveSymbolTab: (tabId: string) => void;
   updateTabSymbol: (tabId: string, symbol: string, marketType: MarketType) => void;
-  reorderSymbolTabs: (tabIds: string[]) => void;
 
   addLayout: (name: string, templateKey?: LayoutTemplateKey) => void;
   duplicateLayout: (layoutId: string, newName?: string) => void;
@@ -60,15 +59,12 @@ interface LayoutActions {
 
   updatePanelGridPosition: (layoutId: string, panelId: string, position: GridPosition) => void;
   setPanelWindowState: (layoutId: string, panelId: string, state: PanelWindowState) => void;
-  updatePanelConfig: (layoutId: string, panelId: string, updates: Partial<GridPanelConfig>) => void;
   addPanel: (layoutId: string, timeframe: string) => void;
   addNamedPanel: (layoutId: string, kind: Exclude<PanelKind, 'chart'>) => void;
   removePanel: (layoutId: string, panelId: string) => void;
-  hasPanelKind: (layoutId: string, kind: PanelKind) => boolean;
 
   setFocusedPanel: (panelId: string | null) => void;
 
-  setGridEditMode: (enabled: boolean) => void;
   toggleGridEditMode: () => void;
 
   setPanelTimeframe: (layoutId: string, panelId: string, timeframe: string) => void;
@@ -88,7 +84,6 @@ export const useLayoutStore = create<LayoutState & LayoutActions>((set, get) => 
   focusedPanelId: null,
   gridEditMode: false,
 
-  setGridEditMode: (enabled) => set({ gridEditMode: enabled }),
   toggleGridEditMode: () => set(state => ({ gridEditMode: !state.gridEditMode })),
 
   addSymbolTab: (symbol, marketType) => set(state => {
@@ -117,15 +112,6 @@ export const useLayoutStore = create<LayoutState & LayoutActions>((set, get) => 
     symbolTabs: state.symbolTabs.map(t =>
       t.id === tabId ? { ...t, symbol, marketType } : t
     ),
-  })),
-
-  reorderSymbolTabs: (tabIds) => set(state => ({
-    symbolTabs: tabIds
-      .map((id, i) => {
-        const tab = state.symbolTabs.find(t => t.id === id);
-        return tab ? { ...tab, order: i } : null;
-      })
-      .filter((t): t is SymbolTab => t !== null),
   })),
 
   addLayout: (name, templateKey = 'empty') => set(state => {
@@ -181,9 +167,6 @@ export const useLayoutStore = create<LayoutState & LayoutActions>((set, get) => 
     return { ...panel, windowState, savedGridPosition: isLeavingTheGrid ? panel.gridPosition : panel.savedGridPosition };
   }))),
 
-  updatePanelConfig: (layoutId, panelId, updates) =>
-    set(changePanel(layoutId, panelId, (panel) => ({ ...panel, ...updates }) as GridPanelConfig)),
-
   addPanel: (layoutId, timeframe) => set(changeGrid(layoutId, (grid) =>
     [...grid, createChartPanel(timeframe, findEmptySlot(grid, getPanelDef('chart').defaultLayout))])),
 
@@ -194,11 +177,6 @@ export const useLayoutStore = create<LayoutState & LayoutActions>((set, get) => 
 
   removePanel: (layoutId, panelId) =>
     set(changeGrid(layoutId, (grid) => grid.filter(({ id }) => id !== panelId))),
-
-  hasPanelKind: (layoutId, kind) => {
-    const layout = get().layoutPresets.find(({ id }) => id === layoutId);
-    return !!layout?.grid.some((panel) => panel.kind === kind);
-  },
 
   setFocusedPanel: (panelId) => set({ focusedPanelId: panelId }),
 

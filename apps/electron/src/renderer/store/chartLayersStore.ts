@@ -37,16 +37,12 @@ const resolveFlags = (flagsByPanelId: Record<string, ChartLayerFlags>, panelId: 
 
 interface ChartLayersState {
   flagsByPanelId: Record<string, ChartLayerFlags>;
-  getFlags: (panelId: string) => ChartLayerFlags;
   setFlag: (panelId: string, layer: keyof ChartLayerFlags, visible: boolean) => void;
   toggleFlag: (panelId: string, layer: keyof ChartLayerFlags) => void;
-  pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 
-export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
+export const useChartLayersStore = create<ChartLayersState>((set) => ({
   flagsByPanelId: {},
-
-  getFlags: (panelId) => resolveFlags(get().flagsByPanelId, panelId),
 
   setFlag: (panelId, layer, visible) =>
     set((state) => {
@@ -69,17 +65,6 @@ export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
           [panelId]: { ...current, [layer]: !current[layer] },
         },
       };
-    }),
-
-  pruneRemovedPanels: (knownPanelIds) =>
-    set((state) => {
-      const next: Record<string, ChartLayerFlags> = {};
-      let changed = false;
-      for (const [id, flags] of Object.entries(state.flagsByPanelId)) {
-        if (knownPanelIds.has(id)) next[id] = flags;
-        else changed = true;
-      }
-      return changed ? { flagsByPanelId: next } : state;
     }),
 }));
 

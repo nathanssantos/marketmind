@@ -1,4 +1,4 @@
-import type { Order, TradingSetup } from '@marketmind/types';
+import type { Order } from '@marketmind/types';
 import { getKlineClose } from '@marketmind/types';
 import { getOrderId, isOrderActive, isOrderPending } from '@marketmind/utils';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
@@ -25,7 +25,6 @@ import { groupActivePositions } from './positionGrouping';
 import { noClickableAreas, type ClickableAreas, type RenderContext } from './renderContext';
 import { renderLiquidationLines } from './renderLiquidationLines';
 import { renderHoveredPendingOrder, renderPendingOrders } from './renderPendingOrders';
-import { renderPendingSetups } from './renderPendingSetups';
 import { renderHoveredPosition, renderPositions } from './renderPositions';
 import { renderPriceTags } from './renderPriceTags';
 import { renderPositionSLTP } from './renderSLTP';
@@ -43,7 +42,6 @@ export interface UseOrderLinesRendererParams {
   hasTradingEnabled: boolean;
   hoveredOrderIdRef: RefObject<string | null>;
   executions?: BackendExecution[];
-  pendingSetupsRef?: RefObject<TradingSetup[]>;
   showProfitLossAreas?: boolean;
   orderLoadingMapRef?: RefObject<Map<string, number>>;
   orderFlashMapRef?: RefObject<Map<string, number>>;
@@ -73,7 +71,6 @@ export const useOrderLinesRenderer = ({
   hasTradingEnabled,
   hoveredOrderIdRef,
   executions = NO_EXECUTIONS,
-  pendingSetupsRef,
   showProfitLossAreas = true,
   orderLoadingMapRef,
   orderFlashMapRef,
@@ -143,9 +140,7 @@ export const useOrderLinesRenderer = ({
     forgetClickableAreas();
     if (!manager) return false;
 
-    const pendingSetups = pendingSetupsRef?.current ?? [];
     const hasSomethingToDraw = activeOrders.length > 0
-      || pendingSetups.some(({ visible }) => visible)
       || peekPriceTagBufferSize(manager) > 0;
     if (!hasSomethingToDraw) return false;
 
@@ -171,7 +166,6 @@ export const useOrderLinesRenderer = ({
     if (hoveredPosition) renderHoveredPosition(rc, hoveredPosition);
 
     renderPositionSLTP(rc, positions);
-    renderPendingSetups(rc, pendingSetups);
 
     rc.ctx.restore();
 

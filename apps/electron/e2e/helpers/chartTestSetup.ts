@@ -35,8 +35,7 @@ interface E2EDrawingStoreState {
 }
 
 interface E2EPriceStoreState {
-  updatePriceBatch: (updates: Map<string, number>) => void;
-  updatePrice: (symbol: string, price: number, source: 'chart' | 'websocket' | 'api') => void;
+  updatePrice: (symbol: string, price: number) => void;
 }
 
 interface E2EQueryClient {
@@ -284,8 +283,7 @@ export const pushPriceTicks = async (page: Page, ticks: Record<string, number>):
   await page.evaluate((payload) => {
     const store = window.__priceStore;
     if (!store) throw new Error('price store not exposed on window (VITE_E2E_BYPASS_AUTH not set?)');
-    const map = new Map<string, number>(Object.entries(payload));
-    store.getState().updatePriceBatch(map);
+    for (const [symbol, price] of Object.entries(payload)) store.getState().updatePrice(symbol, price);
   }, ticks);
 };
 

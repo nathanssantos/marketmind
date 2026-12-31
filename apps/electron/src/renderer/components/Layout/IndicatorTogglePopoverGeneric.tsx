@@ -9,7 +9,7 @@ import {
   PopoverToggleItem,
 } from '@renderer/components/ui';
 import { useUserIndicators } from '@renderer/hooks';
-import { useIndicatorStore } from '@renderer/store';
+import { useIndicatorStore } from '@renderer/store/indicatorStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
