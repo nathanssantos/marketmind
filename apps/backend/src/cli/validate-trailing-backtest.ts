@@ -1,30 +1,38 @@
 import { parseArgs } from 'util';
-import { and, eq, gte, lte, asc } from 'drizzle-orm';
-import type { Interval, Kline, MarketType } from '@marketmind/types';
-import { db } from '../db';
-import { klines as klinesTable } from '../db/schema';
-import { backfillHistoricalKlines } from '../services/binance/binance-historical';
-import { mapDbKlineToApi } from '../utils/kline-mapper';
 import {
-  createSafeLogger,
   createGranularPriceIndex,
-  createTrailingStopSimulator,
+  createSafeLogger,
   type BacktestTradeSetup,
   type DirectionalTrailingConfig,
-  type LogLevel,
+  type TrailingSimulationResult,
 } from '../services/backtesting/trailing-stop-backtest';
+import {
+  downloadKlines,
+  loadStoredKlines,
+  placeTradesAtFixedSteps,
+  requireKlines,
+  runTrial,
+  TRAILING_TRIAL_DEFAULTS,
+  wholeDaysPeriod,
+  type TrailingTrialConfig,
+  type TrialPeriod,
+  type TrialSummary,
+  type TrialTradePlan,
+} from './trailing-stop-trials';
 
-const DEFAULT_VALIDATION_CONFIG = {
-  symbol: 'BTCUSDT',
-  mainInterval: '2h' as Interval,
-  granularInterval: '5m' as Interval,
-  startDate: '2025-10-01',
-  endDate: '2025-10-31',
-  marketType: 'FUTURES' as const,
-  initialCapital: 1000,
-  capitalPerTrade: 1.0,
-  leverage: 5,
-};
+type ValidationLogger = ReturnType<typeof createSafeLogger>;
+
+interface ValidationResult extends TrialSummary {
+  configName: string;
+  totalTrades: number;
+  exitReasons: Record<string, number>;
+}
+
+const DEFAULT_PERIOD = { startDate: '2025-10-01', endDate: '2025-10-31' };
+const MIN_MAIN_KLINES = 20;
+const MIN_GRANULAR_KLINES = 100;
+
+const TRADE_PLAN: TrialTradePlan = { minKlines: 10, barsBetweenTrades: 20, barsLeftAtTheEnd: 10, maxBarsInTrade: 50 };
 
 const VALIDATION_TRAILING_CONFIGS: {
   name: string;
@@ -48,100 +56,7 @@ const VALIDATION_TRAILING_CONFIGS: {
   },
 ];
 
-const parsePrice = (value: string | number): number =>
-  typeof value === 'string' ? parseFloat(value) : value;
-
-const fetchKlinesFromDb = async (
-  symbol: string,
-  interval: Interval,
-  startDate: Date,
-  endDate: Date,
-  marketType: MarketType
-): Promise<Kline[]> => {
-  const rows = await db.query.klines.findMany({
-    where: and(
-      eq(klinesTable.symbol, symbol),
-      eq(klinesTable.interval, interval),
-      eq(klinesTable.marketType, marketType),
-      gte(klinesTable.openTime, startDate),
-      lte(klinesTable.openTime, endDate)
-    ),
-    orderBy: [asc(klinesTable.openTime)],
-  });
-
-  return rows.map(mapDbKlineToApi);
-};
-
-const generateMockTrades = (
-  mainKlines: Kline[],
-  config: typeof DEFAULT_VALIDATION_CONFIG
-): BacktestTradeSetup[] => {
-  const trades: BacktestTradeSetup[] = [];
-
-  if (mainKlines.length < 10) return trades;
-
-  const tradeIntervalBars = 20;
-  const atrPeriod = 14;
-
-  for (let i = atrPeriod; i < mainKlines.length - 10; i += tradeIntervalBars) {
-    const entryKline = mainKlines[i]!;
-    const entryClose = parsePrice(entryKline.close);
-    const entryOpen = parsePrice(entryKline.open);
-
-    let atrSum = 0;
-    for (let j = i - atrPeriod; j < i; j++) {
-      const k = mainKlines[j]!;
-      atrSum += parsePrice(k.high) - parsePrice(k.low);
-    }
-    const atr = atrSum / atrPeriod;
-
-    const isLong = entryClose > entryOpen;
-    const side = isLong ? 'LONG' : 'SHORT';
-
-    const stopLoss = isLong
-      ? entryClose - atr * 2
-      : entryClose + atr * 2;
-
-    const takeProfit = isLong
-      ? entryClose + atr * 4
-      : entryClose - atr * 4;
-
-    const positionValue = config.initialCapital * config.capitalPerTrade;
-    const quantity = positionValue / entryClose;
-
-    const maxExitIdx = Math.min(i + 50, mainKlines.length - 1);
-    const maxExitTime = mainKlines[maxExitIdx]!.closeTime;
-
-    trades.push({
-      id: `trade-${i}`,
-      symbol: config.symbol,
-      side,
-      entryPrice: entryClose,
-      entryTime: entryKline.closeTime,
-      stopLoss,
-      takeProfit,
-      quantity,
-      atr,
-      maxExitTime,
-    });
-  }
-
-  return trades;
-};
-
-const runValidation = async () => {
-  const { values } = parseArgs({
-    options: {
-      symbol: { type: 'string', default: DEFAULT_VALIDATION_CONFIG.symbol },
-      start: { type: 'string', default: DEFAULT_VALIDATION_CONFIG.startDate },
-      end: { type: 'string', default: DEFAULT_VALIDATION_CONFIG.endDate },
-      verbose: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-  });
-
-  if (values.help) {
-    console.log(`
+const HELP = `
 Trailing Stop Backtest Validation
 
 Usage:
@@ -156,191 +71,44 @@ Options:
 
 Example:
   pnpm tsx apps/backend/src/cli/validate-trailing-backtest.ts --symbol BTCUSDT --verbose
-    `);
-    process.exit(0);
-  }
+    `;
 
-  const config = {
-    ...DEFAULT_VALIDATION_CONFIG,
-    symbol: values.symbol ?? DEFAULT_VALIDATION_CONFIG.symbol,
-    startDate: values.start ?? DEFAULT_VALIDATION_CONFIG.startDate,
-    endDate: values.end ?? DEFAULT_VALIDATION_CONFIG.endDate,
-  };
-
-  const logLevel: LogLevel = values.verbose ? 'verbose' : 'summary';
-  const logger = createSafeLogger({ logLevel, maxConsoleLines: 500 });
-
-  logger.startRun({
-    totalCombinations: VALIDATION_TRAILING_CONFIGS.length,
-    symbol: config.symbol,
-    period: `${config.startDate} to ${config.endDate}`,
-  });
-
-  const startDate = new Date(config.startDate);
-  const endDate = new Date(config.endDate);
-  endDate.setHours(23, 59, 59, 999);
-
+const loadKlines = async (config: TrailingTrialConfig, period: TrialPeriod, logger: ValidationLogger) => {
+  const { mainInterval, granularInterval, startDate, endDate } = config;
   logger.info('Step 1: Checking and downloading missing klines...');
+  const storedMain = await loadStoredKlines(config, mainInterval, period);
+  const storedGranular = await loadStoredKlines(config, granularInterval, period);
+  logger.info(`Existing: ${mainInterval}=${storedMain.length}, ${granularInterval}=${storedGranular.length}`);
 
-  const existingMain = await db.query.klines.findMany({
-    where: and(
-      eq(klinesTable.symbol, config.symbol),
-      eq(klinesTable.interval, config.mainInterval),
-      eq(klinesTable.marketType, config.marketType),
-      gte(klinesTable.openTime, startDate),
-      lte(klinesTable.openTime, endDate)
-    ),
-  });
-
-  const existingGranular = await db.query.klines.findMany({
-    where: and(
-      eq(klinesTable.symbol, config.symbol),
-      eq(klinesTable.interval, config.granularInterval),
-      eq(klinesTable.marketType, config.marketType),
-      gte(klinesTable.openTime, startDate),
-      lte(klinesTable.openTime, endDate)
-    ),
-  });
-
-  logger.info(`Existing: ${config.mainInterval}=${existingMain.length}, ${config.granularInterval}=${existingGranular.length}`);
-
-  if (existingMain.length < 20) {
-    logger.info(`Downloading ${config.mainInterval} klines for ${config.startDate} to ${config.endDate}...`);
-    const downloaded = await backfillHistoricalKlines(
-      config.symbol,
-      config.mainInterval,
-      startDate,
-      endDate,
-      config.marketType
-    );
-    logger.info(`Downloaded ${downloaded} ${config.mainInterval} klines`);
+  if (storedMain.length < MIN_MAIN_KLINES) {
+    logger.info(`Downloading ${mainInterval} klines for ${startDate} to ${endDate}...`);
+    await downloadKlines(config, mainInterval, period, logger);
   }
-
-  if (existingGranular.length < 100) {
-    logger.info(`Downloading ${config.granularInterval} klines for ${config.startDate} to ${config.endDate}...`);
-    const downloaded = await backfillHistoricalKlines(
-      config.symbol,
-      config.granularInterval,
-      startDate,
-      endDate,
-      config.marketType
-    );
-    logger.info(`Downloaded ${downloaded} ${config.granularInterval} klines`);
+  if (storedGranular.length < MIN_GRANULAR_KLINES) {
+    logger.info(`Downloading ${granularInterval} klines for ${startDate} to ${endDate}...`);
+    await downloadKlines(config, granularInterval, period, logger);
   }
 
   logger.info('Step 2: Loading klines from database...');
+  const main = await loadStoredKlines(config, mainInterval, period);
+  const granular = await loadStoredKlines(config, granularInterval, period);
+  logger.info(`Loaded: ${main.length} ${mainInterval} klines, ${granular.length} ${granularInterval} klines`);
+  requireKlines(main, { interval: mainInterval, minimum: MIN_MAIN_KLINES, hint: ` (need >= ${MIN_MAIN_KLINES})` }, logger);
+  requireKlines(granular, { interval: granularInterval, minimum: MIN_GRANULAR_KLINES, hint: ` (need >= ${MIN_GRANULAR_KLINES})` }, logger);
+  return { main, granular };
+};
 
-  const mainKlines = await fetchKlinesFromDb(
-    config.symbol,
-    config.mainInterval,
-    startDate,
-    endDate,
-    config.marketType
-  );
+const countExitReasons = (results: TrailingSimulationResult[]): Record<string, number> => {
+  const counts: Record<string, number> = {};
+  for (const { exitReason } of results) counts[exitReason] = (counts[exitReason] ?? 0) + 1;
+  return counts;
+};
 
-  const granularKlines = await fetchKlinesFromDb(
-    config.symbol,
-    config.granularInterval,
-    startDate,
-    endDate,
-    config.marketType
-  );
+const describeTrade = ({ id, side, entryPrice }: BacktestTradeSetup, { exitPrice, netPnl, exitReason, trailingState }: TrailingSimulationResult): string =>
+  `  ${id}: ${side} | Entry: ${entryPrice.toFixed(2)} | Exit: ${exitPrice.toFixed(2)} | PnL: ${netPnl.toFixed(2)} | Reason: ${exitReason} | Trailing: ${trailingState.isActivated}`;
 
-  logger.info(`Loaded: ${mainKlines.length} ${config.mainInterval} klines, ${granularKlines.length} ${config.granularInterval} klines`);
-
-  if (mainKlines.length < 20) {
-    logger.error(`Insufficient ${config.mainInterval} klines: ${mainKlines.length} (need >= 20)`);
-    process.exit(1);
-  }
-
-  if (granularKlines.length < 100) {
-    logger.error(`Insufficient ${config.granularInterval} klines: ${granularKlines.length} (need >= 100)`);
-    process.exit(1);
-  }
-
-  logger.info('Step 3: Creating granular price index...');
-  const granularIndex = createGranularPriceIndex(granularKlines);
-  logger.info(`Index created: ${granularIndex.size} entries, ${new Date(granularIndex.firstTimestamp).toISOString()} to ${new Date(granularIndex.lastTimestamp).toISOString()}`);
-
-  logger.info('Step 4: Generating mock trades...');
-  const mockTrades = generateMockTrades(mainKlines, config);
-  logger.info(`Generated ${mockTrades.length} mock trades`);
-
-  if (mockTrades.length === 0) {
-    logger.error('No mock trades generated. Check date range and data availability.');
-    process.exit(1);
-  }
-
-  logger.info('Step 5: Running trailing stop simulations...');
-
-  const results: {
-    configName: string;
-    totalTrades: number;
-    wins: number;
-    losses: number;
-    winRate: number;
-    totalPnl: number;
-    avgPnl: number;
-    trailingActivations: number;
-    exitReasons: Record<string, number>;
-  }[] = [];
-
-  for (const trailingConfig of VALIDATION_TRAILING_CONFIGS) {
-    logger.verbose(`Testing config: ${trailingConfig.name}`);
-
-    const simulator = createTrailingStopSimulator(
-      {
-        trailingStopEnabled: true,
-        long: trailingConfig.long,
-        short: trailingConfig.short,
-        useAdaptiveTrailing: false,
-        marketType: config.marketType,
-        useBnbDiscount: false,
-        vipLevel: 0,
-      },
-      granularIndex
-    );
-
-    let wins = 0;
-    let losses = 0;
-    let totalPnl = 0;
-    let trailingActivations = 0;
-    const exitReasons: Record<string, number> = {};
-
-    for (const trade of mockTrades) {
-      const result = simulator.simulateTrade(trade);
-
-      if (result.netPnl > 0) wins++;
-      else losses++;
-
-      totalPnl += result.netPnl;
-
-      if (result.trailingState.isActivated) trailingActivations++;
-
-      exitReasons[result.exitReason] = (exitReasons[result.exitReason] ?? 0) + 1;
-
-      if (values.verbose) {
-        logger.verbose(
-          `  ${trade.id}: ${trade.side} | Entry: ${trade.entryPrice.toFixed(2)} | Exit: ${result.exitPrice.toFixed(2)} | PnL: ${result.netPnl.toFixed(2)} | Reason: ${result.exitReason} | Trailing: ${result.trailingState.isActivated}`
-        );
-      }
-    }
-
-    results.push({
-      configName: trailingConfig.name,
-      totalTrades: mockTrades.length,
-      wins,
-      losses,
-      winRate: (wins / mockTrades.length) * 100,
-      totalPnl,
-      avgPnl: totalPnl / mockTrades.length,
-      trailingActivations,
-      exitReasons,
-    });
-  }
-
+const reportResults = (results: ValidationResult[], logger: ValidationLogger): void => {
   logger.info('\n========== VALIDATION RESULTS ==========\n');
-
   for (const result of results) {
     logger.info(`Config: ${result.configName}`);
     logger.info(`  Trades: ${result.totalTrades} | Wins: ${result.wins} | Losses: ${result.losses}`);
@@ -350,32 +118,78 @@ Example:
     logger.info(`  Exit Reasons: ${JSON.stringify(result.exitReasons)}`);
     logger.info('');
   }
+};
+
+const runValidation = async (): Promise<void> => {
+  const { values } = parseArgs({
+    options: {
+      symbol: { type: 'string', default: TRAILING_TRIAL_DEFAULTS.symbol },
+      start: { type: 'string', default: DEFAULT_PERIOD.startDate },
+      end: { type: 'string', default: DEFAULT_PERIOD.endDate },
+      verbose: { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(HELP);
+    process.exit(0);
+  }
+
+  const config: TrailingTrialConfig = { ...TRAILING_TRIAL_DEFAULTS, symbol: values.symbol, startDate: values.start, endDate: values.end };
+  const logger = createSafeLogger({ logLevel: values.verbose ? 'verbose' : 'summary', maxConsoleLines: 500 });
+
+  logger.startRun({
+    totalCombinations: VALIDATION_TRAILING_CONFIGS.length,
+    symbol: config.symbol,
+    period: `${config.startDate} to ${config.endDate}`,
+  });
+
+  const { main, granular } = await loadKlines(config, wholeDaysPeriod(config), logger);
+
+  logger.info('Step 3: Creating granular price index...');
+  const granularIndex = createGranularPriceIndex(granular);
+  logger.info(`Index created: ${granularIndex.size} entries, ${new Date(granularIndex.firstTimestamp).toISOString()} to ${new Date(granularIndex.lastTimestamp).toISOString()}`);
+
+  logger.info('Step 4: Generating mock trades...');
+  const trades = placeTradesAtFixedSteps(main, config, TRADE_PLAN);
+  logger.info(`Generated ${trades.length} mock trades`);
+  if (trades.length === 0) {
+    logger.error('No mock trades generated. Check date range and data availability.');
+    process.exit(1);
+  }
+
+  logger.info('Step 5: Running trailing stop simulations...');
+  const results = VALIDATION_TRAILING_CONFIGS.map(({ name, long, short }): ValidationResult => {
+    logger.verbose(`Testing config: ${name}`);
+    const summary = runTrial(trades, { long, short }, config, granularIndex);
+    for (const [index, trade] of trades.entries()) {
+      const result = summary.results[index];
+      if (result) logger.verbose(describeTrade(trade, result));
+    }
+    return { ...summary, configName: name, totalTrades: trades.length, exitReasons: countExitReasons(summary.results) };
+  });
+
+  reportResults(results, logger);
+
+  const enoughMain = main.length >= MIN_MAIN_KLINES;
+  const enoughGranular = granular.length >= MIN_GRANULAR_KLINES;
+  const hasIndex = granularIndex.size > 0;
+  const everyExitHasReason = results.every(({ exitReasons }) => Object.keys(exitReasons).length > 0);
+  const anyTrailingActivated = results.some(({ trailingActivations }) => trailingActivations > 0);
+  const anyTrailingExit = results.some(({ exitReasons }) => (exitReasons['TRAILING_STOP'] ?? 0) > 0);
 
   logger.info('========== VALIDATION CONFLUENCE ==========');
-  logger.info(`[${mainKlines.length >= 20 ? 'OK' : 'FAIL'}] Main klines loaded: ${mainKlines.length}`);
-  logger.info(`[${granularKlines.length >= 100 ? 'OK' : 'FAIL'}] Granular klines loaded: ${granularKlines.length}`);
-  logger.info(`[${granularIndex.size > 0 ? 'OK' : 'FAIL'}] Granular index created: ${granularIndex.size} entries`);
-  logger.info(`[${mockTrades.length > 0 ? 'OK' : 'FAIL'}] Mock trades generated: ${mockTrades.length}`);
-
-  const anyTrailingActivated = results.some(r => r.trailingActivations > 0);
+  logger.info(`[${enoughMain ? 'OK' : 'FAIL'}] Main klines loaded: ${main.length}`);
+  logger.info(`[${enoughGranular ? 'OK' : 'FAIL'}] Granular klines loaded: ${granular.length}`);
+  logger.info(`[${hasIndex ? 'OK' : 'FAIL'}] Granular index created: ${granularIndex.size} entries`);
+  logger.info(`[OK] Mock trades generated: ${trades.length}`);
   logger.info(`[${anyTrailingActivated ? 'OK' : 'WARN'}] Trailing stop activated in at least one config`);
-
-  const exitReasonsOk = results.every(r => Object.keys(r.exitReasons).length > 0);
-  logger.info(`[${exitReasonsOk ? 'OK' : 'FAIL'}] Exit reasons recorded`);
-
-  const hasTrailingExits = results.some(r => (r.exitReasons['TRAILING_STOP'] ?? 0) > 0);
-  logger.info(`[${hasTrailingExits ? 'OK' : 'WARN'}] At least one trailing stop exit occurred`);
-
+  logger.info(`[${everyExitHasReason ? 'OK' : 'FAIL'}] Exit reasons recorded`);
+  logger.info(`[${anyTrailingExit ? 'OK' : 'WARN'}] At least one trailing stop exit occurred`);
   logger.info('\n========== VALIDATION COMPLETE ==========');
 
-  const allChecksPass =
-    mainKlines.length >= 20 &&
-    granularKlines.length >= 100 &&
-    granularIndex.size > 0 &&
-    mockTrades.length > 0 &&
-    exitReasonsOk;
-
-  if (allChecksPass) {
+  if (enoughMain && enoughGranular && hasIndex && everyExitHasReason) {
     logger.info('All critical checks passed. System ready for optimization.');
   } else {
     logger.error('Some checks failed. Review issues above before running optimization.');
@@ -386,7 +200,7 @@ Example:
   process.exit(0);
 };
 
-runValidation().catch((err: unknown) => {
-  console.error('Validation failed:', err);
+runValidation().catch((error: unknown) => {
+  console.error('Validation failed:', error);
   process.exit(1);
 });
