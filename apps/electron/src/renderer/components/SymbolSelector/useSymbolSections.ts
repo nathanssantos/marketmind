@@ -2,6 +2,7 @@ import type { MarketType } from '@marketmind/types';
 import { useMemo } from 'react';
 import { useActiveChartSymbols } from '../../hooks/useActiveChartSymbols';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
+import { useBackendCustomSymbols } from '../../hooks/useBackendCustomSymbols';
 import { useSearchSymbols } from '../../hooks/useSearchSymbols';
 import { POPULAR_SYMBOLS, type SymbolInfo } from './popularSymbols';
 import { describeSymbols, openPositionsFirst } from './symbolSections';
@@ -16,7 +17,7 @@ interface SymbolSectionsInput {
   marketType: MarketType;
 }
 
-interface SymbolSections {
+export interface SymbolSections {
   isSearching: boolean;
   isLoading: boolean;
   isEmpty: boolean;
@@ -25,12 +26,14 @@ interface SymbolSections {
   openPositions: SymbolInfo[];
   activeCharts: SymbolInfo[];
   popular: SymbolInfo[];
+  custom: { symbol: string; name: string }[];
 }
 
 export const useSymbolSections = ({ value, searchQuery, marketType }: SymbolSectionsInput): SymbolSections => {
   const { activeWalletId } = useActiveWallet();
   const openPositionSymbols = useOpenPositionSymbols(activeWalletId);
   const activeChartSymbols = useActiveChartSymbols();
+  const { customSymbols } = useBackendCustomSymbols();
   const { data: searchResults, isLoading } = useSearchSymbols(searchQuery, marketType);
 
   const isFutures = marketType === 'FUTURES';
@@ -68,5 +71,6 @@ export const useSymbolSections = ({ value, searchQuery, marketType }: SymbolSect
     openPositions,
     activeCharts,
     popular: popular.slice(0, SYMBOLS_SHOWN),
+    custom: customSymbols.data ?? [],
   };
 };
