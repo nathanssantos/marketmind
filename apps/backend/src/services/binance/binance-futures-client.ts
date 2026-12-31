@@ -84,7 +84,7 @@ export async function modifyIsolatedPositionMargin(
 
 interface LeverageInfo { leverage: number; isolated: boolean }
 
-interface SymbolConfigLite {
+export interface SymbolConfigLite {
   symbol: string;
   marginType?: string;
   leverage?: string | number;
@@ -98,6 +98,8 @@ interface AccountPositionLite {
   isolatedWallet?: string | number;
   isolatedMargin?: string | number;
 }
+
+const isolatedMarginOf = ({ isolatedMargin }: Pick<AccountPositionLite, 'symbol' | 'isolatedMargin'>): string => String(isolatedMargin ?? 0);
 
 const deriveLeverageFromMargin = (
   notional: string | number | undefined,
@@ -114,7 +116,7 @@ const deriveLeverageFromMargin = (
 const symbolConfigToInfo = (cfg: SymbolConfigLite): LeverageInfo | undefined => {
   const leverage = Number(cfg.leverage);
   if (!Number.isFinite(leverage) || leverage <= 0) return undefined;
-  const isolated = String(cfg.marginType ?? '').toUpperCase() === 'ISOLATED';
+  const isolated = (cfg.marginType ?? '').toUpperCase() === 'ISOLATED';
   return { leverage, isolated };
 };
 
@@ -132,6 +134,8 @@ const buildLeverageMapFromSymbolConfigs = (
   return bySymbol;
 };
 
+const accountPositionsIn = ({ positions }: { positions?: readonly AccountPositionLite[] }): readonly AccountPositionLite[] => positions ?? [];
+
 const fallbackInfoFromAccountPosition = (ap: AccountPositionLite | undefined): LeverageInfo | undefined => {
   if (!ap) return undefined;
   const leverage = deriveLeverageFromMargin(ap.notional, ap.initialMargin);
@@ -143,7 +147,7 @@ const fallbackInfoFromAccountPosition = (ap: AccountPositionLite | undefined): L
   return { leverage, isolated };
 };
 
-export const __resetSymbolConfigCache = (walletId?: string) => {
+export const __resetSymbolConfigCache = (walletId?: string): void => {
   if (walletId) binanceApiCache.invalidate('SYMBOL_CONFIG', walletId);
 };
 
@@ -158,7 +162,7 @@ const fetchSymbolConfigs = async (
   if (!walletId) {
     return guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   }
-  const cached = binanceApiCache.get<readonly SymbolConfigLite[]>('SYMBOL_CONFIG', walletId);
+  const cached = binanceApiCache.get('SYMBOL_CONFIG', walletId);
   if (cached) return cached;
   const configs = await guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   binanceApiCache.set('SYMBOL_CONFIG', walletId, configs);
@@ -184,7 +188,7 @@ export async function getPositions(
     ]);
     const leverageMap = buildLeverageMapFromSymbolConfigs(symbolConfigs);
     const accountPositionsBySymbol = new Map<string, AccountPositionLite>(
-      (accountInfo.positions ?? []).map((p) => [p.symbol, p as never as AccountPositionLite]),
+      accountPositionsIn(accountInfo).map((p) => [p.symbol, p]),
     );
 
     return open.map((p) => {
@@ -231,7 +235,7 @@ export async function getConfiguredLeverage(
       if (info) return info.leverage;
     }
     const accountInfo = await guardBinanceCall(() => client.getAccountInformationV3());
-    const acctPos = accountInfo.positions?.find((p) => p.symbol === symbol);
+    const acctPos = accountPositionsIn(accountInfo).find((p) => p.symbol === symbol);
     const fallback = fallbackInfoFromAccountPosition(acctPos)?.leverage;
     if (fallback !== undefined) return fallback;
     throw new LeverageUnavailableError(symbol);
@@ -259,7 +263,7 @@ export async function getPosition(
       guardBinanceCall(() => client.getAccountInformationV3()),
     ]);
     const leverageMap = buildLeverageMapFromSymbolConfigs(symbolConfigs);
-    const accountPositionLite = (accountInfo.positions ?? []).find((p) => p.symbol === symbol) as never as AccountPositionLite | undefined;
+    const accountPositionLite = accountPositionsIn(accountInfo).find((p) => p.symbol === symbol);
     const info = leverageMap.get(symbol) ?? fallbackInfoFromAccountPosition(accountPositionLite);
 
     return {
@@ -327,8 +331,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
       positions: account.positions
         .filter((p) => parseFloat(String(p.positionAmt)) !== 0)
         .map((p) => {
-          const lite = p as never as AccountPositionLite;
-          const info = leverageMap.get(p.symbol) ?? fallbackInfoFromAccountPosition(lite);
+          const info = leverageMap.get(p.symbol) ?? fallbackInfoFromAccountPosition(p);
           return {
             symbol: p.symbol,
             positionSide: p.positionSide,
@@ -339,7 +342,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
             liquidationPrice: '0',
             leverage: info?.leverage ?? 1,
             marginType: marginTypeOf(info),
-            isolatedMargin: String((p as unknown as { isolatedMargin?: number }).isolatedMargin ?? 0),
+            isolatedMargin: isolatedMarginOf(p),
             notional: String(p.notional),
             isolatedWallet: String(p.isolatedWallet),
             updateTime: p.updateTime,

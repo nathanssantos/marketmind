@@ -86,7 +86,7 @@ export const accountConfigRouter = router({
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       if (isPaperWallet(wallet)) return { leverage: 1 };
 
-      const cached = binanceApiCache.get<{ leverage: number }>('SYMBOL_LEVERAGE', input.walletId, input.symbol);
+      const cached = binanceApiCache.get('SYMBOL_LEVERAGE', input.walletId, input.symbol);
       if (cached && cached.leverage > 0) return cached;
 
       try {

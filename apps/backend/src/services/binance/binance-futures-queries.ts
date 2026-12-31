@@ -95,6 +95,26 @@ type AccountTrade = Awaited<ReturnType<USDMClient['getAccountTrades']>>[number];
 const commissionsOf = (trades: readonly AccountTrade[]): PaidCommission[] =>
   trades.map((trade) => ({ amount: parseFloat(String(trade.commission)), asset: trade.commissionAsset, time: trade.time }));
 
+const CLOCK_MARGIN_MS = 5_000;
+
+const isOfOrder = ({ orderId }: AccountTrade, wantedOrderId: string | null | undefined): boolean =>
+  !wantedOrderId || String(orderId) === wantedOrderId;
+
+const sumTrades = (trades: readonly AccountTrade[]): { avgPrice: number; totalQty: number; realizedPnl: number } => {
+  let weightedPrice = 0;
+  let totalQty = 0;
+  let realizedPnl = 0;
+
+  for (const trade of trades) {
+    const qty = parseFloat(String(trade.qty));
+    weightedPrice += parseFloat(String(trade.price)) * qty;
+    totalQty += qty;
+    realizedPnl += parseFloat(String(trade.realizedPnl));
+  }
+
+  return { avgPrice: totalQty > 0 ? weightedPrice / totalQty : 0, totalQty, realizedPnl };
+};
+
 const sumTradeFees = (client: USDMClient, symbol: string, trades: readonly AccountTrade[]): Promise<CommissionInQuoteAsset> =>
   sumCommissionsInQuoteAsset({ client, symbol, commissions: commissionsOf(trades) });
 
@@ -116,29 +136,15 @@ export async function getLastClosingTrade(
       (t) => t.side === closingSide && parseFloat(String(t.realizedPnl)) !== 0
     );
 
-    if (closingTrades.length === 0) return null;
-
-    const lastTrade = closingTrades[closingTrades.length - 1];
+    const lastTrade = closingTrades.at(-1);
     if (!lastTrade) return null;
 
-    let totalRealizedPnl = 0;
-    let weightedPrice = 0;
-    let totalQty = 0;
-
-    for (const trade of closingTrades) {
-      const qty = parseFloat(String(trade.qty));
-      const price = parseFloat(String(trade.price));
-      totalRealizedPnl += parseFloat(String(trade.realizedPnl));
-      weightedPrice += price * qty;
-      totalQty += qty;
-    }
-
-    const avgPrice = totalQty > 0 ? weightedPrice / totalQty : parseFloat(String(lastTrade.price));
+    const { avgPrice, totalQty, realizedPnl } = sumTrades(closingTrades);
     const { amount: totalCommission } = await sumTradeFees(client, symbol, closingTrades);
 
     return {
-      price: avgPrice,
-      realizedPnl: totalRealizedPnl,
+      price: totalQty > 0 ? avgPrice : parseFloat(String(lastTrade.price)),
+      realizedPnl,
       commission: totalCommission,
     };
   } catch (error) {
@@ -160,8 +166,8 @@ export async function getAllTradeFeesForPosition(
     const endTime = closedAt ?? Date.now();
     const trades = await guardBinanceCall(() => client.getAccountTrades({
       symbol,
-      startTime: openedAt - 5000,
-      endTime: endTime + 5000,
+      startTime: openedAt - CLOCK_MARGIN_MS,
+      endTime: endTime + CLOCK_MARGIN_MS,
       limit: 100,
     }));
 
@@ -170,44 +176,15 @@ export async function getAllTradeFeesForPosition(
     const entrySide = side === 'LONG' ? 'BUY' : 'SELL';
     const closingSide = side === 'LONG' ? 'SELL' : 'BUY';
 
-    const entryTrades: AccountTrade[] = [];
-    const exitTrades: AccountTrade[] = [];
-    let entryWeightedPrice = 0;
-    let entryTotalQty = 0;
-    let exitWeightedPrice = 0;
-    let exitTotalQty = 0;
-    let totalRealizedPnl = 0;
-    let scopedByEntryOrderId = 0;
-    let scopedByExitOrderId = 0;
-
-    for (const trade of trades) {
-      const qty = parseFloat(String(trade.qty));
-      const price = parseFloat(String(trade.price));
-      const realizedPnl = parseFloat(String(trade.realizedPnl));
-      const tradeOrderId = String(trade.orderId);
-
-      if (trade.side === entrySide) {
-        if (entryOrderId && tradeOrderId !== entryOrderId) continue;
-        entryTrades.push(trade);
-        entryWeightedPrice += price * qty;
-        entryTotalQty += qty;
-        if (entryOrderId) scopedByEntryOrderId++;
-      } else if (trade.side === closingSide) {
-        if (exitOrderId && tradeOrderId !== exitOrderId) continue;
-        exitTrades.push(trade);
-        exitWeightedPrice += price * qty;
-        exitTotalQty += qty;
-        totalRealizedPnl += realizedPnl;
-        if (exitOrderId) scopedByExitOrderId++;
-      }
-    }
+    const entryTrades = trades.filter((trade) => trade.side === entrySide && isOfOrder(trade, entryOrderId));
+    const exitTrades = trades.filter((trade) => trade.side === closingSide && isOfOrder(trade, exitOrderId));
+    const entry = sumTrades(entryTrades);
+    const exit = sumTrades(exitTrades);
 
     const entryFees = await sumTradeFees(client, symbol, entryTrades);
     const exitFees = await sumTradeFees(client, symbol, exitTrades);
     const entryFee = entryFees.amount;
     const exitFee = exitFees.amount;
-    const avgEntryPrice = entryTotalQty > 0 ? entryWeightedPrice / entryTotalQty : 0;
-    const avgExitPrice = exitTotalQty > 0 ? exitWeightedPrice / exitTotalQty : 0;
 
     logger.info({
       symbol,
@@ -215,23 +192,23 @@ export async function getAllTradeFeesForPosition(
       entryFee,
       exitFee,
       totalFees: entryFee + exitFee,
-      entryPrice: avgEntryPrice,
-      exitPrice: avgExitPrice,
-      realizedPnl: totalRealizedPnl,
+      entryPrice: entry.avgPrice,
+      exitPrice: exit.avgPrice,
+      realizedPnl: exit.realizedPnl,
       tradesFound: trades.length,
       entryOrderIdScoped: !!entryOrderId,
       exitOrderIdScoped: !!exitOrderId,
-      scopedEntryTrades: scopedByEntryOrderId,
-      scopedExitTrades: scopedByExitOrderId,
+      scopedEntryTrades: entryOrderId ? entryTrades.length : 0,
+      scopedExitTrades: exitOrderId ? exitTrades.length : 0,
     }, '[Futures] Fetched all trade fees for position');
 
     return {
       entryFee,
       exitFee,
       totalFees: entryFee + exitFee,
-      entryPrice: avgEntryPrice,
-      exitPrice: avgExitPrice,
-      realizedPnl: totalRealizedPnl,
+      entryPrice: entry.avgPrice,
+      exitPrice: exit.avgPrice,
+      realizedPnl: exit.realizedPnl,
       isEntryFeePartial: entryFees.unconverted !== null,
       isExitFeePartial: exitFees.unconverted !== null,
       entryFeeAsPaid: describeFeeAsPaid(commissionsOf(entryTrades)),
@@ -259,16 +236,8 @@ export async function getOrderFill(client: USDMClient, symbol: string, orderId: 
 
     if (trades.length === 0) return null;
 
-    let weightedPrice = 0;
-    let totalQty = 0;
-
-    for (const trade of trades) {
-      const qty = parseFloat(String(trade.qty));
-      weightedPrice += parseFloat(String(trade.price)) * qty;
-      totalQty += qty;
-    }
-
-    return { avgPrice: totalQty > 0 ? weightedPrice / totalQty : 0, totalQty, commissions: commissionsOf(trades) };
+    const { avgPrice, totalQty } = sumTrades(trades);
+    return { avgPrice, totalQty, commissions: commissionsOf(trades) };
   } catch (error) {
     logger.error({ error: serializeError(error), symbol, orderId }, '[Futures] Failed to get the fills of the order');
     return null;

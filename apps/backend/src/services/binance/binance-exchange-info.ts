@@ -2,8 +2,14 @@ import type { MarketType } from '@marketmind/types';
 import { withRetryFetch } from './retry';
 import { logger } from '../../logging/logger';
 
-const BINANCE_SPOT_API = 'https://api.binance.com';
-const BINANCE_FUTURES_API = 'https://fapi.binance.com';
+const TICKER_URLS: Record<MarketType, string> = {
+  SPOT: 'https://api.binance.com/api/v3/ticker/24hr',
+  FUTURES: 'https://fapi.binance.com/fapi/v1/ticker/24hr',
+};
+const EXCHANGE_INFO_URLS: Record<MarketType, string> = {
+  SPOT: 'https://api.binance.com/api/v3/exchangeInfo',
+  FUTURES: 'https://fapi.binance.com/fapi/v1/exchangeInfo',
+};
 
 export interface Ticker24hr {
   symbol: string;
@@ -18,6 +24,22 @@ export interface Ticker24hr {
   lowPrice: number;
   count: number;
 }
+
+type RawTicker = { symbol: string } & Record<Exclude<keyof Ticker24hr, 'symbol'>, string>;
+
+const readTicker = (raw: RawTicker): Ticker24hr => ({
+  symbol: raw.symbol,
+  priceChange: parseFloat(raw.priceChange),
+  priceChangePercent: parseFloat(raw.priceChangePercent),
+  weightedAvgPrice: parseFloat(raw.weightedAvgPrice),
+  lastPrice: parseFloat(raw.lastPrice),
+  volume: parseFloat(raw.volume),
+  quoteVolume: parseFloat(raw.quoteVolume),
+  openPrice: parseFloat(raw.openPrice),
+  highPrice: parseFloat(raw.highPrice),
+  lowPrice: parseFloat(raw.lowPrice),
+  count: parseInt(raw.count, 10),
+});
 
 interface CacheEntry<T> {
   data: T;
@@ -90,11 +112,8 @@ class Ticker24hrCache {
   }
 
   private async doFetchTickers(symbols: string[], marketType: MarketType): Promise<void> {
-    const baseUrl = marketType === 'FUTURES' ? BINANCE_FUTURES_API : BINANCE_SPOT_API;
-    const endpoint = marketType === 'FUTURES' ? '/fapi/v1/ticker/24hr' : '/api/v3/ticker/24hr';
-
     try {
-      const url = new URL(`${baseUrl}${endpoint}`);
+      const url = new URL(TICKER_URLS[marketType]);
       url.searchParams.set('symbols', JSON.stringify(symbols));
 
       const response = await withRetryFetch(url.toString());
@@ -104,70 +123,32 @@ class Ticker24hrCache {
         return;
       }
 
-      const data = await response.json();
-      const now = Date.now();
-
-      const tickers = Array.isArray(data) ? data : [data];
-
-      for (const ticker of tickers) {
-        const parsed: Ticker24hr = {
-          symbol: ticker.symbol,
-          priceChange: parseFloat(ticker.priceChange),
-          priceChangePercent: parseFloat(ticker.priceChangePercent),
-          weightedAvgPrice: parseFloat(ticker.weightedAvgPrice),
-          lastPrice: parseFloat(ticker.lastPrice),
-          volume: parseFloat(ticker.volume),
-          quoteVolume: parseFloat(ticker.quoteVolume),
-          openPrice: parseFloat(ticker.openPrice),
-          highPrice: parseFloat(ticker.highPrice),
-          lowPrice: parseFloat(ticker.lowPrice),
-          count: parseInt(ticker.count, 10),
-        };
-
-        this.cache.set(parsed.symbol, { data: parsed, timestamp: now });
-      }
+      const data = await response.json() as RawTicker | RawTicker[];
+      this.store(Array.isArray(data) ? data : [data]);
     } catch (error) {
       logger.error({ error }, 'Error fetching 24hr tickers');
     }
   }
 
   private async fetchAllTickers(marketType: MarketType): Promise<void> {
-    const baseUrl = marketType === 'FUTURES' ? BINANCE_FUTURES_API : BINANCE_SPOT_API;
-    const endpoint = marketType === 'FUTURES' ? '/fapi/v1/ticker/24hr' : '/api/v3/ticker/24hr';
-
     try {
-      const response = await withRetryFetch(`${baseUrl}${endpoint}`);
+      const response = await withRetryFetch(TICKER_URLS[marketType]);
 
       if (!response.ok) {
         logger.warn({ status: response.status }, 'Failed to fetch all 24hr tickers');
         return;
       }
 
-      const data = await response.json();
-      const now = Date.now();
-
-      for (const ticker of data) {
-        if (!ticker.symbol.endsWith('USDT')) continue;
-
-        const parsed: Ticker24hr = {
-          symbol: ticker.symbol,
-          priceChange: parseFloat(ticker.priceChange),
-          priceChangePercent: parseFloat(ticker.priceChangePercent),
-          weightedAvgPrice: parseFloat(ticker.weightedAvgPrice),
-          lastPrice: parseFloat(ticker.lastPrice),
-          volume: parseFloat(ticker.volume),
-          quoteVolume: parseFloat(ticker.quoteVolume),
-          openPrice: parseFloat(ticker.openPrice),
-          highPrice: parseFloat(ticker.highPrice),
-          lowPrice: parseFloat(ticker.lowPrice),
-          count: parseInt(ticker.count, 10),
-        };
-
-        this.cache.set(parsed.symbol, { data: parsed, timestamp: now });
-      }
+      const data = await response.json() as RawTicker[];
+      this.store(data.filter((ticker) => ticker.symbol.endsWith('USDT')));
     } catch (error) {
       logger.error({ error }, 'Error fetching all 24hr tickers');
     }
+  }
+
+  private store(tickers: RawTicker[]): void {
+    const timestamp = Date.now();
+    for (const ticker of tickers) this.cache.set(ticker.symbol, { data: readTicker(ticker), timestamp });
   }
 
   clear(): void {
@@ -269,6 +250,8 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'OCEANUSDT',
 ] as const;
 
+const SPARE_CANDIDATES = 5;
+
 const validateSymbolsExist = async (
   symbols: string[],
   marketType: MarketType
@@ -282,7 +265,7 @@ const getTopSymbolsByMarketCap = async (
   marketType: MarketType = 'FUTURES',
   limit = 12
 ): Promise<string[]> => {
-  const candidates = [...TOP_MARKET_CAP_SYMBOLS].slice(0, Math.min(limit + 5, TOP_MARKET_CAP_SYMBOLS.length));
+  const candidates = [...TOP_MARKET_CAP_SYMBOLS].slice(0, Math.min(limit + SPARE_CANDIDATES, TOP_MARKET_CAP_SYMBOLS.length));
   const validSymbols = await validateSymbolsExist(candidates, marketType);
   return validSymbols.slice(0, limit);
 };
@@ -294,11 +277,13 @@ export const getTopSymbolsByVolume = async (
   return getTopSymbolsByMarketCap(marketType, limit);
 };
 
-export const getAvailableSymbols = async (marketType: MarketType = 'FUTURES'): Promise<string[]> => {
-  const baseUrl = marketType === 'FUTURES' ? BINANCE_FUTURES_API : BINANCE_SPOT_API;
-  const endpoint = marketType === 'FUTURES' ? '/fapi/v1/exchangeInfo' : '/api/v3/exchangeInfo';
+const byCodeUnit = (a: string, b: string): number => {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+};
 
-  const response = await withRetryFetch(`${baseUrl}${endpoint}`, {}, {
+export const getAvailableSymbols = async (marketType: MarketType = 'FUTURES'): Promise<string[]> => {
+  const response = await withRetryFetch(EXCHANGE_INFO_URLS[marketType], {}, {
     maxRetries: 3,
     initialDelayMs: 1000,
   });
@@ -307,11 +292,10 @@ export const getAvailableSymbols = async (marketType: MarketType = 'FUTURES'): P
     throw new Error(`Failed to fetch exchange info: ${response.statusText}`);
   }
 
-  const data = await response.json();
-  const symbols: { symbol: string; status: string }[] = data.symbols;
+  const { symbols } = await response.json() as { symbols: { symbol: string; status: string }[] };
 
   return symbols
     .filter((s) => s.status === 'TRADING' && s.symbol.endsWith('USDT') && !EXCLUDED_SYMBOLS.has(s.symbol))
     .map((s) => s.symbol)
-    .sort();
+    .sort(byCodeUnit);
 };

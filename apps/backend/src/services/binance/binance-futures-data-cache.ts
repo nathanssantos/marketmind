@@ -1,17 +1,18 @@
+const MAX_CACHE_SIZE = 200;
+
 export class DataCache {
   private cache = new Map<string, { data: unknown; timestamp: number }>();
-  private cacheTTL = 60000;
+  private cacheTTL = 60_000;
 
-  getFromCache<T>(key: string): T | null {
+  getFromCache(key: string): unknown {
     const cached = this.cache.get(key);
     if (cached && Date.now() - cached.timestamp < this.cacheTTL) {
-      return cached.data as T;
+      return cached.data;
     }
     return null;
   }
 
   setCache(key: string, data: unknown): void {
-    const MAX_CACHE_SIZE = 200;
     if (this.cache.size >= MAX_CACHE_SIZE) {
       const firstKey = this.cache.keys().next().value;
       if (firstKey) this.cache.delete(firstKey);

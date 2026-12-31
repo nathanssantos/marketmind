@@ -5,7 +5,7 @@ import { db } from '../../db';
 import { tradeExecutions, type NewTradeExecution, type TradeExecution, type Wallet } from '../../db/schema';
 import { toStoredAmount } from '../../utils/stored-decimals';
 import { guardBinanceCall } from '../binance/binance-api-cache';
-import { toFuturesOrder } from '../binance/binance-futures-orders';
+import { toFuturesOrder } from '../binance/binance-futures-order-shapes';
 import { logger, serializeError } from '../../logging/logger';
 import { findOpeningTrade, type AdoptedPosition } from '../position-sync/position-opening-order';
 import { recordOrder } from './order-record';
