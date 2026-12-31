@@ -1,7 +1,7 @@
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { CHART_CONFIG, INDICATOR_LINE_WIDTHS } from '@shared/constants/chartConfig';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import { useCallback } from 'react';
 
 export interface UseLineChartRendererProps {

@@ -3,7 +3,7 @@ import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { GRID_ORDER_COLORS, ORDER_LINE_COLORS } from '@shared/constants/chartColors';
 import { GRID_ORDER_CONFIG } from '@shared/constants/chartConfig';
 import { useCallback } from 'react';
-import { roundTradingPrice } from '@shared/utils';
+import { roundTradingPrice } from '@marketmind/utils';
 
 interface UseGridPreviewRendererProps {
   manager: CanvasManager | null;

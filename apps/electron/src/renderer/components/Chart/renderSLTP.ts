@@ -1,7 +1,7 @@
 import type { Order } from '@marketmind/types';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS } from '@shared/constants';
-import { getOrderId } from '@shared/utils';
+import { getOrderId } from '@marketmind/utils';
 
 import {
   drawFlashLine,

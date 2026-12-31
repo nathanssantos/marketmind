@@ -1,6 +1,6 @@
 import { Stack, Text } from '@chakra-ui/react';
 import { ConfirmationDialog } from '@renderer/components/ui';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../useOrderLinesRenderer';

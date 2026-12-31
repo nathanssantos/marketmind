@@ -1,6 +1,5 @@
 export * from './priceUtils';
 export * from './orderUtils';
-export * from './klineUtils';
 export * from './pnl';
 export * from './barsInTrade';
 export * from './breakeven';

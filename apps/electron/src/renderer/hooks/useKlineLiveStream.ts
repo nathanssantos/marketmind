@@ -1,7 +1,15 @@
 import type { Kline, MarketType, TimeInterval } from '@marketmind/types';
-import { alignToIntervalStart, countOpenTimesBetween, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
+import {
+  alignToIntervalStart,
+  countOpenTimesBetween,
+  getNextOpenTime,
+  getPreviousOpenTime,
+  getKlineClose,
+  getKlineHigh,
+  getKlineLow,
+  getKlineVolume,
+} from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineVolume } from '@shared/utils';
 import {
   INTERVAL_MS_MAP,
   KLINE_ROLLOVER_GRACE_MS,

@@ -2,7 +2,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS, ORDER_LINE_LAYOUT } from '@shared/constants';
 import { drawInfoTag } from '../orderLineDrawing';
-import { isOrderLong, isOrderPending } from '@shared/utils';
+import { isOrderLong, isOrderPending } from '@marketmind/utils';
 import type { Order } from '@marketmind/types';
 import type { MutableRefObject } from 'react';
 import { formatSignedPercent, netPercentAtPrice } from '../netResultAtPrice';

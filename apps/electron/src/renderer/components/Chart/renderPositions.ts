@@ -3,7 +3,7 @@ import { calculateBreakevenPrice } from '@marketmind/utils';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS } from '@shared/constants';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@marketmind/utils';
 
 import {
   drawFlashLine,

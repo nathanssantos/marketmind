@@ -1,6 +1,6 @@
 import { CHART_CONFIG } from '@shared/constants';
 import type { Kline, Viewport } from '@marketmind/types';
-import { getKlineHigh, getKlineLow, getKlineVolume } from '@shared/utils';
+import { getKlineHigh, getKlineLow, getKlineVolume } from '@marketmind/types';
 
 export interface Bounds {
   minPrice: number;

@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { getKlineOpen, getKlineHigh, getKlineLow, getKlineClose } from '@shared/utils';
+import { getKlineOpen, getKlineHigh, getKlineLow, getKlineClose } from '@marketmind/types';
 import { useCallback } from 'react';
 
 const SNAP_PIXEL_THRESHOLD = 12;

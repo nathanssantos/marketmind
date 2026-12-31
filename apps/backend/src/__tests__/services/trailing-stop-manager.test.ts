@@ -37,7 +37,8 @@ const {
 
 vi.stubGlobal('fetch', mockFetch);
 
-vi.mock('@marketmind/trading-core', () => ({
+vi.mock('@marketmind/trading-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@marketmind/trading-core')>()),
   calculateATR: vi.fn(() => [1.5, 1.6, 1.7]),
   calculateSwingPoints: vi.fn(() => ({
     swingPoints: [

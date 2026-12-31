@@ -328,9 +328,6 @@ importers:
       electron-builder:
         specifier: ^26.15.3
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@8.1.1)
-      fast-check:
-        specifier: ^4.10.2
-        version: 4.10.2
       happy-dom:
         specifier: ^20.14.5
         version: 20.14.5

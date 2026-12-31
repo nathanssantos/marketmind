@@ -2,7 +2,7 @@ import type { Kline } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { CHART_CONFIG } from '@shared/constants';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@shared/utils';
+import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@marketmind/types';
 import type { MutableRefObject } from 'react';
 import { useCallback } from 'react';
 import { isKlineBullishInclusive } from './utils/klineColor';

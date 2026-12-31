@@ -7,7 +7,7 @@ import {
 } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { CHART_CONFIG, INDICATOR_LINE_WIDTHS } from '@shared/constants';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import { useCallback } from 'react';
 import { isKlineBullishInclusive } from './utils/klineColor';
 

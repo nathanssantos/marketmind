@@ -2,7 +2,7 @@ import { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { usePriceStore } from '@renderer/store/priceStore';
 import { usePanActivityStore } from '@renderer/store/panActivityStore';
 import { CHART_CONFIG } from '@shared/constants';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import type { Kline, Viewport } from '@marketmind/types';
 import type React from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';

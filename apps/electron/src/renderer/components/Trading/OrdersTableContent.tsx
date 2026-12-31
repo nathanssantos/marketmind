@@ -4,7 +4,7 @@ import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
 import { Badge, CryptoIcon, IconButton, TooltipWrapper } from '@renderer/components/ui';
 import { usePricesForSymbols } from '@renderer/store/priceStore';
 import { useUIStore } from '@renderer/store/uiStore';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@marketmind/utils';
 import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';

@@ -16,7 +16,7 @@ import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { subscribeToPrice, usePriceStore } from '@renderer/store/priceStore';
 import { makeChartKey, useChartHoverStore } from '@renderer/store/chartHoverStore';
 import { CHART_CONFIG } from '@shared/constants';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import type { ReactElement } from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdvancedControlsConfig } from './AdvancedControls';

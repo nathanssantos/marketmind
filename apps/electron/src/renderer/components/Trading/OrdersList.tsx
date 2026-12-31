@@ -8,7 +8,7 @@ import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
-import { getOrderId } from '@shared/utils';
+import { getOrderId } from '@marketmind/utils';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsGrid, BsTable } from 'react-icons/bs';

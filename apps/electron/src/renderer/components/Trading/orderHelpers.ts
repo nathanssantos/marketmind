@@ -1,5 +1,5 @@
 import type { MarketType, Order, OrderStatus, OrderType, PositionSide, TimeInForce, WalletCurrency } from '@marketmind/types';
-import { isOrderActive, isOrderPending } from '@shared/utils';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 
 export const TRADE_ROW_ORDER_ID = '0';

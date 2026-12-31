@@ -1,7 +1,8 @@
 import type { Order, TradingSetup } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import { getKlineClose, getOrderId, isOrderActive, isOrderPending } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
+import { getOrderId, isOrderActive, isOrderPending } from '@marketmind/utils';
 import { ORDER_LINE_ANIMATION } from '@shared/constants';
 import type { RefObject } from 'react';
 import { useMemo, useRef } from 'react';

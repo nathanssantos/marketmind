@@ -1,6 +1,6 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { getSessionById } from '@shared/constants/marketSessions';
-import { getKlineHigh, getKlineLow } from '@shared/utils';
+import { getKlineHigh, getKlineLow } from '@marketmind/types';
 import { findKlineIndexByTime } from '../../orderLineDrawing';
 import { buildSessionWindows } from './sessionWindows';
 import { drawZoneArea } from './drawZoneArea';

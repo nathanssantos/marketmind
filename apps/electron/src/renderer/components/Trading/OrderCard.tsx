@@ -3,7 +3,7 @@ import { BrlValue } from '@renderer/components/BrlValue';
 import { Flex, Portal, Stack, Text } from '@chakra-ui/react';
 import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
 import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@marketmind/utils';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';

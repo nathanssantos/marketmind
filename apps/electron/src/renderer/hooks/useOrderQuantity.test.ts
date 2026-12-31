@@ -34,7 +34,7 @@ vi.mock('@/renderer/utils/trpc', () => ({
   },
 }));
 
-vi.mock('@shared/utils', () => ({
+vi.mock('@marketmind/utils', () => ({
   roundTradingQty: (qty: number, stepSize?: number) => {
     if (stepSize && stepSize > 0) {
       const steps = Math.floor(qty / stepSize);

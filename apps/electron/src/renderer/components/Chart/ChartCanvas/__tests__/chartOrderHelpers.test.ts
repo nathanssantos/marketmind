@@ -6,7 +6,7 @@ import {
 } from '../chartOrderHelpers';
 import type { BackendExecution } from '../../useOrderLinesRenderer';
 
-vi.mock('@shared/utils', () => ({
+vi.mock('@marketmind/utils', () => ({
   roundTradingPrice: (price: number) => price.toFixed(2),
   roundTradingQty: (qty: number) => qty.toFixed(4),
 }));

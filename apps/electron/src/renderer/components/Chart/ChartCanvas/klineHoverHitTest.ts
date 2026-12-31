@@ -2,7 +2,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { AdvancedControlsConfig } from '../AdvancedControls';
 import type { Kline } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen, getKlineVolume } from '@shared/utils';
+import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen, getKlineVolume } from '@marketmind/types';
 
 export interface KlineHoverHitTestParams {
   manager: CanvasManager;

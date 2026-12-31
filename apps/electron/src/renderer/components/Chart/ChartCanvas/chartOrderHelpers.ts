@@ -1,6 +1,6 @@
 import type { MarketType, Order, PositionSide } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { roundTradingPrice } from '@shared/utils';
+import { roundTradingPrice } from '@marketmind/utils';
 import type { MutableRefObject } from 'react';
 import { costsOfExecution } from '../netResultAtPrice';
 import type { BackendExecution } from '../useOrderLinesRenderer';

@@ -12,16 +12,21 @@ vi.mock('@shared/constants', () => ({
   },
 }));
 
-vi.mock('@shared/utils', () => ({
-  getKlineOpen: (k: number[]) => k[1],
-  getKlineClose: (k: number[]) => k[4],
-  getKlineHigh: (k: number[]) => k[2],
-  getKlineLow: (k: number[]) => k[3],
-  getKlineVolume: (k: number[]) => k[5],
-}));
+const OPEN_TIME = Date.UTC(2026, 0, 1);
 
-const makeMockKline = (open: number, high: number, low: number, close: number, volume: number): Kline =>
-  [Date.now(), open, high, low, close, volume] as unknown as Kline;
+const makeMockKline = (open: number, high: number, low: number, close: number, volume: number): Kline => ({
+  openTime: OPEN_TIME,
+  closeTime: OPEN_TIME,
+  open: String(open),
+  high: String(high),
+  low: String(low),
+  close: String(close),
+  volume: String(volume),
+  quoteVolume: '0',
+  trades: 0,
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
+});
 
 const defaultManager = () => ({
   getViewport: () => ({ start: 0, end: 10, klineWidth: 8 }),

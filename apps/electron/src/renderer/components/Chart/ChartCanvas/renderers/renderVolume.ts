@@ -2,7 +2,7 @@ import type { Kline } from '@marketmind/types';
 import { drawRect } from '@renderer/utils/canvas/drawingUtils';
 import { calculateVolumeMA, getVolumeMAPeriod, type VolumeMovingAverage } from '@renderer/utils/indicators/volume';
 import { CHART_CONFIG, INDICATOR_LINE_WIDTHS } from '@shared/constants';
-import { getKlineClose, getKlineOpen, getKlineVolume } from '@shared/utils';
+import { getKlineClose, getKlineOpen, getKlineVolume } from '@marketmind/types';
 import type { GenericRenderer } from './types';
 
 const VOLUME_OPACITY = 0.3;

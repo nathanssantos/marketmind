@@ -10,7 +10,7 @@ import {
   getKlineQuoteVolume,
   getKlineTrades,
   getKlineVolume,
-} from '@shared/utils';
+} from '@marketmind/types';
 
 interface KlineOHLCRowProps {
   kline: Kline;

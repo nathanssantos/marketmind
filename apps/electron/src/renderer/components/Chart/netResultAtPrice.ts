@@ -2,7 +2,7 @@ import type { Order } from '@marketmind/types';
 import { getFeeRateForVipLevel } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
 import { isEntryFeeInQuoteAsset } from '@renderer/components/Trading/entryFeeInQuoteAsset';
-import { getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
+import { getOrderPrice, getOrderQuantity, isOrderLong } from '@marketmind/utils';
 import type { BackendExecution } from './orderLineTypes';
 
 const PUBLISHED_VIP_LEVEL = 0;

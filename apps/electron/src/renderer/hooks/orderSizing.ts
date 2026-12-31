@@ -1,5 +1,5 @@
 import { FUTURES_DEFAULTS } from '@marketmind/types';
-import { roundTradingQty } from '@shared/utils';
+import { roundTradingQty } from '@marketmind/utils';
 
 export interface OrderQuantityParams {
   balance: number;

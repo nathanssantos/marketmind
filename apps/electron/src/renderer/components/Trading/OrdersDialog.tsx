@@ -8,7 +8,7 @@ import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { trpc } from '@renderer/utils/trpc';
 import { useUIStore, type OrdersFilterOption } from '@renderer/store/uiStore';
-import { isOrderActive, isOrderPending } from '@shared/utils';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsGrid, BsTable } from 'react-icons/bs';

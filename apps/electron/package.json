@@ -116,7 +116,6 @@
     "canvas": "^3.2.3",
     "electron": "^44.4.5",
     "electron-builder": "^26.15.3",
-    "fast-check": "^4.10.2",
     "happy-dom": "^20.14.5",
     "jsdom": "^30.1.1",
     "playwright": "^1.63.0",

@@ -1,6 +1,6 @@
 import type { Order } from '@marketmind/types';
 import type { OrdersFilterOption, OrdersSortOption } from '@renderer/store/uiStore';
-import { isOrderActive, isOrderPending } from '@shared/utils';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
 import { useMemo } from 'react';
 
 export const filterOrders = (orders: Order[], filterStatus: OrdersFilterOption): Order[] => {
