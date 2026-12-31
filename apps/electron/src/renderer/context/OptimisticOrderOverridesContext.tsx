@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { BackendExecution } from '@renderer/components/Chart/useOrderLinesRenderer';
+import type { BackendExecution } from '@renderer/components/Chart/orderLineTypes';
 import { useHiddenOrderIds } from './useHiddenOrderIds';
 
 const LONGEST_OVERRIDE_MS = 30_000;

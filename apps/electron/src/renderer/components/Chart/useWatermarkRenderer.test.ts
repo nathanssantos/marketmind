@@ -30,7 +30,6 @@ describe('useWatermarkRenderer', () => {
         height: 600,
         chartWidth: 728,
         chartHeight: 575,
-        volumeHeight: 0,
       })),
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
@@ -293,7 +292,6 @@ describe('useWatermarkRenderer', () => {
           height: 300,
           chartWidth: 350,
           chartHeight: 250,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 
@@ -319,7 +317,6 @@ describe('useWatermarkRenderer', () => {
           height: 100,
           chartWidth: 130,
           chartHeight: 80,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 
@@ -345,7 +342,6 @@ describe('useWatermarkRenderer', () => {
           height: 1500,
           chartWidth: 1900,
           chartHeight: 1400,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 

@@ -83,8 +83,6 @@ export const renderOverlayBands: GenericRenderer = (ctx, input) => {
     drawPolyline(canvasCtx, middlePts, baseColor, INDICATOR_LINE_WIDTHS.OVERLAY_MIDDLE, true);
   }
 
-  // Right-axis price tags for the band's last visible upper + lower
-  // values (the boundary lines users care about as price levels).
   const dimensions = manager.getDimensions();
   if (!dimensions) return;
   const findLastValid = (s: IndicatorValueSeries): number | null => {

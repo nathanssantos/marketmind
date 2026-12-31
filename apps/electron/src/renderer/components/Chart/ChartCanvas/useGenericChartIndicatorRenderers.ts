@@ -3,7 +3,7 @@ import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 import type { GenericRenderer as GenericRendererFn, GenericRendererExternal } from './renderers';
@@ -13,14 +13,8 @@ import { drawPanelBackground } from '../utils/oscillatorRendering';
 export interface UseGenericChartIndicatorRenderersProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
-  outputsRef: MutableRefObject<Map<string, IndicatorOutputs>>;
+  outputsRef: RefObject<Map<string, IndicatorOutputs>>;
   external?: GenericRendererExternal;
-  /**
-   * Grid-panel ID this chart is rendering into. When set, only
-   * indicator instances bound to this panel are rendered. When
-   * undefined (detached window etc.), all instances are rendered
-   * — legacy behavior.
-   */
   panelId?: string;
 }
 
@@ -155,10 +149,6 @@ export const useGenericChartIndicatorRenderers = ({
     }
     if (overlayCount === 0) return;
 
-    // Clip extends to the full canvas width (not just chartWidth) so that
-    // overlay renderers can draw their price-axis tag in the right-side
-    // price scale area. Lines themselves are kline-index-bounded and stay
-    // within the chart area regardless.
     canvasCtx.save();
     canvasCtx.beginPath();
     canvasCtx.rect(0, 0, dimensions.width, dimensions.chartHeight);

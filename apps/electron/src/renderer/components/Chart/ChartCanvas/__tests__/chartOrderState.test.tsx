@@ -44,7 +44,7 @@ vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn()
 import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
+import type { BackendExecution } from '../../orderLineTypes';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 

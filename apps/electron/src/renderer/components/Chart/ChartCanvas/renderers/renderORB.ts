@@ -1,7 +1,7 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { getSessionById } from '@shared/constants/marketSessions';
 import { getKlineHigh, getKlineLow } from '@marketmind/types';
-import { findKlineIndexByTime } from '../../orderLineDrawing';
+import { findKlineIndexByTime } from '../../klineIndexByTime';
 import { buildSessionWindows } from './sessionWindows';
 import { drawZoneArea } from './drawZoneArea';
 import type { GenericRenderer } from './types';
@@ -14,15 +14,8 @@ const ORB_LINE_DASH: number[] = [6, 3];
 const ORB_MID_DASH: number[] = [2, 4];
 const ORB_LABEL_FONT = '9px sans-serif';
 const DEFAULT_ORB_PERIOD_MINUTES = 15;
-// Two sessions whose opening range captured the same candles produce
-// identical price bands (e.g. TSE / ASX overlap). They are merged into a
-// single zone so the area and label share one color instead of stacking
-// two differently-colored overlapping rectangles.
 const ORB_PRICE_MERGE_RATIO = 0.0005;
 
-// ORB uses its own palette (no red/green) so its zones are never confused
-// with green/red area indicators like FVG. Session colors stay untouched
-// for session boundaries and the session selector.
 const ORB_PALETTE = [
   '#3B82F6',
   '#6366F1',

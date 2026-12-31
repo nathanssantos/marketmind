@@ -21,7 +21,7 @@ const makeManager = (): CanvasManager => {
   });
   return {
     getContext: () => ctx,
-    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: CHART_HEIGHT, volumeHeight: 0 }),
+    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: CHART_HEIGHT }),
     getKlines: () => [{ openTime: 1000, closeTime: 2000, open: '100', high: '105', low: '95', close: '102', volume: '1' }],
     priceToY,
     indexToX: (index: number) => index * 140,
@@ -47,7 +47,14 @@ const LOADING_FOR_TOO_LONG_MS = 60_000;
 
 const drawWithMarks = (loading: Map<string, number>, flashes: Map<string, number>): boolean => {
   const { result } = renderHook(() =>
-    useOrderLinesRenderer(makeManager(), true, { current: null }, [execution({})], undefined, true, { current: loading }, { current: flashes }),
+    useOrderLinesRenderer({
+      manager: makeManager(),
+      hasTradingEnabled: true,
+      hoveredOrderIdRef: { current: null },
+      executions: [execution({})],
+      orderLoadingMapRef: { current: loading },
+      orderFlashMapRef: { current: flashes },
+    }),
   );
   return result.current.renderOrderLines();
 };
@@ -55,7 +62,7 @@ const drawWithMarks = (loading: Map<string, number>, flashes: Map<string, number
 const drawOrders = (executions: BackendExecution[], hoveredOrderId: string | null = null) => {
   const { result, rerender } = renderHook(
     (props: { executions: BackendExecution[] }) =>
-      useOrderLinesRenderer(makeManager(), true, { current: hoveredOrderId }, props.executions),
+      useOrderLinesRenderer({ manager: makeManager(), hasTradingEnabled: true, hoveredOrderIdRef: { current: hoveredOrderId }, executions: props.executions }),
     { initialProps: { executions } },
   );
   result.current.renderOrderLines();

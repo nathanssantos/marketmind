@@ -4,16 +4,16 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { LiquidityColorMode } from '@renderer/components/Chart/liquidityLUTs';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 
 export type IndicatorValueSeries = (number | null | undefined)[];
 
 export interface GenericRendererExternal {
   marketEvents?: MarketEvent[];
-  liquidityHeatmapRef?: MutableRefObject<LiquidityHeatmapSnapshot | null>;
+  liquidityHeatmapRef?: RefObject<LiquidityHeatmapSnapshot | null>;
   liquidityColorMode?: LiquidityColorMode;
   timeframe?: string;
-  hoveredKlineIndexRef?: MutableRefObject<number | undefined>;
+  hoveredKlineIndexRef?: RefObject<number | undefined>;
   volumeHeightRatio?: number;
 }
 

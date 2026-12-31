@@ -51,25 +51,12 @@ const drawCircle = (
   ctx.stroke();
 };
 
-/** Position record emitted while drawing — used for hit-testing in M1.1. */
 export interface PatternHitDraw {
   hit: PatternHit;
-  /** Glyph center x (canvas coords). */
   x: number;
-  /** Glyph center y (canvas coords). */
   y: number;
 }
 
-/**
- * Draw glyphs for every pattern hit. Multiple hits on the same bar stack
- * vertically (decision 3). Bullish glyphs draw below the bar low; bearish
- * above the bar high; neutral as a small circle near the bar high.
- *
- * When `draws` is provided, the renderer pushes a `PatternHitDraw` record
- * for every glyph so a downstream click handler can hit-test against the
- * visible positions. The array is cleared on entry so callers can reuse a
- * single ref across frames.
- */
 export const renderCandlePatterns = (
   ctx: CanvasRenderingContext2D,
   manager: CanvasManager,
@@ -95,22 +82,12 @@ export const renderCandlePatterns = (
   for (const [index, group] of byIndex) {
     const kline = klines[index];
     if (!kline) continue;
-    // Center the glyph on the candle wick (vertical line through OHLC).
-    // `indexToX` returns the slot's left edge; `indexToCenterX` returns the
-    // wick's x — that's where the bar's high / low / open / close are
-    // visually located.
     const x = manager.indexToCenterX(index);
     if (x < 0 || x > dims.chartWidth) continue;
 
     const yHigh = manager.priceToY(Number(kline.high));
     const yLow = manager.priceToY(Number(kline.low));
 
-    // Bullish glyphs always anchor to the LOW-price side of the bar (yLow);
-    // bearish always to the HIGH-price side (yHigh). The flip only inverts
-    // which screen direction those sides face — yLow sits at the screen
-    // bottom when not flipped (so the glyph stacks DOWNWARD past yLow), and
-    // at the screen top when flipped (so the glyph stacks UPWARD past yLow).
-    // Same idea, mirrored, for bearish around yHigh.
     let bullishOffset = 0;
     let bearishOffset = 0;
     let neutralOffset = 0;
@@ -121,9 +98,6 @@ export const renderCandlePatterns = (
         glyphY = flipped
           ? yLow - GLYPH_OFFSET - bullishOffset
           : yLow + GLYPH_OFFSET + bullishOffset;
-        // Triangle still semantically points UP (bullish direction), but on
-        // a flipped chart "up" visually means screen-down, so we draw the
-        // mirrored triangle to keep the orientation consistent with the bar.
         drawTriangle(ctx, x, glyphY, flipped ? 'down' : 'up', GLYPH_SIZE, color);
         bullishOffset += GLYPH_SIZE + GLYPH_GAP;
       } else if (hit.sentiment === 'bearish') {
@@ -133,8 +107,6 @@ export const renderCandlePatterns = (
         drawTriangle(ctx, x, glyphY, flipped ? 'up' : 'down', GLYPH_SIZE, color);
         bearishOffset += GLYPH_SIZE + GLYPH_GAP;
       } else {
-        // Neutral always sits OUTSIDE the visual top of the bar — yHigh is
-        // the screen top in normal mode, yLow is the screen top when flipped.
         glyphY = (flipped ? yLow : yHigh) - NEUTRAL_OFFSET - neutralOffset;
         drawCircle(ctx, x, glyphY, GLYPH_SIZE, color);
         neutralOffset += GLYPH_SIZE + GLYPH_GAP;
@@ -144,12 +116,6 @@ export const renderCandlePatterns = (
   }
 };
 
-/**
- * Find the topmost glyph within `tolerance` pixels of (x, y). Used by the
- * click handler in ChartCanvas to surface a pattern info popover.
- * Iterates last-to-first so glyphs drawn later (= visually on top of
- * stacked glyphs) win the hit.
- */
 export const findPatternHitAtPosition = <TDraw extends { x: number; y: number }>(
   draws: readonly TDraw[],
   x: number,

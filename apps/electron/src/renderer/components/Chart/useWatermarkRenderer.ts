@@ -3,6 +3,12 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useCallback } from 'react';
 
+const MIN_FONT_SIZE = 24;
+const MAX_FONT_SIZE = 96;
+const FONT_SIZE_RATIO = 0.12;
+const LINE_OFFSET_RATIO = 0.4;
+const WATERMARK_ALPHA = 0.05;
+
 export interface UseWatermarkRendererProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
@@ -34,33 +40,26 @@ export const useWatermarkRenderer = ({
 
     const { chartWidth, chartHeight } = dimensions;
 
-    ctx.save();
-
     const mainText = timeframe ? `${symbol} ${timeframe}` : symbol;
-    const marketLabel = marketType === 'FUTURES' ? 'FUTURES' : '';
+    const proportionalFontSize = Math.min(chartWidth, chartHeight) * FONT_SIZE_RATIO;
+    const fontSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, proportionalFontSize));
+    const centerX = chartWidth / 2;
+    const centerY = chartHeight / 2;
 
-    const minDimension = Math.min(chartWidth, chartHeight);
-    const baseFontSize = Math.max(24, Math.min(96, minDimension * 0.12));
-    const secondaryFontSize = baseFontSize * 0.5;
-
-    ctx.globalAlpha = 0.05;
+    ctx.save();
+    ctx.globalAlpha = WATERMARK_ALPHA;
     ctx.fillStyle = colors.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const centerX = chartWidth / 2;
-    const centerY = chartHeight / 2;
+    const isFutures = marketType === 'FUTURES';
+    const lineOffset = isFutures ? fontSize * LINE_OFFSET_RATIO : 0;
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    ctx.fillText(mainText, centerX, centerY - lineOffset);
 
-    if (marketLabel) {
-      const lineSpacing = baseFontSize * 0.4;
-      ctx.font = `bold ${baseFontSize}px sans-serif`;
-      ctx.fillText(mainText, centerX, centerY - lineSpacing);
-
-      ctx.font = `bold ${secondaryFontSize}px sans-serif`;
-      ctx.fillText(marketLabel, centerX, centerY + lineSpacing);
-    } else {
-      ctx.font = `bold ${baseFontSize}px sans-serif`;
-      ctx.fillText(mainText, centerX, centerY);
+    if (isFutures) {
+      ctx.font = `bold ${fontSize / 2}px sans-serif`;
+      ctx.fillText(marketType, centerX, centerY + lineOffset);
     }
 
     ctx.restore();

@@ -109,11 +109,7 @@ export const useChartCanvas = ({
       isInitialLoadRef.current = false;
     }
 
-    const newManager = new CanvasManager(
-      canvasRef.current,
-      initialVp,
-      CHART_CONFIG.CANVAS_PADDING,
-    );
+    const newManager = new CanvasManager(canvasRef.current, initialVp);
     newManager.setKlines(klines);
     managerRef.current = newManager;
     setManager(newManager);
@@ -289,10 +285,6 @@ export const useChartCanvas = ({
 
       if (!managerRef.current) return;
 
-      // Read rect from the manager's ResizeObserver-maintained cache
-      // instead of calling getBoundingClientRect on every wheel event.
-      // The latter forces a synchronous layout reflow that competes
-      // with the rAF tick during steady-state pan/zoom.
       const rect = managerRef.current.getCachedRect();
       if (!rect) return;
 
@@ -327,18 +319,12 @@ export const useChartCanvas = ({
     };
   }, [updateViewport, klines.length]);
 
-  // Stable per-mount id used as the key in the global pan-activity
-  // store. Multiple charts can be panning independently — the store
-  // tracks them as a Set so streams stay throttled until the LAST
-  // chart releases its pan.
   const panSessionId = useId();
 
   const handleMouseDown = useCallback((event: React.MouseEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Cached rect — see handleWheel above for why we avoid live
-    // getBoundingClientRect during interaction.
     const rect = managerRef.current?.getCachedRect() ?? canvas.getBoundingClientRect();
     const mouseX = event.clientX - rect.left;
     const dimensions = managerRef.current?.getDimensions();
@@ -352,9 +338,6 @@ export const useChartCanvas = ({
 
     setIsPanning(true);
     lastMousePosRef.current = { x: event.clientX, y: event.clientY };
-    // Tell the live-stream registry to back off — bookTicker / depth /
-    // orderFlowMetrics widen their throttle window by `panMultiplier`
-    // until `endPan` fires below.
     usePanActivityStore.getState().beginPan(panSessionId);
   }, [panSessionId]);
 
@@ -416,9 +399,6 @@ export const useChartCanvas = ({
     usePanActivityStore.getState().endPan(panSessionId);
   }, [updateViewport, panSessionId]);
 
-  // Safety net: if the chart unmounts mid-pan (panel closed, layout
-  // switch, route change), release the pan flag so the registry
-  // doesn't stay throttled forever.
   useEffect(() => {
     return () => {
       usePanActivityStore.getState().endPan(panSessionId);

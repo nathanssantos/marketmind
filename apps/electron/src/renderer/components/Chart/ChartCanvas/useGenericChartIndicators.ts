@@ -8,12 +8,12 @@ import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indic
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { buildChartLiveDataKey, useChartLiveDataStore, type ChartLiveIndicatorEntry } from '@renderer/store/chartLiveDataStore';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 
 export interface UseGenericChartIndicatorsResult {
-  outputsRef: MutableRefObject<Map<string, IndicatorOutputs>>;
+  outputsRef: RefObject<Map<string, IndicatorOutputs>>;
 }
 
 export interface LiveDataTarget {
@@ -113,7 +113,7 @@ const filterByPanelId = (
 export const useGenericChartIndicators = (
   klines: Kline[],
   externalCtx: NativeEvaluatorContext = {},
-  managerRef?: MutableRefObject<CanvasManager | null>,
+  managerRef?: RefObject<CanvasManager | null>,
   liveDataTarget?: LiveDataTarget | null,
   klineSource?: KlineSource,
   panelId?: string,

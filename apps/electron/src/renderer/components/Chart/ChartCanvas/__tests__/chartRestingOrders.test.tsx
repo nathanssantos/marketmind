@@ -40,7 +40,7 @@ import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
+import type { BackendExecution } from '../../orderLineTypes';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 

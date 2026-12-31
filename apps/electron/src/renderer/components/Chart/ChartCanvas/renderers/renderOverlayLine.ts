@@ -53,10 +53,6 @@ export const renderOverlayLine: GenericRenderer = (ctx, input) => {
   }
   canvasCtx.stroke();
 
-  // Right-axis price tag for the indicator's last visible value. Mirrors
-  // the legacy MA renderer's tag pass (dropped in 398bc71b alongside the
-  // generic pipeline cutover) so EMAs/SMAs/etc. show their current value
-  // on the price scale.
   if (lastValue === null) return;
   const dimensions = manager.getDimensions();
   if (!dimensions) return;

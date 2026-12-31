@@ -29,7 +29,7 @@ describe('Canvas Manager - Real Browser Tests', () => {
         canvas.height = 600;
         document.body.appendChild(canvas);
 
-        manager = new CanvasManager(canvas, mockViewport, 40);
+        manager = new CanvasManager(canvas, mockViewport);
         manager.setKlines(mockKlines);
     });
 
@@ -209,7 +209,7 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
 
     test('priceToY converts price to Y coordinate', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 
@@ -222,7 +222,7 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
 
     test('yToPrice converts Y coordinate back to price', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 
@@ -235,7 +235,7 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
 
     test('Coordinate conversions are reversible', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 

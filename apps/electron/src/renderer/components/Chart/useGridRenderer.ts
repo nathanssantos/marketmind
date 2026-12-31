@@ -6,6 +6,10 @@ import { CHART_CONFIG } from '@shared/constants';
 import { useCallback, useMemo } from 'react';
 import { createTimeScaleRenderer } from './renderers/TimeScaleRenderer';
 
+const TICK_LENGTH = 5;
+const TICK_LABEL_OFFSET = 8;
+const AXIS_LINE_WIDTH = 2;
+
 export interface UseGridRendererProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
@@ -18,6 +22,30 @@ export interface UseGridRendererProps {
 export interface UseGridRendererReturn {
   render: () => void;
 }
+
+interface PriceTick {
+  label: string;
+  y: number;
+}
+
+const drawPriceTicks = (ctx: CanvasRenderingContext2D, ticks: PriceTick[], axisX: number, colors: ChartThemeColors): void => {
+  ctx.save();
+  ctx.strokeStyle = colors.axisLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const { y } of ticks) {
+    ctx.moveTo(axisX, y);
+    ctx.lineTo(axisX + TICK_LENGTH, y);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = colors.axisLabel;
+  ctx.font = CHART_CONFIG.AXIS_LABEL_FONT;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const { label, y } of ticks) ctx.fillText(label, axisX + TICK_LABEL_OFFSET, y + 1);
+  ctx.restore();
+};
 
 export const useGridRenderer = ({
   manager,
@@ -49,7 +77,6 @@ export const useGridRenderer = ({
     const { minPrice, maxPrice } = bounds;
 
     const totalHeight = chartHeight + manager.getTotalPanelHeight();
-    const chartRightBoundary = chartWidth;
 
     if (enabled) {
       drawGrid(
@@ -65,54 +92,29 @@ export const useGridRenderer = ({
 
     ctx.save();
     ctx.fillStyle = colors.background;
-    ctx.fillRect(chartRightBoundary, 0, CHART_CONFIG.CANVAS_PADDING_RIGHT, totalHeight);
-    ctx.fillRect(0, totalHeight, chartRightBoundary, CHART_CONFIG.CANVAS_PADDING_BOTTOM);
+    ctx.fillRect(chartWidth, 0, CHART_CONFIG.CANVAS_PADDING_RIGHT, totalHeight);
+    ctx.fillRect(0, totalHeight, chartWidth, CHART_CONFIG.CANVAS_PADDING_BOTTOM);
     ctx.restore();
 
-    const priceRange = maxPrice - minPrice;
-    const priceStep = priceRange / (horizontalLines + 1);
-
-    interface LabelTick { label: string; y: number }
-    const ticks: LabelTick[] = [];
+    const priceStep = (maxPrice - minPrice) / (horizontalLines + 1);
+    const ticks: PriceTick[] = [];
     for (let i = 0; i <= horizontalLines + 1; i++) {
       const price = minPrice + i * priceStep;
       const y = manager.priceToY(price);
-      if (y >= 0 && y <= chartHeight) {
-        ticks.push({ label: formatChartPrice(price), y });
-      }
+      if (y >= 0 && y <= chartHeight) ticks.push({ label: formatChartPrice(price), y });
     }
-
-    if (ticks.length > 0) {
-      ctx.save();
-      ctx.strokeStyle = colors.axisLine;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const t of ticks) {
-        ctx.moveTo(chartRightBoundary, t.y);
-        ctx.lineTo(chartRightBoundary + 5, t.y);
-      }
-      ctx.stroke();
-
-      ctx.fillStyle = colors.axisLabel;
-      ctx.font = CHART_CONFIG.AXIS_LABEL_FONT;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      for (const t of ticks) {
-        ctx.fillText(t.label, chartRightBoundary + 8, t.y + 1);
-      }
-      ctx.restore();
-    }
+    if (ticks.length > 0) drawPriceTicks(ctx, ticks, chartWidth, colors);
 
     timeScaleRenderer(ctx, manager, height, chartWidth);
 
     ctx.save();
     ctx.strokeStyle = colors.axisLine;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = AXIS_LINE_WIDTH;
     ctx.beginPath();
-    ctx.moveTo(chartRightBoundary, 0);
-    ctx.lineTo(chartRightBoundary, totalHeight);
+    ctx.moveTo(chartWidth, 0);
+    ctx.lineTo(chartWidth, totalHeight);
     ctx.moveTo(0, totalHeight);
-    ctx.lineTo(chartRightBoundary, totalHeight);
+    ctx.lineTo(chartWidth, totalHeight);
     ctx.stroke();
     ctx.restore();
   }, [manager, colors, enabled, horizontalLines, verticalLines, gridLineWidth, timeScaleRenderer]);

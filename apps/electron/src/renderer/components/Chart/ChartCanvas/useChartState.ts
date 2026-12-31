@@ -34,15 +34,15 @@ export interface UseChartStateResult {
     setOrderToClose: (orderId: string | null) => void;
   };
   refs: {
-    mousePosition: React.MutableRefObject<{ x: number; y: number } | null>;
-    orderPreview: React.MutableRefObject<OrderPreview | null>;
-    hoveredMAIndex: React.MutableRefObject<number | undefined>;
-    hoveredOrderId: React.MutableRefObject<string | null>;
-    lastHoveredOrder: React.MutableRefObject<string | null>;
-    interactionTimeout: React.MutableRefObject<NodeJS.Timeout | null>;
-    cursor: React.MutableRefObject<'crosshair' | 'ns-resize' | 'grab' | 'grabbing' | 'pointer'>;
-    mouseMoveRaf: React.MutableRefObject<number | null>;
-    pendingMouseEvent: React.MutableRefObject<{ x: number; y: number; rect: DOMRect } | null>;
+    mousePosition: React.RefObject<{ x: number; y: number } | null>;
+    orderPreview: React.RefObject<OrderPreview | null>;
+    hoveredMAIndex: React.RefObject<number | undefined>;
+    hoveredOrderId: React.RefObject<string | null>;
+    lastHoveredOrder: React.RefObject<string | null>;
+    interactionTimeout: React.RefObject<NodeJS.Timeout | null>;
+    cursor: React.RefObject<'crosshair' | 'ns-resize' | 'grab' | 'grabbing' | 'pointer'>;
+    mouseMoveRaf: React.RefObject<number | null>;
+    pendingMouseEvent: React.RefObject<{ x: number; y: number; rect: DOMRect } | null>;
   };
 }
 

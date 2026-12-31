@@ -1,10 +1,10 @@
 import type { Order } from '@marketmind/types';
-import type { MutableRefObject, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { BackendExecution } from '../useOrderLinesRenderer';
-import type { OptimisticOverride } from './useChartTradingData';
+import type { BackendExecution } from '../orderLineTypes';
+import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
 import type { CursorManager } from './useChartState';
 
 interface UpdateTsConfigInput {
@@ -33,7 +33,7 @@ export interface UseChartPlacementHandlersProps {
   cursorManager: CursorManager;
   getSlTpButtonAtPosition: (x: number, y: number) => { type: 'stopLoss' | 'takeProfit'; executionId: string } | null;
   applyOptimistic: (id: string, patches: OptimisticOverride['patches'], previousValues: OptimisticOverride['previousValues']) => void;
-  orderLoadingMapRef: MutableRefObject<Map<string, number>>;
+  orderLoadingMapRef: RefObject<Map<string, number>>;
   handleUpdateOrder: (id: string, updates: Partial<Order>) => void;
   updateTsConfig: { mutate: (input: UpdateTsConfigInput) => void };
   warning: (title: string, description?: string) => void;

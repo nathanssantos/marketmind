@@ -43,6 +43,7 @@ const frameSteps = (orderLinesAnimate: boolean): string[] => {
       renderGridPreview: vi.fn(),
       renderDrawings: vi.fn(),
       renderEventScale: vi.fn(),
+      renderCandlePatterns: vi.fn(),
       renderStrategies: vi.fn(),
     } as unknown as UseChartRenderPipelineProps),
   );

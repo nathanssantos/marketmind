@@ -18,11 +18,11 @@ export interface UseChartInteractionProps {
   isPanning: boolean;
   shiftPressed: boolean;
   altPressed: boolean;
-  mousePositionRef: React.MutableRefObject<{ x: number; y: number } | null>;
-  orderPreviewRef: React.MutableRefObject<{ price: number; type: 'long' | 'short' } | null>;
-  hoveredMAIndexRef: React.MutableRefObject<number | undefined>;
-  hoveredOrderIdRef: React.MutableRefObject<string | null>;
-  lastHoveredOrderRef: React.MutableRefObject<string | null>;
+  mousePositionRef: React.RefObject<{ x: number; y: number } | null>;
+  orderPreviewRef: React.RefObject<{ price: number; type: 'long' | 'short' } | null>;
+  hoveredMAIndexRef: React.RefObject<number | undefined>;
+  hoveredOrderIdRef: React.RefObject<string | null>;
+  lastHoveredOrderRef: React.RefObject<string | null>;
   setHoveredKline: (kline: Kline | null, klineIndex?: number) => void;
   setOrderToClose: (orderId: string | null) => void;
   getHoveredOrder: (x: number, y: number) => Order | null;

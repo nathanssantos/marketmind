@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import { useOrderFlowMetrics, type OrderFlowHistoryEntry } from '@renderer/hooks/useOrderFlowMetrics';
-import type { MutableRefObject, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
@@ -36,8 +36,8 @@ export interface UseChartAlternativeKlinesProps {
 
 export interface UseChartAlternativeKlinesResult {
   effectiveKlines: Kline[];
-  cvdValuesRef: MutableRefObject<(number | null)[]>;
-  imbalanceValuesRef: MutableRefObject<(number | null)[]>;
+  cvdValuesRef: RefObject<(number | null)[]>;
+  imbalanceValuesRef: RefObject<(number | null)[]>;
 }
 
 export const useChartAlternativeKlines = ({

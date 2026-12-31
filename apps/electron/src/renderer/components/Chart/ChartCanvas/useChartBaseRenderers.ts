@@ -1,7 +1,7 @@
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { MarketType } from '@marketmind/types';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import { useGridRenderer } from '../useGridRenderer';
 import { useKlineRenderer } from '../useKlineRenderer';
@@ -18,8 +18,8 @@ export interface UseChartBaseRenderersProps {
   showGrid: boolean;
   showCurrentPriceLine: boolean;
   showCrosshair: boolean;
-  hoveredKlineIndexRef: MutableRefObject<number | undefined>;
-  mousePositionRef: React.MutableRefObject<{ x: number; y: number } | null>;
+  hoveredKlineIndexRef: RefObject<number | undefined>;
+  mousePositionRef: React.RefObject<{ x: number; y: number } | null>;
   timeframe: string;
   symbol?: string;
   marketType?: MarketType;
@@ -62,9 +62,6 @@ export const useChartBaseRenderers = ({
     manager,
     colors,
     enabled: chartType !== 'line',
-    ...(advancedConfig?.rightMargin !== undefined && {
-      rightMargin: advancedConfig.rightMargin,
-    }),
     ...(advancedConfig?.klineWickWidth !== undefined && {
       klineWickWidth: advancedConfig.klineWickWidth,
     }),

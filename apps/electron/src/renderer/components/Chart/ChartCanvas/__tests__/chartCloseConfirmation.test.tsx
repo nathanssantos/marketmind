@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getClickedOrderId } from '../../orderLineHitTest';
 import type { SLTPCloseButton } from '../../orderLineTypes';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
+import type { BackendExecution } from '../../orderLineTypes';
 
 const { updateTrailingConfigMutate, cancelProtectionOrder } = vi.hoisted(() => ({
   updateTrailingConfigMutate: vi.fn(),

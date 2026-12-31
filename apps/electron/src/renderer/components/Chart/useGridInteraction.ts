@@ -1,6 +1,6 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useGridOrderStore } from '@renderer/store/gridOrderStore';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { CHART_CONFIG } from '@shared/constants';
 
 interface UseGridInteractionProps {
@@ -10,9 +10,28 @@ interface UseGridInteractionProps {
   onGridConfirm: (prices: number[], side: 'BUY' | 'SELL') => void;
 }
 
-export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridConfirm }: UseGridInteractionProps) => {
-  const startYRef = useRef<number | null>(null);
-  const endYRef = useRef<number | null>(null);
+const evenlySpacedPrices = (topPrice: number, bottomPrice: number, count: number): number[] => {
+  if (count < 2) return [topPrice];
+  const step = (topPrice - bottomPrice) / (count - 1);
+  return Array.from({ length: count }, (_, index) => bottomPrice + step * index);
+};
+
+const drawnGridPrices = (count: number): number[] => {
+  const { startPrice, endPrice } = useGridOrderStore.getState();
+  if (startPrice === null || endPrice === null || startPrice === endPrice) return [];
+  return evenlySpacedPrices(Math.max(startPrice, endPrice), Math.min(startPrice, endPrice), count);
+};
+
+interface UseGridInteractionResult {
+  isDrawing: boolean;
+  handleMouseDown: (x: number, y: number) => boolean;
+  handleMouseMove: (y: number) => void;
+  handleMouseUp: () => void;
+  cancelGrid: () => void;
+  getPreviewPrices: () => number[];
+}
+
+export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridConfirm }: UseGridInteractionProps): UseGridInteractionResult => {
   const isDrawingRef = useRef(false);
 
   const gridCount = useGridOrderStore((s) => s.gridCount);
@@ -22,79 +41,44 @@ export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridCo
   const setEndPrice = useGridOrderStore((s) => s.setEndPrice);
   const resetDrawing = useGridOrderStore((s) => s.resetDrawing);
 
-  const computeGridPrices = useCallback((topPrice: number, bottomPrice: number, count: number): number[] => {
-    if (count < 2) return [topPrice];
-    const step = (topPrice - bottomPrice) / (count - 1);
-    return Array.from({ length: count }, (_, i) => bottomPrice + step * i);
-  }, []);
-
   const handleMouseDown = useCallback((x: number, y: number): boolean => {
     if (!enabled || !manager) return false;
 
     const dimensions = manager.getDimensions();
     if (!dimensions) return false;
+    if (y >= dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM) return false;
+    if (x >= dimensions.width - CHART_CONFIG.CANVAS_PADDING_RIGHT) return false;
 
-    const timeScaleTop = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
-    if (y >= timeScaleTop) return false;
-
-    const priceScaleLeft = dimensions.width - CHART_CONFIG.CANVAS_PADDING_RIGHT;
-    if (x >= priceScaleLeft) return false;
-
-    const snap = getSnappedPrice(y);
-    startYRef.current = y;
-    endYRef.current = y;
+    const { price } = getSnappedPrice(y);
     isDrawingRef.current = true;
     setIsDrawingGrid(true);
-    setStartPrice(snap.price);
-    setEndPrice(snap.price);
+    setStartPrice(price);
+    setEndPrice(price);
     manager.markDirty('overlays');
     return true;
   }, [enabled, manager, getSnappedPrice, setIsDrawingGrid, setStartPrice, setEndPrice]);
 
   const handleMouseMove = useCallback((y: number): void => {
     if (!isDrawingRef.current || !manager) return;
-
-    endYRef.current = y;
-    const snap = getSnappedPrice(y);
-    setEndPrice(snap.price);
+    setEndPrice(getSnappedPrice(y).price);
     manager.markDirty('overlays');
   }, [manager, getSnappedPrice, setEndPrice]);
 
   const handleMouseUp = useCallback((): void => {
     if (!isDrawingRef.current || !manager) return;
 
-    const startPrice = useGridOrderStore.getState().startPrice;
-    const endPrice = useGridOrderStore.getState().endPrice;
-
-    if (startPrice !== null && endPrice !== null && Math.abs(startPrice - endPrice) > 0) {
-      const top = Math.max(startPrice, endPrice);
-      const bottom = Math.min(startPrice, endPrice);
-      const prices = computeGridPrices(top, bottom, gridCount);
-      onGridConfirm(prices, gridSide);
-    }
+    const prices = drawnGridPrices(gridCount);
+    if (prices.length > 0) onGridConfirm(prices, gridSide);
 
     isDrawingRef.current = false;
-    startYRef.current = null;
-    endYRef.current = null;
     resetDrawing();
-  }, [manager, gridCount, gridSide, computeGridPrices, onGridConfirm, resetDrawing]);
+  }, [manager, gridCount, gridSide, onGridConfirm, resetDrawing]);
 
   const cancelGrid = useCallback((): void => {
     isDrawingRef.current = false;
-    startYRef.current = null;
-    endYRef.current = null;
     resetDrawing();
     manager?.markDirty('overlays');
   }, [resetDrawing, manager]);
-
-  const previewPrices = useMemo((): number[] => {
-    const { startPrice, endPrice } = useGridOrderStore.getState();
-    if (startPrice === null || endPrice === null) return [];
-    const top = Math.max(startPrice, endPrice);
-    const bottom = Math.min(startPrice, endPrice);
-    if (top === bottom) return [];
-    return computeGridPrices(top, bottom, gridCount);
-  }, [gridCount, computeGridPrices]);
 
   return {
     isDrawing: isDrawingRef.current,
@@ -102,14 +86,6 @@ export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridCo
     handleMouseMove,
     handleMouseUp,
     cancelGrid,
-    previewPrices,
-    getPreviewPrices: () => {
-      const { startPrice, endPrice } = useGridOrderStore.getState();
-      if (startPrice === null || endPrice === null) return [];
-      const top = Math.max(startPrice, endPrice);
-      const bottom = Math.min(startPrice, endPrice);
-      if (top === bottom) return [];
-      return computeGridPrices(top, bottom, gridCount);
-    },
+    getPreviewPrices: () => drawnGridPrices(gridCount),
   };
 };

@@ -27,7 +27,7 @@ import { ChartPerfOverlay } from './ChartPerfOverlay';
 import { exposeCanvasManagerForE2E, exposeIsPanningForE2E } from '@renderer/utils/e2eBridge';
 import { useChartCanvas } from './useChartCanvas';
 import { useOrderLinesRenderer } from './useOrderLinesRenderer';
-import type { BackendExecution } from './useOrderLinesRenderer';
+import type { BackendExecution } from './orderLineTypes';
 import { useEventScaleRenderer } from './useEventScaleRenderer';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useQuickTradeStore } from '@renderer/store/quickTradeStore';
@@ -71,12 +71,6 @@ import {
 
 export interface ChartCanvasProps {
   klines: Kline[];
-  /**
-   * Optional live-tick source — when provided, intra-candle OHLC updates flow
-   * imperatively to the canvas via `klineSource.subscribe`, and `React.memo`'s
-   * structural comparator skips re-rendering ChartCanvas on those updates.
-   * Without it, ChartCanvas falls back to re-rendering on every klines prop change.
-   */
   klineSource?: KlineSource;
   symbol?: string;
   marketType?: MarketType;
@@ -89,14 +83,6 @@ export interface ChartCanvasProps {
   timeframe?: string;
   onNearLeftEdge?: () => void;
   isLoadingMore?: boolean;
-  /**
-   * Grid-panel ID this chart instance is rendered into. Used to scope
-   * per-panel state (layer-visibility flags in `chartLayersStore`,
-   * indicator instances in `indicatorStore`) so two chart panels in
-   * the same layout — even on the same (symbol, interval) — keep
-   * independent settings. Optional only because the same component
-   * is also used outside the layout grid (e.g. a detached window).
-   */
   panelId?: string;
 }
 
@@ -262,10 +248,6 @@ const ChartCanvasInternal = ({
 
   const setGridModeActive = useGridOrderStore((s) => s.setGridModeActive);
 
-  // Bridge from the ESC handler (declared early in the render) to the
-  // drawingInteraction returned later by useChartAuxiliarySetup. Without a
-  // ref we'd have a forward-reference problem: useTradingShortcuts captures
-  // its onEscape closure before auxiliarySetup runs.
   const drawingInteractionRef = useRef<{ cancelInteraction: (options?: { revert?: boolean }) => boolean; isDrawing: () => boolean } | null>(null);
 
   const klinePrice = klines.length > 0 ? getKlineClose(klines[klines.length - 1]!) : 0;
@@ -326,11 +308,6 @@ const ChartCanvasInternal = ({
         setGridModeActive(false);
         manager?.markDirty('overlays');
       }
-      // If a drawing edit is in flight (drag or mid-placement), ESC should
-      // cancel it and — for a drag — revert the drawing back to where it
-      // was when the drag started. Same UX as ESC on an order drag. We do
-      // this BEFORE deselecting so a single ESC press can both abort the
-      // edit and snap the drawing back; a subsequent ESC will deselect.
       const drawingInteraction = drawingInteractionRef.current;
       if (drawingInteraction?.isDrawing()) {
         drawingInteraction.cancelInteraction({ revert: true });
@@ -411,7 +388,21 @@ const ChartCanvasInternal = ({
 
   const draggedOrderIdRef = useRef<string | null>(null);
 
-  const { renderOrderLines: rawRenderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLines, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
+  const { renderOrderLines: rawRenderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer({
+    manager,
+    hasTradingEnabled,
+    hoveredOrderIdRef,
+    executions: allExecutions,
+    pendingSetupsRef: detectedSetupsVisibleRef,
+    showProfitLossAreas,
+    orderLoadingMapRef,
+    orderFlashMapRef,
+    trailingStopLines,
+    draggedOrderIdRef,
+    colors,
+    stackPriceTags,
+    showBreakevenLines,
+  });
 
   const auxiliarySetup = useChartAuxiliarySetup({
     manager, klines, symbol: symbol ?? '', timeframe, colors, hasTradingEnabled,
@@ -422,9 +413,6 @@ const ChartCanvasInternal = ({
 
   const { orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, tsPlacementDeactivate, tsPlacementSetPreview, isGridModeActive, gridInteraction, renderGridPreview, drawingInteraction, renderDrawings: rawRenderDrawings, getClickedTicketButton } = auxiliarySetup;
 
-  // v1.5 — Layers popover gates: when the user toggles a layer off,
-  // skip its render call so the canvas re-paints without it. Flags
-  // are session-only, per (symbol, interval).
   const renderOrderLines = useCallback<typeof rawRenderOrderLines>(
     (...args) => {
       if (!layerFlags.orderLines) {
@@ -453,7 +441,6 @@ const ChartCanvasInternal = ({
     };
   }, [rawGenericRenderers, layerFlags.indicators]);
 
-  // Keep the ESC-handler bridge ref pointed at the latest drawingInteraction.
   drawingInteractionRef.current = drawingInteraction;
 
   const { handleCanvasMouseMove, handleCanvasMouseDown, handleCanvasMouseUp, handleCanvasMouseLeave, handleWheel } = useChartInteraction({
@@ -496,10 +483,8 @@ const ChartCanvasInternal = ({
 
   useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
 
-  useChartPanelHeights({ manager, showEventRow, advancedConfig, indicatorsEnabled: layerFlags.indicators, panelId });
+  useChartPanelHeights({ manager, showEventRow, indicatorsEnabled: layerFlags.indicators, panelId });
 
-  // Candle-pattern hits for this panel — closed-bars-only, memoized so live
-  // ticks don't re-evaluate. Layer flag gates the actual render call below.
   const patternHits = usePatternMarkers(panelId, klines);
   const patternDrawsRef = useRef<PatternHitDraw[]>([]);
   const renderCandlePatternsCb = useCallback(() => {
@@ -514,8 +499,6 @@ const ChartCanvasInternal = ({
 
   const strategyLayer = useStrategyLayer({ panelId, symbol, timeframe, marketType, visible: layerFlags.setupMarkers, manager, klines, colors });
 
-  // M1.1 — click a pattern glyph → info popover at the click point.
-  // M2 — popover gains an "Edit pattern" button that opens the config dialog.
   const { patterns: userPatterns, update: updateUserPattern } = useUserPatterns();
   const [patternPopover, setPatternPopover] = useState<
     | { hit: PatternHit; anchor: { x: number; y: number }; barTime?: number; category?: string; description?: string; userPattern?: UserPattern }
@@ -527,10 +510,6 @@ const ChartCanvasInternal = ({
     | { positionId: string; rect: { x: number; y: number; width: number; height: number } }
     | null
   >(null);
-  // The synthetic id rendered by renderPositions encodes (symbol, side):
-  // `position-SYMBOL-LONG|SHORT`. Decode it back so we can pick the open
-  // execution out of `allExecutions` — its real DB id is what the
-  // popover's mutations need as `positionId`.
   const currentPositionForActions = useMemo(() => {
     if (!positionActionsAnchor) return null;
     const match = /^position-(.+)-(LONG|SHORT)$/.exec(positionActionsAnchor.positionId);
@@ -550,8 +529,6 @@ const ChartCanvasInternal = ({
     };
   }, [positionActionsAnchor, allExecutions, tradingData.activeWallet]);
 
-  // Update cursor to `pointer` when hovering a pattern glyph so it reads as
-  // clickable. Imperative — bypass React re-renders to keep mousemove cheap.
   const handlePatternHover = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
@@ -592,9 +569,6 @@ const ChartCanvasInternal = ({
         if (strategyLayer.openSignalAt({ x: localX, y: localY }, { x: e.clientX, y: e.clientY })) e.stopPropagation();
         return;
       }
-      // Stop propagation so the click doesn't also trigger drawing-tool / order
-      // placement handlers that listen to the canvas. Mousedown/up still flow
-      // through their normal paths so drag gestures aren't broken.
       e.stopPropagation();
       const userPattern = userPatterns.find((p) => p.patternId === draw.hit.patternId);
       const kline = klines[draw.hit.index];
@@ -616,13 +590,6 @@ const ChartCanvasInternal = ({
     manager.markDirty('all');
   }, [manager, advancedConfig?.paddingTop, advancedConfig?.paddingBottom]);
 
-  // A theme/palette switch changes every canvas-drawn color — grid, axis ticks
-  // and the price-scale gutter background. Those live in the cached base-layer
-  // snapshot, which is only rebuilt on klines/viewport/dimensions changes; an
-  // overlay-only frame restores the stale snapshot, so the gutter keeps the old
-  // theme's colors (e.g. dark scales in light mode) until the next tick. Drop
-  // the snapshot and force a full base re-render so the canvas tracks the theme
-  // as instantly as the CSS chart background does.
   useEffect(() => {
     if (!manager) return;
     manager.invalidateBaseLayer();

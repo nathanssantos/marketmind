@@ -119,9 +119,6 @@ export const renderIchimoku: GenericRenderer = (ctx, input) => {
 
   canvasCtx.restore();
 
-  // Right-axis tags drawn outside the inner clip so they land in the
-  // price-scale strip. The parent renderAllOverlayIndicators clip
-  // extends to dimensions.width, so we have room here.
   const findLastValid = (s: (number | null | undefined)[]): number | null => {
     for (let i = visibleEnd - 1; i >= visibleStart; i--) {
       const v = s[i];

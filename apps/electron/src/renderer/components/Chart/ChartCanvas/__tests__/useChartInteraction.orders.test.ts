@@ -38,7 +38,7 @@ const setUp = (overrides: { isDragging?: boolean; shiftPressed?: boolean; altPre
   const orderPreviewRef = { current: null };
   const props = {
     manager: {
-      getDimensions: () => ({ width: 800, height: 600, chartWidth: 760, chartHeight: 520, volumeHeight: 0 }),
+      getDimensions: () => ({ width: 800, height: 600, chartWidth: 760, chartHeight: 520 }),
       indexToX: () => 400,
       yToPrice: () => 50000,
       markDirty: vi.fn(),

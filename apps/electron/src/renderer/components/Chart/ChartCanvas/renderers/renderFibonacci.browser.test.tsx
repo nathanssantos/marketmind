@@ -129,7 +129,7 @@ describe('renderFibonacci — real browser', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
     ctx2d = canvas.getContext('2d')!;
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
   });

@@ -2,7 +2,7 @@ import type { Kline, Order } from '@marketmind/types';
 import { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { useTrailingStopPlacementStore } from '@renderer/store/trailingStopPlacementStore';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback } from 'react';
 import { useGridInteraction } from '../useGridInteraction';
 import { useGridPreviewRenderer } from '../useGridPreviewRenderer';
@@ -12,7 +12,7 @@ import { useDrawingInteraction } from '../drawings/useDrawingInteraction';
 import { useDrawingsRenderer } from '../drawings/useDrawingsRenderer';
 import { useBackendDrawings } from '@renderer/hooks/useBackendDrawings';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { ChartColors } from '@renderer/hooks/useChartColors';
 
 export interface UseChartAuxiliarySetupProps {
@@ -31,7 +31,7 @@ export interface UseChartAuxiliarySetupProps {
   slTightenOnly: boolean;
   symbolFiltersData: { tickSize: number } | undefined;
   getOrderAtPosition: (x: number, y: number) => Order | null;
-  draggedOrderIdRef: MutableRefObject<string | null>;
+  draggedOrderIdRef: RefObject<string | null>;
   onTargetRefused: (refused: RefusedTarget) => void;
 }
 

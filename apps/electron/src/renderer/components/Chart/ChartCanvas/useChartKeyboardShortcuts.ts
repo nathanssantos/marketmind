@@ -4,7 +4,7 @@ import { getDrawingClipboard, setDrawingClipboard, useDrawingStore } from '@rend
 import { useEffect, useId } from 'react';
 import { useIsLastFocusedChart } from '@renderer/hooks/useIsLastFocusedChart';
 import { useKeyboardShortcut } from '@renderer/hooks/useKeyboardShortcut';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 
