@@ -119,7 +119,7 @@ describe('notices of an order the exchange refused', () => {
   };
 
   const refuseWhenTriggered = (orderId: number): Promise<void> =>
-    handleConditionalOrderReject(ctx, walletId, { e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: orderId, r: REASON } });
+    handleConditionalOrderReject(walletId, { e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: orderId, r: REASON } });
 
   const reportAlgo = (orderId: number, status: 'REJECTED' | 'EXPIRED', executedQuantity = '0'): Promise<void> =>
     handleAlgoOrderUpdate(ctx, walletId, {

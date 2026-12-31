@@ -179,7 +179,7 @@ export class RotationManager {
     hour: number;
   }): Promise<string[]> {
     const { interval, marketType } = state.config;
-    const result = await getDynamicSymbolRotationService().executeRotation(walletId, state.userId, state.config);
+    const result = await getDynamicSymbolRotationService().executeRotation(walletId, state.config);
     if (this.rotationStates.get(stateKey) !== state) return [];
     const isWatcherCandleClose = getLastCloseUntil(interval, hour) === hour;
     const changesTheList = result.added.length > 0 || result.removed.length > 0;
@@ -258,7 +258,7 @@ export class RotationManager {
     this.startAnticipationTimer();
 
     await this.runExclusively(walletId, async () => {
-      const result = await getDynamicSymbolRotationService().executeRotation(walletId, userId, state.config);
+      const result = await getDynamicSymbolRotationService().executeRotation(walletId, state.config);
       if (this.rotationStates.get(stateKey) !== state) return;
 
       this.deps.addToProcessingQueue(await this.applyRotation({ walletId, userId, result, interval, profileId, marketType }));
@@ -319,7 +319,7 @@ export class RotationManager {
 
   async triggerManualRotation(walletId: string, userId: string, settings: SymbolSelectionSettings): Promise<RotationResult> {
     return this.runExclusively(walletId, async () => {
-      const result = await getDynamicSymbolRotationService().executeRotation(walletId, userId, buildRotationConfig(settings));
+      const result = await getDynamicSymbolRotationService().executeRotation(walletId, buildRotationConfig(settings));
       const addedWatcherIds = await this.applyRotation({
         walletId,
         userId,
@@ -378,13 +378,11 @@ export class RotationManager {
       marketType: string | null;
       isManual: boolean;
       profileId: string | null;
-    }[],
-    _getDynamicWatcherCount: (walletId: string) => number
+    }[]
   ): Promise<void> {
     return restoreRotationStatesImpl(
       this.startDynamicRotation.bind(this),
-      persistedWatchers,
-      _getDynamicWatcherCount
+      persistedWatchers
     );
   }
 }

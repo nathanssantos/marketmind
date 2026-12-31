@@ -33,7 +33,6 @@ export const calculatePriceMovementPercent = (
   entryPrice: number,
   highestPrice: number,
   lowestPrice: number,
-  _side: PositionSide,
 ): number => {
   if (entryPrice === 0) return 0;
   const upMove = ((highestPrice - entryPrice) / entryPrice) * 100;

@@ -71,7 +71,7 @@ export const useChartMouseDown = ({
 
   const grabExitLine = useCallback((x: number, y: number): boolean => {
     const exit = getSLTPAtPosition(x, y);
-    return exit !== null && orderDragHandler.handleSLTPMouseDown(x, y, exit);
+    return exit !== null && orderDragHandler.handleSLTPMouseDown(y, exit);
   }, [getSLTPAtPosition, orderDragHandler]);
 
   const placeEntryAt = useCallback((x: number, y: number, side: EntrySide): boolean => {

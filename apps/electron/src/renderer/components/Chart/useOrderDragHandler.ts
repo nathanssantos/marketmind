@@ -40,7 +40,7 @@ interface Grab {
 
 export interface OrderDragHandler {
   handleMouseDown: (x: number, y: number) => boolean;
-  handleSLTPMouseDown: (x: number, y: number, exit: GrabbedExit) => boolean;
+  handleSLTPMouseDown: (y: number, exit: GrabbedExit) => boolean;
   handleMouseMove: (y: number) => void;
   handleMouseUp: () => void;
   cancelDrag: () => void;
@@ -110,7 +110,7 @@ export const useOrderDragHandler = (config: OrderDragConfig): OrderDragHandler =
     config.markDirty?.('overlays');
   };
 
-  const handleSLTPMouseDown = (_x: number, y: number, exit: GrabbedExit): boolean => {
+  const handleSLTPMouseDown = (y: number, exit: GrabbedExit): boolean => {
     if (!config.enabled) return false;
     const isDragEnabled = exit.type === 'stopLoss' ? config.slDragEnabled : config.tpDragEnabled;
     if (isDragEnabled === false) return true;

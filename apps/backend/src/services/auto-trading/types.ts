@@ -63,14 +63,14 @@ export const getRotationStateKey = (walletId: string, interval: string): string 
   `${walletId}:${interval}`;
 
 export interface BtcStreamManagerDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<{ useBtcCorrelationFilter: boolean } | null>;
+  getCachedConfig: (walletId: string) => Promise<{ useBtcCorrelationFilter: boolean } | null>;
   getActiveWatchers: () => Map<string, ActiveWatcher>;
 }
 
 export interface WatcherManagerDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<Pick<AutoTradingConfig, 'isEnabled' | 'enabledSetupTypes'> | null>;
+  getCachedConfig: (walletId: string) => Promise<Pick<AutoTradingConfig, 'isEnabled' | 'enabledSetupTypes'> | null>;
   queueWatcherProcessing: (watcherId: string) => void;
-  ensureBtcKlineStream: (walletId: string, userId: string, interval: string, marketType: MarketType) => Promise<void>;
+  ensureBtcKlineStream: (walletId: string, interval: string, marketType: MarketType) => Promise<void>;
   cleanupBtcKlineStreamIfNeeded: (interval: string, marketType: MarketType) => Promise<void>;
   preloadConfigs: (configs: AutoTradingConfig[]) => void;
   clearCaches: () => void;

@@ -275,8 +275,7 @@ export const restoreRotationStates = async (
     marketType: string | null;
     isManual: boolean;
     profileId: string | null;
-  }[],
-  _getDynamicWatcherCount: (walletId: string) => number
+  }[]
 ): Promise<void> => {
   const dynamicWatchersByWallet = new Map<string, {
     walletId: string;

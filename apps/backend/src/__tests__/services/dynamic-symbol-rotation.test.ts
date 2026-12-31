@@ -109,7 +109,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 10 }
       );
 
@@ -124,7 +123,6 @@ describe('DynamicSymbolRotationService', () => {
 
       await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 10 }
       );
 
@@ -132,7 +130,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 10 }
       );
 
@@ -146,7 +143,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 5 }
       );
 
@@ -164,7 +160,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 20 }
       );
 
@@ -184,7 +179,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 20 }
       );
 
@@ -197,7 +191,6 @@ describe('DynamicSymbolRotationService', () => {
 
       await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 20 }
       );
 
@@ -205,7 +198,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 20 }
       );
 
@@ -220,7 +212,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 10 }
       );
 
@@ -233,7 +224,6 @@ describe('DynamicSymbolRotationService', () => {
 
       const result = await rotationService.executeRotation(
         'test-wallet',
-        'test-user',
         { ...baseConfig, limit: 5 }
       );
 

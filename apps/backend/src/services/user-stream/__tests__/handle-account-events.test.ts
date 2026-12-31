@@ -229,7 +229,6 @@ describe('handleMarginCall', () => {
   });
 
   it('should emit risk alert for each position at risk', async () => {
-    const ctx = createMockCtx();
     const event: FuturesMarginCall = {
       e: 'MARGIN_CALL',
       E: Date.now(),
@@ -240,7 +239,7 @@ describe('handleMarginCall', () => {
       ],
     };
 
-    await handleMarginCall(ctx, 'wallet-1', event);
+    await handleMarginCall('wallet-1', event);
 
     expect(mockEmitRiskAlert).toHaveBeenCalledTimes(2);
     expect(mockEmitRiskAlert).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
@@ -251,7 +250,6 @@ describe('handleMarginCall', () => {
   });
 
   it('should handle empty positions array', async () => {
-    const ctx = createMockCtx();
     const event: FuturesMarginCall = {
       e: 'MARGIN_CALL',
       E: Date.now(),
@@ -259,7 +257,7 @@ describe('handleMarginCall', () => {
       p: [],
     };
 
-    await handleMarginCall(ctx, 'wallet-1', event);
+    await handleMarginCall('wallet-1', event);
 
     expect(mockEmitRiskAlert).not.toHaveBeenCalled();
   });
@@ -283,7 +281,6 @@ describe('handleConfigUpdate', () => {
   });
 
   it('should update leverage on open executions when ac event received', () => {
-    const ctx = createMockCtx();
     const event: FuturesAccountConfigUpdate = {
       e: 'ACCOUNT_CONFIG_UPDATE',
       E: Date.now(),
@@ -291,13 +288,12 @@ describe('handleConfigUpdate', () => {
       ac: { s: 'BTCUSDT', l: 20 },
     };
 
-    handleConfigUpdate(ctx, 'wallet-1', event);
+    handleConfigUpdate('wallet-1', event);
 
     expect(mockDbUpdate).toHaveBeenCalled();
   });
 
   it('should handle multi-asset mode update (ai event)', () => {
-    const ctx = createMockCtx();
     const event: FuturesAccountConfigUpdate = {
       e: 'ACCOUNT_CONFIG_UPDATE',
       E: Date.now(),
@@ -305,7 +301,7 @@ describe('handleConfigUpdate', () => {
       ai: { j: true },
     };
 
-    handleConfigUpdate(ctx, 'wallet-1', event);
+    handleConfigUpdate('wallet-1', event);
 
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });

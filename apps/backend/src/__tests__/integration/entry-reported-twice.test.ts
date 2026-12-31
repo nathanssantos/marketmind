@@ -235,7 +235,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       await placeEntry('STOP_MARKET', 'OCO');
       const report = triggeredReport();
       const cancellation = holdQuery((text) => text.startsWith('update "trade_executions"') && text.includes('"pnl_percent"'));
-      const rejection = handleConditionalOrderReject(stream, wallet.id, {
+      const rejection = handleConditionalOrderReject(wallet.id, {
         e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: EXCHANGE_TIME, T: EXCHANGE_TIME, or: { s: SYMBOL, i: report.o.aid, r: 'rejected' },
       } as FuturesConditionalOrderReject);
       await cancellation.reached;

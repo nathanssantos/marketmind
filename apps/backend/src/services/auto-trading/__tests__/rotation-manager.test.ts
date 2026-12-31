@@ -697,7 +697,6 @@ describe('RotationManager', () => {
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
-        'user-1',
         expect.objectContaining({
           orderBudget: { walletBalance: 10000, positionSizePercent: 20 },
         })
@@ -719,7 +718,6 @@ describe('RotationManager', () => {
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
-        'user-1',
         expect.objectContaining({
           orderBudget: undefined,
         })
@@ -900,7 +898,6 @@ describe('RotationManager', () => {
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
-        'user-1',
         expect.objectContaining({
           orderBudget: { walletBalance: 5000, positionSizePercent: 20 },
         })
@@ -920,7 +917,6 @@ describe('RotationManager', () => {
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
-        'user-1',
         expect.objectContaining({
           useBtcCorrelationFilter: true,
         })
@@ -932,7 +928,7 @@ describe('RotationManager', () => {
     const DYNAMIC_WATCHER = { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: 'p1' };
 
     it('should skip manual watchers', async () => {
-      await manager.restoreRotationStates([{ ...DYNAMIC_WATCHER, isManual: true }], () => 0);
+      await manager.restoreRotationStates([{ ...DYNAMIC_WATCHER, isManual: true }]);
 
       expect(mockLoadRotationSettings).not.toHaveBeenCalled();
       expect(mockExecuteRotation).not.toHaveBeenCalled();
@@ -941,20 +937,20 @@ describe('RotationManager', () => {
     it('should restore one rotation per wallet and interval, with its profile and its number of coins', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
-      await manager.restoreRotationStates([DYNAMIC_WATCHER, DYNAMIC_WATCHER], () => 0);
+      await manager.restoreRotationStates([DYNAMIC_WATCHER, DYNAMIC_WATCHER]);
 
       expect(mockLoadRotationSettings).toHaveBeenCalledWith({
         walletId: 'w1', interval: '1h', marketType: 'FUTURES', profileId: 'p1', targetWatcherCount: 2,
       });
       expect(mockExecuteRotation).toHaveBeenCalledTimes(1);
-      expect(mockExecuteRotation).toHaveBeenCalledWith('w1', 'u1', expect.objectContaining({ limit: 2 }));
+      expect(mockExecuteRotation).toHaveBeenCalledWith('w1', expect.objectContaining({ limit: 2 }));
       expect(manager.getRotationProfileId('w1')).toBe('p1');
     });
 
     it('should skip wallets without dynamic symbol selection enabled', async () => {
       mockLoadRotationSettings.mockImplementationOnce(async (target: object) => ({ ...storedSettings, ...target, useDynamicSymbolSelection: false }));
 
-      await manager.restoreRotationStates([DYNAMIC_WATCHER], () => 0);
+      await manager.restoreRotationStates([DYNAMIC_WATCHER]);
 
       expect(mockExecuteRotation).not.toHaveBeenCalled();
     });
@@ -963,7 +959,7 @@ describe('RotationManager', () => {
       mockLoadRotationSettings.mockRejectedValueOnce(new Error('No auto-trading config found'));
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
-      await manager.restoreRotationStates([DYNAMIC_WATCHER, { ...DYNAMIC_WATCHER, walletId: 'w2' }], () => 0);
+      await manager.restoreRotationStates([DYNAMIC_WATCHER, { ...DYNAMIC_WATCHER, walletId: 'w2' }]);
 
       expect(manager.isRotationActive('w1')).toBe(false);
       expect(manager.isRotationActive('w2')).toBe(true);

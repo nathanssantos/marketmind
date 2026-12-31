@@ -24,7 +24,7 @@ const labelWhileDraggingTheTargetTo = (price: number): { text: string; y: number
   const { result } = renderHook(() => useOrderDragHandler({
     orders, updateOrder: vi.fn(), priceToY, yToPrice, getPriceAreaHeight: () => CHART_HEIGHT, enabled: true, getOrderAtPosition: () => null,
   }));
-  act(() => { result.current.handleSLTPMouseDown(10, priceToY(900), { orderId: 'a', type: 'takeProfit', price: 900 }); });
+  act(() => { result.current.handleSLTPMouseDown(priceToY(900), { orderId: 'a', type: 'takeProfit', price: 900 }); });
   act(() => result.current.handleMouseMove(priceToY(price)));
   const context = new Proxy({}, { get: () => () => undefined, set: () => true });
   const manager = { getContext: () => context, getDimensions: () => ({ chartWidth: 800, chartHeight: CHART_HEIGHT }), priceToY, isFlipped: () => false };

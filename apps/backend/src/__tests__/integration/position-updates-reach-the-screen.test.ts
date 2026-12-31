@@ -306,7 +306,7 @@ describe('what the screen is told about a live futures trade', () => {
     it('is the cancelled trade when the exchange refuses its conditional order at the trigger price', async () => {
       const { id, orderId } = await restConditionalEntry();
 
-      await handleConditionalOrderReject(stream, wallet.id, {
+      await handleConditionalOrderReject(wallet.id, {
         e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: Number(orderId), r: 'Margin is insufficient.' },
       });
 

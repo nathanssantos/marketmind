@@ -27,11 +27,11 @@ const ignoreNonEssential: EventHandler = ({ walletId, eventType }) =>
 const HANDLERS: Partial<Record<string, EventHandler>> = {
   ORDER_TRADE_UPDATE: ({ ctx, walletId, message }) => handleOrderUpdate(ctx, walletId, message as FuturesOrderUpdate),
   ACCOUNT_UPDATE: ({ ctx, walletId, message }) => handleAccountUpdate(ctx, walletId, message as FuturesAccountUpdate),
-  MARGIN_CALL: ({ ctx, walletId, message }) => handleMarginCall(ctx, walletId, message as FuturesMarginCall),
-  ACCOUNT_CONFIG_UPDATE: ({ ctx, walletId, message }) => handleConfigUpdate(ctx, walletId, message as FuturesAccountConfigUpdate),
+  MARGIN_CALL: ({ walletId, message }) => handleMarginCall(walletId, message as FuturesMarginCall),
+  ACCOUNT_CONFIG_UPDATE: ({ walletId, message }) => handleConfigUpdate(walletId, message as FuturesAccountConfigUpdate),
   ALGO_UPDATE: ({ ctx, walletId, message }) => handleAlgoOrderUpdate(ctx, walletId, message as FuturesAlgoOrderUpdate),
-  CONDITIONAL_ORDER_TRIGGER_REJECT: ({ ctx, walletId, message }) =>
-    handleConditionalOrderReject(ctx, walletId, message as FuturesConditionalOrderReject),
+  CONDITIONAL_ORDER_TRIGGER_REJECT: ({ walletId, message }) =>
+    handleConditionalOrderReject(walletId, message as FuturesConditionalOrderReject),
   TRADE_LITE: ignoreNonEssential,
   STRATEGY_UPDATE: ignoreNonEssential,
   GRID_UPDATE: ignoreNonEssential,

@@ -109,7 +109,6 @@ export async function handleAccountUpdate(
 }
 
 export function handleMarginCall(
-  _ctx: UserStreamContext,
   walletId: string,
   event: FuturesMarginCall
 ): void {
@@ -160,7 +159,6 @@ export function handleMarginCall(
 }
 
 export function handleConfigUpdate(
-  _ctx: UserStreamContext,
   walletId: string,
   event: FuturesAccountConfigUpdate
 ): void {
@@ -202,7 +200,6 @@ export function handleConfigUpdate(
 }
 
 export async function handleConditionalOrderReject(
-  _ctx: UserStreamContext,
   walletId: string,
   event: FuturesConditionalOrderReject
 ): Promise<void> {

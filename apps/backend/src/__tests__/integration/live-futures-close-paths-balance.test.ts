@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { positions, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../db/schema';
-import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-manager';
+import type { StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-types';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -87,16 +87,6 @@ const filledSpotExitOrder = {
   updateTime: EXIT_ORDER_TIME,
 };
 
-const staleTradeConfig: OpportunityCostConfig = {
-  opportunityCostEnabled: true,
-  maxHoldingPeriodBars: 10,
-  stalePriceThresholdPercent: 1,
-  staleTradeAction: 'AUTO_CLOSE',
-  timeBasedStopTighteningEnabled: false,
-  timeTightenAfterBars: 0,
-  timeTightenPercentPerBar: 0,
-};
-
 type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
@@ -164,7 +154,6 @@ const closePaths = {
   'stale-trade auto close': async ({ execution }: OpenPosition) => {
     await opportunityCostManagerService.handleStalePosition(
       execution,
-      staleTradeConfig,
       staleTradeCheckFor(execution),
       parseFloat(EXIT_PRICE),
     );

@@ -6,6 +6,8 @@ import { strategyPerformance, tradeExecutions } from '../../db/schema';
 import { toStoredAmount } from '../../utils/stored-decimals';
 import { logger } from '../../logging/logger';
 
+const INTERVAL_OF_THE_SHARED_ROW = '1h';
+
 export class StrategyPerformanceService {
   async updatePerformance(
     executionId: string
@@ -20,10 +22,9 @@ export class StrategyPerformanceService {
       }
 
       const { setupType, symbol } = execution;
-      const interval = '1h';
-      
-      const stats = await this.calculateStats(setupType, symbol, interval);
-      
+      const interval = INTERVAL_OF_THE_SHARED_ROW;
+      const stats = await this.calculateStats(setupType, symbol);
+
       const existingPerf = await db.query.strategyPerformance.findFirst({
         where: and(
           eq(strategyPerformance.strategyId, setupType),
@@ -83,8 +84,7 @@ export class StrategyPerformanceService {
 
   private async calculateStats(
     strategyId: string,
-    symbol: string,
-    interval: string
+    symbol: string
   ): Promise<Omit<NewStrategyPerformance, 'strategyId' | 'symbol' | 'interval'>> {
     const results = await db
       .select({
@@ -121,8 +121,6 @@ export class StrategyPerformanceService {
         avgLoss: '0',
         avgRr: '0',
         maxDrawdown: '0',
-        maxConsecutiveLosses: 0,
-        currentConsecutiveLosses: 0,
         avgSlippagePercent: '0',
         avgExecutionTimeMs: 0,
         lastTradeAt: null,
@@ -142,12 +140,6 @@ export class StrategyPerformanceService {
       ? (avgWin / avgLoss).toFixed(4)
       : '0';
 
-    const consecutiveLosses = await this.calculateConsecutiveLosses(
-      strategyId,
-      symbol,
-      interval
-    );
-
     const lastTradeAt = stats.lastTradeAt ? new Date(stats.lastTradeAt) : null;
 
     return {
@@ -162,57 +154,9 @@ export class StrategyPerformanceService {
       avgLoss: avgLoss.toFixed(4),
       avgRr,
       maxDrawdown: '0',
-      maxConsecutiveLosses: consecutiveLosses.max,
-      currentConsecutiveLosses: consecutiveLosses.current,
       avgSlippagePercent: '0',
       avgExecutionTimeMs: 0,
       lastTradeAt,
-    };
-  }
-
-  private async calculateConsecutiveLosses(
-    strategyId: string,
-    symbol: string,
-    _interval: string
-  ): Promise<{ max: number; current: number }> {
-    const trades = await db.query.tradeExecutions.findMany({
-      where: and(
-        eq(tradeExecutions.setupType, strategyId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.status, 'closed')
-      ),
-      orderBy: sql`${tradeExecutions.closedAt} DESC`,
-      limit: 100,
-    });
-
-    let maxConsecutive = 0;
-    let currentConsecutive = 0;
-    let tempConsecutive = 0;
-
-    for (const trade of trades) {
-      const pnl = parseFloat(trade.pnlPercent ?? '0');
-      
-      if (pnl < 0) {
-        tempConsecutive++;
-        if (currentConsecutive === 0) {
-          currentConsecutive = tempConsecutive;
-        }
-      } else {
-        if (tempConsecutive > maxConsecutive) {
-          maxConsecutive = tempConsecutive;
-        }
-        tempConsecutive = 0;
-        currentConsecutive = 0;
-      }
-    }
-
-    if (tempConsecutive > maxConsecutive) {
-      maxConsecutive = tempConsecutive;
-    }
-
-    return {
-      max: maxConsecutive,
-      current: currentConsecutive,
     };
   }
 }

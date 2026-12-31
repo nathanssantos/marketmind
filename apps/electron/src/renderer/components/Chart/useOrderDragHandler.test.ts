@@ -29,7 +29,7 @@ describe.each(LINES)('grabbing the tag of $line a few pixels off its line', ({ o
     }));
     act(() => {
       if (field === 'entryPrice') result.current.handleMouseDown(10, cursorAtGrab);
-      else result.current.handleSLTPMouseDown(10, cursorAtGrab, { orderId: 'order-1', type: field as 'stopLoss' | 'takeProfit', price });
+      else result.current.handleSLTPMouseDown(cursorAtGrab, { orderId: 'order-1', type: field as 'stopLoss' | 'takeProfit', price });
     });
     expect(result.current.isDragging).toBe(true);
     const moveBy = (px: number): void => act(() => result.current.handleMouseMove(cursorAtGrab + px));
@@ -94,7 +94,7 @@ describe('grabbing the stop or target tag of an order that is still waiting', ()
     }));
     let taken = false;
     act(() => {
-      taken = result.current.handleSLTPMouseDown(10, 10, { orderId: 'order-1', type, price: 400 });
+      taken = result.current.handleSLTPMouseDown(10, { orderId: 'order-1', type, price: 400 });
     });
     expect(taken).toBe(true);
     expect(result.current.isDragging).toBe(false);
@@ -113,7 +113,7 @@ describe('dragging a target of a position', () => {
     const { result } = renderHook(() => useOrderDragHandler({
       orders, updateOrder, onTargetRefused, priceToY, yToPrice, getPriceAreaHeight: () => PRICE_AREA_HEIGHT, enabled: true, getOrderAtPosition: () => null,
     }));
-    act(() => { result.current.handleSLTPMouseDown(10, priceToY(600), { orderId: orders[0]!.id!, type: 'takeProfit', price: 600 }); });
+    act(() => { result.current.handleSLTPMouseDown(priceToY(600), { orderId: orders[0]!.id!, type: 'takeProfit', price: 600 }); });
     act(() => result.current.handleMouseMove(priceToY(price)));
     act(() => result.current.handleMouseUp());
     return { updateOrder, onTargetRefused };

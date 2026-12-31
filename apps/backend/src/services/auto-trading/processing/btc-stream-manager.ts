@@ -13,11 +13,10 @@ export class BtcStreamManager {
 
   async ensureBtcKlineStream(
     walletId: string,
-    userId: string,
     interval: string,
     marketType: MarketType
   ): Promise<void> {
-    const config = await this.deps.getCachedConfig(walletId, userId);
+    const config = await this.deps.getCachedConfig(walletId);
     if (!config?.useBtcCorrelationFilter) return;
 
     const btcKey = `BTCUSDT-${interval}-${marketType}`;

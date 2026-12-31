@@ -1,5 +1,5 @@
 import { assert, describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Kline, MarketType, PositionSide, TradingSetup } from '@marketmind/types';
+import type { Kline, MarketType, TradingSetup } from '@marketmind/types';
 
 const {
   mockDbSelect,
@@ -566,36 +566,33 @@ describe('OrderExecutor', () => {
   });
 
   describe('getAdxBasedFibonacciLevel', () => {
-    const getLevel = (klines: Kline[], dir: PositionSide): Promise<number> =>
-      getAdxBasedFibonacciLevel(klines, dir);
-
     it('should return default 1.272 when insufficient klines', async () => {
-      expect(await getLevel(createKlines(20), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(20))).toBe(1.272);
     });
 
     it('should return default 1.272 when ADX is null', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [null], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.272);
     });
 
     it('should return 2.0 for very strong ADX (>= 40)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [45], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(2.0);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(2.0);
     });
 
     it('should return 1.618 for strong ADX (>= 30)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [35], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.618);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.618);
     });
 
     it('should return 1.382 for moderate ADX (>= 20)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [25], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.382);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.382);
     });
 
     it('should return 1.272 for weak ADX (< 20)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [15], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.272);
     });
   });
 

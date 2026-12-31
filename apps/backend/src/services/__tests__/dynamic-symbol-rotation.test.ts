@@ -181,9 +181,9 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should return history up to specified limit', async () => {
       mockSelectQuery([]);
 
-      await service.executeRotation('wallet-1', 'user-1', baseConfig);
-      await service.executeRotation('wallet-1', 'user-1', baseConfig);
-      await service.executeRotation('wallet-1', 'user-1', baseConfig);
+      await service.executeRotation('wallet-1', baseConfig);
+      await service.executeRotation('wallet-1', baseConfig);
+      await service.executeRotation('wallet-1', baseConfig);
 
       expect(service.getRotationHistory('wallet-1', 2)).toHaveLength(2);
       expect(service.getRotationHistory('wallet-1')).toHaveLength(3);
@@ -193,7 +193,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
   describe('clearHistory', () => {
     it('should clear history and rankings for a wallet', async () => {
       mockSelectQuery([]);
-      await service.executeRotation('wallet-1', 'user-1', baseConfig);
+      await service.executeRotation('wallet-1', baseConfig);
 
       expect(service.getRotationHistory('wallet-1')).toHaveLength(1);
 
@@ -215,7 +215,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       mockGetSymbolScores.mockRejectedValueOnce(new Error('scoring failed'));
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', baseConfig);
+      const result = await service.executeRotation('wallet-1', baseConfig);
 
       expect(result.added).toEqual([]);
       expect(result.removed).toEqual([]);
@@ -229,7 +229,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should exclude symbols from excludedSymbols config', async () => {
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 3,
         excludedSymbols: ['BTCUSDT', 'ETHUSDT'],
@@ -244,7 +244,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('removes a watched coin that was excluded, also on the first rotation after a restart', async () => {
       mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', { ...baseConfig, excludedSymbols: ['ETHUSDT'] });
+      const result = await service.executeRotation('wallet-1', { ...baseConfig, excludedSymbols: ['ETHUSDT'] });
 
       expect(result.removed).toEqual(['ETHUSDT']);
       expect(result.kept).toEqual(['BTCUSDT']);
@@ -254,7 +254,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('leaves out a coin whose minimum order is above the value of the orders', async () => {
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 5,
         orderBudget: { walletBalance: 100, positionSizePercent: 5 },
@@ -288,7 +288,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       (db.query.klines.findMany as ReturnType<typeof vi.fn>).mockResolvedValueOnce(btcDbKlines);
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         useBtcCorrelationFilter: true,
       });
@@ -302,7 +302,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       mockGetSymbolScores.mockResolvedValueOnce([]);
       mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', baseConfig);
+      const result = await service.executeRotation('wallet-1', baseConfig);
 
       expect(result.kept).toContain('BTCUSDT');
       expect(result.kept).toContain('ETHUSDT');
@@ -313,7 +313,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should favor positive-trending symbols in long_only mode', async () => {
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 3,
         directionMode: 'long_only',
@@ -330,7 +330,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should favor negative-trending symbols in short_only mode', async () => {
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 3,
         directionMode: 'short_only',
@@ -343,7 +343,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should not apply direction bias in auto mode', async () => {
       mockSelectQuery([]);
 
-      const resultAuto = await service.executeRotation('wallet-1', 'user-1', {
+      const resultAuto = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 5,
         directionMode: 'auto',
@@ -351,7 +351,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
 
       service.clearHistory('wallet-1');
 
-      const resultDefault = await service.executeRotation('wallet-1', 'user-1', {
+      const resultDefault = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 5,
       });
@@ -362,14 +362,14 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should reorder symbols based on direction in long_only mode', async () => {
       mockSelectQuery([]);
 
-      const resultDefault = await service.executeRotation('wallet-1', 'user-1', {
+      const resultDefault = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 10,
       });
 
       service.clearHistory('wallet-1');
 
-      const resultLong = await service.executeRotation('wallet-1', 'user-1', {
+      const resultLong = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 10,
         directionMode: 'long_only',
@@ -381,7 +381,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     it('should still fill to target count regardless of direction mode', async () => {
       mockSelectQuery([]);
 
-      const result = await service.executeRotation('wallet-1', 'user-1', {
+      const result = await service.executeRotation('wallet-1', {
         ...baseConfig,
         limit: 5,
         directionMode: 'short_only',
@@ -397,16 +397,16 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
 
     it('keeps the coin that lost its place until the trade closes, and then removes it', async () => {
       mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
-      await service.executeRotation('wallet-1', 'user-1', config);
+      await service.executeRotation('wallet-1', config);
       mockGetSymbolScores.mockResolvedValue(scoresWithout('ETHUSDT'));
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']).mockResolvedValueOnce(['ETHUSDT']);
 
       for (const _run of ['first', 'second']) {
-        const { added, removed, kept, keptForTheirTrade } = await service.executeRotation('wallet-1', 'user-1', config);
+        const { added, removed, kept, keptForTheirTrade } = await service.executeRotation('wallet-1', config);
         expect({ added, removed, kept, keptForTheirTrade }).toEqual({ added: [], removed: [], kept: ['BTCUSDT', 'ETHUSDT'], keptForTheirTrade: ['ETHUSDT'] });
       }
 
-      const afterTheClose = await service.executeRotation('wallet-1', 'user-1', config);
+      const afterTheClose = await service.executeRotation('wallet-1', config);
       expect(afterTheClose).toMatchObject({ added: ['SOLUSDT'], removed: ['ETHUSDT'], kept: ['BTCUSDT'], keptForTheirTrade: [] });
     });
 
@@ -414,12 +414,12 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       const newCoins = Array.from({ length: ROTATION_FILTERS.HYSTERESIS_THRESHOLD }, (_, index) => ({ ...createMockScores()[0]!, symbol: `NEW${index}USDT`, compositeScore: 99 }));
       const fallen = [...newCoins, ...createMockScores()];
       mockSelectQuery(['ETHUSDT']);
-      await service.executeRotation('wallet-1', 'user-1', config);
+      await service.executeRotation('wallet-1', config);
       mockGetSymbolScores.mockResolvedValue(fallen);
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']);
 
-      expect((await service.executeRotation('wallet-1', 'user-1', config)).removed).toEqual([]);
-      expect((await service.executeRotation('wallet-1', 'user-1', config)).removed).toEqual(['ETHUSDT']);
+      expect((await service.executeRotation('wallet-1', config)).removed).toEqual([]);
+      expect((await service.executeRotation('wallet-1', config)).removed).toEqual(['ETHUSDT']);
     });
 
     it('still knows after a restart that the coin in trade is far from the ranking', async () => {
@@ -428,7 +428,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       mockGetSymbolScores.mockResolvedValue([...newCoins, ...createMockScores()]);
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']).mockResolvedValueOnce(['ETHUSDT']);
 
-      for (const _run of ['first', 'second']) expect((await service.executeRotation('wallet-1', 'user-1', config)).keptForTheirTrade).toEqual(['ETHUSDT']);
+      for (const _run of ['first', 'second']) expect((await service.executeRotation('wallet-1', config)).keptForTheirTrade).toEqual(['ETHUSDT']);
     });
 
     it('keeps an excluded coin while its trade is open', async () => {
@@ -436,22 +436,22 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']);
       const excluding = { ...config, excludedSymbols: ['ETHUSDT'] };
 
-      expect((await service.executeRotation('wallet-1', 'user-1', excluding)).removed).toEqual([]);
-      expect((await service.executeRotation('wallet-1', 'user-1', excluding)).removed).toEqual(['ETHUSDT']);
+      expect((await service.executeRotation('wallet-1', excluding)).removed).toEqual([]);
+      expect((await service.executeRotation('wallet-1', excluding)).removed).toEqual(['ETHUSDT']);
     });
 
     it('does not hold back a coin in trade that is still in the ranking', async () => {
       mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']);
 
-      expect((await service.executeRotation('wallet-1', 'user-1', config)).keptForTheirTrade).toEqual([]);
+      expect((await service.executeRotation('wallet-1', config)).keptForTheirTrade).toEqual([]);
     });
 
     it('keeps every coin in trade even with fewer places than trades', async () => {
       mockSelectQuery(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
 
-      const { added, removed, kept } = await service.executeRotation('wallet-1', 'user-1', config);
+      const { added, removed, kept } = await service.executeRotation('wallet-1', config);
 
       expect({ added, removed }).toEqual({ added: [], removed: [] });
       expect([...kept].sort()).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
@@ -461,7 +461,7 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       mockSelectQuery(['BTCUSDT', 'ETHUSDT', 'UNIUSDT']);
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['UNIUSDT']);
 
-      const { removed, kept } = await service.executeRotation('wallet-1', 'user-1', config);
+      const { removed, kept } = await service.executeRotation('wallet-1', config);
 
       expect(removed).toEqual(['ETHUSDT']);
       expect(kept).toEqual(['UNIUSDT', 'BTCUSDT']);

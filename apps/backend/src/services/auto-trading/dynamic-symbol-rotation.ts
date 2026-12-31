@@ -157,7 +157,6 @@ export class DynamicSymbolRotationService {
 
   async executeRotation(
     walletId: string,
-    _userId: string,
     config: RotationConfig
   ): Promise<RotationResult> {
     try {

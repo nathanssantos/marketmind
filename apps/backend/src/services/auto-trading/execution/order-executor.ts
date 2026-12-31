@@ -144,7 +144,7 @@ const openTrade = async (
 };
 
 export interface OrderExecutorDeps extends FilterValidatorDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<typeof autoTradingConfig.$inferSelect | null>;
+  getCachedConfig: (walletId: string) => Promise<typeof autoTradingConfig.$inferSelect | null>;
   getWatcherStatus: (walletId: string) => { active: boolean; watchers: number };
 }
 

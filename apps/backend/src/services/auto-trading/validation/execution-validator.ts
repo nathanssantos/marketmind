@@ -20,14 +20,14 @@ import { calculateFibonacciTakeProfit } from './fibonacci-calculator';
 type AutoTradingRow = typeof autoTradingConfig.$inferSelect;
 
 export interface ExecutionValidatorDeps extends FilterValidatorDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<AutoTradingRow | null>;
+  getCachedConfig: (walletId: string) => Promise<AutoTradingRow | null>;
 }
 
 export const resolveConfig = async (
   deps: ExecutionValidatorDeps,
   watcher: ActiveWatcher
 ): Promise<EffectiveAutoTradingConfig | null> => {
-  let config: EffectiveAutoTradingConfig | null = await deps.getCachedConfig(watcher.walletId, watcher.userId);
+  let config: EffectiveAutoTradingConfig | null = await deps.getCachedConfig(watcher.walletId);
   if (config && watcher.profileId) {
     const [profileRow] = await db.select().from(tradingProfiles)
       .where(eq(tradingProfiles.id, watcher.profileId)).limit(1);

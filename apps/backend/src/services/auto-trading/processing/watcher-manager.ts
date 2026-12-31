@@ -107,7 +107,7 @@ export class WatcherManager {
       return;
     }
 
-    const config = await this.deps.getCachedConfig(walletId, userId);
+    const config = await this.deps.getCachedConfig(walletId);
 
     if (!config?.isEnabled) {
       say('! Auto-trading not enabled for wallet', { walletId });
@@ -168,7 +168,7 @@ export class WatcherManager {
     await streamService.subscribe(symbol, interval);
     this.wakeOnCandleClose(streamService);
 
-    await this.deps.ensureBtcKlineStream(walletId, userId, interval, marketType);
+    await this.deps.ensureBtcKlineStream(walletId, interval, marketType);
     this.warmUpInTurn(watcherId, { symbol, interval, marketType });
   }
 

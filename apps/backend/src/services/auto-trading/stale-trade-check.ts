@@ -74,7 +74,7 @@ export const checkStaleTrade = (execution: TradeExecution, config: OpportunityCo
   const barsInTrade = execution.barsInTrade ?? 0;
   const highestPrice = parseNumeric(execution.highestPriceSinceEntry) || entryPrice;
   const lowestPrice = parseNumeric(execution.lowestPriceSinceEntry) || entryPrice;
-  const priceMovementPercent = calculatePriceMovementPercent(entryPrice, highestPrice, lowestPrice, execution.side);
+  const priceMovementPercent = calculatePriceMovementPercent(entryPrice, highestPrice, lowestPrice);
   const profitPercent = calculateProfitPercent(entryPrice, currentPrice, execution.side);
   const isStale = barsInTrade >= config.maxHoldingPeriodBars && priceMovementPercent < config.stalePriceThresholdPercent;
 

@@ -15,7 +15,7 @@ const targetLevelAt = (adx: number): number => {
   return adx >= ADX_MIN ? FIB_TARGET.TREND : FIB_TARGET.WEAK_TREND;
 };
 
-export const getAdxBasedFibonacciLevel = async (klines: Kline[], _direction: PositionSide): Promise<number> => {
+export const getAdxBasedFibonacciLevel = async (klines: Kline[]): Promise<number> => {
 
   if (klines.length < MIN_KLINES_FOR_ADX) {
     log('! Insufficient klines for ADX calculation, using default level', {
@@ -91,7 +91,7 @@ export const calculateFibonacciTakeProfit = async ({
   });
 
   const targetLevel = fibonacciTargetLevel === 'auto'
-    ? await getAdxBasedFibonacciLevel(klines, direction)
+    ? await getAdxBasedFibonacciLevel(klines)
     : parseFloat(fibonacciTargetLevel);
 
   const targetLevelData = projection.levels.find(

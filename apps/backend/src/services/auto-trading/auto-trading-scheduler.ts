@@ -27,15 +27,15 @@ export class AutoTradingScheduler {
     this.cacheManager = new CacheManager();
 
     this.btcStreamManager = new BtcStreamManager({
-      getCachedConfig: (walletId, userId) => this.cacheManager.getCachedConfig(walletId, userId),
+      getCachedConfig: (walletId) => this.cacheManager.getCachedConfig(walletId),
       getActiveWatchers: () => this.watcherManager.getActiveWatchersMap(),
     });
 
     this.watcherManager = new WatcherManager({
-      getCachedConfig: (walletId, userId) => this.cacheManager.getCachedConfig(walletId, userId),
+      getCachedConfig: (walletId) => this.cacheManager.getCachedConfig(walletId),
       queueWatcherProcessing: (watcherId) => this.signalProcessor.queueWatcherProcessing(watcherId),
-      ensureBtcKlineStream: (walletId, userId, interval, marketType) =>
-        this.btcStreamManager.ensureBtcKlineStream(walletId, userId, interval, marketType),
+      ensureBtcKlineStream: (walletId, interval, marketType) =>
+        this.btcStreamManager.ensureBtcKlineStream(walletId, interval, marketType),
       cleanupBtcKlineStreamIfNeeded: (interval, marketType) =>
         this.btcStreamManager.cleanupBtcKlineStreamIfNeeded(interval, marketType),
       preloadConfigs: (configs) => this.cacheManager.preloadConfigs(configs),
@@ -53,7 +53,7 @@ export class AutoTradingScheduler {
       getBtcKlines: (interval, marketType) => this.cacheManager.getBtcKlines(interval, marketType),
       getHtfKlines: (request) => this.cacheManager.getHtfKlines(request),
       getCachedFundingRate: (symbol) => this.getCachedFundingRate(symbol),
-      getCachedConfig: (walletId, userId) => this.cacheManager.getCachedConfig(walletId, userId),
+      getCachedConfig: (walletId) => this.cacheManager.getCachedConfig(walletId),
       getWatcherStatus: (walletId) => this.watcherManager.getWatcherStatus(walletId),
     });
 
@@ -133,8 +133,7 @@ export class AutoTradingScheduler {
   async restoreWatchersFromDb(): Promise<void> {
     await this.watcherManager.restoreWatchersFromDb();
     await this.rotationManager.restoreRotationStates(
-      await this.getPersistedWatchersForRotation(),
-      (walletId) => this.watcherManager.getDynamicWatcherCount(walletId)
+      await this.getPersistedWatchersForRotation()
     );
   }
 

@@ -149,7 +149,7 @@ describe('useOrderDragHandler', () => {
 
     let started = false;
     act(() => {
-      started = hook.result.current.handleSLTPMouseDown(10, 49000, {
+      started = hook.result.current.handleSLTPMouseDown(49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
@@ -165,7 +165,7 @@ describe('useOrderDragHandler', () => {
 
     let consumed = false;
     act(() => {
-      consumed = hook.result.current.handleSLTPMouseDown(10, 49000, {
+      consumed = hook.result.current.handleSLTPMouseDown(49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
@@ -181,7 +181,7 @@ describe('useOrderDragHandler', () => {
 
     let consumed = false;
     act(() => {
-      consumed = hook.result.current.handleSLTPMouseDown(10, 52000, {
+      consumed = hook.result.current.handleSLTPMouseDown(52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -238,7 +238,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 52000, {
+      hook.result.current.handleSLTPMouseDown(52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -260,7 +260,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 52000, {
+      hook.result.current.handleSLTPMouseDown(52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -289,7 +289,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 48000, {
+      hook.result.current.handleSLTPMouseDown(48000, {
         orderId: 's1',
         type: 'takeProfit',
         price: 48000,
@@ -319,7 +319,7 @@ describe('useOrderDragHandler', () => {
     });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 49000, {
+      hook.result.current.handleSLTPMouseDown(49000, {
         orderId: 'l1',
         type: 'stopLoss',
         price: 49000,
@@ -349,7 +349,7 @@ describe('useOrderDragHandler', () => {
     });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 49000, {
+      hook.result.current.handleSLTPMouseDown(49000, {
         orderId: 'l1',
         type: 'stopLoss',
         price: 49000,
@@ -380,7 +380,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [a1, a2, unrelated] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 49000, {
+      hook.result.current.handleSLTPMouseDown(49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
