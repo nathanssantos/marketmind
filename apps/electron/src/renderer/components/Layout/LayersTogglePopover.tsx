@@ -1,11 +1,10 @@
-import { Flex, Text } from '@chakra-ui/react';
-import { Button, Popover, PopoverList, PopoverListHeader, PopoverToggleItem } from '@renderer/components/ui';
+import { Button, PopoverToggleItem } from '@renderer/components/ui';
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuLayers, LuPencil, LuActivity, LuChartLine, LuFlame, LuFlag, LuTarget } from 'react-icons/lu';
-import { PopoverButton } from './PopoverButton';
+import { ToolbarPopover } from './ToolbarPopover';
 
 interface LayerRow {
   key: keyof ChartLayerFlags;
@@ -24,7 +23,6 @@ const LAYER_ROWS: LayerRow[] = [
 
 export const LayersTogglePopover = memo(() => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
 
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
   const flags = useChartLayerFlags(focusedPanelId ?? '');
@@ -45,58 +43,35 @@ export const LayersTogglePopover = memo(() => {
   const allOn = !!focusedPanelId && visibleRows.every((row) => flags[row.key]);
 
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(e) => setIsOpen(e.open)}
-      showArrow={false}
+    <ToolbarPopover
+      icon={<LuLayers />}
+      title={t('chart.layers.title')}
+      tooltip={t('chart.layers.configure')}
+      testId="toolbar-layers-button"
       width="320px"
-      positioning={{ placement: 'bottom-start', offset: { mainAxis: 8 } }}
-      trigger={
-        <Flex>
-          <PopoverButton
-            variant="labeled"
-            placement="bottom-start"
-            icon={<LuLayers />}
-            title={t('chart.layers.title')}
-            tooltip={t('chart.layers.configure')}
-            isOpen={isOpen}
-            testId="toolbar-layers-button"
-          />
-        </Flex>
+      action={
+        <Button
+          size="2xs"
+          variant="ghost"
+          disabled={!focusedPanelId}
+          onClick={() => setAll(!allOn)}
+        >
+          {allOn ? t('chart.layers.hideAll') : t('chart.layers.showAll')}
+        </Button>
       }
+      emptyMessage={focusedPanelId ? undefined : t('chart.layers.noFocusedChart')}
     >
-      <PopoverList p={2}>
-        <PopoverListHeader
-          title={t('chart.layers.title')}
-          action={
-            <Button
-              size="2xs"
-              variant="ghost"
-              disabled={!focusedPanelId}
-              onClick={() => setAll(!allOn)}
-            >
-              {allOn ? t('chart.layers.hideAll') : t('chart.layers.showAll')}
-            </Button>
-          }
+      {focusedPanelId && visibleRows.map((row) => (
+        <PopoverToggleItem
+          key={row.key}
+          icon={row.icon}
+          label={t(row.labelKey)}
+          checked={flags[row.key]}
+          onCheckedChange={() => toggleFlag(focusedPanelId, row.key)}
+          data-testid={`layers-toggle-${row.key}`}
         />
-        {focusedPanelId ? (
-          visibleRows.map((row) => (
-            <PopoverToggleItem
-              key={row.key}
-              icon={row.icon}
-              label={t(row.labelKey)}
-              checked={flags[row.key]}
-              onCheckedChange={() => toggleFlag(focusedPanelId, row.key)}
-              data-testid={`layers-toggle-${row.key}`}
-            />
-          ))
-        ) : (
-          <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-            {t('chart.layers.noFocusedChart')}
-          </Text>
-        )}
-      </PopoverList>
-    </Popover>
+      ))}
+    </ToolbarPopover>
   );
 });
 
