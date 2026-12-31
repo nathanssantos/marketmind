@@ -21,7 +21,6 @@ vi.mock('@chakra-ui/react', async (importOriginal) => {
   const Plain = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return { ...await importOriginal<typeof import('@chakra-ui/react')>(), Box: Plain, Flex: Plain, Group: Plain, Stack: Plain, Text: Plain };
 });
-vi.mock('@chakra-ui/react/field', () => ({ Field: { Root: ({ children }: { children?: ReactNode }) => <div>{children}</div> } }));
 vi.mock('@renderer/components/ui', () => {
   const Nothing = () => null;
   return {

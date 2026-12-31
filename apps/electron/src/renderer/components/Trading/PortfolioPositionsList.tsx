@@ -1,5 +1,4 @@
-import { Flex, Stack } from '@chakra-ui/react';
-import { Field as ChakraField } from '@chakra-ui/react/field';
+import { Box, Flex, Stack } from '@chakra-ui/react';
 import { Callout, EmptyState, Select } from '@renderer/components/ui';
 import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import type { PortfolioFilterOption, PortfolioSortOption } from '@renderer/store/uiStore';
@@ -47,7 +46,7 @@ const PortfolioPositionsListComponent = () => {
   return (
     <Stack gap={2}>
       <Flex gap={2} align="center">
-        <ChakraField.Root flex={1}>
+        <Box flex={1}>
           <Select
             size="xs"
             value={filterOption}
@@ -61,10 +60,10 @@ const PortfolioPositionsListComponent = () => {
             ]}
             usePortal
           />
-        </ChakraField.Root>
+        </Box>
 
         {viewMode === 'cards' && (
-          <ChakraField.Root flex={1}>
+          <Box flex={1}>
             <Select
               size="xs"
               value={sortBy}
@@ -81,7 +80,7 @@ const PortfolioPositionsListComponent = () => {
               ]}
               usePortal
             />
-          </ChakraField.Root>
+          </Box>
         )}
 
         <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />

@@ -1,8 +1,7 @@
 import { Stack } from '@chakra-ui/react';
-import { Field as ChakraField } from '@chakra-ui/react/field';
-import { FormDialog, Input, Select } from '@renderer/components/ui';
+import { Field, FormDialog, Input, Select } from '@renderer/components/ui';
 import { LAYOUT_TEMPLATES, type LayoutTemplateKey } from '@renderer/grid/layoutTemplates';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LayoutNameForm } from './useLayoutNameForm';
 
@@ -14,13 +13,6 @@ const TIMEFRAMES_OF_TEMPLATE: Partial<Record<LayoutTemplateKey, string>> = {
   tradingPosition: '4h / 1d / 1w',
   tradingLong: '1d / 1w / 1M',
 };
-
-const MutedLabelField = ({ label, children }: { label: string; children: ReactNode }): ReactElement => (
-  <ChakraField.Root>
-    <ChakraField.Label fontSize="xs" color="fg.muted">{label}</ChakraField.Label>
-    {children}
-  </ChakraField.Root>
-);
 
 export const LayoutNameDialog = ({ form }: { form: LayoutNameForm }): ReactElement => {
   const { t } = useTranslation();
@@ -41,11 +33,11 @@ export const LayoutNameDialog = ({ form }: { form: LayoutNameForm }): ReactEleme
     >
       <Stack gap={3}>
         {!form.isRenaming && (
-          <MutedLabelField label={t('panels.layouts.template')}>
+          <Field hasMutedLabel label={t('panels.layouts.template')}>
             <Select size="sm" value={form.template} onChange={form.changeTemplate} options={templateOptions} />
-          </MutedLabelField>
+          </Field>
         )}
-        <MutedLabelField label={t('panels.layouts.name')}>
+        <Field hasMutedLabel label={t('panels.layouts.name')}>
           <Input
             placeholder={t('panels.layouts.namePlaceholder')}
             value={form.name}
@@ -53,7 +45,7 @@ export const LayoutNameDialog = ({ form }: { form: LayoutNameForm }): ReactEleme
             onKeyDown={(e) => { if (e.key === 'Enter') form.save(); }}
             autoFocus
           />
-        </MutedLabelField>
+        </Field>
       </Stack>
     </FormDialog>
   );

@@ -1,6 +1,5 @@
 import { Portal, Text } from '@chakra-ui/react';
-import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
-import { IconButton } from '@renderer/components/ui';
+import { IconButton, Menu } from '@renderer/components/ui';
 import type { ReactElement, ReactNode } from 'react';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 
@@ -39,8 +38,8 @@ export const OptionsMenu = ({
   fontSize,
   isDisabled = false,
 }: OptionsMenuProps): ReactElement => (
-  <MenuRoot {...(id ? { id } : {})} positioning={{ placement: 'bottom-end' }}>
-    <MenuTrigger asChild>
+  <Menu.Root {...(id ? { id } : {})} positioning={{ placement: 'bottom-end' }}>
+    <Menu.Trigger asChild>
       <IconButton
         size={triggerSize}
         variant="ghost"
@@ -50,12 +49,12 @@ export const OptionsMenu = ({
       >
         <BsThreeDotsVertical />
       </IconButton>
-    </MenuTrigger>
+    </Menu.Trigger>
     <Portal>
-      <MenuPositioner>
-        <MenuContent bg="bg.panel" borderColor="border" shadow="lg" minW={minW} zIndex={99999} p={0}>
+      <Menu.Positioner>
+        <Menu.Content bg="bg.panel" borderColor="border" shadow="lg" minW={minW} zIndex={99999} css={{ padding: 0 }}>
           {options.map((option) => (
-            <MenuItem
+            <Menu.Item
               key={option.value}
               value={option.value}
               onClick={option.onSelect}
@@ -67,10 +66,10 @@ export const OptionsMenu = ({
             >
               {option.icon}
               <Text {...(fontSize ? { fontSize } : {})}>{option.label}</Text>
-            </MenuItem>
+            </Menu.Item>
           ))}
-        </MenuContent>
-      </MenuPositioner>
+        </Menu.Content>
+      </Menu.Positioner>
     </Portal>
-  </MenuRoot>
+  </Menu.Root>
 );

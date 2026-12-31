@@ -1,6 +1,5 @@
 import { Box, Stack, Text } from '@chakra-ui/react';
-import { Field as ChakraField } from '@chakra-ui/react/field';
-import { FormDialog, Input } from '@renderer/components/ui';
+import { Field, FormDialog, Input } from '@renderer/components/ui';
 import { useDrawingStore } from '@renderer/store/drawingStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { Drawing } from '@marketmind/chart-studies';
@@ -81,10 +80,7 @@ const HorizontalLineProperties = ({ drawing, manager, onClose }: HorizontalLineP
   );
 
   return (
-    <ChakraField.Root>
-      <ChakraField.Label fontSize="xs" color="fg.muted">
-        {t('chart.drawingProperties.horizontalLine.price')}
-      </ChakraField.Label>
+    <Field hasMutedLabel label={t('chart.drawingProperties.horizontalLine.price')}>
       <Input
         type="number"
         step="any"
@@ -94,6 +90,6 @@ const HorizontalLineProperties = ({ drawing, manager, onClose }: HorizontalLineP
         onKeyDown={handleKeyDown}
         autoFocus
       />
-    </ChakraField.Root>
+    </Field>
   );
 };

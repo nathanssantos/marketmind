@@ -1,6 +1,5 @@
 import { DialogShell, IconButton, Input, LoadingSpinner } from '@renderer/components/ui';
 import { Box, Flex, Text } from '@chakra-ui/react';
-import { Field as ChakraField } from '@chakra-ui/react/field';
 import { MM } from '@marketmind/tokens';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
@@ -122,9 +121,9 @@ const OrdersDialogComponent = () => {
             onChange={(e) => setSearchInput(e.target.value)}
             maxW="240px"
           />
-          <ChakraField.Root minW="140px">
+          <Box w="full" minW="140px">
             <OrdersStatusSelect value={filterStatus} onChange={setFilterStatus} />
-          </ChakraField.Root>
+          </Box>
           <ViewModeToggle size="xs" viewMode={viewMode} onChange={setViewMode} ml="auto" />
         </Flex>
 

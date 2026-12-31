@@ -39,7 +39,6 @@ export {
   NumberInput,
   PageTitle,
   PanelHeader,
-  PasswordInput,
   Popover,
   ProgressBar,
   ProgressRoot,
@@ -82,7 +81,6 @@ export {
   type MiniLineChartReferenceLine,
   type MiniLineChartSeries,
   type NumberInputProps,
-  type PasswordInputProps,
   type RadioGroupProps,
   type RadioProps,
   type SelectOption,
@@ -109,6 +107,7 @@ export { GridWindow } from './GridWindow';
 export { AppLoader } from './AppLoader';
 export { LoadingSpinner } from './LoadingSpinner';
 export { MetricCard } from './MetricCard';
+export { PasswordInput } from './PasswordInput';
 export { PasswordStrengthMeter } from './PasswordStrengthMeter';
 export { PnLDisplay } from './PnLDisplay';
 export { PopoverList, PopoverListHeader, PopoverSectionLabel, PopoverActionItem, PopoverToggleItem } from './popover-list';

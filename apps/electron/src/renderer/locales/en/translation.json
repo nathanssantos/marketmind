@@ -69,7 +69,9 @@
     "clear": "Clear",
     "create": "Create",
     "rename": "Rename",
-    "neutral": "Neutral"
+    "neutral": "Neutral",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "app": {
     "title": "MarketMind",

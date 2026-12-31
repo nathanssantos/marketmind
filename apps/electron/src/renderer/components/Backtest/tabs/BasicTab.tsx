@@ -1,5 +1,5 @@
-import { Grid, GridItem, Input } from '@chakra-ui/react';
-import { Field, NumberInput, Select } from '@renderer/components/ui';
+import { Grid, GridItem } from '@chakra-ui/react';
+import { Field, Input, NumberInput, Select } from '@renderer/components/ui';
 import type { MarketType, SimpleBacktestInput, TimeInterval } from '@marketmind/types';
 import { BACKTEST_TIMEFRAMES } from '@marketmind/types';
 import { useTranslation } from 'react-i18next';

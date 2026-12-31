@@ -69,7 +69,9 @@
     "restore": "Restaurar",
     "create": "Criar",
     "rename": "Renomear",
-    "neutral": "Neutro"
+    "neutral": "Neutro",
+    "showPassword": "Mostrar senha",
+    "hidePassword": "Ocultar senha"
   },
   "app": {
     "title": "MarketMind",

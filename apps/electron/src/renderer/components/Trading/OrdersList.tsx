@@ -1,6 +1,5 @@
-import { Flex, Stack } from '@chakra-ui/react';
+import { Box, Flex, Stack } from '@chakra-ui/react';
 import { Button, Callout, Select } from '@renderer/components/ui';
-import { Field as ChakraField } from '@chakra-ui/react/field';
 import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
@@ -71,12 +70,12 @@ const OrdersListComponent = () => {
       ) : (
         <>
           <Flex gap={2} align="center">
-            <ChakraField.Root flex={1}>
+            <Box flex={1}>
               <OrdersStatusSelect value={filterStatus} onChange={setFilterStatus} usePortal />
-            </ChakraField.Root>
+            </Box>
 
             {viewMode === 'cards' && (
-              <ChakraField.Root flex={1}>
+              <Box flex={1}>
                 <Select
                   size="xs"
                   value={sortBy}
@@ -95,7 +94,7 @@ const OrdersListComponent = () => {
                   ]}
                   usePortal
                 />
-              </ChakraField.Root>
+              </Box>
             )}
 
             <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />

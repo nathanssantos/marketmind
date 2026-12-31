@@ -50,6 +50,12 @@ const layer = (files, regex, message) => ({
   },
 });
 
+const OWN_COMPONENTS_MESSAGE = 'Only layout comes from Chakra. Every other component comes from @renderer/components/ui.';
+const CHAKRA_BUILDING_BLOCKS = [
+  'Box', 'ChakraProvider', 'Flex', 'Grid', 'GridItem', 'Group', 'Heading', 'HStack', 'Portal', 'SimpleGrid', 'Spinner', 'Stack', 'Text',
+  'Toaster', 'useToken', 'VStack',
+];
+
 const FIXED_TEXT_MESSAGE = 'Text shown to the user comes from the translations.';
 const TEXT_ATTRIBUTES = '/^(label|title|placeholder|aria-label|alt|description|helper|submitLabel|tooltip)$/';
 const FIXED_TEXTS = [
@@ -172,6 +178,16 @@ export default tseslint.config(
       'react-hooks/use-memo': 'error',
       'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
       'no-restricted-syntax': ['error', ...FIXED_TEXTS],
+    },
+  },
+  {
+    files: RENDERER,
+    ignores: [...TESTS, 'apps/electron/src/renderer/components/ui/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        paths: [{ name: '@chakra-ui/react', allowImportNames: CHAKRA_BUILDING_BLOCKS, allowTypeImports: true, message: OWN_COMPONENTS_MESSAGE }],
+        patterns: [{ regex: '^@chakra-ui/react/', message: OWN_COMPONENTS_MESSAGE }],
+      }],
     },
   },
   { files: DATA_TABLES, rules: { '@typescript-eslint/no-magic-numbers': 'off', 'max-lines': 'off' } },
