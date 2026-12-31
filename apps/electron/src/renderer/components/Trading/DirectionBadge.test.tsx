@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DirectionBadge } from './DirectionBadge';
-import type { BtcTrendStatus } from './WatcherManager/QuickStartSection';
+import type { BtcTrendStatus } from './DirectionBadge';
 
 const renderBadge = (props: Parameters<typeof DirectionBadge>[0]) =>
   render(

@@ -2,6 +2,7 @@ import type { MarketType, Order } from '@marketmind/types';
 import { useToast } from '@renderer/hooks/useToast';
 import { usePriceStore } from '@renderer/store/priceStore';
 import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
+import { errorMessageOf } from '@renderer/utils/errorMessage';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CloseTradeDialogProps } from './CloseTradeDialog';
@@ -97,7 +98,7 @@ export const useOrderRowActions = ({ orders, tradeExecutions, wallet, sendCancel
       try {
         await sendClose(trade.id, exitPriceToSend(trade, wallet));
       } catch (error) {
-        toastError(t('trading.order.closeFailed'), error instanceof Error ? error.message : undefined);
+        toastError(t('trading.order.closeFailed'), errorMessageOf(error));
       }
     });
   };

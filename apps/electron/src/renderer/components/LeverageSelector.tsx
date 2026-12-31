@@ -7,9 +7,41 @@ import {
   VStack,
 } from '@chakra-ui/react';
 import { LEVERAGE_PRESETS } from '@marketmind/types';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuTriangleAlert } from 'react-icons/lu';
+
+const DEFAULT_MAX_LEVERAGE = 125;
+const HIGH_RISK_ABOVE = 20;
+const EXTREME_RISK_ABOVE = 50;
+
+type RiskLevel = 'low' | 'high' | 'extreme';
+
+const riskOf = (leverage: number): RiskLevel => {
+  if (leverage > EXTREME_RISK_ABOVE) return 'extreme';
+  return leverage > HIGH_RISK_ABOVE ? 'high' : 'low';
+};
+
+const RISK_PALETTES: Record<RiskLevel, string> = { low: 'green', high: 'orange', extreme: 'red' };
+const RISK_COLORS: Record<RiskLevel, string> = { low: 'trading.profit', high: 'trading.warning', extreme: 'trading.loss' };
+
+const RiskWarning = ({ isExtreme }: { isExtreme: boolean }): ReactElement => {
+  const { t } = useTranslation();
+  const palette = RISK_PALETTES[isExtreme ? 'extreme' : 'high'];
+
+  return (
+    <Box p={2} bg={`${palette}.subtle`} borderRadius="md" borderWidth="1px" borderColor={`${palette}.emphasized`}>
+      <HStack gap={2}>
+        <Box color={`${palette}.fg`}>
+          <LuTriangleAlert size={14} />
+        </Box>
+        <Text fontSize="2xs" color={`${palette}.fg`}>
+          {isExtreme ? t('futures.extremeRiskWarning') : t('futures.highRiskWarning')}
+        </Text>
+      </HStack>
+    </Box>
+  );
+};
 
 interface LeverageSelectorProps {
   value: number;
@@ -18,12 +50,12 @@ interface LeverageSelectorProps {
   disabled?: boolean;
 }
 
-export function LeverageSelector({
+export const LeverageSelector = ({
   value,
   onChange,
-  maxLeverage = 125,
+  maxLeverage = DEFAULT_MAX_LEVERAGE,
   disabled = false,
-}: LeverageSelectorProps) {
+}: LeverageSelectorProps): ReactElement => {
   const { t } = useTranslation();
   const [sliderValue, setSliderValue] = useState(value);
 
@@ -45,14 +77,8 @@ export function LeverageSelector({
     [maxLeverage, onChange]
   );
 
-  const isHighRisk = value > 20;
-  const isExtremeRisk = value > 50;
-
-  const getLeverageColor = (): string => {
-    if (isExtremeRisk) return 'trading.loss';
-    if (isHighRisk) return 'trading.warning';
-    return 'trading.profit';
-  };
+  const risk = riskOf(value);
+  const isHighRisk = risk !== 'low';
 
   return (
     <VStack gap={3} align="stretch" w="100%">
@@ -61,7 +87,7 @@ export function LeverageSelector({
           {t('futures.leverage')}
         </Text>
         <Flex align="center" gap={2}>
-          <Text fontSize="lg" fontWeight="bold" color={getLeverageColor()}>
+          <Text fontSize="lg" fontWeight="bold" color={RISK_COLORS[risk]}>
             {value}x
           </Text>
           {isHighRisk && (
@@ -88,7 +114,7 @@ export function LeverageSelector({
             key={preset}
             size="2xs"
             variant={value === preset ? 'solid' : 'outline'}
-            colorPalette={preset > 50 ? 'red' : preset > 20 ? 'orange' : 'green'}
+            colorPalette={RISK_PALETTES[riskOf(preset)]}
             onClick={() => handlePresetClick(preset)}
             disabled={disabled}
             minW="40px"
@@ -98,26 +124,7 @@ export function LeverageSelector({
         ))}
       </Flex>
 
-      {isHighRisk && (
-        <Box
-          p={2}
-          bg={isExtremeRisk ? 'red.subtle' : 'orange.subtle'}
-          borderRadius="md"
-          borderWidth="1px"
-          borderColor={isExtremeRisk ? 'red.emphasized' : 'orange.emphasized'}
-        >
-          <HStack gap={2}>
-            <Box color={isExtremeRisk ? 'red.fg' : 'orange.fg'}>
-              <LuTriangleAlert size={14} />
-            </Box>
-            <Text fontSize="2xs" color={isExtremeRisk ? 'red.fg' : 'orange.fg'}>
-              {isExtremeRisk
-                ? t('futures.extremeRiskWarning')
-                : t('futures.highRiskWarning')}
-            </Text>
-          </HStack>
-        </Box>
-      )}
+      {isHighRisk && <RiskWarning isExtreme={risk === 'extreme'} />}
 
       <Flex justify="space-between" px={1}>
         <Text fontSize="2xs" color="fg.muted">
@@ -129,4 +136,4 @@ export function LeverageSelector({
       </Flex>
     </VStack>
   );
-}
+};

@@ -1,5 +1,6 @@
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { create } from 'zustand';
+import { createUniqueId } from '../utils/uniqueId';
 import { usePreferencesStore } from './preferencesStore';
 
 export interface IndicatorInstance {
@@ -8,29 +9,10 @@ export interface IndicatorInstance {
   catalogType: string;
   params: Record<string, IndicatorParamValue>;
   visible: boolean;
-  /**
-   * Sub-pane ID INSIDE a chart-panel (e.g. `'stochastic'`, `'rsi'`)
-   * — used to stack indicators of the same kind into the same
-   * bottom strip. Not the grid-panel id.
-   */
   paneId?: string;
-  /**
-   * Grid-panel ID this indicator instance belongs to. Optional for
-   * legacy reasons (older saved state may have no panelId — those
-   * instances are treated as "global" and won't render anywhere
-   * after the bug fix). Going forward, every new instance must have
-   * panelId set so it only renders on the focused chart.
-   */
   panelId?: string;
   zIndex?: number;
 }
-
-const generateInstanceId = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `inst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-};
 
 const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
   const prefs = usePreferencesStore.getState();
@@ -41,7 +23,7 @@ const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
 interface IndicatorState {
   instances: IndicatorInstance[];
 
-  hydrate: (data: { instances?: IndicatorInstance[] | unknown }) => void;
+  hydrate: (data: { instances?: unknown }) => void;
 
   addInstance: (input: Omit<IndicatorInstance, 'id'>) => string;
   removeInstance: (id: string) => void;
@@ -50,11 +32,8 @@ interface IndicatorState {
   toggleInstanceVisible: (id: string) => void;
   reorderInstances: (ids: string[]) => void;
   getVisibleInstances: () => IndicatorInstance[];
-  /** Filters instances by sub-pane ID (e.g. `'stochastic'`). */
   getInstancesByPaneId: (paneId: string) => IndicatorInstance[];
-  /** Filters instances by grid-panel ID (the chart this instance is bound to). */
   getInstancesByPanelId: (panelId: string) => IndicatorInstance[];
-  /** Drop entries for grid-panels that no longer exist. */
   pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 
@@ -65,7 +44,7 @@ const sanitizeInstance = (raw: unknown): IndicatorInstance | null => {
   if (typeof candidate.catalogType !== 'string') return null;
   if (!candidate.params || typeof candidate.params !== 'object') return null;
   return {
-    id: typeof candidate.id === 'string' && candidate.id.length > 0 ? candidate.id : generateInstanceId(),
+    id: typeof candidate.id === 'string' && candidate.id.length > 0 ? candidate.id : createUniqueId(),
     userIndicatorId: candidate.userIndicatorId,
     catalogType: candidate.catalogType,
     params: candidate.params,
@@ -92,7 +71,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
   },
 
   addInstance: (input) => {
-    const id = generateInstanceId();
+    const id = createUniqueId();
     const next: IndicatorInstance = {
       id,
       userIndicatorId: input.userIndicatorId,
@@ -123,8 +102,6 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
     set((state) => {
       const instances = state.instances.filter((inst) => {
         if (inst.userIndicatorId !== userIndicatorId) return true;
-        // When panelId is given, only drop instances bound to that
-        // panel — leaves the same indicator on other panels alone.
         if (panelId !== undefined && inst.panelId !== panelId) return true;
         return false;
       });
@@ -135,31 +112,18 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
 
   updateInstance: (id, patch) =>
     set((state) => {
-      let mutated = false;
-      const instances = state.instances.map((inst) => {
-        if (inst.id !== id) return inst;
-        mutated = true;
-        return {
-          ...inst,
-          ...patch,
-          id: inst.id,
-          params: patch.params ? { ...inst.params, ...patch.params } : inst.params,
-        };
-      });
-      if (!mutated) return state;
+      if (!state.instances.some((inst) => inst.id === id)) return state;
+      const instances = state.instances.map((inst) => (inst.id === id
+        ? { ...inst, ...patch, id, params: patch.params ? { ...inst.params, ...patch.params } : inst.params }
+        : inst));
       syncInstancesToPreferences(instances);
       return { instances };
     }),
 
   toggleInstanceVisible: (id) =>
     set((state) => {
-      let mutated = false;
-      const instances = state.instances.map((inst) => {
-        if (inst.id !== id) return inst;
-        mutated = true;
-        return { ...inst, visible: !inst.visible };
-      });
-      if (!mutated) return state;
+      if (!state.instances.some((inst) => inst.id === id)) return state;
+      const instances = state.instances.map((inst) => (inst.id === id ? { ...inst, visible: !inst.visible } : inst));
       syncInstancesToPreferences(instances);
       return { instances };
     }),
@@ -167,11 +131,8 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
   reorderInstances: (ids) =>
     set((state) => {
       const order = new Map(ids.map((id, idx) => [id, idx]));
-      const instances = [...state.instances].sort((a, b) => {
-        const ai = order.has(a.id) ? order.get(a.id)! : Number.MAX_SAFE_INTEGER;
-        const bi = order.has(b.id) ? order.get(b.id)! : Number.MAX_SAFE_INTEGER;
-        return ai - bi;
-      });
+      const positionOf = ({ id }: IndicatorInstance): number => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+      const instances = [...state.instances].sort((a, b) => positionOf(a) - positionOf(b));
       syncInstancesToPreferences(instances);
       return { instances };
     }),

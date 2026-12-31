@@ -1,42 +1,21 @@
-export interface UpdateInfo {
-  version: string;
-  releaseNotes?: string;
-  releaseDate?: string;
-}
-
-export interface UpdateProgress {
-  percent: number;
-  transferred: number;
-  total: number;
-  bytesPerSecond: number;
-}
-
-export interface UpdateError {
-  message: string;
-  stack?: string;
-}
-
-export interface NotificationOptions {
-  title: string;
-  body: string;
-  silent?: boolean;
-  urgency?: 'normal' | 'critical' | 'low';
-}
-
-export interface HttpOptions {
-  method?: string;
-  headers?: Record<string, string>;
-  body?: unknown;
-}
+import type {
+  InstalledAppInfo,
+  NotificationOptions,
+  OpenChartResult,
+  OperationResult,
+  UpdateError,
+  UpdateInfo,
+  UpdateProgress,
+} from '@shared/types/platformBridge';
 
 export interface UpdateAdapter {
   isSupported: () => boolean;
-  checkForUpdates: () => Promise<{ success: boolean; error?: string }>;
-  downloadUpdate: () => Promise<{ success: boolean; error?: string }>;
-  installUpdate: () => Promise<{ success: boolean; error?: string }>;
-  getInfo: () => Promise<{ currentVersion: string; platform: string }>;
-  startAutoCheck: (intervalHours: number) => Promise<{ success: boolean; error?: string }>;
-  stopAutoCheck: () => Promise<{ success: boolean; error?: string }>;
+  checkForUpdates: () => Promise<OperationResult>;
+  downloadUpdate: () => Promise<OperationResult>;
+  installUpdate: () => Promise<OperationResult>;
+  getInfo: () => Promise<InstalledAppInfo>;
+  startAutoCheck: (intervalHours: number) => Promise<OperationResult>;
+  stopAutoCheck: () => Promise<OperationResult>;
   onChecking: (callback: () => void) => void;
   onAvailable: (callback: (info: UpdateInfo) => void) => void;
   onNotAvailable: (callback: (info: UpdateInfo) => void) => void;
@@ -47,16 +26,12 @@ export interface UpdateAdapter {
 
 export interface NotificationAdapter {
   isSupported: () => Promise<boolean>;
-  show: (options: NotificationOptions) => Promise<{ success: boolean; error?: string }>;
+  show: (options: NotificationOptions) => Promise<OperationResult>;
 }
 
 export interface WindowAdapter {
-  openChart: (symbol?: string, timeframe?: string) => Promise<{ success: boolean; windowId?: number; error?: string }>;
+  openChart: (symbol?: string, timeframe?: string) => Promise<OpenChartResult>;
   getChartWindows: () => Promise<number[]>;
-}
-
-export interface HttpAdapter {
-  fetch: (url: string, options?: HttpOptions) => Promise<unknown>;
 }
 
 export interface ZoomAdapter {
@@ -68,7 +43,6 @@ export interface PlatformAdapter {
   update: UpdateAdapter;
   notification: NotificationAdapter;
   window: WindowAdapter;
-  http: HttpAdapter;
   zoom: ZoomAdapter;
   platform: 'electron' | 'web';
 }

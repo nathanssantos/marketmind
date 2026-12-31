@@ -2,9 +2,27 @@ import type { ScreenerConfig, ScreenerPreset, ScreenerResponse } from '@marketmi
 import { useCallback, useMemo } from 'react';
 import { QUERY_CONFIG } from '@shared/constants';
 import { useScreenerStore } from '../store/screenerStore';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
-export const useScreener = () => {
+type ScreenerOutputs = RouterOutputs['screener'];
+
+export interface Screener {
+  results: ScreenerResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  error: { message: string } | null;
+  refetch: () => void;
+  presets: ScreenerPreset[];
+  indicators: ScreenerOutputs['getAvailableIndicators'];
+  savedScreeners: ScreenerOutputs['getSavedScreeners'];
+  saveScreener: (name: string) => Promise<ScreenerOutputs['saveScreener']>;
+  deleteScreener: (id: string) => Promise<ScreenerOutputs['deleteScreener']>;
+  isSaving: boolean;
+  isDeleting: boolean;
+}
+
+export const useScreener = (): Screener => {
   const utils = trpc.useUtils();
   const {
     isScreenerOpen,
@@ -94,7 +112,7 @@ export const useScreener = () => {
   );
 
   const presets = useMemo<ScreenerPreset[]>(
-    () => (presetsQuery.data) ?? [],
+    () => presetsQuery.data ?? [],
     [presetsQuery.data],
   );
 

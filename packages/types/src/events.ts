@@ -39,25 +39,3 @@ export interface MarketSession {
   enabled: boolean;
   color?: string;
 }
-
-export interface CalendarEventQuery {
-  startTime: number;
-  endTime: number;
-  types?: MarketEventType[];
-  sources?: string[];
-  symbols?: string[];
-}
-
-export interface CalendarProvider {
-  id: string;
-  name: string;
-  enabled: boolean;
-  apiKey?: string;
-  baseUrl?: string;
-}
-
-export interface CalendarServiceConfig {
-  providers: CalendarProvider[];
-  cacheTimeout: number;
-  maxEventsPerDay: number;
-}

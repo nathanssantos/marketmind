@@ -50,18 +50,12 @@ describe('useDialogMount', () => {
     );
     nowValue = 0;
     rerender({ open: true });
-    // Effect ran with same now value (0), then we advance and trigger another
-    // render so any subsequent read sees a different clock. The recorded sample
-    // is captured the moment the effect runs; advancing clock here only affects
-    // future opens.
     const stat = perfMonitor.getSnapshot().dialogMounts.find((d) => d.name === 'TestDialog');
     expect(stat?.opens).toBe(1);
     expect(stat?.lastMs).toBe(0);
   });
 
   it('measures elapsed time between body capture and effect commit', () => {
-    // Auto-advance the clock 25ms on every read so the body's read and the
-    // effect's read see different timestamps.
     let clock = 0;
     vi.stubGlobal('performance', { now: () => { const v = clock; clock += 25; return v; } });
 

@@ -20,8 +20,8 @@ const openSaved = (): void => {
 };
 
 const createSlowly = (): { finish: () => Promise<void> } => {
-  let resolve: (value: { id: number }) => void = () => undefined;
-  api.create.mockReturnValue(new Promise((done) => { resolve = done; }));
+  const { promise, resolve } = Promise.withResolvers<{ id: number }>();
+  api.create.mockReturnValue(promise);
   drawingSyncManager.registerSymbol(KEY);
   store().addDrawing(line);
   return { finish: async () => { resolve({ id: 9 }); await vi.advanceTimersByTimeAsync(0); } };

@@ -60,7 +60,6 @@ const create = async (syncKey: string, drawing: Drawing): Promise<void> => {
 
   try {
     const created = await trpc.drawing.create.mutate({ symbol, interval, type, ...savedFieldsOf(drawing) });
-    if (created?.id === undefined) return;
     useDrawingStore.getState().setBackendId(id, symbol, interval, created.id);
     const current = drawingsOf(syncKey).find((candidate) => candidate.id === id);
     if (!current) await removeFromBackend(drawing);

@@ -89,12 +89,14 @@ const drive = async (page: Page, gesture: Gesture, durationMs: number): Promise<
   await page.mouse.move(center.x, center.y);
   const holdsTheButton = gesture === 'pan' || gesture === 'pan-with-pauses';
   if (holdsTheButton) await page.mouse.down();
-  for (let step = 0; Date.now() - startedAt < durationMs; step += 1) {
+  let step = 0;
+  while (Date.now() - startedAt < durationMs) {
     const sweep = Math.sin(step / 60) * box.width * 0.35;
     if (gesture === 'wheel') await page.mouse.wheel(0, Math.floor(step / 40) % 2 === 0 ? 40 : -40);
     else await page.mouse.move(center.x + sweep, center.y + Math.cos(step / 45) * box.height * 0.2);
     const pauses = gesture === 'pan-with-pauses' && step % PAUSE_EVERY_STEPS === PAUSE_EVERY_STEPS - 1;
     await page.waitForTimeout(pauses ? PAUSE_MS : INPUT_INTERVAL_MS);
+    step += 1;
   }
   if (holdsTheButton) await page.mouse.up();
 };
@@ -178,6 +180,8 @@ test.describe('Trading desk cadence', () => {
       await emitter?.stop();
 
       writeFileSync(resolve(HERE, `trading-desk-${name}@${RESULT_TAG}.json`), JSON.stringify({ probe, snapshot, functions }, null, 2));
+      const slowestSections = snapshot.sections.slice(0, 4).map((section) => `${section.name}:${section.avgMs.toFixed(1)}`).join(',');
+      const renderCounts = snapshot.componentRenders.slice(0, 4).map((component) => `${component.name}:${component.total}`).join(',');
       console.log([
         `${name}@${RESULT_TAG}`,
         `gpu=${await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'); const info = gl?.getExtension('WEBGL_debug_renderer_info'); return info ? String(gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)).slice(0, 40) : 'none'; })}`,
@@ -188,8 +192,8 @@ test.describe('Trading desk cadence', () => {
         `raf max=${probe.raf.max.toFixed(1)} missed=${probe.raf.missedVsyncs} (${probe.raf.missedPct.toFixed(1)}%)`,
         `long frames=${probe.longAnimationFrames.count} max=${probe.longAnimationFrames.maxMs.toFixed(0)}`,
         `heap=${probe.heapDeltaMB?.toFixed(0)}MB`,
-        `sections=${snapshot.sections.slice(0, 4).map((section) => `${section.name}:${section.avgMs.toFixed(1)}`).join(',')}`,
-        `renders=${snapshot.componentRenders.slice(0, 4).map((component) => `${component.name}:${component.total}`).join(',')}`,
+        `sections=${slowestSections}`,
+        `renders=${renderCounts}`,
       ].join(' | '));
       if (functions.length > 0) console.log(functions.join('\n'));
       expect(probe.durationMs).toBeGreaterThan(0);

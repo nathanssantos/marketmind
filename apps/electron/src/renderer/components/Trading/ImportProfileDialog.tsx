@@ -1,6 +1,5 @@
-import { Box, Flex, Stack } from '@chakra-ui/react';
+import { Box, Stack } from '@chakra-ui/react';
 import {
-  Badge,
   Callout,
   DialogShell,
   Field,
@@ -11,8 +10,9 @@ import type { DialogControlProps } from '@marketmind/types';
 import { trpc } from '@renderer/utils/trpc';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SetupBadges } from './SetupBadges';
 
-type ImportProfileDialogProps = DialogControlProps;
+const SETUPS_PREVIEWED = 6;
 
 interface ParsedProfile {
   name?: string;
@@ -20,7 +20,7 @@ interface ParsedProfile {
   [key: string]: unknown;
 }
 
-export const ImportProfileDialog = ({ isOpen, onClose }: ImportProfileDialogProps) => {
+export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
 
@@ -121,18 +121,7 @@ export const ImportProfileDialog = ({ isOpen, onClose }: ImportProfileDialogProp
                 })}
               </Box>
               {parsedData.enabledSetupTypes && (
-                <Flex flexWrap="wrap" gap={1}>
-                  {parsedData.enabledSetupTypes.slice(0, 6).map((setup) => (
-                    <Badge key={setup} size="xs" colorPalette="blue" variant="subtle">
-                      {setup}
-                    </Badge>
-                  ))}
-                  {parsedData.enabledSetupTypes.length > 6 && (
-                    <Badge size="xs" colorPalette="gray" variant="subtle">
-                      +{parsedData.enabledSetupTypes.length - 6}
-                    </Badge>
-                  )}
-                </Flex>
+                <SetupBadges setups={parsedData.enabledSetupTypes} limit={SETUPS_PREVIEWED} size="xs" />
               )}
             </Stack>
           </Callout>

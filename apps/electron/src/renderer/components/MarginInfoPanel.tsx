@@ -1,11 +1,11 @@
 import { Box, Flex, HStack, Stack, Text, VStack } from '@chakra-ui/react';
 import { REG_T_INITIAL_MARGIN, REG_T_MAINTENANCE_MARGIN } from '@marketmind/types';
 import { Badge, Callout, FormSection, RecordRow, TooltipWrapper } from '@renderer/components/ui';
-import { useMemo } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuPercent, LuShield, LuTrendingUp } from 'react-icons/lu';
 
-interface MarginRequirements {
+export interface MarginRequirements {
   initialMargin: number;
   maintenanceMargin: number;
   buyingPower: number;
@@ -23,153 +23,139 @@ interface MarginImpact {
   warningMessage?: string;
 }
 
+const USAGE_LEVELS = [
+  { below: 0.5, palette: 'green' },
+  { below: 0.7, palette: 'yellow' },
+  { below: 0.85, palette: 'orange' },
+] as const;
+
+const FULL_USAGE_PALETTE = 'red';
+
+const USD_FORMAT = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+const formatPercent = (ratio: number): string => `${(ratio * 100).toFixed(1)}%`;
+
+const usagePalette = (marginUsed: number, equity: number): string => {
+  const usage = marginUsed / equity;
+  return USAGE_LEVELS.find(({ below }) => usage < below)?.palette ?? FULL_USAGE_PALETTE;
+};
+
+interface AmountRowProps {
+  label: string;
+  amount: number;
+  color?: string;
+}
+
+const AmountRow = ({ label, amount, color }: AmountRowProps): ReactElement => (
+  <Flex justify="space-between" fontSize="2xs">
+    <Text color="fg.muted">{label}</Text>
+    <Text fontWeight="medium" color={color}>{USD_FORMAT.format(amount)}</Text>
+  </Flex>
+);
+
+interface RegulationRowProps {
+  label: string;
+  tooltip: string;
+  ratio: number;
+}
+
+const RegulationRow = ({ label, tooltip, ratio }: RegulationRowProps): ReactElement => (
+  <Flex justify="space-between" fontSize="2xs">
+    <TooltipWrapper label={tooltip} showArrow>
+      <Flex align="center" gap={1} cursor="help">
+        <LuPercent size={10} />
+        <Text color="fg.muted">{label}</Text>
+      </Flex>
+    </TooltipWrapper>
+    <Text>{formatPercent(ratio)}</Text>
+  </Flex>
+);
+
+const OrderImpact = ({ impact }: { impact: MarginImpact }): ReactElement => {
+  const { t } = useTranslation();
+
+  return (
+    <FormSection
+      title={
+        <HStack gap={2}>
+          <LuTrendingUp size={12} />
+          <span>{t('marginInfo.orderImpact')}</span>
+        </HStack>
+      }
+    >
+      <VStack gap={2} align="stretch">
+        <AmountRow label={t('marginInfo.requiredInitial')} amount={impact.initialRequired} color="orange.fg" />
+        <AmountRow
+          label={t('marginInfo.newBuyingPower')}
+          amount={impact.newBuyingPower}
+          color={impact.isSafe ? 'trading.profit' : 'trading.loss'}
+        />
+        {!impact.isSafe && impact.warningMessage && (
+          <Callout tone="danger" compact>
+            {impact.warningMessage}
+          </Callout>
+        )}
+      </VStack>
+    </FormSection>
+  );
+};
+
 interface MarginInfoPanelProps {
   requirements: MarginRequirements;
   impact?: MarginImpact;
   show?: boolean;
 }
 
-const formatCurrency = (value: number): string => {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
-};
-
-const formatPercent = (value: number): string => {
-  return `${(value * 100).toFixed(1)}%`;
-};
-
-const getMarginHealthColor = (marginUsed: number, equity: number): string => {
-  const ratio = marginUsed / equity;
-  if (ratio < 0.5) return 'green';
-  if (ratio < 0.7) return 'yellow';
-  if (ratio < 0.85) return 'orange';
-  return 'red';
-};
-
-export function MarginInfoPanel({ requirements, impact, show = true }: MarginInfoPanelProps) {
+export const MarginInfoPanel = ({ requirements, impact, show = true }: MarginInfoPanelProps): ReactElement | null => {
   const { t } = useTranslation();
-
-  const marginHealth = useMemo(() => {
-    return getMarginHealthColor(requirements.marginUsed, requirements.equity);
-  }, [requirements.marginUsed, requirements.equity]);
-
-  const marginUtilization = useMemo(() => {
-    if (requirements.equity === 0) return 0;
-    return requirements.marginUsed / requirements.equity;
-  }, [requirements.marginUsed, requirements.equity]);
+  const { buyingPower, equity, marginUsed, availableMargin } = requirements;
 
   if (!show) return null;
 
   return (
     <RecordRow density="card">
       <Stack gap={4}>
-      <FormSection
-        title={
-          <HStack gap={2}>
-            <LuShield size={14} />
-            <span>{t('marginInfo.title')}</span>
-          </HStack>
-        }
-        action={
-          <Badge size="xs" colorPalette={marginHealth} variant="subtle">
-            {formatPercent(marginUtilization)} {t('marginInfo.used')}
-          </Badge>
-        }
-      >
-      <VStack gap={2} align="stretch">
-        <Flex justify="space-between" fontSize="2xs">
-          <Text color="fg.muted">{t('marginInfo.buyingPower')}</Text>
-          <Text fontWeight="medium" color="trading.profit">
-            {formatCurrency(requirements.buyingPower)}
-          </Text>
-        </Flex>
-
-        <Flex justify="space-between" fontSize="2xs">
-          <Text color="fg.muted">{t('marginInfo.equity')}</Text>
-          <Text fontWeight="medium">{formatCurrency(requirements.equity)}</Text>
-        </Flex>
-
-        <Flex justify="space-between" fontSize="2xs">
-          <Text color="fg.muted">{t('marginInfo.marginUsed')}</Text>
-          <Text fontWeight="medium">{formatCurrency(requirements.marginUsed)}</Text>
-        </Flex>
-
-        <Flex justify="space-between" fontSize="2xs">
-          <Text color="fg.muted">{t('marginInfo.availableMargin')}</Text>
-          <Text fontWeight="medium">{formatCurrency(requirements.availableMargin)}</Text>
-        </Flex>
-
-        <Box h="1px" bg="border" my={1} />
-
-        <Flex justify="space-between" fontSize="2xs">
-          <TooltipWrapper label={t('marginInfo.initialMarginTooltip')} showArrow>
-            <Flex align="center" gap={1} cursor="help">
-              <LuPercent size={10} />
-              <Text color="fg.muted">{t('marginInfo.initialMargin')}</Text>
-            </Flex>
-          </TooltipWrapper>
-          <Text>{formatPercent(REG_T_INITIAL_MARGIN)}</Text>
-        </Flex>
-
-        <Flex justify="space-between" fontSize="2xs">
-          <TooltipWrapper label={t('marginInfo.maintenanceMarginTooltip')} showArrow>
-            <Flex align="center" gap={1} cursor="help">
-              <LuPercent size={10} />
-              <Text color="fg.muted">{t('marginInfo.maintenanceMargin')}</Text>
-            </Flex>
-          </TooltipWrapper>
-          <Text>{formatPercent(REG_T_MAINTENANCE_MARGIN)}</Text>
-        </Flex>
-      </VStack>
-      </FormSection>
-
-      {impact && (
         <FormSection
           title={
             <HStack gap={2}>
-              <LuTrendingUp size={12} />
-              <span>{t('marginInfo.orderImpact')}</span>
+              <LuShield size={14} />
+              <span>{t('marginInfo.title')}</span>
             </HStack>
+          }
+          action={
+            <Badge size="xs" colorPalette={usagePalette(marginUsed, equity)} variant="subtle">
+              {formatPercent(equity === 0 ? 0 : marginUsed / equity)} {t('marginInfo.used')}
+            </Badge>
           }
         >
           <VStack gap={2} align="stretch">
-            <Flex justify="space-between" fontSize="2xs">
-              <Text color="fg.muted">{t('marginInfo.requiredInitial')}</Text>
-              <Text fontWeight="medium" color="orange.fg">
-                {formatCurrency(impact.initialRequired)}
-              </Text>
-            </Flex>
+            <AmountRow label={t('marginInfo.buyingPower')} amount={buyingPower} color="trading.profit" />
+            <AmountRow label={t('marginInfo.equity')} amount={equity} />
+            <AmountRow label={t('marginInfo.marginUsed')} amount={marginUsed} />
+            <AmountRow label={t('marginInfo.availableMargin')} amount={availableMargin} />
 
-            <Flex justify="space-between" fontSize="2xs">
-              <Text color="fg.muted">{t('marginInfo.newBuyingPower')}</Text>
-              <Text fontWeight="medium" color={impact.isSafe ? 'trading.profit' : 'trading.loss'}>
-                {formatCurrency(impact.newBuyingPower)}
-              </Text>
-            </Flex>
+            <Box h="1px" bg="border" my={1} />
 
-            {!impact.isSafe && impact.warningMessage && (
-              <Callout tone="danger" compact>
-                {impact.warningMessage}
-              </Callout>
-            )}
+            <RegulationRow
+              label={t('marginInfo.initialMargin')}
+              tooltip={t('marginInfo.initialMarginTooltip')}
+              ratio={REG_T_INITIAL_MARGIN}
+            />
+            <RegulationRow
+              label={t('marginInfo.maintenanceMargin')}
+              tooltip={t('marginInfo.maintenanceMarginTooltip')}
+              ratio={REG_T_MAINTENANCE_MARGIN}
+            />
           </VStack>
         </FormSection>
-      )}
+
+        {impact && <OrderImpact impact={impact} />}
       </Stack>
     </RecordRow>
   );
-}
-
-export const createMockMarginRequirements = (): MarginRequirements => ({
-  initialMargin: 0.5,
-  maintenanceMargin: 0.25,
-  buyingPower: 50000,
-  equity: 100000,
-  marginUsed: 35000,
-  availableMargin: 65000,
-});
-
+};

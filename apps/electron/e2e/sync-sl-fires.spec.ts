@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock, getTrpcHitCount } from './helpers/trpcMock';
-import { waitForChartReady, waitForE2EBridge } from './helpers/chartTestSetup';
+import { waitForChartReady, waitForE2EBridge, waitForFrames } from './helpers/chartTestSetup';
 import { emitSocketEvent, setWsConnected, waitForSocket } from './helpers/socketBridge';
+
+const SETTLED_FRAMES = 18;
+const FRAMES_AFTER_DISCONNECT = 6;
 
 test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug A regression)', () => {
   test.beforeEach(async ({ page }) => {
@@ -35,9 +38,6 @@ test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug
   });
 
   test('position:closed emit triggers refetch of active trading queries', async ({ page }) => {
-    // Only assert on queries with live observers in the E2E render tree.
-    // analytics.getSetupStats/getEquityCurve get invalidated too but refetch is
-    // gated on a mounted consumer — covered by frontend unit tests, not E2E.
     const baseline = {
       tradeExecs: await getTrpcHitCount(page, 'trading.getTradeExecutions'),
       wallet: await getTrpcHitCount(page, 'wallet.list'),
@@ -77,19 +77,16 @@ test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug
   });
 
   test('socket disconnect → reconnect triggers full trading-query refetch (recovery path)', async ({ page }) => {
-    // Flush initial query wave
-    await page.waitForTimeout(300);
+    await waitForFrames(page, SETTLED_FRAMES);
     const baseline = {
       tradeExecs: await getTrpcHitCount(page, 'trading.getTradeExecutions'),
       orders: await getTrpcHitCount(page, 'trading.getOrders'),
       wallet: await getTrpcHitCount(page, 'wallet.list'),
     };
 
-    // Fire the actual 'disconnect' socket event so handleDisconnect flips hasDisconnectedRef
     await setWsConnected(page, false);
     await emitSocketEvent(page, 'disconnect', 'transport close');
-    await page.waitForTimeout(100);
-    // Fire the actual 'connect' socket event so handleConnect detects the reconnect
+    await waitForFrames(page, FRAMES_AFTER_DISCONNECT);
     await setWsConnected(page, true);
     await emitSocketEvent(page, 'connect', null);
 

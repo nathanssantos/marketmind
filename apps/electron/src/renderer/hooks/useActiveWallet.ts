@@ -1,10 +1,20 @@
 import { useEffect, useMemo } from 'react';
-import type { AssetClass, ExchangeId } from '@marketmind/types';
-import { useBackendWallet } from './useBackendWallet';
-import { useUIStore } from '../store/uiStore';
+import type { ExchangeId } from '@marketmind/types';
 import { useShallow } from 'zustand/react/shallow';
+import { useUIStore } from '../store/uiStore';
+import { useBackendWallet, type BackendWallet } from './useBackendWallet';
 
-export const useActiveWallet = () => {
+export interface ActiveWallet {
+  activeWallet: BackendWallet | null;
+  activeWalletId: string | null;
+  setActiveWalletId: (id: string | null) => void;
+  isIB: boolean;
+  exchangeId: ExchangeId;
+  wallets: BackendWallet[];
+  isLoading: boolean;
+}
+
+export const useActiveWallet = (): ActiveWallet => {
   const { activeWalletId, setActiveWalletId } = useUIStore(useShallow((s) => ({
     activeWalletId: s.activeWalletId,
     setActiveWalletId: s.setActiveWalletId,
@@ -17,13 +27,19 @@ export const useActiveWallet = () => {
     [wallets, activeWalletId]
   );
 
-  const isIB = activeWallet?.exchange === 'INTERACTIVE_BROKERS';
-  const assetClass: AssetClass = isIB ? 'STOCKS' : 'CRYPTO';
-  const exchangeId: ExchangeId = (activeWallet?.exchange as ExchangeId) ?? 'BINANCE';
+  const exchangeId = (activeWallet?.exchange ?? 'BINANCE') as ExchangeId;
 
   useEffect(() => {
     if (!activeWalletId && wallets.length > 0 && wallets[0]) setActiveWalletId(wallets[0].id);
   }, [wallets, activeWalletId, setActiveWalletId]);
 
-  return { activeWallet, activeWalletId, setActiveWalletId, isIB, assetClass, exchangeId, wallets, isLoading };
+  return {
+    activeWallet,
+    activeWalletId,
+    setActiveWalletId,
+    isIB: exchangeId === 'INTERACTIVE_BROKERS',
+    exchangeId,
+    wallets,
+    isLoading,
+  };
 };

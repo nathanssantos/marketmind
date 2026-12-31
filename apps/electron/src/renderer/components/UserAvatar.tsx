@@ -10,9 +10,9 @@ import { Menu } from './ui';
 
 const getInitials = (name?: string | null, email?: string): string => {
   if (name) {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
-    return name[0]!.toUpperCase();
+    const [first = '', second = ''] = name.trim().split(/\s+/);
+    const initials = second ? first.charAt(0) + second.charAt(0) : name.charAt(0);
+    return initials.toUpperCase();
   }
   return email?.[0]?.toUpperCase() ?? '?';
 };

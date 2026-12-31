@@ -1,6 +1,7 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react';
-import { FormSection, Slider } from '@renderer/components/ui';
+import { FormSection } from '@renderer/components/ui';
 import { useTranslation } from 'react-i18next';
+import { SliderWithValue } from './SliderWithValue';
 
 export interface PositionSizeSectionProps {
   positionSizePercent: number;
@@ -10,7 +11,6 @@ export interface PositionSizeSectionProps {
   onManualPositionSizeChange: (value: number) => void;
   maxGlobalExposurePercent: number;
   onMaxGlobalExposureChange: (value: number) => void;
-  isPending: boolean;
 }
 
 export const PositionSizeSection = ({
@@ -21,7 +21,6 @@ export const PositionSizeSection = ({
   onManualPositionSizeChange,
   maxGlobalExposurePercent,
   onMaxGlobalExposureChange,
-  isPending: _isPending,
 }: PositionSizeSectionProps) => {
   const { t } = useTranslation();
   const autoTradeSizePercent = Math.min(positionSizePercent, maxPositionSizePercent);
@@ -39,19 +38,13 @@ export const PositionSizeSection = ({
           <Text fontSize="xs" color="fg.muted" mb={4}>
             {t('watcherManager.positionSize.globalExposureDescription')}
           </Text>
-          <HStack gap={4}>
-            <Slider
-              value={[maxGlobalExposurePercent]}
-              onValueChange={(values) => onMaxGlobalExposureChange(values[0] ?? 100)}
-              min={1}
-              max={100}
-              step={0.1}
-              width="full"
-            />
-            <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-              {maxGlobalExposurePercent}%
-            </Text>
-          </HStack>
+          <SliderWithValue
+            value={maxGlobalExposurePercent}
+            onChange={onMaxGlobalExposureChange}
+            min={1}
+            max={100}
+            shownValue={`${maxGlobalExposurePercent}%`}
+          />
           <HStack justify="space-between" mt={2}>
             <Text fontSize="xs" color="fg.muted">1%</Text>
             <Text fontSize="xs" color="fg.muted">100%</Text>
@@ -65,19 +58,13 @@ export const PositionSizeSection = ({
           <Text fontSize="xs" color="fg.muted" mb={4}>
             {t('watcherManager.positionSize.sizePercentDescription', { max: maxPositionSizePercent })}
           </Text>
-          <HStack gap={4}>
-            <Slider
-              value={[autoTradeSizePercent]}
-              onValueChange={(values) => onPositionSizeChange(values[0] ?? autoTradeSizePercent)}
-              min={0.3}
-              max={maxPositionSizePercent}
-              step={0.1}
-              width="full"
-            />
-            <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-              {autoTradeSizePercent}%
-            </Text>
-          </HStack>
+          <SliderWithValue
+            value={autoTradeSizePercent}
+            onChange={onPositionSizeChange}
+            min={0.3}
+            max={maxPositionSizePercent}
+            shownValue={`${autoTradeSizePercent}%`}
+          />
           <HStack justify="space-between" mt={2}>
             <Text fontSize="xs" color="fg.muted">0.3%</Text>
             <Text fontSize="xs" color="fg.muted">{maxPositionSizePercent}%</Text>
@@ -91,19 +78,13 @@ export const PositionSizeSection = ({
           <Text fontSize="xs" color="fg.muted" mb={4}>
             {t('watcherManager.positionSize.manualSizePercentDescription')}
           </Text>
-          <HStack gap={4}>
-            <Slider
-              value={[manualPositionSizePercent]}
-              onValueChange={(values) => onManualPositionSizeChange(values[0] ?? 2.5)}
-              min={0.3}
-              max={100}
-              step={0.1}
-              width="full"
-            />
-            <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-              {manualPositionSizePercent}%
-            </Text>
-          </HStack>
+          <SliderWithValue
+            value={manualPositionSizePercent}
+            onChange={onManualPositionSizeChange}
+            min={0.3}
+            max={100}
+            shownValue={`${manualPositionSizePercent}%`}
+          />
           <HStack justify="space-between" mt={2}>
             <Text fontSize="xs" color="fg.muted">0.3%</Text>
             <Text fontSize="xs" color="fg.muted">100%</Text>

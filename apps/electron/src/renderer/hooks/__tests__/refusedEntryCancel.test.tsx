@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
 
-import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { trpc } from '@renderer/utils/trpc';
 import { useBackendFuturesTrading } from '../useBackendFuturesTrading';

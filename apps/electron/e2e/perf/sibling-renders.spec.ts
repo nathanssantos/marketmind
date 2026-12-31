@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { generateKlines } from '../helpers/klineFixtures';
 import { installTrpcMock } from '../helpers/trpcMock';
 import { installConsoleCapture } from '../helpers/consoleCapture';
@@ -20,22 +20,25 @@ const MAX_PORTFOLIO_RENDERS_PER_SEC = 10;
 const MAX_ORDERS_LIST_RENDERS_PER_SEC = 10;
 const MAX_QUICK_TRADE_RENDERS_PER_SEC = 10;
 
-interface SiblingResult {
-  portfolioRate: number;
-  ordersListRate: number;
-  chartCanvasRate: number;
-  fps: number;
-  generatedAt: string;
-  [key: string]: unknown;
-}
-
-interface QuickTradeResult {
-  quickTradeRate: number;
-  chartCanvasRate: number;
-  fps: number;
-  generatedAt: string;
-  [key: string]: unknown;
-}
+const startTickStorm = (page: Page): (() => Promise<void>) => {
+  let isRunning = true;
+  const storm = (async (): Promise<void> => {
+    let seed = 0;
+    while (isRunning) {
+      const ticks: Record<string, number> = {};
+      for (const symbol of TICK_STORM_SYMBOLS) {
+        seed += 1;
+        ticks[symbol] = 50_000 + ((seed % 1000) * 0.1);
+      }
+      await pushPriceTicks(page, ticks);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  })();
+  return () => {
+    isRunning = false;
+    return storm;
+  };
+};
 
 test.describe('Sibling renderer hot-path', () => {
   test.beforeEach(async ({ page }) => {
@@ -54,23 +57,10 @@ test.describe('Sibling renderer hot-path', () => {
     await driveFrames(page, WARMUP_FRAMES);
     await resetPerfMonitor(page);
 
-    let stop = false;
-    const tickLoop = (async () => {
-      let seed = 0;
-      while (!stop) {
-        const ticks: Record<string, number> = {};
-        for (const sym of TICK_STORM_SYMBOLS) {
-          seed += 1;
-          ticks[sym] = 50_000 + ((seed % 1000) * 0.1);
-        }
-        await pushPriceTicks(page, ticks);
-        await new Promise((r) => setTimeout(r, 10));
-      }
-    })();
+    const stopTickStorm = startTickStorm(page);
 
     await driveFrames(page, MEASURE_FRAMES);
-    stop = true;
-    await tickLoop;
+    await stopTickStorm();
 
     const snap = await readPerfSnapshot(page);
     const portfolioRate = componentRenderRate(snap, 'Portfolio');
@@ -109,23 +99,10 @@ test.describe('Sibling renderer hot-path', () => {
     await driveFrames(page, WARMUP_FRAMES);
     await resetPerfMonitor(page);
 
-    let stop = false;
-    const tickLoop = (async () => {
-      let seed = 0;
-      while (!stop) {
-        const ticks: Record<string, number> = {};
-        for (const sym of TICK_STORM_SYMBOLS) {
-          seed += 1;
-          ticks[sym] = 50_000 + ((seed % 1000) * 0.1);
-        }
-        await pushPriceTicks(page, ticks);
-        await new Promise((r) => setTimeout(r, 10));
-      }
-    })();
+    const stopTickStorm = startTickStorm(page);
 
     await driveFrames(page, MEASURE_FRAMES);
-    stop = true;
-    await tickLoop;
+    await stopTickStorm();
 
     const snap = await readPerfSnapshot(page);
     const quickTradeRate = componentRenderRate(snap, 'TradeTicket');

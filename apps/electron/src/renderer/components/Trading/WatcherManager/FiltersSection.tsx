@@ -1,7 +1,8 @@
-import { Box, Grid, HStack, Stack, Text } from '@chakra-ui/react';
-import { FormSection, Separator, Slider } from '@renderer/components/ui';
+import { Box, Grid, Stack, Text } from '@chakra-ui/react';
+import { FormSection, Separator } from '@renderer/components/ui';
 import { useTranslation } from 'react-i18next';
 import { FilterToggle } from './FilterToggle';
+import { SliderWithValue } from './SliderWithValue';
 import type { WatcherConfig } from './types';
 
 export interface FiltersSectionProps {
@@ -74,14 +75,14 @@ export const FiltersSection = ({
                     <FilterToggle
                       label={t('settings.algorithmicAutoTrading.filters.direction.enableLongInBear')}
                       description={t('settings.algorithmicAutoTrading.filters.direction.enableLongInBearDescription')}
-                      checked={config?.enableLongInBearMarket ?? false}
+                      checked={config.enableLongInBearMarket ?? false}
                       onChange={(v) => onFilterToggle('enableLongInBearMarket', v)}
                       disabled={isPending}
                     />
                     <FilterToggle
                       label={t('settings.algorithmicAutoTrading.filters.direction.enableShortInBull')}
                       description={t('settings.algorithmicAutoTrading.filters.direction.enableShortInBullDescription')}
-                      checked={config?.enableShortInBullMarket ?? false}
+                      checked={config.enableShortInBullMarket ?? false}
                       onChange={(v) => onFilterToggle('enableShortInBullMarket', v)}
                       disabled={isPending}
                     />
@@ -178,19 +179,15 @@ export const FiltersSection = ({
                   <Text fontSize="xs" color="fg.muted" mb={2}>
                     {t('settings.algorithmicAutoTrading.filters.confluence.minScoreDescription')}
                   </Text>
-                  <HStack gap={4}>
-                    <Slider
-                      value={[confluenceMinScore]}
-                      onValueChange={(values) => onConfluenceMinScoreChange(values[0] ?? 60)}
-                      min={0}
-                      max={100}
-                      step={1}
-                      width="full"
-                    />
-                    <Text fontSize="sm" fontWeight="medium" minW="40px" textAlign="right">
-                      {confluenceMinScore}
-                    </Text>
-                  </HStack>
+                  <SliderWithValue
+                    value={confluenceMinScore}
+                    onChange={onConfluenceMinScoreChange}
+                    min={0}
+                    max={100}
+                    step={1}
+                    shownValue={`${confluenceMinScore}`}
+                    valueWidth="40px"
+                  />
                 </Box>
               )}
             </Grid>

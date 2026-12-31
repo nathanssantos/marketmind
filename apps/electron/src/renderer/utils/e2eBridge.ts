@@ -17,12 +17,7 @@ import type { CanvasManager } from './canvas/CanvasManager';
 interface SocketTestBridge {
   emit: (event: string, payload: unknown) => void;
   getListenerCount: (event: string) => number;
-  /** Hook-level subscriber count from the bus (not the underlying
-   *  socket.io listener, which is always at most 1). Use to validate
-   *  that pauseWhenIdle actually releases when panels unmount. */
   getBusListenerCount: (event: string) => number;
-  /** Number of distinct subscribed rooms (per (kind, symbol) pair).
-   *  0 = nobody is subscribed → server gets no traffic. */
   getActiveRoomCount: () => number;
   listEvents: () => string[];
 }
@@ -115,8 +110,8 @@ export const exposeSocketForE2E = (socket: Socket | null, subscriptions: SocketS
         for (const listener of listeners) {
           try {
             listener(payload);
-          } catch {
-            /* swallow errors in test bridge — same as socket.io would */
+          } catch (error) {
+            console.warn(`[e2e] listener of ${event} threw`, error);
           }
         }
       },

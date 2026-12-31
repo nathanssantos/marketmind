@@ -1,30 +1,11 @@
 import { Box, chakra, Grid, HStack, Input as ChakraInput, VStack } from '@chakra-ui/react';
 import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { DEFAULT_COLOR_PRESETS } from './color-presets';
 import { Popover } from './popover';
 
 const ChakraButton = chakra('button');
 
-export const DEFAULT_COLOR_PRESETS = [
-  '#ffffff',
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#14b8a6',
-  '#06b6d4',
-  '#3b82f6',
-  '#6366f1',
-  '#8b5cf6',
-  '#a855f7',
-  '#ec4899',
-  '#607d8b',
-  '#00e676',
-  '#ffc107',
-  '#ff00ff',
-  '#ff5722',
-  '#2196f3',
-] as const;
-
+const DISABLED_OPACITY = 0.4;
 const HEX_RE = /^#?[0-9a-fA-F]{6}$/;
 
 const normalizeHex = (raw: string): string | null => {
@@ -81,7 +62,7 @@ export const ColorPicker = forwardRef<HTMLButtonElement, ColorPickerProps>(
           border="1px solid"
           borderColor="border"
           cursor={disabled ? 'not-allowed' : 'pointer'}
-          opacity={disabled ? 0.4 : 1}
+          opacity={disabled ? DISABLED_OPACITY : 1}
           flexShrink={0}
           onClick={() => !disabled && setOpen((o) => !o)}
           _hover={disabled ? undefined : { borderColor: 'accent.solid' }}

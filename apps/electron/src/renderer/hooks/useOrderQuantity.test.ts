@@ -63,7 +63,6 @@ describe('useOrderQuantity', () => {
 
   it('computes FUTURES quantity from the fee-reserved max notional', () => {
     const { result } = renderHook(() => useOrderQuantity('BTCUSDT', 'FUTURES'));
-    // notionalMax = 10000 / (1/5 + 0.0005) = 49875.31; × 0.10 / 50000 ≈ 0.09975.
     expect(result.current.getQuantity(50_000)).toBe('0.0998');
     expect(result.current.leverage).toBe(5);
     expect(result.current.balance).toBe(10_000);
@@ -72,7 +71,6 @@ describe('useOrderQuantity', () => {
 
   it('SPOT quantity ignores leverage (always 1×) and reserves the fee', () => {
     const { result } = renderHook(() => useOrderQuantity('BTCUSDT', 'SPOT'));
-    // notionalMax = 10000 / (1 + 0.0005) = 9995.00; × 0.10 / 50000 ≈ 0.019990.
     expect(result.current.getQuantity(50_000)).toBe('0.0200');
     expect(result.current.leverage).toBe(1);
   });
@@ -94,10 +92,6 @@ describe('useOrderQuantity', () => {
   });
 
   it('refuses to compute qty when leverage query is loading (returns 0, isReady=false)', () => {
-    // Regression: previously fell back to leverage=1 on undefined data,
-    // producing 0.006 BTC entries when the user intended
-    // ~1 BTC at 15× because the leverage query hadn't resolved yet.
-    // Now we fail closed and the renderer disables the buy button.
     getSymbolLeverageQueryMock.mockReturnValue({ data: undefined, isLoading: true, error: null });
     const { result } = renderHook(() => useOrderQuantity('BTCUSDT', 'FUTURES'));
     expect(result.current.getQuantity(50_000)).toBe('0');
@@ -123,7 +117,6 @@ describe('useOrderQuantity', () => {
   it('reflects sizePercent changes from the store', () => {
     useQuickTradeStoreMock.mockReturnValue(50);
     const { result } = renderHook(() => useOrderQuantity('BTCUSDT', 'FUTURES'));
-    // notionalMax = 10000 / (1/5 + 0.0005) = 49875.31; × 0.50 / 50000 ≈ 0.49875.
     expect(result.current.getQuantity(50_000)).toBe('0.4988');
     expect(result.current.sizePercent).toBe(50);
   });

@@ -3,7 +3,6 @@ import { useOrderFlashStore } from './orderFlashStore';
 
 describe('orderFlashStore', () => {
   afterEach(() => {
-    // Reset state between tests since the store is module-singleton.
     const { flashes } = useOrderFlashStore.getState();
     flashes.clear();
   });

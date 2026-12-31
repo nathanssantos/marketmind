@@ -9,17 +9,6 @@ import { useMemo, useRef } from 'react';
 import { useUserPatterns } from './useUserPatterns';
 import { usePatternStore } from '../store/patternStore';
 
-/**
- * Computes pattern hits for a chart panel. Detection only runs on closed
- * bars (the in-flight last candle is skipped — see decision 1 in
- * `docs/archive/CANDLE_PATTERNS_PLAN.md`).
- *
- * Memo signature is `(closedKlinesLength, lastClosedClose, enabledKey,
- * definitionsKey)` — a live tick only mutates the in-flight bar (last
- * index) which is excluded from the signature, so the memo holds tick-to-
- * tick. Re-eval fires on candle rotation, on enabled-set change, and on
- * pattern-definition update.
- */
 export const usePatternMarkers = (panelId: string | undefined, klines: Kline[]): PatternHit[] => {
   const { patterns } = useUserPatterns();
   const enabledIds = usePatternStore((s) => (panelId ? s.enabledIdsByPanelId[panelId] : undefined));
@@ -45,8 +34,5 @@ export const usePatternMarkers = (panelId: string | undefined, klines: Kline[]):
   return useMemo<PatternHit[]>(() => {
     if (compiled.length === 0 || klines.length < 2) return [];
     return detectPatterns(klines, compiled);
-    // The dep on `klines` is intentional: the array reference changes on
-    // candle rotation (rare) but stays stable across live ticks because the
-    // tick path mutates the in-flight bar in place via `klineSource`.
   }, [compiled, klines]);
 };

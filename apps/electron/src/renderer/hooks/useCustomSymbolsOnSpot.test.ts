@@ -50,7 +50,7 @@ vi.mock('../services/socketBus', () => ({
 
 import { useLayoutStore } from '../store/layoutStore';
 import { usePreferencesStore } from '../store/preferencesStore';
-import { useKlineStream } from './useBackendKlines';
+import { useKlineStream } from './useKlineStream';
 import { useCustomSymbolsOnSpot } from './useCustomSymbolsOnSpot';
 
 const INDEX = 'POLITIFI';

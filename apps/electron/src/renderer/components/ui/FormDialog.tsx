@@ -20,11 +20,4 @@ interface FormDialogProps {
   contentMaxH?: string;
 }
 
-/**
- * Alias of <DialogShell> kept for the migration window so the 7 existing
- * callsites don't need to change in the same PR as the v1.6 primitive
- * landing. New code should prefer <DialogShell> directly.
- *
- * v1.6 Track A.1 — alias.
- */
 export const FormDialog = (props: FormDialogProps) => <DialogShell {...props} />;

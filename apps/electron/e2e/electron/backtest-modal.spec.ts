@@ -52,8 +52,6 @@ test.describe('Backtest modal — inside packaged Electron app', () => {
     await expect(dialog.getByRole('tab', { name: 'Risk' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeEnabled();
 
-    // Strategies tab is wired via the same listStrategies query — confirm
-    // the fixture renders.
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
     await expect(dialog.getByText('Breakout Retest', { exact: true })).toBeVisible();
 

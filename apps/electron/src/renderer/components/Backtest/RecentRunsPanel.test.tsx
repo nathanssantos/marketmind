@@ -30,16 +30,12 @@ describe('RecentRunsPanel', () => {
   it('renders nothing when the list is empty (no recent runs)', () => {
     listMock.mockReturnValue({ data: [], isLoading: false });
     const { container } = render(<Wrapper><RecentRunsPanel onSelect={vi.fn()} /></Wrapper>);
-    // null return → empty container
     expect(container.firstChild).toBeNull();
   });
 
   it('renders a loading spinner while the query is in flight', () => {
     listMock.mockReturnValue({ data: undefined, isLoading: true });
     render(<Wrapper><RecentRunsPanel onSelect={vi.fn()} /></Wrapper>);
-    // LoadingSpinner is the only renderable when loading; presence is
-    // enough — we don't pin to specific copy because that depends on
-    // i18n state in the test env.
     expect(document.querySelector('[role="status"], [class*="spinner" i]')).toBeTruthy();
   });
 
@@ -60,7 +56,6 @@ describe('RecentRunsPanel', () => {
     const onSelect = vi.fn();
     render(<Wrapper><RecentRunsPanel onSelect={onSelect} /></Wrapper>);
 
-    // Slice to 5 — the panel caps the list. 5 expected, not 7.
     const items = screen.getAllByTestId('recent-run-item');
     expect(items).toHaveLength(5);
 

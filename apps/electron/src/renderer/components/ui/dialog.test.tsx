@@ -94,8 +94,6 @@ describe('Dialog', () => {
             </Dialog.Root>
         );
 
-        // Positioner now wraps itself in <Portal>, so it lands at the
-        // document body — query via screen rather than the local container.
         expect(screen.getByText('Positioner Content')).toBeInTheDocument();
     });
 

@@ -9,7 +9,6 @@ import type {
   UserIndicator,
 } from '@marketmind/trading-core';
 import {
-  INDICATORS_BY_CATEGORY,
   INDICATOR_CATALOG,
   getDefaultParamsForType,
 } from '@marketmind/trading-core';
@@ -93,9 +92,7 @@ export const IndicatorConfigDialog = ({
 
   const catalogEntries = useMemo(
     () =>
-      categoryFilter
-        ? INDICATORS_BY_CATEGORY[categoryFilter] ?? []
-        : Object.values(INDICATOR_CATALOG),
+      Object.values(INDICATOR_CATALOG).filter(({ category }) => !categoryFilter || category === categoryFilter),
     [categoryFilter],
   );
 
@@ -208,11 +205,7 @@ export const IndicatorConfigDialog = ({
     return t('indicators.dialog.conditionTitle');
   }, [mode, t]);
 
-  const submitDisabled = useMemo(() => {
-    if (mode === 'create' || mode === 'edit') return label.trim().length === 0;
-    if (mode === 'confluence-condition') return !userIndicatorId;
-    return false;
-  }, [mode, label, userIndicatorId]);
+  const submitDisabled = mode === 'confluence-condition' ? !userIndicatorId : label.trim().length === 0;
 
   const handleSubmit = () => {
     if (mode === 'create') {

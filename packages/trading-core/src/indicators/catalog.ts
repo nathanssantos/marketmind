@@ -1,6 +1,5 @@
 import type {
   ConditionOp,
-  IndicatorCategory,
   IndicatorDefinition,
   IndicatorParamValue,
   ParamSchema,
@@ -903,9 +902,6 @@ const entries: IndicatorDefinition[] = [
 export const INDICATOR_CATALOG: Record<string, IndicatorDefinition> = Object.fromEntries(
   entries.map((e) => [e.type, e]),
 );
-
-export const INDICATORS_BY_CATEGORY: Partial<Record<IndicatorCategory, IndicatorDefinition[]>> =
-  Object.groupBy(entries, ({ category }) => category);
 
 export const getDefaultParamsForType = (type: string): Record<string, IndicatorParamValue> =>
   Object.fromEntries((INDICATOR_CATALOG[type]?.params ?? []).map((param) => [param.key, param.default]));

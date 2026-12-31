@@ -48,7 +48,6 @@ describe('ImportProfileDialog', () => {
   it('renders name input + JSON textarea', () => {
     renderDialog();
     expect(screen.getByPlaceholderText('tradingProfiles.import.namePlaceholder')).toBeDefined();
-    // Textarea — find by its label key
     expect(screen.getByText('tradingProfiles.import.pasteJson')).toBeDefined();
   });
 

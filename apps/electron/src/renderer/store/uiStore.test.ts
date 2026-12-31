@@ -37,40 +37,9 @@ describe('uiStore', () => {
       expect(state.ordersFilterStatus).toBe('pending');
     });
 
-    it('should update to all filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('all');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('all');
-    });
-
-    it('should update to active filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('active');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('active');
-    });
-
-    it('should update to filled filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('filled');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('filled');
-    });
-
-    it('should update to closed filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('closed');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('closed');
-    });
-
-    it('should update to cancelled filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('cancelled');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('cancelled');
-    });
-
-    it('should update to expired filter', () => {
-      const { setOrdersFilterStatus } = useUIStore.getState();
-      setOrdersFilterStatus('expired');
-      expect(useUIStore.getState().ordersFilterStatus).toBe('expired');
+    it.each(['all', 'active', 'filled', 'closed', 'cancelled', 'expired'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setOrdersFilterStatus(value);
+      expect(useUIStore.getState().ordersFilterStatus).toBe(value);
     });
   });
 
@@ -80,22 +49,9 @@ describe('uiStore', () => {
       expect(state.performancePeriod).toBe('all');
     });
 
-    it('should update to day period', () => {
-      const { setPerformancePeriod } = useUIStore.getState();
-      setPerformancePeriod('day');
-      expect(useUIStore.getState().performancePeriod).toBe('day');
-    });
-
-    it('should update to week period', () => {
-      const { setPerformancePeriod } = useUIStore.getState();
-      setPerformancePeriod('week');
-      expect(useUIStore.getState().performancePeriod).toBe('week');
-    });
-
-    it('should update to month period', () => {
-      const { setPerformancePeriod } = useUIStore.getState();
-      setPerformancePeriod('month');
-      expect(useUIStore.getState().performancePeriod).toBe('month');
+    it.each(['day', 'week', 'month'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setPerformancePeriod(value);
+      expect(useUIStore.getState().performancePeriod).toBe(value);
     });
   });
 
@@ -105,22 +61,9 @@ describe('uiStore', () => {
       expect(state.setupStatsPeriod).toBe('all');
     });
 
-    it('should update to day period', () => {
-      const { setSetupStatsPeriod } = useUIStore.getState();
-      setSetupStatsPeriod('day');
-      expect(useUIStore.getState().setupStatsPeriod).toBe('day');
-    });
-
-    it('should update to week period', () => {
-      const { setSetupStatsPeriod } = useUIStore.getState();
-      setSetupStatsPeriod('week');
-      expect(useUIStore.getState().setupStatsPeriod).toBe('week');
-    });
-
-    it('should update to month period', () => {
-      const { setSetupStatsPeriod } = useUIStore.getState();
-      setSetupStatsPeriod('month');
-      expect(useUIStore.getState().setupStatsPeriod).toBe('month');
+    it.each(['day', 'week', 'month'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setSetupStatsPeriod(value);
+      expect(useUIStore.getState().setupStatsPeriod).toBe(value);
     });
   });
 
@@ -166,28 +109,9 @@ describe('uiStore', () => {
       expect(state.portfolioFilterOption).toBe('all');
     });
 
-    it('should update to long filter', () => {
-      const { setPortfolioFilterOption } = useUIStore.getState();
-      setPortfolioFilterOption('long');
-      expect(useUIStore.getState().portfolioFilterOption).toBe('long');
-    });
-
-    it('should update to short filter', () => {
-      const { setPortfolioFilterOption } = useUIStore.getState();
-      setPortfolioFilterOption('short');
-      expect(useUIStore.getState().portfolioFilterOption).toBe('short');
-    });
-
-    it('should update to profitable filter', () => {
-      const { setPortfolioFilterOption } = useUIStore.getState();
-      setPortfolioFilterOption('profitable');
-      expect(useUIStore.getState().portfolioFilterOption).toBe('profitable');
-    });
-
-    it('should update to losing filter', () => {
-      const { setPortfolioFilterOption } = useUIStore.getState();
-      setPortfolioFilterOption('losing');
-      expect(useUIStore.getState().portfolioFilterOption).toBe('losing');
+    it.each(['long', 'short', 'profitable', 'losing'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setPortfolioFilterOption(value);
+      expect(useUIStore.getState().portfolioFilterOption).toBe(value);
     });
   });
 
@@ -197,22 +121,9 @@ describe('uiStore', () => {
       expect(state.portfolioSortBy).toBe('newest');
     });
 
-    it('should update to pnl-desc', () => {
-      const { setPortfolioSortBy } = useUIStore.getState();
-      setPortfolioSortBy('pnl-desc');
-      expect(useUIStore.getState().portfolioSortBy).toBe('pnl-desc');
-    });
-
-    it('should update to size-desc', () => {
-      const { setPortfolioSortBy } = useUIStore.getState();
-      setPortfolioSortBy('size-desc');
-      expect(useUIStore.getState().portfolioSortBy).toBe('size-desc');
-    });
-
-    it('should update to symbol-asc', () => {
-      const { setPortfolioSortBy } = useUIStore.getState();
-      setPortfolioSortBy('symbol-asc');
-      expect(useUIStore.getState().portfolioSortBy).toBe('symbol-asc');
+    it.each(['pnl-desc', 'size-desc', 'symbol-asc'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setPortfolioSortBy(value);
+      expect(useUIStore.getState().portfolioSortBy).toBe(value);
     });
   });
 
@@ -303,34 +214,9 @@ describe('uiStore', () => {
       expect(state.ordersSortBy).toBe('newest');
     });
 
-    it('should update to oldest', () => {
-      const { setOrdersSortBy } = useUIStore.getState();
-      setOrdersSortBy('oldest');
-      expect(useUIStore.getState().ordersSortBy).toBe('oldest');
-    });
-
-    it('should update to symbol-asc', () => {
-      const { setOrdersSortBy } = useUIStore.getState();
-      setOrdersSortBy('symbol-asc');
-      expect(useUIStore.getState().ordersSortBy).toBe('symbol-asc');
-    });
-
-    it('should update to quantity-desc', () => {
-      const { setOrdersSortBy } = useUIStore.getState();
-      setOrdersSortBy('quantity-desc');
-      expect(useUIStore.getState().ordersSortBy).toBe('quantity-desc');
-    });
-
-    it('should update to pnl-desc', () => {
-      const { setOrdersSortBy } = useUIStore.getState();
-      setOrdersSortBy('pnl-desc');
-      expect(useUIStore.getState().ordersSortBy).toBe('pnl-desc');
-    });
-
-    it('should update to price-desc', () => {
-      const { setOrdersSortBy } = useUIStore.getState();
-      setOrdersSortBy('price-desc');
-      expect(useUIStore.getState().ordersSortBy).toBe('price-desc');
+    it.each(['oldest', 'symbol-asc', 'quantity-desc', 'pnl-desc', 'price-desc'] as const)('should update to %s', (value) => {
+      useUIStore.getState().setOrdersSortBy(value);
+      expect(useUIStore.getState().ordersSortBy).toBe(value);
     });
   });
 

@@ -4,11 +4,17 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import {
   setupAppHandlers,
-  setupHttpHandlers,
   setupNotificationHandlers,
   setupUpdateIpcHandlers,
   setupWindowHandlers,
 } from './ipcHandlers';
+import { createChartWindow, getChartWindowIds } from './chartWindows';
+import { debugLog } from './debugLog';
+import { startDisplaySleepBlocker, stopDisplaySleepBlocker } from './displaySleepBlocker';
+import { startMemoryMonitor, stopMemoryMonitor } from './memoryMonitor';
+import { logChildProcessGone, logGpuInfo, logRendererCrash } from './processDiagnostics';
+import { rendererUrl, rendererWebPreferences, setRendererTarget, toggleDevToolsOnShortcut } from './rendererTarget';
+import { withoutTrailingSlashes } from './urls';
 import { UpdateManager } from './services/UpdateManager';
 import { windowStateManager } from './services/WindowStateManager';
 import { resolveBootMode } from './embedded/bootMode';
@@ -18,16 +24,15 @@ import { startEmbeddedStack, type EmbeddedStack } from './embedded/bootstrap';
 import { resolveEmbeddedResources } from './embedded/resources';
 import type { SecretCipher } from './embedded/secrets';
 
-const { app, BrowserWindow, crashReporter, dialog, powerSaveBlocker, safeStorage, shell } = electron;
+const { app, BrowserWindow, crashReporter, dialog, safeStorage, shell } = electron;
 
 const userDataDirOverride = process.env['MM_USER_DATA_DIR'];
 if (userDataDirOverride) app.setPath('userData', userDataDirOverride);
 
-const BACKEND_URL_ARGUMENT = '--mm-backend-url=';
 const DEV_BACKEND_WAIT_MS = 30_000;
+const RELOAD_AFTER_CRASH_DELAY_MS = 1000;
+const RELOADABLE_CRASH_REASONS: ReadonlySet<string> = new Set(['crashed', 'oom', 'killed']);
 const BOOT_FAILURE_BUTTONS = { openLogs: 0, retry: 1, quit: 2 } as const;
-
-let powerSaveBlockerId: number | null = null;
 
 app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
 app.commandLine.appendSwitch('disable-gpu-driver-bug-workarounds');
@@ -51,47 +56,6 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-const DEBUG_STARTUP = process.env['DEBUG_STARTUP'] === 'true';
-
-const debugLog = (...args: unknown[]): void => {
-  if (DEBUG_STARTUP) console.log(...args);
-};
-
-const MEMORY_MONITOR = {
-  BYTES_PER_KB: 1024,
-  HIGH_MEMORY_THRESHOLD_MB: 500,
-  CHECK_INTERVAL_MS: 60_000,
-  DECIMAL_PLACES: 2,
-} as const;
-
-let memoryMonitorInterval: ReturnType<typeof setInterval> | null = null;
-
-const bytesToMB = (bytes: number): string =>
-  (bytes / MEMORY_MONITOR.BYTES_PER_KB / MEMORY_MONITOR.BYTES_PER_KB).toFixed(MEMORY_MONITOR.DECIMAL_PLACES);
-
-const startMemoryMonitor = (): void => {
-  if (memoryMonitorInterval) return;
-
-  memoryMonitorInterval = setInterval(() => {
-    const memUsage = process.memoryUsage();
-    const heapUsedMB = bytesToMB(memUsage.heapUsed);
-    const heapTotalMB = bytesToMB(memUsage.heapTotal);
-    const rssMB = bytesToMB(memUsage.rss);
-    const highThresholdBytes = MEMORY_MONITOR.HIGH_MEMORY_THRESHOLD_MB * MEMORY_MONITOR.BYTES_PER_KB * MEMORY_MONITOR.BYTES_PER_KB;
-
-    if (memUsage.heapUsed > highThresholdBytes) {
-      console.warn(`[Main] High memory usage detected: Heap ${heapUsedMB}MB / ${heapTotalMB}MB, RSS ${rssMB}MB`);
-    }
-  }, MEMORY_MONITOR.CHECK_INTERVAL_MS);
-};
-
-const stopMemoryMonitor = (): void => {
-  if (memoryMonitorInterval) {
-    clearInterval(memoryMonitorInterval);
-    memoryMonitorInterval = null;
-  }
-};
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -102,84 +66,12 @@ const getIconPath = (): string => {
   return join(__dirname, '../../build/icon.png');
 };
 
-const WINDOW_CONFIG = {
-  WIDTH: 1280,
-  HEIGHT: 800,
-  MIN_WIDTH: 320,
-  MIN_HEIGHT: 600,
-} as const;
+const MIN_WINDOW_SIZE = { width: 320, height: 600 } as const;
 
 let mainWindow: BrowserWindowType | null = null;
 let updateManager: UpdateManager | null = null;
-const chartWindows = new Map<number, BrowserWindowType>();
-let chartWindowCounter = 0;
-let rendererBaseUrl: string | null = null;
-let backendUrl: string | null = null;
 let embeddedStack: EmbeddedStack | null = null;
 let embeddedStackStopped = false;
-
-const rendererArguments = (): string[] => (backendUrl ? [`${BACKEND_URL_ARGUMENT}${backendUrl}`] : []);
-
-const rendererUrl = (hash: string): string => {
-  if (!rendererBaseUrl) throw new Error('No renderer URL: the app started without a dev server, an external backend or the embedded stack');
-  return `${rendererBaseUrl}/${hash}`;
-};
-
-const createChartWindow = (symbol?: string, timeframe?: string): number => {
-  debugLog('Creating chart window for symbol:', symbol ?? 'default', 'timeframe:', timeframe ?? 'default');
-
-  const windowId = ++chartWindowCounter;
-  const windowOptions: electron.BrowserWindowConstructorOptions = {
-    width: 1000,
-    height: 700,
-    minWidth: 320,
-    minHeight: 400,
-    show: false,
-    title: `MarketMind - ${symbol ?? 'Chart'}`,
-    webPreferences: {
-      preload: join(__dirname, '../preload/preload.mjs'),
-      nodeIntegration: false,
-      contextIsolation: true,
-      backgroundThrottling: false,
-      enableWebSQL: false,
-      webgl: true,
-      spellcheck: false,
-      autoplayPolicy: 'user-gesture-required',
-      sandbox: true,
-      v8CacheOptions: 'code',
-      additionalArguments: rendererArguments(),
-    },
-  };
-
-  const chartWindow = new BrowserWindow(windowOptions);
-  chartWindows.set(windowId, chartWindow);
-
-  chartWindow.once('ready-to-show', () => {
-    debugLog('Chart window ready to show');
-    chartWindow?.show();
-  });
-
-  const urlPath = symbol && timeframe
-    ? `#/chart/${encodeURIComponent(symbol)}/${encodeURIComponent(timeframe)}`
-    : symbol
-      ? `#/chart/${encodeURIComponent(symbol)}`
-      : '#/chart';
-
-  void chartWindow.loadURL(rendererUrl(urlPath));
-
-  chartWindow.webContents.on('before-input-event', (_event, input) => {
-    if (input.key === 'F12' || (input.key === 'I' && (input.meta || input.control) && input.shift)) {
-      chartWindow?.webContents.toggleDevTools();
-    }
-  });
-
-  chartWindow.on('closed', () => {
-    chartWindows.delete(windowId);
-    debugLog(`Chart window ${windowId} closed`);
-  });
-
-  return windowId;
-};
 
 const createWindow = (): void => {
   debugLog('Creating main window...');
@@ -189,23 +81,11 @@ const createWindow = (): void => {
   const windowOptions: electron.BrowserWindowConstructorOptions = {
     width: windowState.width,
     height: windowState.height,
-    minWidth: WINDOW_CONFIG.MIN_WIDTH,
-    minHeight: WINDOW_CONFIG.MIN_HEIGHT,
+    minWidth: MIN_WINDOW_SIZE.width,
+    minHeight: MIN_WINDOW_SIZE.height,
     show: false,
     icon: getIconPath(),
-    webPreferences: {
-      preload: join(__dirname, '../preload/preload.mjs'),
-      nodeIntegration: false,
-      contextIsolation: true,
-      backgroundThrottling: false,
-      enableWebSQL: false,
-      webgl: true,
-      spellcheck: false,
-      autoplayPolicy: 'user-gesture-required',
-      sandbox: true,
-      v8CacheOptions: 'code',
-      additionalArguments: rendererArguments(),
-    },
+    webPreferences: rendererWebPreferences(),
   };
 
   if (windowState.x !== undefined) windowOptions.x = windowState.x;
@@ -221,64 +101,18 @@ const createWindow = (): void => {
     mainWindow?.show();
   });
 
-  debugLog('Renderer URL:', rendererBaseUrl);
+  debugLog('Renderer URL:', rendererUrl(''));
   void mainWindow.loadURL(rendererUrl(''));
 
-  mainWindow.webContents.on('before-input-event', (_event, input) => {
-    if (input.key === 'F12' || (input.key === 'I' && (input.meta || input.control) && input.shift)) {
-      mainWindow?.webContents.toggleDevTools();
-    }
-  });
+  toggleDevToolsOnShortcut(mainWindow.webContents);
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
-    const crashInfo = {
-      reason: details.reason,
-      exitCode: details.exitCode,
-      timestamp: new Date().toISOString(),
-      platform: process.platform,
-      electronVersion: process.versions.electron,
-      chromeVersion: process.versions.chrome,
-      nodeVersion: process.versions.node,
-      v8Version: process.versions.v8,
-      crashDumpsDir: app.getPath('crashDumps'),
-      memoryUsage: process.memoryUsage(),
-      uptime: process.uptime(),
-    };
-
-    console.error('[Main] ═══════════════════════════════════════════════════════════');
-    console.error('[Main] RENDERER PROCESS CRASH DETECTED');
-    console.error('[Main] ═══════════════════════════════════════════════════════════');
-    console.error('[Main] Reason:', details.reason);
-    console.error('[Main] Exit Code:', details.exitCode);
-    console.error('[Main] Timestamp:', crashInfo.timestamp);
-    console.error('[Main] Platform:', crashInfo.platform);
-    console.error('[Main] Electron:', crashInfo.electronVersion);
-    console.error('[Main] Chrome:', crashInfo.chromeVersion);
-    console.error('[Main] Node:', crashInfo.nodeVersion);
-    console.error('[Main] V8:', crashInfo.v8Version);
-    console.error('[Main] Crash Dumps Dir:', crashInfo.crashDumpsDir);
-    console.error('[Main] Memory Usage:', JSON.stringify(crashInfo.memoryUsage, null, 2));
-    console.error('[Main] Process Uptime:', crashInfo.uptime.toFixed(2), 'seconds');
-    console.error('[Main] ═══════════════════════════════════════════════════════════');
-
-    if (details.exitCode === 5) {
-      console.error('[Main] Exit code 5 typically indicates:');
-      console.error('[Main]   - SIGTRAP on macOS (debugger/GPU issues)');
-      console.error('[Main]   - Access violation or GPU driver crash');
-      console.error('[Main]   - WebGL context lost or corrupted');
-      console.error('[Main] Check crash dumps at:', crashInfo.crashDumpsDir);
-    }
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (details.reason === 'crashed' || details.reason === 'oom' || details.reason === 'killed') {
-        console.log('[Main] Attempting to reload window after crash...');
-        setTimeout(() => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.reload();
-          }
-        }, 1000);
-      }
-    }
+    logRendererCrash(details);
+    if (!RELOADABLE_CRASH_REASONS.has(details.reason) || !mainWindow || mainWindow.isDestroyed()) return;
+    console.log('[Main] Attempting to reload window after crash...');
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.reload();
+    }, RELOAD_AFTER_CRASH_DELAY_MS);
   });
 
   mainWindow.webContents.on('unresponsive', () => {
@@ -321,31 +155,6 @@ const createWindow = (): void => {
   }
 };
 
-const logGpuInfo = (): void => {
-  if (!DEBUG_STARTUP) return;
-  const gpuInfo = app.getGPUFeatureStatus();
-  console.log('[Main] ═══════════════════════════════════════════════════════════');
-  console.log('[Main] GPU FEATURE STATUS');
-  console.log('[Main] ═══════════════════════════════════════════════════════════');
-  Object.entries(gpuInfo).forEach(([feature, status]) => {
-    console.log(`[Main] ${feature}: ${status}`);
-  });
-  console.log('[Main] ═══════════════════════════════════════════════════════════');
-};
-
-const startPowerSaveBlocker = (): void => {
-  if (powerSaveBlockerId !== null) return;
-  powerSaveBlockerId = powerSaveBlocker.start('prevent-display-sleep');
-  debugLog('[Main] PowerSaveBlocker started with id:', powerSaveBlockerId);
-};
-
-const stopPowerSaveBlocker = (): void => {
-  if (powerSaveBlockerId === null) return;
-  powerSaveBlocker.stop(powerSaveBlockerId);
-  debugLog('[Main] PowerSaveBlocker stopped');
-  powerSaveBlockerId = null;
-};
-
 const safeStorageCipher: SecretCipher = {
   isAvailable: () => safeStorage.isEncryptionAvailable(),
   encrypt: (plain) => safeStorage.encryptString(plain),
@@ -361,7 +170,7 @@ const bootEmbeddedStack = async (): Promise<EmbeddedStack | null> => {
     arch: process.arch,
     override: process.env['MM_RESOURCES_DIR'],
   });
-  const bootWindow = new BootWindow(app.getLocale());
+  const bootWindow = BootWindow.open(app.getLocale());
   const logsDir = join(app.getPath('userData'), 'data', 'logs');
   for (;;) {
     try {
@@ -398,33 +207,37 @@ const bootEmbeddedStack = async (): Promise<EmbeddedStack | null> => {
   }
 };
 
+const connectRenderer = async (): Promise<boolean> => {
+  const mode = resolveBootMode(process.env, process.argv);
+  if (mode.kind === 'dev-server') {
+    const backendUrl = await discoverDevBackendUrl({
+      timeoutMs: process.env['NODE_ENV'] === 'test' ? 0 : DEV_BACKEND_WAIT_MS,
+    });
+    console.log(`[Main] Backend: ${backendUrl}`);
+    setRendererTarget({ baseUrl: withoutTrailingSlashes(mode.rendererUrl), backendUrl });
+    return true;
+  }
+  if (mode.kind === 'external-backend') {
+    setRendererTarget({ baseUrl: mode.backendUrl, backendUrl: mode.backendUrl });
+    return true;
+  }
+  embeddedStack = await bootEmbeddedStack();
+  if (!embeddedStack) return false;
+  setRendererTarget({ baseUrl: embeddedStack.backendUrl, backendUrl: embeddedStack.backendUrl });
+  return true;
+};
+
 const initializeApp = async (): Promise<void> => {
   try {
     await app.whenReady();
     debugLog('App ready, setting up IPC handlers...');
     logGpuInfo();
     startMemoryMonitor();
-    startPowerSaveBlocker();
-    setupHttpHandlers();
-    setupWindowHandlers(createChartWindow, () => Array.from(chartWindows.keys()));
+    startDisplaySleepBlocker();
+    setupWindowHandlers(createChartWindow, getChartWindowIds);
     setupNotificationHandlers();
     setupAppHandlers(() => embeddedStack);
-    const mode = resolveBootMode(process.env, process.argv);
-    if (mode.kind === 'dev-server') {
-      rendererBaseUrl = mode.rendererUrl.replace(/\/+$/, '');
-      backendUrl = await discoverDevBackendUrl({
-        timeoutMs: process.env['NODE_ENV'] === 'test' ? 0 : DEV_BACKEND_WAIT_MS,
-      });
-      console.log(`[Main] Backend: ${backendUrl}`);
-    } else if (mode.kind === 'external-backend') {
-      rendererBaseUrl = mode.backendUrl;
-      backendUrl = mode.backendUrl;
-    } else {
-      embeddedStack = await bootEmbeddedStack();
-      if (!embeddedStack) return;
-      rendererBaseUrl = embeddedStack.backendUrl;
-      backendUrl = embeddedStack.backendUrl;
-    }
+    if (!(await connectRenderer())) return;
     debugLog('IPC handlers set up, creating window...');
     createWindow();
     debugLog('Window created');
@@ -442,15 +255,7 @@ const initializeApp = async (): Promise<void> => {
 void initializeApp();
 
 app.on('child-process-gone', (_event, details) => {
-  console.error('[Main] ═══════════════════════════════════════════════════════════');
-  console.error('[Main] CHILD PROCESS GONE');
-  console.error('[Main] ═══════════════════════════════════════════════════════════');
-  console.error('[Main] Type:', details.type);
-  console.error('[Main] Reason:', details.reason);
-  console.error('[Main] Exit Code:', details.exitCode);
-  if (details.serviceName) console.error('[Main] Service Name:', details.serviceName);
-  if (details.name) console.error('[Main] Name:', details.name);
-  console.error('[Main] ═══════════════════════════════════════════════════════════');
+  logChildProcessGone(details);
 });
 
 app.on('gpu-info-update', () => {
@@ -475,7 +280,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', (event) => {
   stopMemoryMonitor();
-  stopPowerSaveBlocker();
+  stopDisplaySleepBlocker();
   if (!embeddedStack || embeddedStackStopped) return;
   event.preventDefault();
   const stack = embeddedStack;

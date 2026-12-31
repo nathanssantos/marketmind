@@ -53,7 +53,7 @@ interface FormState {
   label: string;
   category: PatternCategory;
   sentiment: PatternSentiment;
-  bars: 1 | 2 | 3 | 4 | 5;
+  bars: PatternDefinition['bars'];
   params: PatternParamDef[];
   constraints: string[];
   description: string;
@@ -97,27 +97,14 @@ const buildDefinition = (form: FormState): PatternDefinition => ({
 
 export interface PatternConfigDialogProps extends DialogControlProps {
   mode: Mode;
-  /** Required in edit mode, ignored otherwise. */
   pattern?: UserPattern;
   isLoading?: boolean;
   onSubmit: (definition: PatternDefinition) => void;
-  /**
-   * When provided, the dialog renders a small preview strip below the form
-   * showing how many bars in this kline window match the current draft
-   * definition. Helps users tune constraints before saving.
-   */
   previewKlines?: readonly Kline[];
 }
 
 const PREVIEW_BAR_COUNT = 200;
 
-/**
- * Create / edit dialog for candle-pattern definitions. Mirrors the indicator
- * config dialog UX but the form is purely DSL-driven — params are pure
- * tunables, constraints are expression strings parsed live by the same
- * `parsePatternExpression` the runtime uses (so what validates here will
- * validate at evaluation time too).
- */
 export const PatternConfigDialog = ({
   isOpen,
   onClose,
@@ -175,11 +162,7 @@ export const PatternConfigDialog = ({
   };
 
   const setParam = (i: number, patch: Partial<PatternParamDef>): void => {
-    setForm((p) => {
-      const params = [...p.params];
-      params[i] = { ...params[i]!, ...patch };
-      return { ...p, params };
-    });
+    setForm((p) => ({ ...p, params: p.params.map((param, index) => (index === i ? { ...param, ...patch } : param)) }));
   };
 
   const addParam = (): void => {
@@ -197,9 +180,6 @@ export const PatternConfigDialog = ({
   const hasLabel = form.label.trim().length > 0;
   const submitDisabled = !hasLabel || hasConstraintErrors || form.constraints.length === 0;
 
-  // Live preview — runs detection against the last ~200 bars of the supplied
-  // klines using the in-flight definition. Skips when the definition has
-  // any constraint parse error.
   const previewMatchCount = useMemo<number | null>(() => {
     if (!previewKlines || previewKlines.length < 2 || hasConstraintErrors) return null;
     if (form.constraints.every((c) => c.trim().length === 0)) return null;
@@ -258,7 +238,7 @@ export const PatternConfigDialog = ({
             <Field label={t('chart.patterns.dialog.bars')}>
               <Select
                 value={String(form.bars)}
-                onChange={(v) => setForm((p) => ({ ...p, bars: (Number(v) as 1 | 2 | 3 | 4 | 5) }))}
+                onChange={(v) => setForm((p) => ({ ...p, bars: Number(v) as PatternDefinition['bars'] }))}
                 options={BARS_OPTIONS}
               />
             </Field>

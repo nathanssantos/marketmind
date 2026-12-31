@@ -1,7 +1,7 @@
 import type { MarketType, SavedScreener, ScreenerFilterCondition, ScreenerSortField } from '@marketmind/types';
 import { Flex, HStack, Stack, Text } from '@chakra-ui/react';
 import { LoadingSpinner } from '@renderer/components/ui';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback } from 'react';
 import { useDisclosure } from '@renderer/hooks';
 import { useTranslation } from 'react-i18next';
 import { LuRefreshCw, LuSave } from 'react-icons/lu';
@@ -122,11 +122,6 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
     if (!e.open) handleClose();
   };
 
-  const typedSavedScreeners = useMemo(
-    () => (savedScreeners as SavedScreener[]) ?? [],
-    [savedScreeners],
-  );
-
   const headerAction = (
     <HStack gap={2}>
       <Select
@@ -230,7 +225,7 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
                 )}
 
                 <SavedScreenersList
-                  savedScreeners={typedSavedScreeners}
+                  savedScreeners={savedScreeners as SavedScreener[]}
                   onLoad={handleLoadSaved}
                   onDelete={(id) => { void deleteScreener(id); }}
                   isDeleting={isDeleting}
@@ -242,9 +237,8 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
                   </Callout>
                 )}
 
-                {isLoading ? (
-                  <LoadingSpinner />
-                ) : results ? (
+                {isLoading && <LoadingSpinner />}
+                {!isLoading && results && (
                   <ScreenerResultsTable
                     results={results.results}
                     sortKey={sortBy}
@@ -252,7 +246,7 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
                     onSort={handleSort}
                     onSymbolClick={onSymbolClick ? (sym) => onSymbolClick(sym) : undefined}
                   />
-                ) : null}
+                )}
         </Stack>
       </DialogShell>
 

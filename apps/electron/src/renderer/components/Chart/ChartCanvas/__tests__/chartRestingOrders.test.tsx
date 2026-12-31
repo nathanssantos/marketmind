@@ -33,7 +33,8 @@ vi.mock('@renderer/hooks/useOrderQuantity', () => ({
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
-import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';

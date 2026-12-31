@@ -194,7 +194,6 @@ describe('mergeWalletBalanceUpdate', () => {
     expect(next).not.toBe(base);
     expect(next![0]!.currentBalance).toBe('5500.50');
     expect(next![0]!.totalWalletBalance).toBe('5500.50');
-    // Other wallets unaffected.
     expect(next![1]).toBe(base[1]);
   });
 

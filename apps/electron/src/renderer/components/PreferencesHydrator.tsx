@@ -10,7 +10,7 @@ import { useQuickTradeStore } from '../store/quickTradeStore';
 import { useSetupStore } from '../store/setupStore';
 import { useUIStore } from '../store/uiStore';
 import { useCurrencyStore } from '../store/currencyStore';
-import { hydrateLayoutStore } from '../store/layoutStore';
+import { hydrateLayoutStore } from '../store/layoutPersistence';
 import { trpc } from '../utils/trpc';
 
 const hydrateDomainStores = (prefs: Record<string, Record<string, unknown>>) => {
@@ -42,7 +42,7 @@ export const PreferencesHydrator = ({ children }: { children: ReactNode }) => {
   const isHydrated = usePreferencesStore((s) => s.isHydrated);
   const hasHydrated = useRef(false);
 
-  const { data, isSuccess, isError } = trpc.preferences.getAll.useQuery(undefined, {
+  const { data, isError } = trpc.preferences.getAll.useQuery(undefined, {
     retry: 1,
     staleTime: Infinity,
   });
@@ -50,7 +50,7 @@ export const PreferencesHydrator = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (hasHydrated.current) return;
 
-    if (isSuccess && data) {
+    if (data) {
       hasHydrated.current = true;
       usePreferencesStore.getState().hydrate(data);
       hydrateDomainStores(data);
@@ -59,7 +59,7 @@ export const PreferencesHydrator = ({ children }: { children: ReactNode }) => {
       usePreferencesStore.getState().hydrate({});
       hydrateDomainStores({});
     }
-  }, [data, isSuccess, isError]);
+  }, [data, isError]);
 
   if (!isHydrated) {
     return (

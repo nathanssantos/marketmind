@@ -1,6 +1,6 @@
 import { Text } from '@chakra-ui/react';
 import { getPnLColor } from '@marketmind/tokens';
-import { useColorMode } from './color-mode';
+import { useColorMode } from './useColorMode';
 import type { ReactNode } from 'react';
 
 type PnLFormat = 'currency' | 'percent' | 'number';

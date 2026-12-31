@@ -1,20 +1,22 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import { Badge } from '@renderer/components/ui';
 import { trpc } from '@renderer/utils/trpc';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLargeNumber, getOrderBookPressureColor } from '../../tabs/marketIndicatorUtils';
+import { LIVE_REFRESH } from './constants';
 import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
-const REFRESH_MS = 60 * 1000;
+const PRESSURE_LABELS: Partial<Record<string, string>> = {
+  BUYING: 'Buying Pressure',
+  SELLING: 'Selling Pressure',
+};
 
-const pressureLabel = (pressure: string): string =>
-  pressure === 'BUYING' ? 'Buying Pressure' : pressure === 'SELLING' ? 'Selling Pressure' : 'Neutral';
-
-export const OrderBookAnalysisPanel = () => {
+export const OrderBookAnalysisPanel = (): ReactElement => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getOrderBookAnalysis.useQuery(
     { symbol: 'BTCUSDT', marketType: 'FUTURES' },
-    { staleTime: REFRESH_MS, refetchInterval: REFRESH_MS },
+    LIVE_REFRESH,
   );
 
   const bidVolume = data?.bidVolume ?? 0;
@@ -27,7 +29,7 @@ export const OrderBookAnalysisPanel = () => {
         data ? (
           <Flex align="center" gap={2} flexWrap="wrap">
             <Badge colorPalette={getOrderBookPressureColor(data.pressure)} size="xs" px={2}>
-              {pressureLabel(data.pressure)}
+              {PRESSURE_LABELS[data.pressure] ?? 'Neutral'}
             </Badge>
             <Badge colorPalette="gray" size="xs" px={2}>Ratio: {data.imbalanceRatio.toFixed(2)}</Badge>
           </Flex>

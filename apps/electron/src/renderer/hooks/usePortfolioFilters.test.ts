@@ -100,7 +100,6 @@ describe('sortPositions', () => {
   });
 
   it('exposure-desc orders by avgPrice × quantity (notional) descending', () => {
-    // BTC: 50_000 × 1 = 50_000; AAVE: 100 × 5 = 500; XRP: 0.5 × 1000 = 500
     const ids = sortPositions(positions, 'exposure-desc').map((p) => p.id);
     expect(ids[0]).toBe('a');
   });
@@ -129,7 +128,6 @@ describe('calculateStats', () => {
     const positions = [
       makePosition({ pnl: 100, avgPrice: 100, quantity: 10, leverage: 10 }),
     ];
-    // notional = 100 × 10 = 1000; margin = 1000 / 10 = 100; pnl/margin = 100/100 = 100%
     const stats = calculateStats(positions);
     expect(stats.totalPnLPercent).toBeCloseTo(100, 1);
   });

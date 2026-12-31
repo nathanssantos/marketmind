@@ -5,21 +5,12 @@ export interface OrderQuantityParams {
   balance: number;
   leverage: number;
   isFutures: boolean;
-  /** 0–100 selector value. */
   sizePercent: number;
   price: number;
   stepSize: number;
-  /** Opening taker fee rate; defaults to the futures VIP_0 taker fee. */
   takerFee?: number;
 }
 
-/**
- * Maximum order quantity for the selected size percent, reserving the opening
- * taker fee so the order always fits the balance (margin + fee), mirroring
- * Binance's "Max". For futures the per-unit-notional margin cost is
- * 1/leverage; for spot it's the full notional. The only shortfall below the
- * selected percentage is the unavoidable lot-size (stepSize) floor.
- */
 export const computeOrderQuantity = (params: OrderQuantityParams): string => {
   const { balance, leverage, isFutures, sizePercent, price, stepSize } = params;
   const takerFee = params.takerFee ?? FUTURES_DEFAULTS.TAKER_FEE;

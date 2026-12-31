@@ -1,37 +1,38 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { QUERY_CONFIG } from '@shared/constants';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSignedInUiPreferences } from '../../hooks/useSignedInUiPreferences';
 import { trpc } from '../../utils/trpc';
 import { exposeColorModeForE2E } from '../../utils/e2eBridge';
 import { ColorModeContext, type ColorMode, type ColorModeContextValue } from './color-mode-context';
 
 const COLOR_MODE_KEY = 'colorMode';
+const COLOR_MODE_STORAGE_KEY = 'chakra-ui-color-mode';
 const DEFAULT_COLOR_MODE: ColorMode = 'dark';
+
+const isColorMode = (value: unknown): value is ColorMode => value === 'light' || value === 'dark';
+
+const readStoredColorMode = (): ColorMode | null => {
+  try {
+    const stored = localStorage.getItem(COLOR_MODE_STORAGE_KEY);
+    return isColorMode(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+};
+
+const storeColorMode = (colorMode: ColorMode): void => {
+  try {
+    localStorage.setItem(COLOR_MODE_STORAGE_KEY, colorMode);
+  } catch (error) {
+    console.warn('[ColorMode] The colour mode was not stored', error);
+  }
+};
 
 const getInitialColorModeFromDocument = (): ColorMode => {
   if (typeof window === 'undefined') return DEFAULT_COLOR_MODE;
-  // Check the class first (set by the index.html bootstrap script)
-  // so React's initial state matches the pre-mount paint and we avoid
-  // a flicker if React's state and the document class disagree.
   const root = document.documentElement;
   if (root.classList.contains('light')) return 'light';
   if (root.classList.contains('dark')) return 'dark';
-  // Bootstrap script disabled (e.g. unit test) — fall back to
-  // localStorage then default.
-  try {
-    const stored = localStorage.getItem('chakra-ui-color-mode');
-    if (stored === 'light' || stored === 'dark') return stored;
-  } catch {
-    /* localStorage unavailable */
-  }
-  return DEFAULT_COLOR_MODE;
-};
-
-export const useColorMode = () => {
-  const context = useContext(ColorModeContext);
-  if (!context) {
-    throw new Error('useColorMode must be used within ColorModeProvider');
-  }
-  return context;
+  return readStoredColorMode() ?? DEFAULT_COLOR_MODE;
 };
 
 interface ColorModeProviderProps {
@@ -44,21 +45,7 @@ export const ColorModeProvider = ({ children }: ColorModeProviderProps) => {
   const isHydratedRef = useRef(false);
   const utils = trpc.useUtils();
 
-  const { data: currentUser } = trpc.auth.me.useQuery(undefined, {
-    retry: false,
-    staleTime: QUERY_CONFIG.STALE_TIME.LONG,
-  });
-
-  const isAuthenticated = !!currentUser;
-
-  const { data: preferences } = trpc.preferences.getByCategory.useQuery(
-    { category: 'ui' },
-    {
-      enabled: isAuthenticated,
-      staleTime: QUERY_CONFIG.STALE_TIME.LONG,
-      retry: false,
-    }
-  );
+  const { isAuthenticated, preferences } = useSignedInUiPreferences();
 
   const setMutation = trpc.preferences.set.useMutation({
     onSuccess: () => {
@@ -69,9 +56,7 @@ export const ColorModeProvider = ({ children }: ColorModeProviderProps) => {
   useEffect(() => {
     if (preferences && !isHydratedRef.current) {
       const storedMode = preferences[COLOR_MODE_KEY];
-      if (storedMode === 'light' || storedMode === 'dark') {
-        setColorModeState(storedMode);
-      }
+      if (isColorMode(storedMode)) setColorModeState(storedMode);
       isHydratedRef.current = true;
     }
   }, [preferences]);
@@ -92,16 +77,7 @@ export const ColorModeProvider = ({ children }: ColorModeProviderProps) => {
 
   const setColorModeAndSync = useCallback((newMode: ColorMode) => {
     setColorModeState(newMode);
-    // Persist to localStorage so the next cold load can apply the
-    // class on <html> BEFORE React mounts (see index.html bootstrap
-    // script). Without this, dark-mode users get a white flash on
-    // every reload while waiting for the backend prefs query.
-    try {
-      localStorage.setItem('chakra-ui-color-mode', newMode);
-    } catch {
-      // localStorage unavailable (private mode, etc.) — fall back to
-      // the existing backend-prefs path below.
-    }
+    storeColorMode(newMode);
     if (isAuthenticated) {
       setMutation.mutate({
         category: 'ui',

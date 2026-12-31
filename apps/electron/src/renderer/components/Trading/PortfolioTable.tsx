@@ -1,13 +1,15 @@
-import { Box, Flex, Text } from '@chakra-ui/react';
-import { Badge, CryptoIcon, TooltipWrapper } from '@renderer/components/ui';
+import { Flex, Text } from '@chakra-ui/react';
 import { useUIStore } from '@renderer/store/uiStore';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBot } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
-import { StrategyInfoPopover } from './StrategyInfoPopover';
+import { formatDate, formatPrice } from './orderHelpers';
+import { AutoTradeIcon, EntriesBadge, LeverageBadge, MarketTypeBadge, SetupBadge, SideBadge } from './TradeBadges';
+import { RowSymbol, type NavigateToSymbol } from './TradeSymbol';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from './TradingTable';
-import type { NavigateToSymbol, PortfolioPosition } from './portfolioTypes';
+import { directionAfterClick, sortRows, type RowComparators } from './tradingTableSort';
+import { autoTradeOfPosition, exposureOf, formatPositionPnl, formatPositionQuantity } from './positionFormat';
+import type { PortfolioPosition } from './portfolioTypes';
 
 interface PortfolioTableProps {
   positions: PortfolioPosition[];
@@ -16,7 +18,89 @@ interface PortfolioTableProps {
   onNavigateToSymbol?: NavigateToSymbol;
 }
 
-const PortfolioTableComponent = ({ positions, currency, walletBalance, onNavigateToSymbol }: PortfolioTableProps) => {
+const COMPARATORS: RowComparators<PortfolioPosition> = {
+  symbol: (a, b) => a.symbol.localeCompare(b.symbol),
+  pnl: (a, b) => a.pnl - b.pnl,
+  side: (a, b) => a.side.localeCompare(b.side),
+  type: (a, b) => (a.marketType ?? '').localeCompare(b.marketType ?? ''),
+  setup: (a, b) => (a.setupType ?? '').localeCompare(b.setupType ?? ''),
+  opened: (a, b) => a.openedAt.getTime() - b.openedAt.getTime(),
+  quantity: (a, b) => a.quantity - b.quantity,
+  avgPrice: (a, b) => a.avgPrice - b.avgPrice,
+  currentPrice: (a, b) => a.currentPrice - b.currentPrice,
+  stopLoss: (a, b) => (a.stopLoss ?? 0) - (b.stopLoss ?? 0),
+  takeProfit: (a, b) => (a.takeProfit ?? 0) - (b.takeProfit ?? 0),
+  exposure: (a, b) => exposureOf(a) - exposureOf(b),
+};
+
+const PnlCell = ({ position }: { position: PortfolioPosition }): ReactElement =>
+  Number.isFinite(position.pnl) && Number.isFinite(position.pnlPercent) ? (
+    <Text fontWeight="medium" color={position.pnl >= 0 ? 'trading.profit' : 'trading.loss'}>
+      {formatPositionPnl(position)}
+    </Text>
+  ) : (
+    <Text color="fg.muted">-</Text>
+  );
+
+interface PositionRowProps {
+  position: PortfolioPosition;
+  currency: string;
+  walletBalance: number;
+  onNavigateToSymbol?: NavigateToSymbol;
+}
+
+const PositionRow = ({ position, currency, walletBalance, onNavigateToSymbol }: PositionRowProps): ReactElement => {
+  const isLong = position.side === 'LONG';
+
+  return (
+    <TradingTableRow>
+      <TradingTableCell sticky>
+        <RowSymbol
+          symbol={position.symbol}
+          marketType={position.marketType}
+          side={isLong ? 'long' : 'short'}
+          onNavigateToSymbol={onNavigateToSymbol}
+        />
+      </TradingTableCell>
+      <TradingTableCell textAlign="right"><PnlCell position={position} /></TradingTableCell>
+      <TradingTableCell textAlign="right">
+        <Flex align="center" gap={1} justify="flex-end">
+          <Text color="fg.muted">
+            {walletBalance > 0 ? ((exposureOf(position) / walletBalance) * 100).toFixed(1) : '0.0'}%
+          </Text>
+          <LeverageBadge leverage={position.leverage} />
+        </Flex>
+      </TradingTableCell>
+      <TradingTableCell>
+        <Flex align="center" gap={1}>
+          <SideBadge isLong={isLong} />
+          <EntriesBadge count={position.count} />
+        </Flex>
+      </TradingTableCell>
+      <TradingTableCell>
+        {position.setupType ? <SetupBadge label={position.setupType} autoTrade={autoTradeOfPosition(position)} /> : '-'}
+      </TradingTableCell>
+      <TradingTableCell><MarketTypeBadge marketType={position.marketType} /></TradingTableCell>
+      <TradingTableCell>
+        <Text color="fg.muted">{formatDate(position.openedAt)}</Text>
+      </TradingTableCell>
+      <TradingTableCell textAlign="right">{formatPositionQuantity(position.quantity)}</TradingTableCell>
+      <TradingTableCell textAlign="right">{formatPrice(position.avgPrice, currency)}</TradingTableCell>
+      <TradingTableCell textAlign="right">
+        <Text fontWeight="medium">{formatPrice(position.currentPrice, currency)}</Text>
+      </TradingTableCell>
+      <TradingTableCell textAlign="right">
+        <Text color="trading.loss">{formatPrice(position.stopLoss, currency)}</Text>
+      </TradingTableCell>
+      <TradingTableCell textAlign="right">
+        <Text color="trading.profit">{formatPrice(position.takeProfit, currency)}</Text>
+      </TradingTableCell>
+      <TradingTableCell>{position.isAutoTrade && <AutoTradeIcon />}</TradingTableCell>
+    </TradingTableRow>
+  );
+};
+
+export const PortfolioTable = memo(({ positions, currency, walletBalance, onNavigateToSymbol }: PortfolioTableProps) => {
   const { t } = useTranslation();
   const { sortKey, sortDirection, setPortfolioTableSort } = useUIStore(useShallow((s) => ({
     sortKey: s.portfolioTableSortKey,
@@ -24,52 +108,13 @@ const PortfolioTableComponent = ({ positions, currency, walletBalance, onNavigat
     setPortfolioTableSort: s.setPortfolioTableSort,
   })));
 
-  const handleSort = (key: string) => {
-    if (sortKey === key) {
-      setPortfolioTableSort(key, sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      setPortfolioTableSort(key, 'desc');
-    }
-  };
+  const handleSort = (key: string): void =>
+    setPortfolioTableSort(key, directionAfterClick(key, { key: sortKey, direction: sortDirection }));
 
-  const sortedPositions = useMemo(() => {
-    return [...positions].sort((a, b) => {
-      const dir = sortDirection === 'asc' ? 1 : -1;
-      switch (sortKey) {
-        case 'symbol':
-          return dir * a.symbol.localeCompare(b.symbol);
-        case 'pnl':
-          return dir * (a.pnl - b.pnl);
-        case 'side':
-          return dir * a.side.localeCompare(b.side);
-        case 'type':
-          return dir * ((a.marketType ?? '').localeCompare(b.marketType ?? ''));
-        case 'setup':
-          return dir * ((a.setupType ?? '').localeCompare(b.setupType ?? ''));
-        case 'opened':
-          return dir * (a.openedAt.getTime() - b.openedAt.getTime());
-        case 'quantity':
-          return dir * (a.quantity - b.quantity);
-        case 'avgPrice':
-          return dir * (a.avgPrice - b.avgPrice);
-        case 'currentPrice':
-          return dir * (a.currentPrice - b.currentPrice);
-        case 'stopLoss':
-          return dir * ((a.stopLoss ?? 0) - (b.stopLoss ?? 0));
-        case 'takeProfit':
-          return dir * ((a.takeProfit ?? 0) - (b.takeProfit ?? 0));
-        case 'exposure':
-          return dir * ((a.avgPrice * a.quantity) - (b.avgPrice * b.quantity));
-        default:
-          return 0;
-      }
-    });
-  }, [positions, sortKey, sortDirection]);
-
-  const formatPrice = (price: number | undefined) => {
-    if (price === undefined) return '-';
-    return `${currency} ${price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const sortedPositions = useMemo(
+    () => sortRows(positions, COMPARATORS, { key: sortKey, direction: sortDirection }),
+    [positions, sortKey, sortDirection],
+  );
 
   const columns: TradingTableColumn[] = [
     { key: 'symbol', header: t('trading.orders.symbol'), sticky: true },
@@ -89,116 +134,17 @@ const PortfolioTableComponent = ({ positions, currency, walletBalance, onNavigat
 
   return (
     <TradingTable columns={columns} minW="1100px" sortKey={sortKey} sortDirection={sortDirection} onSort={handleSort}>
-      {sortedPositions.map((position) => {
-        const isProfitable = position.pnl >= 0;
-        const isLong = position.side === 'LONG';
-
-        return (
-          <TradingTableRow key={position.id}>
-            <TradingTableCell sticky>
-              <Flex align="center" gap={1} borderLeft="3px solid" borderColor={isLong ? 'trading.long' : 'trading.short'} pl={1.5} ml={-1.5} my={-1}>
-                <CryptoIcon
-                  symbol={position.symbol}
-                  size={14}
-                  onClick={() => onNavigateToSymbol?.(position.symbol, position.marketType)}
-                  cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-                />
-                <Text
-                  fontWeight="medium"
-                  cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-                  _hover={onNavigateToSymbol ? { color: 'accent.solid', textDecoration: 'underline' } : undefined}
-                  onClick={() => onNavigateToSymbol?.(position.symbol, position.marketType)}
-                >
-                  {position.symbol}
-                </Text>
-              </Flex>
-            </TradingTableCell>
-            <TradingTableCell textAlign="right">
-              {Number.isFinite(position.pnl) && Number.isFinite(position.pnlPercent) ? (
-                <Text fontWeight="medium" color={isProfitable ? 'trading.profit' : 'trading.loss'}>
-                  {isProfitable ? '+' : ''}{position.pnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  {' '}({isProfitable ? '+' : ''}{position.pnlPercent.toFixed(2)}%)
-                </Text>
-              ) : (
-                <Text color="fg.muted">-</Text>
-              )}
-            </TradingTableCell>
-            <TradingTableCell textAlign="right">
-              <Flex align="center" gap={1} justify="flex-end">
-                <Text color="fg.muted">
-                  {walletBalance > 0 ? ((position.avgPrice * position.quantity / walletBalance) * 100).toFixed(1) : '0.0'}%
-                </Text>
-                {position.leverage > 1 && (
-                  <Badge colorPalette="purple" size="xs">{position.leverage}x</Badge>
-                )}
-              </Flex>
-            </TradingTableCell>
-            <TradingTableCell>
-              <Flex align="center" gap={1}>
-                <Badge colorPalette={isLong ? 'green' : 'red'} size="xs">
-                  {t(`trading.ticket.${isLong ? 'long' : 'short'}`)}
-                </Badge>
-                {position.count > 1 && (
-                  <Badge colorPalette="yellow" size="xs">
-                    {t('trading.portfolio.entriesCount', { count: position.count })}
-                  </Badge>
-                )}
-              </Flex>
-            </TradingTableCell>
-            <TradingTableCell>
-              {position.setupType ? (
-                position.isAutoTrade ? (
-                  <StrategyInfoPopover
-                    executionId={position.id}
-                    symbol={position.symbol}
-                  >
-                    <Badge colorPalette="purple" size="xs">{position.setupType}</Badge>
-                  </StrategyInfoPopover>
-                ) : (
-                  <Badge colorPalette="purple" size="xs">{position.setupType}</Badge>
-                )
-              ) : '-'}
-            </TradingTableCell>
-            <TradingTableCell>
-              {position.marketType === 'FUTURES' ? (
-                <Badge colorPalette="orange" size="xs">FUTURES</Badge>
-              ) : (
-                <Badge colorPalette="gray" size="xs">SPOT</Badge>
-              )}
-            </TradingTableCell>
-            <TradingTableCell>
-              <Text color="fg.muted">
-                {position.openedAt.toLocaleString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </Text>
-            </TradingTableCell>
-            <TradingTableCell textAlign="right">{position.quantity.toFixed(8)}</TradingTableCell>
-            <TradingTableCell textAlign="right">{formatPrice(position.avgPrice)}</TradingTableCell>
-            <TradingTableCell textAlign="right">
-              <Text fontWeight="medium">{formatPrice(position.currentPrice)}</Text>
-            </TradingTableCell>
-            <TradingTableCell textAlign="right">
-              <Text color="trading.loss">{formatPrice(position.stopLoss)}</Text>
-            </TradingTableCell>
-            <TradingTableCell textAlign="right">
-              <Text color="trading.profit">{formatPrice(position.takeProfit)}</Text>
-            </TradingTableCell>
-            <TradingTableCell>
-              {position.isAutoTrade && (
-                <TooltipWrapper label={t('trading.orders.autoTrade')} showArrow>
-                  <Box color="blue.fg"><LuBot size={14} /></Box>
-                </TooltipWrapper>
-              )}
-            </TradingTableCell>
-          </TradingTableRow>
-        );
-      })}
+      {sortedPositions.map((position) => (
+        <PositionRow
+          key={position.id}
+          position={position}
+          currency={currency}
+          walletBalance={walletBalance}
+          onNavigateToSymbol={onNavigateToSymbol}
+        />
+      ))}
     </TradingTable>
   );
-};
+});
 
-export const PortfolioTable = memo(PortfolioTableComponent);
+PortfolioTable.displayName = 'PortfolioTable';

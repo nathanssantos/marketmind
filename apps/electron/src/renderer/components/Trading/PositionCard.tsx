@@ -1,150 +1,69 @@
 import { Flex, Stack, Text } from '@chakra-ui/react';
-import { Badge, CryptoIcon, TradingSideCard } from '@renderer/components/ui';
-import { BrlValue } from '@renderer/components/BrlValue';
+import { TradingSideCard } from '@renderer/components/ui';
+import { formatCurrencyAmount } from '@renderer/utils/currencyFormatter';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBot } from 'react-icons/lu';
-import { StrategyInfoPopover } from './StrategyInfoPopover';
-import type { NavigateToSymbol, PortfolioPosition } from './portfolioTypes';
+import { formatDate } from './orderHelpers';
+import { autoTradeOfPosition, formatPositionPnl, formatPositionQuantity } from './positionFormat';
+import type { PortfolioPosition } from './portfolioTypes';
+import { AutoTradeBadge, EntriesBadge, FuturesBadge, LeverageBadge, SetupBadge, SideBadge } from './TradeBadges';
+import { CardSymbol, type NavigateToSymbol } from './TradeSymbol';
+import { ValueRow } from './ValueRow';
 
 interface PositionCardProps {
   position: PortfolioPosition;
   currency: string;
-  walletBalance: number;
   onNavigateToSymbol?: NavigateToSymbol;
 }
 
-const PositionCardComponent = ({ position, currency, onNavigateToSymbol }: PositionCardProps) => {
+export const PositionCard = memo(({ position, currency, onNavigateToSymbol }: PositionCardProps) => {
   const { t } = useTranslation();
-  const isProfitable = position.pnl >= 0;
-  const isLong = position.side === 'LONG';
 
   return (
     <TradingSideCard side={position.side}>
       <Stack gap={1.5} mb={2}>
         <Flex justify="space-between" align="center">
-          <Flex align="center" gap={1.5}>
-            <CryptoIcon
-              symbol={position.symbol}
-              size={16}
-              onClick={() => onNavigateToSymbol?.(position.symbol, position.marketType)}
-              cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-            />
-            <Text
-              fontWeight="bold"
-              fontSize="sm"
-              cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-              _hover={onNavigateToSymbol ? { color: 'accent.solid', textDecoration: 'underline' } : undefined}
-              onClick={() => onNavigateToSymbol?.(position.symbol, position.marketType)}
-            >
-              {position.symbol}
-            </Text>
-          </Flex>
-          <Text fontSize="xs" color="fg.muted">
-            {position.openedAt.toLocaleString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Text>
+          <CardSymbol symbol={position.symbol} marketType={position.marketType} onNavigateToSymbol={onNavigateToSymbol} />
+          <Text fontSize="xs" color="fg.muted">{formatDate(position.openedAt)}</Text>
         </Flex>
         <Flex gap={2} align="center" flexWrap="wrap">
-          <Badge colorPalette={isLong ? 'green' : 'red'} size="xs">
-            {t(`trading.ticket.${isLong ? 'long' : 'short'}`)}
-          </Badge>
-          {position.count > 1 && (
-            <Badge colorPalette="yellow" size="xs">
-              {t('trading.portfolio.entriesCount', { count: position.count })}
-            </Badge>
-          )}
-          {position.isAutoTrade && (
-            <Badge colorPalette="blue" size="xs">
-              <Flex align="center" gap={1}>
-                <LuBot size={10} />
-                AUTO
-              </Flex>
-            </Badge>
-          )}
-          {position.marketType === 'FUTURES' && (
-            <Badge colorPalette="orange" size="xs">
-              FUTURES
-            </Badge>
-          )}
-          {position.leverage > 1 && (
-            <Badge colorPalette="purple" size="xs">
-              {position.leverage}x
-            </Badge>
-          )}
-          {position.setupType && (
-            position.isAutoTrade ? (
-              <StrategyInfoPopover
-                executionId={position.id}
-                symbol={position.symbol}
-              >
-                <Badge colorPalette="purple" size="xs">
-                  {position.setupType}
-                </Badge>
-              </StrategyInfoPopover>
-            ) : (
-              <Badge colorPalette="purple" size="xs">
-                {position.setupType}
-              </Badge>
-            )
-          )}
+          <SideBadge isLong={position.side === 'LONG'} />
+          <EntriesBadge count={position.count} />
+          {position.isAutoTrade && <AutoTradeBadge />}
+          {position.marketType === 'FUTURES' && <FuturesBadge />}
+          <LeverageBadge leverage={position.leverage} />
+          {position.setupType && <SetupBadge label={position.setupType} autoTrade={autoTradeOfPosition(position)} />}
         </Flex>
       </Stack>
 
       <Stack gap={1} fontSize="xs">
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.portfolio.quantity')}</Text>
-          <Text fontWeight="medium">{position.quantity.toFixed(8)}</Text>
-        </Flex>
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.portfolio.avgPrice')}</Text>
-          <Stack gap={0} align="flex-end">
-            <Text>{currency} {position.avgPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-            <BrlValue usdtValue={position.avgPrice} />
-          </Stack>
-        </Flex>
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.portfolio.currentPrice')}</Text>
-          <Stack gap={0} align="flex-end">
-            <Text fontWeight="medium">{currency} {position.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-            <BrlValue usdtValue={position.currentPrice} />
-          </Stack>
-        </Flex>
+        <ValueRow label={t('trading.portfolio.quantity')}>
+          <Text fontWeight="medium">{formatPositionQuantity(position.quantity)}</Text>
+        </ValueRow>
+        <ValueRow label={t('trading.portfolio.avgPrice')} usdtValue={position.avgPrice}>
+          <Text>{formatCurrencyAmount(position.avgPrice, currency)}</Text>
+        </ValueRow>
+        <ValueRow label={t('trading.portfolio.currentPrice')} usdtValue={position.currentPrice}>
+          <Text fontWeight="medium">{formatCurrencyAmount(position.currentPrice, currency)}</Text>
+        </ValueRow>
         {position.stopLoss && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.stopLoss')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="trading.loss">{currency} {position.stopLoss.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <BrlValue usdtValue={position.stopLoss} />
-            </Stack>
-          </Flex>
+          <ValueRow label={t('trading.orders.stopLoss')} usdtValue={position.stopLoss}>
+            <Text color="trading.loss">{formatCurrencyAmount(position.stopLoss, currency)}</Text>
+          </ValueRow>
         )}
         {position.takeProfit && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.takeProfit')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="trading.profit">{currency} {position.takeProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <BrlValue usdtValue={position.takeProfit} />
-            </Stack>
-          </Flex>
+          <ValueRow label={t('trading.orders.takeProfit')} usdtValue={position.takeProfit}>
+            <Text color="trading.profit">{formatCurrencyAmount(position.takeProfit, currency)}</Text>
+          </ValueRow>
         )}
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.portfolio.pnl')}</Text>
-          <Stack gap={0} align="flex-end">
-            <Text fontWeight="medium" color={isProfitable ? 'trading.profit' : 'trading.loss'}>
-              {isProfitable ? '+' : ''}{position.pnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              {' '}({isProfitable ? '+' : ''}{position.pnlPercent.toFixed(2)}%)
-            </Text>
-            <BrlValue usdtValue={position.pnl} />
-          </Stack>
-        </Flex>
+        <ValueRow label={t('trading.portfolio.pnl')} usdtValue={position.pnl}>
+          <Text fontWeight="medium" color={position.pnl >= 0 ? 'trading.profit' : 'trading.loss'}>
+            {formatPositionPnl(position)}
+          </Text>
+        </ValueRow>
       </Stack>
     </TradingSideCard>
   );
-};
+});
 
-export const PositionCard = memo(PositionCardComponent);
+PositionCard.displayName = 'PositionCard';

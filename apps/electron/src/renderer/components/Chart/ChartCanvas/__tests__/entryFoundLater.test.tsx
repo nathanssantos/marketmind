@@ -28,7 +28,7 @@ vi.mock('@renderer/services/socketBus', () => ({
   },
 }));
 
-import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { RealtimeTradingSyncProvider } from '@renderer/context/RealtimeTradingSyncContext';
 import { useConnectionStore } from '@renderer/store/connectionStore';
 import { trpc } from '@renderer/utils/trpc';

@@ -1,5 +1,7 @@
 import { Field, NumberInput } from '@renderer/components/ui';
 
+const DECIMAL_STEP = 0.1;
+
 export interface NumberFieldProps {
   label: string;
   value: number;
@@ -40,7 +42,7 @@ export const NumberField = ({
         onChange={(e) => handleChange(e.target.value)}
         min={min}
         max={max}
-        step={step ?? (integer ? 1 : 0.1)}
+        step={step ?? (integer ? 1 : DECIMAL_STEP)}
         disabled={disabled}
         size="sm"
       />

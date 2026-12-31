@@ -36,13 +36,8 @@ export const useChartHoverStore = create<ChartHoverState>((set) => ({
 
   clearChart: (chartKey) =>
     set((state) => {
-      const nextHovered = { ...state.hoveredKlineByChart };
-      const nextCurrent = { ...state.currentKlineByChart };
-      delete nextHovered[chartKey];
-      delete nextCurrent[chartKey];
-      return {
-        hoveredKlineByChart: nextHovered,
-        currentKlineByChart: nextCurrent,
-      };
+      const { [chartKey]: _hovered, ...hoveredKlineByChart } = state.hoveredKlineByChart;
+      const { [chartKey]: _current, ...currentKlineByChart } = state.currentKlineByChart;
+      return { hoveredKlineByChart, currentKlineByChart };
     }),
 }));

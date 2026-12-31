@@ -3,7 +3,7 @@ import { Field, NumberInput, Select } from '@renderer/components/ui';
 import type { MarketType, SimpleBacktestInput, TimeInterval } from '@marketmind/types';
 import { BACKTEST_TIMEFRAMES } from '@marketmind/types';
 import { useTranslation } from 'react-i18next';
-import { SymbolSelector } from '../../SymbolSelector';
+import { SymbolSelector } from '../../SymbolSelector/SymbolSelector';
 import type { SetField } from '../BacktestForm';
 
 interface BasicTabProps {

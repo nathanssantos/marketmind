@@ -8,19 +8,6 @@ interface PanelHeaderProps {
   action?: ReactNode;
 }
 
-/**
- * Standard header for dashboard-style panels inside dialogs/modals
- * (PerformancePanel, EquityCurveChart, PerformanceCalendar, etc.).
- *
- * Visual contract:
- * - Title at `MM.font.sectionTitle` (sm / semibold)
- * - Optional right-side action slot (period selector, month nav, etc.)
- * - Bottom border separator (`borderBottomWidth="1px" borderColor="border"`)
- * - `pb={2}` consistent breathing room before content
- *
- * Use when the panel needs visual separation between its title and body.
- * For section blocks within forms (no border), use `<FormSection>` instead.
- */
 export const PanelHeader = ({ title, description, action }: PanelHeaderProps) => (
   <Flex
     justify="space-between"

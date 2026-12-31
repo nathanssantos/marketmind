@@ -107,7 +107,7 @@ export const useKlinePagination = ({
         limit: CHART_PAGE_SIZE,
       });
 
-      if (!result || result.length === 0) {
+      if (result.length === 0) {
         setHasMore(false);
         return;
       }

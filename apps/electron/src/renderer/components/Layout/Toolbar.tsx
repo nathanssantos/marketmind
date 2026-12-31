@@ -15,7 +15,7 @@ import { LayersTogglePopover } from './LayersTogglePopover';
 import { StrategyTogglePopover } from './StrategyTogglePopover';
 import { ToolsPopover } from './ToolsPopover';
 import type { MarketType } from '@marketmind/types';
-import { SymbolSelector } from '../SymbolSelector';
+import { SymbolSelector } from '../SymbolSelector/SymbolSelector';
 import { UserAvatar } from '../UserAvatar';
 import { WalletSelector } from '../WalletSelector';
 

@@ -1,7 +1,8 @@
 import { Box, Flex, HStack, Stack, Text, Portal } from '@chakra-ui/react';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import { FormDialog, IconButton, Input, Menu, Select, TooltipWrapper } from '@renderer/components/ui';
-import { LAYOUT_TEMPLATES, useLayoutStore, type LayoutTemplateKey } from '@renderer/store/layoutStore';
+import { LAYOUT_TEMPLATES, type LayoutTemplateKey } from '@renderer/grid/layoutTemplates';
+import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuPencil, LuPlus, LuTrash2, LuZoomIn, LuZoomOut } from 'react-icons/lu';
@@ -78,11 +79,13 @@ interface NameDialogState {
   template: LayoutTemplateKey;
 }
 
+const DEFAULT_TEMPLATE: LayoutTemplateKey = 'tradingSwing';
+
 const INITIAL_DIALOG: NameDialogState = {
   isOpen: false,
   mode: 'create',
   value: '',
-  template: 'tradingSwing',
+  template: DEFAULT_TEMPLATE,
 };
 
 const TEMPLATE_LABELS: Record<LayoutTemplateKey, string> = {
@@ -133,7 +136,7 @@ export const LayoutTabBar = memo(() => {
         mode: 'rename',
         layoutId,
         value: layout?.name ?? '',
-        template: 'tradingSwing',
+        template: DEFAULT_TEMPLATE,
       });
     },
     [layoutPresets],
@@ -145,12 +148,11 @@ export const LayoutTabBar = memo(() => {
   );
 
   const handleAddClick = useCallback(() => {
-    const defaultTemplate = LAYOUT_TEMPLATES.find((t) => t.key === 'tradingSwing')!;
     setDialog({
       isOpen: true,
       mode: 'create',
-      value: defaultTemplate.defaultName,
-      template: 'tradingSwing',
+      value: LAYOUT_TEMPLATES.find(({ key }) => key === DEFAULT_TEMPLATE)?.defaultName ?? '',
+      template: DEFAULT_TEMPLATE,
     });
   }, []);
 

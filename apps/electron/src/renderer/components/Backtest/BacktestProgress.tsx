@@ -1,6 +1,6 @@
 import { Box, HStack, Text, VStack } from '@chakra-ui/react';
 import { Button, ProgressBar, ProgressRoot } from '@renderer/components/ui';
-import type { BacktestProgressPayload } from '@marketmind/types';
+import { TIME_MS, type BacktestProgressPayload } from '@marketmind/types';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,19 +9,15 @@ interface BacktestProgressProps {
   onCancel: () => void;
 }
 
-const SECOND_MS = 1_000;
-const MINUTE_MS = 60 * SECOND_MS;
-const HOUR_MS = 60 * MINUTE_MS;
-
 const ETA_SMOOTHING_KEEP = 0.7;
 const ETA_SMOOTHING_NEW = 0.3;
 
 const formatDuration = (ms: number): { hours: number; minutes: number; seconds: number } => {
   const safe = Math.max(ms, 0);
   return {
-    hours: Math.floor(safe / HOUR_MS),
-    minutes: Math.floor((safe % HOUR_MS) / MINUTE_MS),
-    seconds: Math.floor((safe % MINUTE_MS) / SECOND_MS),
+    hours: Math.floor(safe / TIME_MS.HOUR),
+    minutes: Math.floor((safe % TIME_MS.HOUR) / TIME_MS.MINUTE),
+    seconds: Math.floor((safe % TIME_MS.MINUTE) / TIME_MS.SECOND),
   };
 };
 

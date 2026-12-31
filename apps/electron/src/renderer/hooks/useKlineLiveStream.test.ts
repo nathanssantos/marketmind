@@ -4,7 +4,7 @@ import type { Kline } from '@marketmind/types';
 
 const { streamHandlers } = vi.hoisted(() => ({ streamHandlers: [] as Array<(kline: unknown) => void> }));
 
-vi.mock('./useBackendKlines', () => ({
+vi.mock('./useKlineStream', () => ({
   useKlineStream: (_symbol: string, _interval: string, onUpdate: (kline: unknown) => void) => {
     streamHandlers[0] = onUpdate;
     return { isConnected: true, isSubscribing: false };

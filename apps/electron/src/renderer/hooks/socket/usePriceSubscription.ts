@@ -2,16 +2,8 @@ import { useEffect, useMemo } from 'react';
 import { CLIENT_TO_SERVER_EVENTS, ROOMS } from '@marketmind/types';
 import { socketBus } from '../../services/socketBus';
 
-/**
- * Subscribe a set of symbols to the live price stream. Refcounted across
- * consumers — if two hooks both watch BTCUSDT, the backend only receives one
- * subscribe and one unsubscribe.
- *
- * Pass a *stable* array (memoize upstream) or a comma-joined symbolsKey via the
- * deps to avoid resubscribe churn.
- */
 export const usePriceSubscription = (symbols: readonly string[]): void => {
-  const symbolsKey = useMemo(() => [...symbols].sort().join(','), [symbols]);
+  const symbolsKey = useMemo(() => [...symbols].sort((a, b) => a.localeCompare(b)).join(','), [symbols]);
 
   useEffect(() => {
     if (!symbolsKey) return;

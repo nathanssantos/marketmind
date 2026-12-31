@@ -68,13 +68,10 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
     await waitForChartReady(page);
     await waitForSocket(page);
 
-    // Baseline: no orderBook panel → no listener for depth:update.
     expect(await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('depth:update'))).toBe(0);
 
-    // Mount the orderBook panel.
     await buildLayout(page, { name: 'with-orderBook', charts: 0, panels: ['orderBook'] });
     await waitForPanelsMounted(page, ['orderBook']);
-    // Wait deterministically for useDepth → useLiveStream to register the listener.
     await waitForBusListenerCount(page, 'depth:update', 'gt', 0);
 
     expect(
@@ -82,10 +79,6 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
       'depth:update should have at least one listener while orderBook is mounted',
     ).toBeGreaterThan(0);
 
-    // Minimize the panel — `ChartGrid` filters minimized panels out of
-    // `panelsToRender`, so the panel UNMOUNTS. Hooks clean up. The bus
-    // listener vanishes; the server's depth subscription is released
-    // via `subscribeRoom`'s ref-counter.
     const id = await findPanelId(page, 'orderBook');
     const lid = await layoutId(page);
     await page.evaluate(({ layoutId: l, panelId }) => {
@@ -98,7 +91,6 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
       'depth:update listener should be released after minimize',
     ).toBe(0);
 
-    // Restore — listener comes back.
     await page.evaluate(({ layoutId: l, panelId }) => {
       window.__layoutStore!.getState().setPanelWindowState(l, panelId, 'normal');
     }, { layoutId: lid, panelId: id });
@@ -116,16 +108,12 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
     await waitForChartReady(page);
     await waitForSocket(page);
 
-    // Mount BOTH ticket (uses useBookTicker) and orderFlowMetrics
-    // (uses useOrderFlowMetrics — different stream, but useful as a
-    // bystander to confirm the ref-counter is stream-specific).
     await buildLayout(page, {
       name: 'two-consumers',
       charts: 0,
       panels: ['ticket', 'orderFlowMetrics'],
     });
     await waitForPanelsMounted(page, ['ticket', 'orderFlowMetrics']);
-    // Wait deterministically for both panels' hooks to register their listeners.
     await waitForBusListenerCount(page, 'bookTicker:update', 'gt', 0);
     await waitForBusListenerCount(page, 'orderFlowMetrics:update', 'gt', 0);
 
@@ -138,8 +126,6 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
       'orderFlowMetrics → orderFlowMetrics',
     ).toBeGreaterThan(0);
 
-    // Remove the ticket panel — bookTicker listener should drop to
-    // zero, orderFlowMetrics should be untouched.
     const ticketId = await findPanelId(page, 'ticket');
     const lid = await layoutId(page);
     await page.evaluate(({ layoutId: l, panelId }) => {

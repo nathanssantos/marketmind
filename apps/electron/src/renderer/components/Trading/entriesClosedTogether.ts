@@ -39,7 +39,8 @@ export const entriesClosedTogether = <Entry extends ClosableEntry>(
   );
 };
 
-export const totalQuantityOf = (entries: ClosableEntry[]): string =>
-  entries.length === 1
-    ? entries[0]!.quantity
-    : String(parseFloat(entries.reduce((sum, { quantity }) => sum + parseFloat(quantity), 0).toFixed(QUANTITY_DECIMALS)));
+export const totalQuantityOf = (entries: ClosableEntry[]): string => {
+  const [first, ...others] = entries;
+  if (first && others.length === 0) return first.quantity;
+  return String(parseFloat(entries.reduce((sum, { quantity }) => sum + parseFloat(quantity), 0).toFixed(QUANTITY_DECIMALS)));
+};

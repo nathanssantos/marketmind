@@ -79,12 +79,6 @@ const installCommonMocks = (page: Page) =>
     },
   });
 
-// Rules disabled for known framework artifacts. Keep this list short and
-// documented — every entry is a regression we're not catching automatically.
-//
-// - aria-valid-attr-value: Chakra/Ark UI auto-generates IDs via React's
-//   useId() (e.g. ":r_2a_:") which are valid HTML5 but axe-core's strict
-//   check flags them. Screen readers handle them correctly. Tracked as D.2.d.
 const SKIPPED_RULES = ['aria-valid-attr-value'];
 
 const auditDialog = async (page: Page, dialogSelector: string) => {
@@ -122,8 +116,6 @@ test.describe('Dialog accessibility — axe-core', () => {
   });
 
   test('Settings dialog has no critical/serious axe violations', async ({ page }) => {
-    // Settings is a top-level toolbar button — Account-menu → Settings
-    // menuitem was the old path before the toolbar refactor.
     await page.getByRole('button', { name: 'Settings' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();

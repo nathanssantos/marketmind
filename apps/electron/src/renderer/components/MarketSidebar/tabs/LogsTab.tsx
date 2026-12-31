@@ -67,7 +67,7 @@ const LogsTabComponent = () => {
   const activeWalletId = activeWallet?.id;
 
   const { watcherStatus } = useBackendAutoTrading(activeWalletId ?? '');
-  const hasActiveWatchers = (watcherStatus?.activeWatchers?.length ?? 0) > 0;
+  const hasActiveWatchers = (watcherStatus?.activeWatchers.length ?? 0) > 0;
 
   const { logs, clearLogs } = useAutoTradingLogs(activeWalletId ?? '', hasActiveWatchers);
 

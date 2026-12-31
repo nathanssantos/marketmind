@@ -1,12 +1,12 @@
 import type { IconButtonProps as ChakraIconButtonProps } from '@chakra-ui/react';
 import { IconButton as ChakraIconButton } from '@chakra-ui/react';
 import { forwardRef } from 'react';
+import type { WithoutCssProp } from './without-css-prop';
 
-export interface IconButtonProps extends ChakraIconButtonProps {}
+export type IconButtonProps = WithoutCssProp<ChakraIconButtonProps>;
 
-export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>((props, ref) => {
-  // @ts-expect-error
-  return <ChakraIconButton ref={ref} {...props} />;
-});
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>((props, ref) => (
+  <ChakraIconButton ref={ref} {...props} />
+));
 
 IconButton.displayName = 'IconButton';

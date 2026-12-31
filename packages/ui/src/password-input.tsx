@@ -5,14 +5,13 @@ import { Box } from '@chakra-ui/react';
 import { forwardRef, useState } from 'react';
 import { LuEye, LuEyeOff } from 'react-icons/lu';
 
-export interface PasswordInputProps extends Omit<InputProps, 'type'> {}
+export type PasswordInputProps = Omit<InputProps, 'type'>
 
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>((props, ref) => {
   const [show, setShow] = useState(false);
 
   return (
     <Box position="relative" width="100%">
-      {/* @ts-expect-error Chakra v3 accentColor InputProps spread type conflict */}
       <Input
         {...props}
         ref={ref}

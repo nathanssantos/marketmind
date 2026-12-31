@@ -1,6 +1,7 @@
 import { Flex } from '@chakra-ui/react';
 import { Badge } from '@renderer/components/ui';
 import { trpc } from '@renderer/utils/trpc';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Line, LineChart, ResponsiveContainer, Tooltip } from 'recharts';
 import {
@@ -9,15 +10,14 @@ import {
   formatTooltipDate,
   formatUsd,
 } from '../../tabs/marketIndicatorUtils';
+import { DAILY_METRIC_REFRESH } from './constants';
 import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
-const REFRESH_MS = 60 * 60 * 1000;
-
-export const ProductionCostPanel = () => {
+export const ProductionCostPanel = (): ReactElement => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBtcProductionCost.useQuery(
     undefined,
-    { staleTime: REFRESH_MS, refetchInterval: REFRESH_MS },
+    DAILY_METRIC_REFRESH,
   );
 
   const currentCost = data?.currentCost;

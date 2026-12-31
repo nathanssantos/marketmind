@@ -3,7 +3,6 @@ import i18n, { changeLanguageLazy, loadLanguageBundle } from './i18n';
 
 describe('i18n lazy bundles', () => {
   it('ships English eagerly', () => {
-    // Smoke test the eager bundle is registered (a known top-level key exists).
     expect(i18n.language).toBe('en');
     const sample = i18n.t('common.close', { lng: 'en' });
     expect(sample).not.toBe('common.close');
@@ -28,8 +27,8 @@ describe('i18n lazy bundles', () => {
   });
 
   it('is idempotent — second call to loadLanguageBundle returns immediately', async () => {
-    await loadLanguageBundle('pt'); // already loaded from earlier test
-    await loadLanguageBundle('pt'); // no throw, no double-register
+    await loadLanguageBundle('pt');
+    await loadLanguageBundle('pt');
     expect(i18n.hasResourceBundle('pt', 'translation')).toBe(true);
   });
 

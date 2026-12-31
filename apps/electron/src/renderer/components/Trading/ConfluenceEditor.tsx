@@ -10,16 +10,12 @@ import {
   Switch,
   TooltipWrapper,
 } from '@renderer/components/ui';
+import { createUniqueId } from '@renderer/utils/uniqueId';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChevronDown, LuChevronUp, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { IndicatorConfigDialog } from '../Indicators/IndicatorConfigDialog';
 import type { IndicatorConfigResult } from '../Indicators/IndicatorConfigDialog';
-
-const generateConditionId = (): string =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 export interface ConfluenceEditorProps {
   conditions: ConfluenceConditionDto[];
@@ -86,11 +82,8 @@ export const ConfluenceEditor = ({
     if (idx === -1) return;
     const swapIdx = idx + direction;
     if (swapIdx < 0 || swapIdx >= sorted.length) return;
-    const next = [...sorted];
-    const a = next[idx]!;
-    const b = next[swapIdx]!;
-    next[idx] = b;
-    next[swapIdx] = a;
+    const next = sorted.filter((c) => c.id !== id);
+    next.splice(swapIdx, 0, ...sorted.slice(idx, idx + 1));
     commit(next);
   };
 
@@ -138,7 +131,7 @@ export const ConfluenceEditor = ({
       );
     } else {
       const newCondition: ConfluenceConditionDto = {
-        id: generateConditionId(),
+        id: createUniqueId(),
         userIndicatorId: result.userIndicatorId,
         timeframe: result.timeframe,
         op: result.op,
@@ -227,7 +220,7 @@ export const ConfluenceEditor = ({
                   <HStack gap={1}>
                     <Switch
                       checked={cond.enabled}
-                      onCheckedChange={(v) => handleToggleEnabled(cond.id, Boolean(v))}
+                      onCheckedChange={(v) => handleToggleEnabled(cond.id, v)}
                       size="sm"
                     />
                     <TooltipWrapper

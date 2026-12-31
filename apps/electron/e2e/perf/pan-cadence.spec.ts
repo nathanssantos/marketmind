@@ -187,7 +187,13 @@ const formatLine = (key: string, result: CadenceResult): string => {
   ].join(' | ');
 };
 
-const runScenario = async (page: Page, scenario: CadenceScenario, deviceScaleFactor: number, headless: boolean): Promise<void> => {
+interface MeasuredActivity {
+  isOverlayEnabled: boolean;
+  renders: number;
+  inputEvents: number | null;
+}
+
+const runScenario = async (page: Page, scenario: CadenceScenario, deviceScaleFactor: number, headless: boolean): Promise<MeasuredActivity> => {
   await installConsoleCapture(page);
   await enablePerfOverlay(page);
   await page.route('**/socket.io/**', (route) => route.abort());
@@ -236,23 +242,26 @@ const runScenario = async (page: Page, scenario: CadenceScenario, deviceScaleFac
   writeCadenceResult(resultKey, result);
   console.log(formatLine(resultKey, result));
 
-  expect(snap.enabled).toBe(true);
-  if (gesture === 'pan') expect(probe.inputEvents).toBeGreaterThan(0);
-  expect(probe.renders.count).toBeGreaterThan(0);
+  return { isOverlayEnabled: snap.enabled, renders: probe.renders.count, inputEvents: gesture === 'pan' ? probe.inputEvents : null };
 };
 
-test.describe('Chart pan cadence', () => {
-  for (const scenario of SCENARIOS) {
-    test(`${scenario.key}: ${scenario.title}`, async ({ page }, testInfo) => {
-      await runScenario(page, scenario, 1, testInfo.project.use.headless !== false);
-    });
-  }
-});
+const SUITES = [
+  { title: 'Chart pan cadence', deviceScaleFactor: 1, scenarios: SCENARIOS },
+  { title: 'Chart pan cadence at DPR 2', deviceScaleFactor: 2, scenarios: [DPR2_SCENARIO] },
+];
 
-test.describe('Chart pan cadence at DPR 2', () => {
-  test.use({ deviceScaleFactor: 2 });
+for (const { title, deviceScaleFactor, scenarios } of SUITES) {
+  test.describe(title, () => {
+    test.use({ deviceScaleFactor });
 
-  test(`${DPR2_SCENARIO.key}: ${DPR2_SCENARIO.title}`, async ({ page }, testInfo) => {
-    await runScenario(page, DPR2_SCENARIO, 2, testInfo.project.use.headless !== false);
+    for (const scenario of scenarios) {
+      test(`${scenario.key}: ${scenario.title}`, async ({ page }, testInfo) => {
+        const { isOverlayEnabled, renders, inputEvents } = await runScenario(page, scenario, deviceScaleFactor, testInfo.project.use.headless !== false);
+
+        expect(isOverlayEnabled).toBe(true);
+        expect(renders).toBeGreaterThan(0);
+        if (inputEvents !== null) expect(inputEvents).toBeGreaterThan(0);
+      });
+    }
   });
-});
+}

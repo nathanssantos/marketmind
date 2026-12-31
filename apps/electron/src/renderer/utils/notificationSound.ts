@@ -1,9 +1,3 @@
-/**
- * Lightweight sound feedback for notifications using the Web Audio API.
- * No external assets — synthesized in-process. Only plays when the user
- * has enabled notification sounds via the Notifications settings tab.
- */
-
 let audioContext: AudioContext | null = null;
 
 const getContext = (): AudioContext | null => {
@@ -17,6 +11,10 @@ const getContext = (): AudioContext | null => {
   }
   return audioContext;
 };
+
+const START_GAIN = 0.05;
+const FADED_GAIN = 0.001;
+const DURATION_SECONDS = 0.15;
 
 const FREQ_BY_TYPE: Record<NotificationSoundType, number> = {
   success: 880,
@@ -38,11 +36,11 @@ export const playNotificationSound = (type: NotificationSoundType): void => {
     osc.frequency.value = FREQ_BY_TYPE[type];
     osc.connect(gain);
     gain.connect(ctx.destination);
-    gain.gain.setValueAtTime(0.05, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    gain.gain.setValueAtTime(START_GAIN, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(FADED_GAIN, ctx.currentTime + DURATION_SECONDS);
     osc.start();
-    osc.stop(ctx.currentTime + 0.15);
+    osc.stop(ctx.currentTime + DURATION_SECONDS);
   } catch {
-    // Sound is best-effort — never let audio failures bubble up
+    return;
   }
 };

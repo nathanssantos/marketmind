@@ -1,5 +1,5 @@
 import { useUIStore } from '@/renderer/store/uiStore';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface TradingShortcutsConfig {
   onLongEntry: (price: number) => void;
@@ -8,12 +8,20 @@ export interface TradingShortcutsConfig {
   enabled: boolean;
 }
 
-export const useTradingShortcuts = (config: TradingShortcutsConfig) => {
+export const useTradingShortcuts = ({
+  enabled,
+  onEscape,
+}: TradingShortcutsConfig): { shiftPressed: boolean; altPressed: boolean } => {
   const [shiftPressed, setShiftPressed] = useState(false);
   const [altPressed, setAltPressed] = useState(false);
   const enableShiftAltOrderEntry = useUIStore((state) => state.enableShiftAltOrderEntry);
 
-  const featureEnabled = config.enabled && enableShiftAltOrderEntry;
+  const onEscapeRef = useRef(onEscape);
+  const featureEnabled = enabled && enableShiftAltOrderEntry;
+
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
 
   useEffect(() => {
     if (!featureEnabled) {
@@ -28,7 +36,7 @@ export const useTradingShortcuts = (config: TradingShortcutsConfig) => {
       if (e.key === 'Escape') {
         setShiftPressed(false);
         setAltPressed(false);
-        config.onEscape?.();
+        onEscapeRef.current?.();
       }
     };
 

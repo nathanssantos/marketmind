@@ -121,8 +121,6 @@ test.describe('Wallet Creation E2E', () => {
     await page.goto('/');
     await waitForChartReady(page);
 
-    // Wallet creation moved out of Settings into the Wallets manager dialog,
-    // reached from the (empty) wallet selector in the header.
     await page.getByTestId('wallet-selector-empty').click();
     await page.getByTestId('wallet-create-trigger').click();
 

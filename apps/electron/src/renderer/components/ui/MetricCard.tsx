@@ -2,7 +2,7 @@ import { Box, Flex, Icon, Text } from '@chakra-ui/react';
 import { getPnLColor } from '@marketmind/tokens';
 import type { ReactNode } from 'react';
 import { LuTrendingDown, LuTrendingUp } from 'react-icons/lu';
-import { useColorMode } from './color-mode';
+import { useColorMode } from './useColorMode';
 
 type MetricFormat = 'currency' | 'percent' | 'number';
 type TrendDirection = 'up' | 'down' | 'neutral';
@@ -74,7 +74,7 @@ export const MetricCard = ({
   const config = sizeConfig[size];
   const formattedValue = formatValue(value, format, currency);
 
-  const numericValue = typeof value === 'number' ? value : parseFloat(String(value)) || 0;
+  const numericValue = typeof value === 'number' ? value : parseFloat(value) || 0;
   const valueColor = colorByValue ? getPnLColor(numericValue, colorMode) : undefined;
 
   return (

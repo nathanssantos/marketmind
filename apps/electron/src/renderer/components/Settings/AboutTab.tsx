@@ -5,12 +5,14 @@ import { DEFAULT_AUTO_UPDATE_SETTINGS } from '@/renderer/constants/defaults';
 import { useAutoUpdate } from '@/renderer/hooks/useAutoUpdate';
 import { useDebounceCallback } from '@/renderer/hooks/useDebounceCallback';
 import { useUIPref } from '@/renderer/store/preferencesStore';
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { useEmbeddedDataDir } from '@/renderer/hooks/useEmbeddedDataDir';
 import { useTranslation } from 'react-i18next';
 import { LuExternalLink, LuFolderOpen, LuRefreshCw } from 'react-icons/lu';
 
-export const AboutTab = () => {
+const SAVE_DEBOUNCE_MS = 300;
+
+export const AboutTab = (): ReactElement => {
   const { t } = useTranslation();
   const { dataDir, openDataDir } = useEmbeddedDataDir();
   const currentYear = new Date().getFullYear();
@@ -21,17 +23,19 @@ export const AboutTab = () => {
 
   const { status, updateInfo, checkForUpdates, downloadUpdate, startAutoCheck, stopAutoCheck } = useAutoUpdate();
 
-  const debouncedSetUpdateCheckInterval = useDebounceCallback(setUpdateCheckInterval, 300);
+  const debouncedSetUpdateCheckInterval = useDebounceCallback(setUpdateCheckInterval, SAVE_DEBOUNCE_MS);
 
   useEffect(() => {
     if (status === 'available' && autoDownloadUpdates) void downloadUpdate();
   }, [status, autoDownloadUpdates, downloadUpdate]);
 
-  const handleAutoCheckChange = (checked: boolean) => {
-    setAutoCheckUpdates(checked);
-    if (checked) void startAutoCheck(updateCheckInterval);
+  const changeAutoCheck = (isEnabled: boolean, intervalHours: number): void => {
+    setAutoCheckUpdates(isEnabled);
+    if (isEnabled) void startAutoCheck(intervalHours);
     else void stopAutoCheck();
   };
+
+  const handleAutoCheckChange = (isEnabled: boolean): void => changeAutoCheck(isEnabled, updateCheckInterval);
 
   const handleIntervalChange = (value: number[]) => {
     const interval = value[0] ?? DEFAULT_AUTO_UPDATE_SETTINGS.updateCheckInterval;
@@ -42,12 +46,10 @@ export const AboutTab = () => {
     }
   };
 
-  const handleResetAutoUpdate = () => {
-    setAutoCheckUpdates(DEFAULT_AUTO_UPDATE_SETTINGS.autoCheckUpdates);
+  const handleResetAutoUpdate = (): void => {
+    changeAutoCheck(DEFAULT_AUTO_UPDATE_SETTINGS.autoCheckUpdates, DEFAULT_AUTO_UPDATE_SETTINGS.updateCheckInterval);
     setAutoDownloadUpdates(DEFAULT_AUTO_UPDATE_SETTINGS.autoDownloadUpdates);
     setUpdateCheckInterval(DEFAULT_AUTO_UPDATE_SETTINGS.updateCheckInterval);
-    if (DEFAULT_AUTO_UPDATE_SETTINGS.autoCheckUpdates) void startAutoCheck(DEFAULT_AUTO_UPDATE_SETTINGS.updateCheckInterval);
-    else void stopAutoCheck();
   };
 
   return (

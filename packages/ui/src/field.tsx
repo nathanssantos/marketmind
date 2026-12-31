@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 interface FieldProps {
   label?: string;
-  helperText?: string | undefined;
+  helperText?: string;
   errorText?: string;
   required?: boolean;
   invalid?: boolean;

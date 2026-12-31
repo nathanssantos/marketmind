@@ -1,10 +1,11 @@
 import { Flex, Text } from '@chakra-ui/react';
-import { Button, Popover, PopoverList, PopoverListHeader, PopoverToggleItem, TooltipWrapper } from '@renderer/components/ui';
+import { Button, Popover, PopoverList, PopoverListHeader, PopoverToggleItem } from '@renderer/components/ui';
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuLayers, LuPencil, LuActivity, LuChartLine, LuFlame, LuFlag, LuTarget } from 'react-icons/lu';
+import { PopoverButton } from './PopoverButton';
 
 interface LayerRow {
   key: keyof ChartLayerFlags;
@@ -26,8 +27,7 @@ export const LayersTogglePopover = memo(() => {
   const [isOpen, setIsOpen] = useState(false);
 
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
-  const panelFlags = useChartLayerFlags(focusedPanelId ?? '');
-  const flags = focusedPanelId ? panelFlags : null;
+  const flags = useChartLayerFlags(focusedPanelId ?? '');
   const toggleFlag = useChartLayersStore((s) => s.toggleFlag);
   const marketType = useLayoutStore((s) => s.getActiveTab()?.marketType);
   const visibleRows = useMemo(() => LAYER_ROWS.filter((row) => isLayerAvailable(row.key, marketType)), [marketType]);
@@ -42,12 +42,7 @@ export const LayersTogglePopover = memo(() => {
     [focusedPanelId, visibleRows],
   );
 
-  const allOn = useMemo(() => {
-    if (!flags) return false;
-    return visibleRows.every((r) => flags[r.key]);
-  }, [flags, visibleRows]);
-
-  const disabled = !focusedPanelId || !flags;
+  const allOn = !!focusedPanelId && visibleRows.every((row) => flags[row.key]);
 
   return (
     <Popover
@@ -58,25 +53,15 @@ export const LayersTogglePopover = memo(() => {
       positioning={{ placement: 'bottom-start', offset: { mainAxis: 8 } }}
       trigger={
         <Flex>
-          <TooltipWrapper
-            label={t('chart.layers.configure')}
-            showArrow
-            placement="bottom"
-            isDisabled={isOpen}
-          >
-            <Button
-              aria-label={t('chart.layers.configure')}
-              size="2xs"
-              variant="outline"
-              color="fg.muted"
-              fontWeight="medium"
-              gap={1.5}
-              data-testid="toolbar-layers-button"
-            >
-              <LuLayers />
-              {t('chart.layers.title')}
-            </Button>
-          </TooltipWrapper>
+          <PopoverButton
+            variant="labeled"
+            placement="bottom-start"
+            icon={<LuLayers />}
+            title={t('chart.layers.title')}
+            tooltip={t('chart.layers.configure')}
+            isOpen={isOpen}
+            testId="toolbar-layers-button"
+          />
         </Flex>
       }
     >
@@ -87,31 +72,28 @@ export const LayersTogglePopover = memo(() => {
             <Button
               size="2xs"
               variant="ghost"
-              disabled={disabled}
+              disabled={!focusedPanelId}
               onClick={() => setAll(!allOn)}
             >
               {allOn ? t('chart.layers.hideAll') : t('chart.layers.showAll')}
             </Button>
           }
         />
-        {disabled ? (
-          <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-            {t('chart.layers.noFocusedChart')}
-          </Text>
-        ) : (
+        {focusedPanelId ? (
           visibleRows.map((row) => (
             <PopoverToggleItem
               key={row.key}
               icon={row.icon}
               label={t(row.labelKey)}
-              checked={flags?.[row.key] ?? false}
-              onCheckedChange={() => {
-                if (!focusedPanelId) return;
-                toggleFlag(focusedPanelId, row.key);
-              }}
+              checked={flags[row.key]}
+              onCheckedChange={() => toggleFlag(focusedPanelId, row.key)}
               data-testid={`layers-toggle-${row.key}`}
             />
           ))
+        ) : (
+          <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
+            {t('chart.layers.noFocusedChart')}
+          </Text>
         )}
       </PopoverList>
     </Popover>

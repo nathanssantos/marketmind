@@ -1,10 +1,10 @@
 import type { MarketType } from '@marketmind/types';
-import { Box, Flex, Portal, Text } from '@chakra-ui/react';
-import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
-import { Badge, CryptoIcon, IconButton } from '@renderer/components/ui';
+import { Box, Flex, Text } from '@chakra-ui/react';
+import { Badge, CryptoIcon } from '@renderer/components/ui';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuPause } from 'react-icons/lu';
+import { OptionsMenu } from '../OptionsMenu';
 
 export interface WatcherCardCompactProps {
   symbol: string;
@@ -24,7 +24,7 @@ export const WatcherCardCompact = ({
   isRunning,
   onStop,
   isStopping = false,
-}: WatcherCardCompactProps) => {
+}: WatcherCardCompactProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
@@ -54,37 +54,21 @@ export const WatcherCardCompact = ({
         </Text>
       )}
       {!profileName && <Box flex={1} />}
-      <MenuRoot id={`watcher-compact-${symbol}-${interval}`} positioning={{ placement: 'bottom-end' }}>
-        <MenuTrigger asChild>
-          <IconButton
-            size="2xs"
-            variant="ghost"
-            aria-label={t('tradingProfiles.watchers.options')}
-            onClick={(e) => e.stopPropagation()}
-            disabled={isStopping}
-          >
-            <BsThreeDotsVertical />
-          </IconButton>
-        </MenuTrigger>
-        <Portal>
-          <MenuPositioner>
-            <MenuContent bg="bg.panel" borderColor="border" shadow="lg" minW="150px" zIndex={99999} p={0}>
-              <MenuItem
-                value="stop"
-                onClick={onStop}
-                color="red.fg"
-                px={3}
-                py={2}
-                _hover={{ bg: 'bg.muted' }}
-                disabled={isStopping}
-              >
-                <LuPause />
-                <Text>{t('tradingProfiles.watchers.stop')}</Text>
-              </MenuItem>
-            </MenuContent>
-          </MenuPositioner>
-        </Portal>
-      </MenuRoot>
+      <OptionsMenu
+        id={`watcher-compact-${symbol}-${interval}`}
+        label={t('tradingProfiles.watchers.options')}
+        minW="150px"
+        isCompact
+        isDisabled={isStopping}
+        options={[{
+          value: 'stop',
+          label: t('tradingProfiles.watchers.stop'),
+          icon: <LuPause />,
+          onSelect: onStop,
+          isDestructive: true,
+          isDisabled: isStopping,
+        }]}
+      />
     </Flex>
   );
 };

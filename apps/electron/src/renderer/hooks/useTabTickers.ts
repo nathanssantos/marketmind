@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import type { MarketType } from '@marketmind/types';
+import { TIME_MS, type MarketType } from '@marketmind/types';
 import { usePriceStore } from '../store/priceStore';
 import { trpc } from '../utils/trpc';
 import { usePriceSubscription } from './socket';
@@ -9,10 +9,12 @@ export interface TabTickerTarget {
   marketType: MarketType;
 }
 
-const MS_PER_DAY = 86_400_000;
+const TICKER_STALE_TIME_MS = 60_000;
+
+const toSymbolsKey = (symbols: string[]): string => [...symbols].sort((a, b) => a.localeCompare(b)).join(',');
 
 const msUntilNextUtcMidnight = (now: number = Date.now()): number => {
-  const nextOpen = Math.floor(now / MS_PER_DAY) * MS_PER_DAY + MS_PER_DAY;
+  const nextOpen = Math.floor(now / TIME_MS.DAY) * TIME_MS.DAY + TIME_MS.DAY;
   return nextOpen - now;
 };
 
@@ -30,8 +32,8 @@ const groupByMarketType = (targets: TabTickerTarget[]): Record<MarketType, strin
 export const useTabTickers = (targets: TabTickerTarget[]): void => {
   const groups = useMemo(() => groupByMarketType(targets), [targets]);
 
-  const spotKey = useMemo(() => [...groups.SPOT].sort().join(','), [groups.SPOT]);
-  const futuresKey = useMemo(() => [...groups.FUTURES].sort().join(','), [groups.FUTURES]);
+  const spotKey = useMemo(() => toSymbolsKey(groups.SPOT), [groups.SPOT]);
+  const futuresKey = useMemo(() => toSymbolsKey(groups.FUTURES), [groups.FUTURES]);
 
   const utils = trpc.useUtils();
 
@@ -39,7 +41,7 @@ export const useTabTickers = (targets: TabTickerTarget[]): void => {
     { symbols: groups.SPOT, marketType: 'SPOT' },
     {
       enabled: groups.SPOT.length > 0,
-      staleTime: 60_000,
+      staleTime: TICKER_STALE_TIME_MS,
       refetchOnWindowFocus: false,
     },
   );
@@ -48,7 +50,7 @@ export const useTabTickers = (targets: TabTickerTarget[]): void => {
     { symbols: groups.FUTURES, marketType: 'FUTURES' },
     {
       enabled: groups.FUTURES.length > 0,
-      staleTime: 60_000,
+      staleTime: TICKER_STALE_TIME_MS,
       refetchOnWindowFocus: false,
     },
   );
@@ -86,9 +88,4 @@ export const useTabTickers = (targets: TabTickerTarget[]): void => {
   const allSymbols = useMemo(() => [...new Set([...groups.SPOT, ...groups.FUTURES])], [groups]);
 
   usePriceSubscription(allSymbols);
-
-  // price:update is forwarded to priceStore by RealtimeTradingSyncProvider
-  // (mounted at the App root), which is the single canonical owner of the
-  // socket-tick → priceStore pipe. Don't add a duplicate listener here —
-  // every active consumer would write the same price twice per tick.
 };

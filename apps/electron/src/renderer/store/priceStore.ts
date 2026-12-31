@@ -37,7 +37,7 @@ interface PriceState {
 }
 
 const MAX_PRICE_SYMBOLS = 500;
-const STALE_CLEANUP_THRESHOLD_MS = 5 * 60 * 1000;
+const STALE_CLEANUP_THRESHOLD_MS = 300_000;
 
 const symbolListeners = new Map<string, Set<(price: number) => void>>();
 
@@ -47,17 +47,12 @@ const fanout = (symbol: string, price: number): void => {
   for (const cb of listeners) {
     try {
       cb(price);
-    } catch {
-      // best-effort
+    } catch (error) {
+      console.warn(`[prices] a listener of ${symbol} threw`, error);
     }
   }
 };
 
-/**
- * Per-symbol subscribe API. Only fires when *this* symbol's price changes.
- * Avoids the broad `usePriceStore.subscribe` pattern that wakes every consumer
- * on every tick.
- */
 export const subscribeToPrice = (symbol: string, cb: (price: number) => void): () => void => {
   let set = symbolListeners.get(symbol);
   if (!set) {
@@ -135,27 +130,12 @@ export const usePriceStore = create<PriceState>()(immer((set, get) => ({
 
   cleanupStaleSymbols: () => {
     const now = Date.now();
-    const currentPrices = get().prices;
-    const entries = Object.entries(currentPrices);
-
-    if (entries.length <= MAX_PRICE_SYMBOLS) {
-      set((state) => {
-        for (const [sym, entry] of entries) {
-          if (now - entry.timestamp >= STALE_CLEANUP_THRESHOLD_MS) {
-            delete state.prices[sym];
-          }
-        }
-      });
-      return;
-    }
-
-    const sorted = entries.sort((a, b) => b[1].timestamp - a[1].timestamp);
-    const toRemove = sorted.slice(MAX_PRICE_SYMBOLS).map(([sym]) => sym);
-    set((state) => {
-      for (const sym of toRemove) {
-        delete state.prices[sym];
-      }
-    });
+    const newestFirst = Object.entries(get().prices);
+    newestFirst.sort(([, a], [, b]) => b.timestamp - a.timestamp);
+    const kept = newestFirst.length <= MAX_PRICE_SYMBOLS
+      ? newestFirst.filter(([, { timestamp }]) => now - timestamp < STALE_CLEANUP_THRESHOLD_MS)
+      : newestFirst.slice(0, MAX_PRICE_SYMBOLS);
+    if (kept.length < newestFirst.length) set({ prices: Object.fromEntries(kept) });
   },
 })));
 
@@ -212,8 +192,6 @@ const computeDailyChangePct = (symbol: string, marketType: MarketType): number |
 };
 
 export const useDailyChangePct = (symbol: string, marketType: MarketType): number | null => {
-  // Subscribe (narrowly) to the dailyOpen entry: this re-renders only when this
-  // symbol's daily snapshot is set or rolls over, not on every store mutation.
   const dailyEntry = usePriceStore((s) => s.dailyOpen[dailyOpenKey(symbol, marketType)]);
   const [pct, setPct] = useState<number | null>(() => computeDailyChangePct(symbol, marketType));
   const lastPctRef = useRef<number | null>(pct);
@@ -251,18 +229,13 @@ export const useDailyChangePct = (symbol: string, marketType: MarketType): numbe
 
 const SIDEBAR_PRICE_UPDATE_THROTTLE_MS = 250;
 
-// Stretch the throttle window when any chart is mid-pan. Same idea as
-// `LIVE_STREAM_POLICIES.panMultiplier` — keeping the React tree quiet
-// while the user is actively dragging the canvas. Imperative read
-// (no subscription) so this lookup is cheap inside the per-tick
-// throttle decision. Multiplier shared with the registry's default.
 const getEffectiveThrottle = (baseMs: number): number =>
   isPanActive() ? baseMs * DEFAULT_PAN_MULTIPLIER : baseMs;
 
 export const usePricesForSymbols = (symbols: string[]): Record<string, number> => {
   const joinedSymbols = symbols.join(',');
   const symbolsKey = useMemo(
-    () => (joinedSymbols ? joinedSymbols.split(',').sort().join(',') : ''),
+    () => (joinedSymbols ? joinedSymbols.split(',').sort((a, b) => a.localeCompare(b)).join(',') : ''),
     [joinedSymbols],
   );
   const [prices, setPrices] = useState<Record<string, number>>({});

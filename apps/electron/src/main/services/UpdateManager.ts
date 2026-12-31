@@ -1,3 +1,4 @@
+import { TIME_MS } from '@marketmind/types';
 import type { BrowserWindow as BrowserWindowType } from 'electron';
 import * as electron from 'electron';
 import log from 'electron-log';
@@ -7,19 +8,21 @@ import * as electronUpdater from 'electron-updater';
 const { app } = electron;
 const { autoUpdater } = electronUpdater;
 
+const DEFAULT_CHECK_INTERVAL_HOURS = 24;
+
 export class UpdateManager {
-  private window: BrowserWindowType;
+  private readonly window: BrowserWindowType;
   private updateCheckInterval: NodeJS.Timeout | null = null;
-  private isDevelopment: boolean;
+  private readonly isDevelopment: boolean;
 
   constructor(window: BrowserWindowType) {
     this.window = window;
     this.isDevelopment = process.env['NODE_ENV'] === 'development';
-    
+
     if (!this.isDevelopment) {
       this.setupAutoUpdater();
       this.setupEventHandlers();
-      this.startAutoCheckInterval(24);
+      this.startAutoCheckInterval(DEFAULT_CHECK_INTERVAL_HOURS);
     } else {
       log.info('UpdateManager: Running in development mode, auto-updater disabled');
     }
@@ -29,10 +32,6 @@ export class UpdateManager {
     autoUpdater.logger = log;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
-    
-    if (process.env['NODE_ENV'] === 'development') {
-      autoUpdater.forceDevUpdateConfig = true;
-    }
   }
 
   private setupEventHandlers(): void {
@@ -60,7 +59,7 @@ export class UpdateManager {
     autoUpdater.on('download-progress', (progressObj) => {
       const logMessage = `Download speed: ${progressObj.bytesPerSecond} - Downloaded ${progressObj.percent}% (${progressObj.transferred}/${progressObj.total})`;
       log.info(logMessage);
-      
+
       this.window.webContents.send('update:download-progress', {
         percent: Math.round(progressObj.percent),
         transferred: progressObj.transferred,
@@ -128,7 +127,7 @@ export class UpdateManager {
     }
   }
 
-  startAutoCheckInterval(intervalHours = 6): void {
+  startAutoCheckInterval(intervalHours: number): void {
     if (this.isDevelopment) {
       log.info('UpdateManager: Skipping auto-check in development mode');
       return;
@@ -138,27 +137,19 @@ export class UpdateManager {
       clearInterval(this.updateCheckInterval);
     }
 
-    const intervalMs = intervalHours * 60 * 60 * 1000;
-    
     this.updateCheckInterval = setInterval(() => {
-      void (async () => {
-        try {
-          await this.checkForUpdates();
-        } catch (error) {
-          log.error('Auto update check failed:', error);
-        }
-      })();
-    }, intervalMs);
+      void this.checkForUpdatesOrLog('Auto update check failed:');
+    }, intervalHours * TIME_MS.HOUR);
 
-    const runInitialCheck = async (): Promise<void> => {
-      try {
-        await this.checkForUpdates();
-      } catch (error) {
-        log.error('Initial update check failed:', error);
-      }
-    };
+    void this.checkForUpdatesOrLog('Initial update check failed:');
+  }
 
-    void runInitialCheck();
+  private async checkForUpdatesOrLog(failureLog: string): Promise<void> {
+    try {
+      await this.checkForUpdates();
+    } catch (error) {
+      log.error(failureLog, error);
+    }
   }
 
   stopAutoCheckInterval(): void {

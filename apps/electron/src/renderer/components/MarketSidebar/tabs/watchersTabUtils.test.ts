@@ -28,7 +28,6 @@ describe('sortWatchers', () => {
   });
 
   it('interval sorts lexicographically (this is by design — matches current UI)', () => {
-    // localeCompare on strings — "15m" < "1h" < "4h" lexicographically
     const out = sortWatchers(watchers, 'interval', 'asc');
     expect(out.map((w) => w.interval)).toEqual(['15m', '1h', '4h']);
   });
@@ -40,7 +39,6 @@ describe('sortWatchers', () => {
 
   it('profile asc treats undefined profileName as empty string (sorts first)', () => {
     const out = sortWatchers(watchers, 'profile', 'asc');
-    // undefined → '' → '' < 'Aggressive' < 'Conservative'
     expect(out[0]?.profileName).toBeUndefined();
     expect(out[1]?.profileName).toBe('Aggressive');
     expect(out[2]?.profileName).toBe('Conservative');

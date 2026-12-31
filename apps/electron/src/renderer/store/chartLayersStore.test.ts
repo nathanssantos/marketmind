@@ -13,7 +13,8 @@ vi.mock('@renderer/services/trpc', () => ({
 }));
 
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from './chartLayersStore';
-import { hydrateLayoutStore, useLayoutStore } from './layoutStore';
+import { hydrateLayoutStore } from './layoutPersistence';
+import { useLayoutStore } from './layoutStore';
 import { usePatternStore } from './patternStore';
 
 const PANEL_ID = 'panel-1';
@@ -33,14 +34,9 @@ const initialLayout = useLayoutStore.getState();
 const getPanelIds = (): string[] =>
   useLayoutStore.getState().layoutPresets.flatMap((layout) => layout.grid.map((panel) => panel.id));
 
-const expectNoPanelToShowCandlePatterns = (): void => {
-  const panelIds = getPanelIds();
-  expect(panelIds.length).toBeGreaterThan(0);
-  for (const panelId of panelIds) {
-    expect(useChartLayersStore.getState().getFlags(panelId).candlePatterns).toBe(false);
-    expect(usePatternStore.getState().getEnabledForPanel(panelId)).toEqual([]);
-  }
-};
+const panelsShowingCandlePatterns = (): string[] => getPanelIds().filter((panelId) =>
+  useChartLayersStore.getState().getFlags(panelId).candlePatterns
+  || usePatternStore.getState().getEnabledForPanel(panelId).length > 0);
 
 beforeEach(() => {
   useLayoutStore.setState(initialLayout, true);
@@ -71,7 +67,8 @@ describe('candle patterns layer default', () => {
   });
 
   it('starts off on every panel of the seeded layouts', () => {
-    expectNoPanelToShowCandlePatterns();
+    expect(getPanelIds()).not.toEqual([]);
+    expect(panelsShowingCandlePatterns()).toEqual([]);
   });
 
   it('starts off in a new layout and in the copy of a layout that shows patterns', () => {

@@ -1,8 +1,10 @@
-/**
- * Font-size steps the LogsTab cycles through with the +/- buttons.
- * Defined here so both the component and its tests share the same source.
- */
-export const LOGS_TAB_FONT_SIZE_STEPS = [6, 7, 8, 9, 10, 11, 12, 13, 14] as const;
+const SMALLEST_FONT_SIZE = 6;
+const LARGEST_FONT_SIZE = 14;
+
+export const LOGS_TAB_FONT_SIZE_STEPS: readonly number[] = Array.from(
+  { length: LARGEST_FONT_SIZE - SMALLEST_FONT_SIZE + 1 },
+  (_step, index) => SMALLEST_FONT_SIZE + index,
+);
 
 export const LOGS_TAB_DEFAULT_FONT_SIZE_INDEX = 6;
 
@@ -15,14 +17,6 @@ export const clampFontSizeIndex = (index: number): number => {
 export const fontSizeForIndex = (index: number, fallback = 12): number =>
   LOGS_TAB_FONT_SIZE_STEPS[clampFontSizeIndex(index)] ?? fallback;
 
-/**
- * The LogsTab keeps the user "auto-scrolled to the latest line" — but only
- * while their scroll position is within `threshold` pixels of the bottom.
- * If they scroll up to read older entries, autoScroll flips off so new
- * entries don't yank them back to the bottom.
- *
- * Returns true if the scroll position is "at the bottom" by the threshold.
- */
 export const isScrolledToBottom = (
   scrollTop: number,
   scrollHeight: number,

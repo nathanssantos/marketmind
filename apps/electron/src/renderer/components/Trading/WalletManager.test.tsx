@@ -137,12 +137,13 @@ const shownToasts = (): HTMLElement[] =>
     (toast): toast is HTMLElement => toast instanceof HTMLElement,
   );
 
-const expectSingleToast = async (title: string, description: string): Promise<void> => {
+const theOnlyToast = async (title: string): Promise<ReturnType<typeof within>> => {
   await screen.findByText(title);
   const toasts = shownToasts();
   expect(toasts).toHaveLength(1);
-  expect(within(toasts[0] as HTMLElement).getByText(title)).toBeInTheDocument();
-  expect(within(toasts[0] as HTMLElement).getByText(description)).toBeInTheDocument();
+  const toast = within(toasts[0] as HTMLElement);
+  expect(toast.getByText(title)).toBeInTheDocument();
+  return toast;
 };
 
 const prepareWalletScreen = (): void => {
@@ -350,7 +351,7 @@ describe('WalletManager', () => {
 
         await user.click(confirm);
 
-        await expectSingleToast('trading.wallets.deleteRefusedTitle', 'trading.wallets.deleteRefusedDescription');
+        expect((await theOnlyToast('trading.wallets.deleteRefusedTitle')).getByText('trading.wallets.deleteRefusedDescription')).toBeInTheDocument();
         await waitFor(() => expect(dialog).not.toBeVisible());
       });
 
@@ -378,7 +379,7 @@ describe('WalletManager', () => {
 
       await user.click(within(dialog).getByRole('button', { name: 'trading.wallets.delete' }));
 
-      await expectSingleToast('trading.wallets.deleteFailed', DELETION_REASON);
+      expect((await theOnlyToast('trading.wallets.deleteFailed')).getByText(DELETION_REASON)).toBeInTheDocument();
       expect(screen.queryByText('trading.wallets.deleteRefusedTitle')).not.toBeInTheDocument();
       await waitFor(() => expect(dialog).not.toBeVisible());
     });
@@ -396,7 +397,7 @@ describe('WalletManager', () => {
 
       await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
 
-      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+      expect((await theOnlyToast('trading.wallets.syncFailed')).getByText(SYNC_REASON)).toBeInTheDocument();
     });
 
     it('names the transfers when only their sync fails', async () => {
@@ -408,7 +409,7 @@ describe('WalletManager', () => {
 
       await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
 
-      await expectSingleToast('trading.wallets.syncTransfersFailed', SYNC_REASON);
+      expect((await theOnlyToast('trading.wallets.syncTransfersFailed')).getByText(SYNC_REASON)).toBeInTheDocument();
     });
 
     it('names the balance, once, when the balance and the transfers both fail', async () => {
@@ -420,7 +421,7 @@ describe('WalletManager', () => {
 
       await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
 
-      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+      expect((await theOnlyToast('trading.wallets.syncFailed')).getByText(SYNC_REASON)).toBeInTheDocument();
     });
 
     it('names the balance when the history was backfilled and only the balance sync fails', async () => {
@@ -432,7 +433,7 @@ describe('WalletManager', () => {
 
       await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
 
-      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+      expect((await theOnlyToast('trading.wallets.syncFailed')).getByText(SYNC_REASON)).toBeInTheDocument();
     });
 
     it('shows the reason the backend gave when the history backfill fails', async () => {
@@ -443,7 +444,7 @@ describe('WalletManager', () => {
 
       await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
 
-      await expectSingleToast('trading.wallets.backfillFailed', BACKFILL_REASON);
+      expect((await theOnlyToast('trading.wallets.backfillFailed')).getByText(BACKFILL_REASON)).toBeInTheDocument();
       expect(syncBalance).not.toHaveBeenCalled();
     });
 
@@ -453,7 +454,7 @@ describe('WalletManager', () => {
 
       await chooseInTheWalletMenu(user, 'trading.wallets.runFullAudit');
 
-      await expectSingleToast('trading.wallets.auditFailed', AUDIT_REASON);
+      expect((await theOnlyToast('trading.wallets.auditFailed')).getByText(AUDIT_REASON)).toBeInTheDocument();
     });
 
     it('shows no toast after a balance sync that works', async () => {

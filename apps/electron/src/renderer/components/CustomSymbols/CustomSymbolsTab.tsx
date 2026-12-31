@@ -7,6 +7,7 @@ import { useBackendCustomSymbols } from '../../hooks/useBackendCustomSymbols';
 import { toaster } from '../../utils/toaster';
 import { Badge, Button, EmptyState, Field, IconButton, Input, RecordRow, Tabs } from '../ui';
 
+const DEFAULT_CAP_PERCENT = 40;
 const CATEGORIES = ['politics', 'defi', 'gaming', 'ai', 'other'] as const;
 const WEIGHTING_METHODS = ['EQUAL', 'MARKET_CAP', 'CAPPED_MARKET_CAP', 'SQRT_MARKET_CAP', 'MANUAL'] as const;
 
@@ -34,7 +35,7 @@ export const CustomSymbolsTab = memo(() => {
   const [formName, setFormName] = useState('');
   const [formCategory, setFormCategory] = useState<typeof CATEGORIES[number]>('other');
   const [formMethod, setFormMethod] = useState<typeof WEIGHTING_METHODS[number]>('CAPPED_MARKET_CAP');
-  const [formCapPercent, setFormCapPercent] = useState(40);
+  const [formCapPercent, setFormCapPercent] = useState(DEFAULT_CAP_PERCENT);
   const [formBaseValue, setFormBaseValue] = useState(100);
   const [formComponents, setFormComponents] = useState<ComponentInput[]>([
     { symbol: '', marketType: 'FUTURES', coingeckoId: '' },

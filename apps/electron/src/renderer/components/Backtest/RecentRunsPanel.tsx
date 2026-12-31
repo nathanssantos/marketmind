@@ -3,6 +3,8 @@ import { Badge, Button, LoadingSpinner, RecordRow } from '@renderer/components/u
 import { useTranslation } from 'react-i18next';
 import { trpc } from '../../utils/trpc';
 
+const RUNS_SHOWN = 5;
+
 const STATUS_PALETTE: Record<string, string> = {
   COMPLETED: 'green',
   FAILED: 'red',
@@ -23,7 +25,7 @@ export const RecentRunsPanel = ({ onSelect }: RecentRunsPanelProps) => {
     return <Flex justify="center" py={4}><LoadingSpinner /></Flex>;
   }
 
-  const items = (query.data ?? []).slice(0, 5);
+  const items = (query.data ?? []).slice(0, RUNS_SHOWN);
   if (items.length === 0) return null;
 
   return (

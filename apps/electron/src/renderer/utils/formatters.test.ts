@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { ChartContextData } from '../context/ChartContext';
 import { formatChartPrice, formatDateTimeTooltip, formatPriceDisplay, getChartPriceDecimals } from './formatters';
 
 describe('formatters', () => {

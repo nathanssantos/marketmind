@@ -17,29 +17,13 @@ export type PanelGroup = 'charts' | 'trading' | 'market' | 'autoTrading' | 'orde
 type PanelCardinality = 'multi' | 'single';
 
 export interface PanelDef {
-  /** PanelKind discriminator from layout types. */
   kind: PanelKind;
-  /** Display group in the `+ Add panel` dropdown. */
   group: PanelGroup;
-  /** i18n key for the menu label and (chart-mode) panel title. */
   titleKey: string;
-  /** Icon shown in the menu. */
   icon: IconType;
-  /** Charts are unlimited; every other panel is single-instance. */
   cardinality: PanelCardinality;
-  /**
-   * `chart` panels render with a header (title + close X). Every other panel
-   * renders headerless and closes via right-click context menu.
-   */
   shellMode: 'chart' | 'bare';
-  /** Default size when added to the grid via the `+` menu. */
   defaultLayout: { w: number; h: number };
-  /**
-   * Lazy-loaded panel body component. Receives `panelId` so panels that
-   * need to update their own grid entry can pass it back to store
-   * actions; most panel bodies just ignore it and read from a store
-   * directly.
-   */
   load: () => Promise<{ default: ComponentType<PanelBodyProps> }>;
 }
 
@@ -52,12 +36,6 @@ const MARKET_DEFAULT = { w: 64, h: 56 };
 const AUTOTRADING_DEFAULT = { w: 80, h: 48 };
 const CHART_DEFAULT = { w: 128, h: 64 };
 
-/**
- * Chart panels never go through the registry's `load` — they render via
- * `<ChartGridPanel>` directly in `ChartGrid` since they need symbol +
- * marketType + layoutId props the generic `<NamedPanelRenderer>` doesn't
- * thread. Calling this placeholder is a programming error.
- */
 const CHART_LOAD_UNUSED: PanelDef['load'] = () =>
   Promise.reject(new Error('chart panels render via <ChartGridPanel>, not the registry load'));
 
@@ -124,9 +102,6 @@ export const PANEL_REGISTRY: Record<PanelKind, PanelDef> = {
         default: m.PositionsPanel,
       })),
   },
-  // Individual market-indicator panels — each fetches its own data and
-  // renders one chart/metric in `MarketIndicatorPanelShell`, so the user
-  // can resize and place each independently on the grid.
   marketFearGreed: {
     kind: 'marketFearGreed',
     group: 'market',
@@ -321,21 +296,14 @@ export const PANEL_GROUP_LABEL_KEYS: Record<PanelGroup, string> = {
   orderFlow: 'panels.groups.orderFlow',
 };
 
+export const getPanelDefSafe = (kind: string): PanelDef | undefined =>
+  (PANEL_REGISTRY as Partial<Record<string, PanelDef>>)[kind];
+
 export const getPanelDef = (kind: PanelKind): PanelDef => {
-  const def = PANEL_REGISTRY[kind];
+  const def = getPanelDefSafe(kind);
   if (!def) throw new Error(`Unknown panel kind: ${kind}`);
   return def;
 };
-
-/**
- * Non-throwing lookup for the render path: a persisted layout may still
- * reference a panel kind that has since been removed (e.g. the old
- * `marketIndicators` aggregate or `orderBook` DOM ladder). The hydration
- * migration strips those, but this is the defense-in-depth so a stale
- * payload renders nothing instead of crashing the whole grid.
- */
-export const getPanelDefSafe = (kind: string): PanelDef | undefined =>
-  (PANEL_REGISTRY as Record<string, PanelDef>)[kind];
 
 export const groupedPanelDefs = (): { group: PanelGroup; defs: PanelDef[] }[] =>
   PANEL_GROUP_ORDER.map((group) => ({

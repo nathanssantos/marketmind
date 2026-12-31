@@ -16,22 +16,22 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 
 | Export | File | One-liner |
 |---|---|---|
-| `Alert` | `alert.tsx` | Chakra alert with `Root/Title/Description/Indicator/Content` slots |
+| `Alert` | `alert.ts` | Chakra alert with `Root/Title/Description/Indicator/Content` slots |
 | `Badge` | `badge.tsx` | Compact pill — recipe-driven from `@marketmind/tokens` |
 | `BetaBadge` | `beta-badge.tsx` | "BETA" badge wrapper |
 | `Button` | `button.tsx` | Chakra button — defaults `size="xs"` |
-| `Card` | `card.tsx` | Card with `Root/Body/Header/Footer` slots |
+| `Card` | `card.ts` | Card with `Root/Body/Header/Footer` slots |
 | `Checkbox` | `checkbox.tsx` | Chakra checkbox |
 | `CloseButton` | `close-button.tsx` | Defaults `aria-label="Close"` (a11y) |
 | `DataCard` | `data-card.tsx` | Outlined card for metric blocks |
-| `Dialog` family | `dialog.tsx` | All Chakra dialog parts: `Root/Backdrop/Positioner/Content/Header/Body/Footer/Title/CloseTrigger/ActionTrigger` |
+| `Dialog` family | `dialog.ts` | All Chakra dialog parts: `Root/Backdrop/Positioner/Content/Header/Body/Footer/Title/CloseTrigger/ActionTrigger` |
 | `Field` | `field.tsx` | Form field wrapper with label/error/helper |
 | `IconButton` | `icon-button.tsx` | Icon-only button |
 | `Image` | `image.tsx` | `<img>` wrapper with fallback |
 | `Input` | `input.tsx` | Text input |
 | `Link` | `link.tsx` | Anchor with theme-aware color |
 | `Logo` | `logo.tsx` | Layered brain+chart icon |
-| `Menu` | `menu.tsx` | Dropdown menu |
+| `Menu` | `menu.ts` | Dropdown menu |
 | `NumberInput` | `number-input.tsx` | Number input with steppers |
 | `PasswordInput` | `password-input.tsx` | Password input with reveal toggle |
 | `Popover` | `popover.tsx` | Floating panel anchored to a trigger |
@@ -43,8 +43,8 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 | `Slider` | `slider.tsx` | Range slider |
 | `Stat`, `StatRow` | `stat.tsx` | Label/value pair |
 | `Switch` | `switch.tsx` | On/off toggle |
-| `Table` family | `table.tsx` | All Chakra table parts: `Root/Header/Body/Row/ColumnHeader/Cell` |
-| `Tabs` | `tabs.tsx` | Chakra tabs |
+| `Table` family | `table.ts` | All Chakra table parts: `Root/Header/Body/Row/ColumnHeader/Cell` |
+| `Tabs` | `tabs.ts` | Chakra tabs |
 | `Textarea` | `textarea.tsx` | Multi-line text input |
 | `ToggleIconButton` | `toggle-icon-button.tsx` | Icon button with active/inactive variants |
 

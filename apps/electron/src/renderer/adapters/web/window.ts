@@ -1,49 +1,45 @@
+import type { OpenChartResult } from '@shared/types/platformBridge';
 import type { WindowAdapter } from '../types';
 
-const openWindows = new Map<number, Window | null>();
+const CLOSED_WINDOW_POLL_MS = 1000;
+const CHART_WINDOW_FEATURES = 'width=1200,height=800,menubar=no,toolbar=no,location=no,status=no';
+
+const openWindows = new Map<number, Window>();
 let windowIdCounter = 0;
 
-export const createWebWindowAdapter = (): WindowAdapter => ({
-  openChart: async (symbol = 'BTCUSDT', timeframe = '1d') => {
-    try {
-      const windowId = ++windowIdCounter;
-      const url = `/chart/${symbol}/${timeframe}`;
-      const features = 'width=1200,height=800,menubar=no,toolbar=no,location=no,status=no';
+const openChart = (symbol = 'BTCUSDT', timeframe = '1d'): OpenChartResult => {
+  try {
+    const windowId = ++windowIdCounter;
+    const newWindow = window.open(`/chart/${symbol}/${timeframe}`, `chart_${windowId}`, CHART_WINDOW_FEATURES);
 
-      const newWindow = window.open(url, `chart_${windowId}`, features);
-
-      if (!newWindow) {
-        return {
-          success: false,
-          error: 'Popup blocked. Please allow popups for this site.',
-        };
-      }
-
-      openWindows.set(windowId, newWindow);
-
-      const checkInterval = setInterval(() => {
-        if (newWindow.closed) {
-          openWindows.delete(windowId);
-          clearInterval(checkInterval);
-        }
-      }, 1000);
-
-      return { success: true, windowId };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to open chart window';
-      return { success: false, error: message };
+    if (!newWindow) {
+      return { success: false, error: 'Popup blocked. Please allow popups for this site.' };
     }
-  },
 
-  getChartWindows: async () => {
-    const activeIds: number[] = [];
-    openWindows.forEach((win, id) => {
-      if (win && !win.closed) {
-        activeIds.push(id);
-      } else {
-        openWindows.delete(id);
+    openWindows.set(windowId, newWindow);
+
+    const checkInterval = setInterval(() => {
+      if (newWindow.closed) {
+        openWindows.delete(windowId);
+        clearInterval(checkInterval);
       }
-    });
-    return activeIds;
-  },
+    }, CLOSED_WINDOW_POLL_MS);
+
+    return { success: true, windowId };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to open chart window';
+    return { success: false, error: message };
+  }
+};
+
+const getOpenChartWindowIds = (): number[] => {
+  for (const [windowId, chartWindow] of openWindows) {
+    if (chartWindow.closed) openWindows.delete(windowId);
+  }
+  return [...openWindows.keys()];
+};
+
+export const createWebWindowAdapter = (): WindowAdapter => ({
+  openChart: (symbol, timeframe) => Promise.resolve(openChart(symbol, timeframe)),
+  getChartWindows: () => Promise.resolve(getOpenChartWindowIds()),
 });

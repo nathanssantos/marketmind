@@ -14,10 +14,6 @@ interface EmptyStateProps {
     icon?: ReactNode;
   };
   size?: 'sm' | 'md' | 'lg';
-  /**
-   * When true, wraps the empty state in a dashed-border card. Use when the
-   * surrounding surface doesn't already have its own card/panel framing.
-   */
   dashed?: boolean;
   children?: ReactNode;
 }

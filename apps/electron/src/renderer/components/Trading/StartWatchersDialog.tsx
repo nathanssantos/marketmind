@@ -1,24 +1,61 @@
-import { Box, Flex, Group, HStack, Stack, Text } from '@chakra-ui/react';
-import { Button, Callout, DialogShell, NumberInput } from '@renderer/components/ui';
+import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
+import { Button, Callout, DialogShell, type DirectionMode } from '@renderer/components/ui';
 import type { DialogControlProps, MarketType, TimeInterval } from '@marketmind/types';
 import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
-import { AUTO_TRADING_CONFIG } from '@marketmind/types';
 import { TimeframeSelector } from '@renderer/components/Chart/TimeframeSelector';
-import type { DirectionMode } from '@renderer/components/Trading/WatcherManager/WatchersList';
-import { useBackendAutoTrading, useCapitalLimits, useFilteredSymbolsForQuickStart } from '@renderer/hooks/useBackendAutoTrading';
+import { useBackendAutoTrading, useCapitalLimits } from '@renderer/hooks/useBackendAutoTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { useDebounce } from '@renderer/hooks/useDebounce';
 import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { trpc } from '@renderer/utils/trpc';
-import { memo, useMemo, useState } from 'react';
+import { memo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuArrowUpDown, LuPlay, LuSettings, LuTrendingDown, LuTrendingUp } from 'react-icons/lu';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { DirectionBadge } from './DirectionBadge';
+import { MarketTypeToggle } from './MarketTypeToggle';
+import { useQuickStartSymbols } from './useQuickStartSymbols';
+import { QUICK_START_COUNT } from './WatcherManager/constants';
+import { WatcherCountInput } from './WatcherCountInput';
 
-type StartWatchersDialogProps = DialogControlProps;
+interface DirectionButtonsProps {
+  value: DirectionMode;
+  onChange: (mode: DirectionMode) => void;
+  disabled: boolean;
+}
 
-export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialogProps) => {
+const DIRECTIONS: { mode: DirectionMode; labelKey: string; icon: ReactNode; selectedPalette: string }[] = [
+  { mode: 'short_only', labelKey: 'shortOnly', icon: <LuTrendingDown />, selectedPalette: 'red' },
+  { mode: 'auto', labelKey: 'auto', icon: <LuArrowUpDown />, selectedPalette: 'gray' },
+  { mode: 'long_only', labelKey: 'longOnly', icon: <LuTrendingUp />, selectedPalette: 'green' },
+];
+
+const DirectionButtons = ({ value, onChange, disabled }: DirectionButtonsProps): ReactElement => {
+  const { t } = useTranslation();
+
+  return (
+    <HStack gap={1}>
+      {DIRECTIONS.map(({ mode, labelKey, icon, selectedPalette }) => {
+        const isSelected = value === mode;
+        return (
+          <Button
+            key={mode}
+            size="xs"
+            variant={isSelected ? 'solid' : 'outline'}
+            colorPalette={isSelected ? selectedPalette : 'gray'}
+            onClick={() => onChange(isSelected ? 'auto' : mode)}
+            disabled={disabled}
+            flex={1}
+          >
+            {icon}
+            {t(`settings.algorithmicAutoTrading.directionMode.${labelKey}`)}
+          </Button>
+        );
+      })}
+    </HStack>
+  );
+};
+
+export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
   const globalActions = useGlobalActionsOptional();
 
@@ -27,74 +64,40 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
 
   const [marketType, setMarketType] = useState<MarketType>('FUTURES');
   const [timeframe, setTimeframe] = useState<TimeInterval>(DEFAULT_TIMEFRAME);
-  const [count, setCount] = useState(20);
+  const [count, setCount] = useState(QUICK_START_COUNT);
 
   const { startWatchersBulk, isStartingWatchersBulk } = useBackendAutoTrading(walletId);
+  const { formatCapitalTooltip } = useCapitalLimits(walletId, marketType);
 
   const { data: config } = trpc.autoTrading.getConfig.useQuery(
     { walletId },
     { enabled: !!walletId }
   );
-
   const updateConfig = useSaveAutoTradingConfig();
 
-  const directionMode: DirectionMode = (config?.directionMode!) ?? 'auto';
-
-  const handleDirectionModeChange = (mode: DirectionMode) => {
+  const handleDirectionModeChange = (mode: DirectionMode): void => {
     if (!walletId) return;
     updateConfig.mutate({ walletId, directionMode: mode });
   };
 
   const useTrendFilter = config?.useTrendFilter ?? false;
-  const debouncedCount = useDebounce(count, 500);
-
-  const {
-    filteredSymbols,
-    maxAffordableWatchers: filteredMaxAffordable,
-    isLoadingFiltered,
-    skippedTrend,
-  } = useFilteredSymbolsForQuickStart(walletId, marketType, timeframe, debouncedCount, useTrendFilter);
-
-  const maxAffordableWatchers = filteredMaxAffordable ?? AUTO_TRADING_CONFIG.TARGET_COUNT.MAX;
-  const effectiveMax = Math.min(maxAffordableWatchers, AUTO_TRADING_CONFIG.TARGET_COUNT.MAX);
-
-  const { formatCapitalTooltip } = useCapitalLimits(walletId, marketType);
-
-  const { data: btcTrendStatus } = trpc.autoTrading.getBtcTrendStatus.useQuery(
-    { interval: timeframe },
-    {
-      enabled: config?.useBtcCorrelationFilter === true,
-      staleTime: 60000,
-    }
-  );
-
-  const { data: fundingRates } = trpc.autoTrading.getBatchFundingRates.useQuery(
-    { symbols: filteredSymbols },
-    {
-      enabled: marketType === 'FUTURES' && config?.useFundingFilter === true && filteredSymbols.length > 0,
-      staleTime: 60000,
-    }
-  );
-
-  const finalFilteredSymbols = useMemo(() => {
-    const extremeSymbols = new Set(
-      marketType === 'FUTURES' && config?.useFundingFilter && fundingRates
-        ? fundingRates.filter((f) => f.isExtreme).map((f) => f.symbol)
-        : []
-    );
-    return filteredSymbols.filter(symbol => !extremeSymbols.has(symbol));
-  }, [filteredSymbols, fundingRates, config?.useFundingFilter, marketType]);
-
-  const showBtcTrend = useTrendFilter || config?.useBtcCorrelationFilter === true;
+  const { symbols, effectiveMax, isLoading, skippedTrendCount, btcTrendStatus } = useQuickStartSymbols({
+    walletId,
+    marketType,
+    timeframe,
+    count,
+    config,
+    followsBtcTrend: useTrendFilter,
+  });
 
   const handleQuickStart = async (): Promise<void> => {
-    if (!walletId || finalFilteredSymbols.length === 0) return;
-    await startWatchersBulk(finalFilteredSymbols, timeframe, undefined, marketType, count);
+    if (!walletId || symbols.length === 0) return;
+    await startWatchersBulk(symbols, timeframe, undefined, marketType, count);
     onClose();
   };
 
   const handleOpenSettings = (): void => {
-    globalActions?.openSettings?.();
+    globalActions?.openSettings();
     onClose();
   };
 
@@ -134,7 +137,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
             colorPalette="green"
             onClick={() => void handleQuickStart()}
             loading={isStartingWatchersBulk}
-            disabled={isLoadingFiltered || finalFilteredSymbols.length === 0 || effectiveMax === 0}
+            disabled={isLoading || symbols.length === 0 || effectiveMax === 0}
             size="xs"
           >
             <LuPlay />
@@ -144,107 +147,53 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
       }
     >
       <Stack gap={3}>
-              <Flex justify="space-between" align="center">
-                <Text fontSize="sm" fontWeight="semibold">
-                  {t('tradingProfiles.dynamicSelection.quickStartTitle')}
-                </Text>
-                <DirectionBadge
-                  directionMode={directionMode}
-                  btcTrendStatus={btcTrendStatus}
-                  showBtcTrend={showBtcTrend}
-                  skippedTrendCount={skippedTrend.length}
-                />
-              </Flex>
+        <Flex justify="space-between" align="center">
+          <Text fontSize="sm" fontWeight="semibold">
+            {t('tradingProfiles.dynamicSelection.quickStartTitle')}
+          </Text>
+          <DirectionBadge
+            directionMode={config?.directionMode ?? 'auto'}
+            btcTrendStatus={btcTrendStatus}
+            showBtcTrend={useTrendFilter || config?.useBtcCorrelationFilter === true}
+            skippedTrendCount={skippedTrendCount}
+          />
+        </Flex>
 
-              <Stack gap={3}>
-                  <Flex gap={3} align="center" wrap="wrap">
-                    <Group attached flex="0 0 180px">
-                      <Button
-                        size="xs"
-                        variant={marketType === 'SPOT' ? 'solid' : 'outline'}
-                        onClick={() => setMarketType('SPOT')}
-                        flex={1}
-                      >
-                        Spot
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant={marketType === 'FUTURES' ? 'solid' : 'outline'}
-                        onClick={() => setMarketType('FUTURES')}
-                        flex={1}
-                      >
-                        Futures
-                      </Button>
-                    </Group>
-                    <Box>
-                      <TimeframeSelector
-                        selectedTimeframe={timeframe}
-                        onTimeframeChange={setTimeframe}
-                      />
-                    </Box>
-                    <Flex align="center" gap={2}>
-                      <Box flex="0 0 70px">
-                        <NumberInput
-                          min={AUTO_TRADING_CONFIG.TARGET_COUNT.MIN}
-                          max={effectiveMax}
-                          value={count}
-                          onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
-                          size="xs"
-                          px={3}
-                        />
-                      </Box>
-                      <Text fontSize="xs" color="fg.muted" whiteSpace="nowrap" title={formatCapitalTooltip()}>
-                        / {isLoadingFiltered ? '...' : effectiveMax} max
-                      </Text>
-                    </Flex>
-                  </Flex>
+        <Stack gap={3}>
+          <Flex gap={3} align="center" wrap="wrap">
+            <MarketTypeToggle size="xs" value={marketType} onChange={setMarketType} />
+            <Box>
+              <TimeframeSelector
+                selectedTimeframe={timeframe}
+                onTimeframeChange={setTimeframe}
+              />
+            </Box>
+            <WatcherCountInput
+              size="xs"
+              count={count}
+              onChange={setCount}
+              max={effectiveMax}
+              isLoadingMax={isLoading}
+              tooltip={formatCapitalTooltip()}
+            />
+          </Flex>
 
-                  <HStack gap={1}>
-                    <Button
-                      size="xs"
-                      variant={directionMode === 'short_only' ? 'solid' : 'outline'}
-                      colorPalette={directionMode === 'short_only' ? 'red' : 'gray'}
-                      onClick={() => handleDirectionModeChange(directionMode === 'short_only' ? 'auto' : 'short_only')}
-                      disabled={updateConfig.isPending}
-                      flex={1}
-                    >
-                      <LuTrendingDown />
-                      {t('settings.algorithmicAutoTrading.directionMode.shortOnly')}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant={directionMode === 'auto' ? 'solid' : 'outline'}
-                      colorPalette={directionMode === 'auto' ? 'gray' : 'gray'}
-                      onClick={() => handleDirectionModeChange('auto')}
-                      disabled={updateConfig.isPending}
-                      flex={1}
-                    >
-                      <LuArrowUpDown />
-                      {t('settings.algorithmicAutoTrading.directionMode.auto')}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant={directionMode === 'long_only' ? 'solid' : 'outline'}
-                      colorPalette={directionMode === 'long_only' ? 'green' : 'gray'}
-                      onClick={() => handleDirectionModeChange(directionMode === 'long_only' ? 'auto' : 'long_only')}
-                      disabled={updateConfig.isPending}
-                      flex={1}
-                    >
-                      <LuTrendingUp />
-                      {t('settings.algorithmicAutoTrading.directionMode.longOnly')}
-                    </Button>
-                  </HStack>
+          <DirectionButtons
+            value={config?.directionMode ?? 'auto'}
+            onChange={handleDirectionModeChange}
+            disabled={updateConfig.isPending}
+          />
 
-                <Text fontSize="xs" color="fg.muted">
-                  {effectiveMax === 0
-                    ? t('tradingProfiles.dynamicSelection.insufficientCapital')
-                    : t('tradingProfiles.dynamicSelection.quickStartDescription')}
-                </Text>
-              </Stack>
+          <Text fontSize="xs" color="fg.muted">
+            {effectiveMax === 0
+              ? t('tradingProfiles.dynamicSelection.insufficientCapital')
+              : t('tradingProfiles.dynamicSelection.quickStartDescription')}
+          </Text>
+        </Stack>
 
-              <Callout tone="info" compact>
-                {t('tradingProfiles.dynamicSelection.infoText')}
-              </Callout>
+        <Callout tone="info" compact>
+          {t('tradingProfiles.dynamicSelection.infoText')}
+        </Callout>
       </Stack>
     </DialogShell>
   );

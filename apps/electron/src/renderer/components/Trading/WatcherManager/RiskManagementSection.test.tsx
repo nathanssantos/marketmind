@@ -20,7 +20,6 @@ describe('RiskManagementSection', () => {
           onMaxRiskPerStopChange={vi.fn()}
           autoCancelOrphans={false}
           onAutoCancelOrphansChange={vi.fn()}
-          isPending={false}
         />
       </ChakraProvider>,
     );

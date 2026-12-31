@@ -1,31 +1,22 @@
-import type { ChartType, MarketType } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants/chartConfig';
-import { useEffect, useMemo, type ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { KeyboardShortcutDispatcher } from './components/KeyboardShortcutDispatcher';
 import { KeyboardShortcutHelpDialog } from './components/Help/KeyboardShortcutHelpDialog';
 import { PreferencesHydrator } from './components/PreferencesHydrator';
 import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
-import type { Timeframe } from './components/Chart/TimeframeSelector';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MainLayout } from './components/Layout/MainLayout';
 import { UpdateNotification } from './components/Update/UpdateNotification';
-import { DEFAULT_TIMEFRAME } from './constants/defaults';
-import { ChartProvider } from './context/ChartContext';
 import { TradingSyncProviders } from './context/TradingSyncProviders';
 import { trpc } from './utils/trpc';
-import { useKlinePagination } from './hooks/useKlinePagination';
-import { useKlineLiveStream } from './hooks/useKlineLiveStream';
-import { useChartData } from './hooks/useChartData';
 import { useCustomSymbolsOnSpot } from './hooks/useCustomSymbolsOnSpot';
 import { useLayoutSync } from './hooks/useLayoutSync';
 
 import { useOrderNotifications } from './hooks/useOrderNotifications';
 import { useSetupToasts } from './hooks/useSetupToasts';
 import { useAutoActivateDefaultIndicators } from './hooks/useAutoActivateDefaultIndicators';
-import { useIndicatorStore } from './store/indicatorStore';
-import { useShallow } from 'zustand/shallow';
 import { useChartPref } from './store/preferencesStore';
 import { useCurrencyAutoRefresh } from './store/currencyStore';
 import { setToasterNavigateToSymbol } from './utils/toaster';
@@ -39,11 +30,9 @@ function App(): ReactElement {
         <KeyboardShortcutDispatcher />
         <KeyboardShortcutHelpDialog />
         <GlobalShortcuts />
-        <ChartProvider>
-          <TradingSyncProviders>
-            <AppContent />
-          </TradingSyncProviders>
-        </ChartProvider>
+        <TradingSyncProviders>
+          <AppContent />
+        </TradingSyncProviders>
       </PreferencesHydrator>
     </ErrorBoundary>
   );
@@ -62,10 +51,7 @@ function AppContent(): ReactElement {
       utils.wallet.list.prefetch(),
       utils.tradingProfiles.list.prefetch(),
     ]);
-  }, []);
-
-  const [symbol] = useChartPref('symbol', 'BTCUSDT');
-  const [marketType] = useChartPref<MarketType>('marketType', 'FUTURES');
+  }, [utils]);
 
   useCurrencyAutoRefresh();
   useOrderNotifications();
@@ -73,8 +59,6 @@ function AppContent(): ReactElement {
   useCustomSymbolsOnSpot();
   useAutoActivateDefaultIndicators();
 
-  const [chartType] = useChartPref<ChartType>('chartType', 'kline');
-  const [timeframe] = useChartPref<Timeframe>('timeframe', DEFAULT_TIMEFRAME);
   const [advancedConfig, setAdvancedConfig] = useChartPref<ChartAppearanceConfig>('advancedConfig', {
     rightMargin: CHART_CONFIG.CHART_RIGHT_MARGIN,
     volumeHeightRatio: CHART_CONFIG.VOLUME_HEIGHT_RATIO,
@@ -87,36 +71,6 @@ function AppContent(): ReactElement {
     paddingBottom: CHART_CONFIG.CANVAS_PADDING_BOTTOM,
     paddingLeft: CHART_CONFIG.CANVAS_PADDING_LEFT,
     paddingRight: CHART_CONFIG.CANVAS_PADDING_RIGHT,
-  });
-
-  const indicatorInstances = useIndicatorStore(useShallow((s) => s.instances));
-  const showVolume = useMemo(
-    () => indicatorInstances.some((i) => i.visible && i.catalogType === 'volume'),
-    [indicatorInstances],
-  );
-
-  const {
-    allKlines: paginatedKlines,
-    refetch: refetchKlines,
-  } = useKlinePagination({
-    symbol,
-    interval: timeframe,
-    marketType,
-    enabled: !!symbol,
-  });
-
-  const marketData = useMemo(() => {
-    if (paginatedKlines.length === 0) return null;
-    return { symbol, interval: timeframe, klines: paginatedKlines };
-  }, [paginatedKlines, symbol, timeframe]);
-
-  const { displayKlines } = useKlineLiveStream({
-    symbol,
-    timeframe,
-    marketType,
-    baseKlines: marketData?.klines,
-    enabled: !!marketData,
-    refetchKlines,
   });
 
   const {
@@ -133,15 +87,6 @@ function AppContent(): ReactElement {
     setToasterNavigateToSymbol(handleSymbolChange);
     return () => setToasterNavigateToSymbol(null);
   }, [handleSymbolChange]);
-
-  useChartData({
-    klines: displayKlines,
-    symbol,
-    timeframe,
-    chartType,
-    showVolume,
-    marketType,
-  });
 
   return (
     <>

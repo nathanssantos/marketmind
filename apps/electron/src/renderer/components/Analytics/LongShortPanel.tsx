@@ -3,6 +3,7 @@ import { Callout, PanelHeader, RecordRow } from '@renderer/components/ui';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatWalletCurrencyWithSign } from '@renderer/utils/currencyFormatter';
+import { pnlColor } from '@renderer/utils/pnlColor';
 
 interface DirectionStats {
   trades: number;
@@ -37,7 +38,7 @@ const SideCard = ({
       </RecordRow>
     );
   }
-  const pnlColor = stats.netPnL > 0 ? 'trading.profit' : stats.netPnL < 0 ? 'trading.loss' : 'fg.muted';
+  const netColor = pnlColor(stats.netPnL);
   return (
     <RecordRow density="card">
       <Text fontSize="xs" color="fg.muted" mb={2}>{label}</Text>
@@ -46,12 +47,12 @@ const SideCard = ({
         <Stat
           label={t('trading.analytics.performance.netPnL')}
           value={formatWalletCurrencyWithSign(stats.netPnL, currency)}
-          valueColor={pnlColor}
+          valueColor={netColor}
         />
         <Stat
           label={t('trading.analytics.performance.avgPnL')}
           value={formatWalletCurrencyWithSign(stats.avgPnL, currency)}
-          valueColor={pnlColor}
+          valueColor={netColor}
         />
       </Stack>
     </RecordRow>

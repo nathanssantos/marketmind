@@ -23,6 +23,8 @@ interface ChartSettingsTabProps {
   onConfigChange: (config: ChartAppearanceConfig) => void;
 }
 
+const SAVE_DEBOUNCE_MS = 300;
+
 export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabProps) => {
   const { t } = useTranslation();
   const { colorMode } = useColorMode();
@@ -40,7 +42,7 @@ export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabPro
   const enableShiftAltOrderEntry = useUIStore((state) => state.enableShiftAltOrderEntry);
   const setEnableShiftAltOrderEntry = useUIStore((state) => state.setEnableShiftAltOrderEntry);
 
-  const debouncedConfigChange = useDebounceCallback(onConfigChange, 300);
+  const debouncedConfigChange = useDebounceCallback(onConfigChange, SAVE_DEBOUNCE_MS);
 
   const handleChange = (key: keyof ChartAppearanceConfig, value: string) => {
     const numValue = parseFloat(value);

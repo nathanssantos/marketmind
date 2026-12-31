@@ -27,7 +27,6 @@ vi.mock('@renderer/hooks/useBackendWallet', () => ({
   useBackendWallet: useBackendWalletMock,
 }));
 
-// Heavy children — neutralize them so we don't pull in their hooks/data.
 vi.mock('./PortfolioSummary', () => ({
   PortfolioSummary: () => null,
 }));
@@ -87,8 +86,6 @@ describe('Portfolio', () => {
         <Portfolio />
       </ChakraProvider>,
     );
-    // Callout shows the no-wallet copy. The trading.portfolio.empty key only
-    // renders when there IS a wallet but no positions/orphans.
     expect(screen.getByText('trading.portfolio.noWallet')).toBeDefined();
   });
 

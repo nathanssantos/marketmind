@@ -24,10 +24,10 @@ let currentUserMock: {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { count?: number; maxKb?: number; defaultValue?: string }) =>
-      opts?.count !== undefined ? `${key}:${opts.count}`
-        : opts?.maxKb !== undefined ? `${key}:${opts.maxKb}`
-        : opts?.defaultValue ?? key,
+    t: (key: string, opts?: { count?: number; maxKb?: number; defaultValue?: string }) => {
+      const value = opts?.count ?? opts?.maxKb;
+      return value === undefined ? opts?.defaultValue ?? key : `${key}:${value}`;
+    },
     i18n: { language: 'en', changeLanguage: vi.fn() },
   }),
 }));

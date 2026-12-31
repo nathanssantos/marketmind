@@ -121,7 +121,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
 
   test('Settings → Auto-Trading tab renders the WatcherManager content', async ({ page }) => {
     const dialog = await openWatcherManager(page);
-    // Trading Mode header is rendered unconditionally
     await expect(dialog.getByText('Trading Mode', { exact: true })).toBeVisible();
   });
 
@@ -129,10 +128,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
     await openWatcherManager(page);
 
     const before = await getTrpcHitCount(page, 'autoTrading.updateConfig');
-    // Trading Mode is now a <Select>. Scope to the settings tab body so we
-    // don't match the "Auto-Trading" tab trigger in the left rail. The
-    // Trading Mode Select is the first one in the content; open it and pick
-    // Semi-Assisted.
     const content = page.getByTestId('settings-content');
     await content.getByText('Auto', { exact: true }).first().click();
     await page.getByRole('option', { name: 'Semi-Assisted' }).click();
@@ -146,8 +141,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
   test('all section headers render (static, always-visible)', async ({ page }) => {
     const dialog = await openWatcherManager(page);
 
-    // After v1: WatcherManager sections use variant="static" — headers are
-    // plain text, content is always visible (no chevron buttons).
     await expect(dialog.getByText(/Active Watchers/).first()).toBeVisible();
     await expect(dialog.getByText(/Exposure & Position Size/)).toBeVisible();
     await expect(dialog.getByText('Risk Management', { exact: true })).toBeVisible();

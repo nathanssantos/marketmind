@@ -15,13 +15,6 @@ export interface LaunchedApp {
 }
 
 interface LaunchAppOptions {
-  /**
-   * Optional callback to wire up the BrowserContext (e.g. install
-   * addInitScript-based mocks) before the renderer's first reload.
-   * The renderer always makes one initial pass with no mocks (since
-   * Electron's main process calls `BrowserWindow.loadURL` synchronously);
-   * the test should `reload()` after launch to apply the wired scripts.
-   */
   setupContext?: (context: BrowserContext) => Promise<void>;
 }
 
