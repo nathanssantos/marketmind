@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.{mjs,ts,js}"],
+      "project": ["scripts/**/*.{mjs,ts,js}"]
+    },
+    "apps/backend": {
+      "entry": ["src/index.ts", "types.ts", "scripts/**/*.{ts,mjs}", "src/cli/*.ts", "src/**/*.test.ts", "src/__tests__/{setup,globalSetup}.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}"]
+    },
+    "apps/electron": {
+      "entry": ["src/main/{index,preload}.ts", "src/renderer/index.tsx", "src/renderer/workers/*.ts", "src/**/*.test.{ts,tsx}", "src/tests/setup*.ts", "e2e/**/*.ts"],
+      "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
+    },
+    "packages/*": {
+      "entry": ["src/index.ts", "src/**/*.test.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  }
+}
