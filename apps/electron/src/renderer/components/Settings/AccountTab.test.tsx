@@ -156,4 +156,36 @@ describe('AccountTab', () => {
       expect(mockUpdateProfile).toHaveBeenCalledWith({ avatarColor: '#10B981' });
     });
   });
+
+  it('rejects a file over the size limit and tells the limit', async () => {
+    renderTab();
+    const file = new File(['x'], 'a.png', { type: 'image/png' });
+    Object.defineProperty(file, 'size', { value: 500_001 });
+    fireEvent.change(screen.getByTestId('account-avatar-file-input'), { target: { files: [file] } });
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('settings.account.errors.fileTooLarge:488'));
+    expect(mockUploadAvatar).not.toHaveBeenCalled();
+  });
+
+  it('deletes the avatar and says so', async () => {
+    currentUserMock = { ...currentUserMock!, hasAvatar: true };
+    renderTab();
+    fireEvent.click(screen.getByTestId('account-avatar-delete-button'));
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('settings.account.avatar.deleteSuccess'));
+    expect(mockDeleteAvatar).toHaveBeenCalledOnce();
+  });
+
+  it('tells that the name was saved, and reports when it was not', async () => {
+    renderTab();
+    fireEvent.click(screen.getByTestId('account-name-save-button'));
+    expect(await screen.findByText('settings.account.saved')).toBeDefined();
+
+    mockUpdateProfile.mockRejectedValueOnce(new Error('no'));
+    fireEvent.click(screen.getByTestId('account-name-save-button'));
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('settings.account.errors.saveFailed', 'no'));
+  });
+
+  it('shows the initials of the name', () => {
+    renderTab();
+    expect(screen.getByTestId('account-avatar-preview').textContent).toBe('JS');
+  });
 });

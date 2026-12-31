@@ -2,8 +2,8 @@ import { Box, Portal, Stack, Text } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
 import { LuLogOut } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
+import { useAvatarImage } from '../hooks/useAvatarImage';
 import { useBackendAuth } from '../hooks/useBackendAuth';
-import { trpc } from '../utils/trpc';
 import { LanguageSelector } from './Settings/LanguageSelector';
 import { ThemeSelector } from './Settings/ThemeSelector';
 import { Menu } from './ui';
@@ -22,10 +22,7 @@ export const UserAvatar = () => {
   const navigate = useNavigate();
   const { currentUser, logout } = useBackendAuth();
 
-  const avatarQuery = trpc.auth.getAvatar.useQuery(undefined, {
-    enabled: !!currentUser?.hasAvatar,
-  });
-  const avatarSrc = avatarQuery.data ? `data:${avatarQuery.data.mimeType};base64,${avatarQuery.data.data}` : null;
+  const { avatarSrc } = useAvatarImage(currentUser?.hasAvatar);
 
   const handleLogout = async () => {
     await logout();
