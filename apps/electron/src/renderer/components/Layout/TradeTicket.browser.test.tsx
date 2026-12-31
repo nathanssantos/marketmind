@@ -70,7 +70,7 @@ vi.mock('./GridOrderPopover', () => ({ GridOrderPopover: ({ triggerElement }: { 
 vi.mock('./TrailingStopPopover', () => ({ TrailingStopPopover: ({ triggerElement }: { triggerElement?: React.ReactNode }) => <div>{triggerElement}</div> }));
 vi.mock('./LeveragePopover', () => ({ LeveragePopover: () => <div style={{ height: 20 }} /> }));
 
-import { TradeTicketActions } from './TradeTicket';
+import { TradeTicketActions } from './ticket/TradeTicketActions';
 
 const PANEL_PADDING_PX = 6;
 const TICKET_PANEL_WIDTH_PX = 432;

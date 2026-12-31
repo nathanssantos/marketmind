@@ -83,7 +83,7 @@ vi.mock('./LeveragePopover', () => ({
   LeveragePopover: ({ symbol }: { symbol: string }) => <div data-testid={`leverage-popover-${symbol}`} />,
 }));
 
-import { TradeTicketActions } from './TradeTicket';
+import { TradeTicketActions } from './ticket/TradeTicketActions';
 
 type Wallet = { id: string; currentBalance: string; walletType: 'paper' | 'live' | 'testnet'; exchange: 'BINANCE' | 'INTERACTIVE_BROKERS'; currency: string; marketType: 'SPOT' | 'FUTURES' };
 
