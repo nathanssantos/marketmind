@@ -7,7 +7,7 @@ import type { ProtectionResizeOptions } from './debounced-sltp-update';
 
 export interface FuturesAccountUpdate {
   e: 'ACCOUNT_UPDATE';
-  E: number;
+  E?: number;
   T: number;
   a: {
     m: string;

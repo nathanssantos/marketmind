@@ -32,7 +32,8 @@ import type {
 import { handleOrderUpdate as handleOrderUpdateFn } from '../user-stream/handle-order-update';
 import { handleAlgoOrderUpdate as handleAlgoOrderUpdateFn } from '../user-stream/handle-algo-update';
 import { verifyAlgoFillProcessed as verifyAlgoFillProcessedFn, closeResidualPosition as closeResidualPositionFn } from '../user-stream/position-lifecycle';
-import { handleAccountUpdate as handleAccountUpdateFn, handleMarginCall as handleMarginCallFn, handleConfigUpdate as handleConfigUpdateFn, handleConditionalOrderReject as handleConditionalOrderRejectFn, cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from '../user-stream/handle-account-events';
+import { handleAccountUpdate as handleAccountUpdateFn, handleMarginCall as handleMarginCallFn, handleConfigUpdate as handleConfigUpdateFn, handleConditionalOrderReject as handleConditionalOrderRejectFn } from '../user-stream/handle-account-events';
+import { cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from '../user-stream/cancel-pending-entries';
 import { withProtectionTurn } from '../protection/protection-turn';
 import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate, type ProtectionResizeOptions, type ProtectionResizeRun } from '../user-stream/debounced-sltp-update';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';

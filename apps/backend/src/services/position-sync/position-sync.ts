@@ -78,7 +78,7 @@ const cancelRestingAddsOfTheApp = async (wallet: Wallet, client: USDMClient, { i
       return;
     }
 
-    const { cancelPendingEntryOrders } = await import('../user-stream/handle-account-events');
+    const { cancelPendingEntryOrders } = await import('../user-stream/cancel-pending-entries');
     const { cancelRestingOrdersOfTheApp } = await import('../user-stream/position-lifecycle');
     await cancelPendingEntryOrders({ connections: new Map([[walletId, { apiClient: client }]]), getCachedWallet: async () => wallet }, walletId, symbol, id);
     await cancelRestingOrdersOfTheApp(client, walletId, symbol);

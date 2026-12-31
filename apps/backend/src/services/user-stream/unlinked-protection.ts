@@ -74,7 +74,7 @@ const linkOrdersFoundOnTheExchange = async (ctx: WalletReader, execution: TradeE
       && !!order.triggerPrice
       && !idsAlreadyUsed.has(order.algoId)
       && isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId)
-      && canOnlyClosePosition({ side: order.side, reduceOnly: !!order.reduceOnly, closePosition: !!order.closePosition }, side)
+      && canOnlyClosePosition({ side: order.side, reduceOnly: order.reduceOnly, closePosition: order.closePosition }, side)
       && protectionPriceMatchesExchange({ storedPrice: parseFloat(storedPrice), exchangeTriggerPrice: parseFloat(order.triggerPrice), tickSize }));
     if (!ownOrder) continue;
     await linkLeg(executionId, leg, ownOrder.algoId);

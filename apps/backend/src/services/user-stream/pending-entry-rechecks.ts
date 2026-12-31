@@ -1,4 +1,7 @@
-const DELAYS_MS = [5_000, 15_000, 60_000] as const;
+const FIRST_RECHECK_MS = 5_000;
+const SECOND_RECHECK_MS = 15_000;
+const LAST_RECHECK_MS = 60_000;
+const DELAYS_MS = [FIRST_RECHECK_MS, SECOND_RECHECK_MS, LAST_RECHECK_MS] as const;
 
 export interface PendingEntryRecheck {
   attempt: number;

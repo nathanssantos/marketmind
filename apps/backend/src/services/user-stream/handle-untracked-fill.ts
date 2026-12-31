@@ -1,17 +1,20 @@
 import type { PositionSide } from '@marketmind/types';
-import { and, asc, eq } from 'drizzle-orm';
+import type { USDMClient } from 'binance';
+import { and, asc, eq, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
-import { tradeExecutions, orders } from '../../db/schema';
+import { tradeExecutions, orders, type TradeExecution } from '../../db/schema';
 import { getConfiguredLeverage, getPosition } from '../binance/binance-futures-client';
 import { generateEntityId } from '../../utils/id';
 import { logger } from '../../logging/logger';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
+import { futuresExecutionsOfSymbol } from '../executions/futures-executions';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { emitPositionOpenedToast } from './emit-position-toast';
 import type { TrackedFill } from './fill-reports';
 import { handleExitFill, type ExitBookedAs } from './handle-exit-fill';
 
+const DEFAULT_LEVERAGE = 1;
 const REDUCE_ORDER_EXIT: ExitBookedAs = { exitSource: 'MANUAL', exitReason: 'REDUCE_ORDER', toastSource: 'UNTRACKED_FILL' };
 
 export interface UntrackedReduceFill {
@@ -30,6 +33,67 @@ export interface UntrackedReduceFill {
   trackedFill: TrackedFill | undefined;
 }
 
+interface SideOfSymbol {
+  walletId: string;
+  symbol: string;
+  side: PositionSide;
+}
+
+const openOnSide = ({ walletId, symbol, side }: SideOfSymbol): SQL | undefined =>
+  and(futuresExecutionsOfSymbol({ walletId, symbol, status: 'open' }), eq(tradeExecutions.side, side));
+
+const findOpenIdOnSide = async (position: SideOfSymbol): Promise<string | undefined> => {
+  const [open] = await db.select({ id: tradeExecutions.id }).from(tradeExecutions).where(openOnSide(position)).limit(1);
+  return open?.id;
+};
+
+const readLeverageOr = async (fallback: number, apiClient: USDMClient, symbol: string): Promise<number> => {
+  try {
+    return await getConfiguredLeverage(apiClient, symbol);
+  } catch {
+    return fallback;
+  }
+};
+
+const readLiquidationPrice = async (apiClient: USDMClient, symbol: string): Promise<string | undefined> => {
+  try {
+    const position = await getPosition(apiClient, symbol);
+    const liquidationPrice = position ? parseFloat(position.liquidationPrice) : NaN;
+    return Number.isFinite(liquidationPrice) ? liquidationPrice.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const announceOpenedEntry = (
+  opened: TradeExecution,
+  { orderId, fillPrice, fillQty }: { orderId: number; fillPrice: number; fillQty: number }
+): void => {
+  const wsService = getWebSocketService();
+  if (!wsService) return;
+
+  const { id: executionId, walletId, symbol, side } = opened;
+  wsService.emitPositionUpdate(walletId, opened);
+  wsService.emitOrderUpdate(walletId, {
+    id: executionId,
+    orderId: String(orderId),
+    symbol,
+    side,
+    status: 'open',
+    entryPrice: fillPrice.toString(),
+    quantity: fillQty.toString(),
+  });
+
+  emitPositionOpenedToast(wsService, walletId, {
+    executionId,
+    symbol,
+    side,
+    entryPrice: fillPrice,
+    quantity: fillQty,
+    source: 'MANUAL_FILL',
+  });
+};
+
 export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId: string, fill: UntrackedReduceFill): Promise<boolean> => {
   const { symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, isLiquidation } = fill;
   const rp = parseFloat(realizedProfit || '0');
@@ -39,15 +103,7 @@ export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId
   const [oldestEntry, ...otherEntriesOnSide] = await db
     .select()
     .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.walletId, walletId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.side, reducedSide),
-        eq(tradeExecutions.status, 'open'),
-        eq(tradeExecutions.marketType, 'FUTURES')
-      )
-    )
+    .where(openOnSide({ walletId, symbol, side: reducedSide }))
     .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
   if (!oldestEntry) {
@@ -99,42 +155,18 @@ export async function handleManualOrderFill(
   const fillPrice = parseFloat(avgPrice || lastFilledPrice);
   const fillQty = parseFloat(executedQty || (manualOrder.origQty ?? '0'));
 
-  const [existingOpposite] = await db
-    .select({ id: tradeExecutions.id })
-    .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.walletId, walletId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.side, oppositeDirection),
-        eq(tradeExecutions.status, 'open'),
-        eq(tradeExecutions.marketType, 'FUTURES')
-      )
-    )
-    .limit(1);
+  const existingOpposite = await findOpenIdOnSide({ walletId, symbol, side: oppositeDirection });
 
   if (existingOpposite) {
-    logger.info({ symbol, orderId, direction, existingOpposite: existingOpposite.id }, '[FuturesUserStream] Skipped execution creation — reduce fill against existing opposite position');
+    logger.info({ symbol, orderId, direction, existingOpposite }, '[FuturesUserStream] Skipped execution creation — reduce fill against existing opposite position');
     return;
   }
 
-  const [existingSameSide] = await db
-    .select({ id: tradeExecutions.id })
-    .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.walletId, walletId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.side, direction),
-        eq(tradeExecutions.status, 'open'),
-        eq(tradeExecutions.marketType, 'FUTURES')
-      )
-    )
-    .limit(1);
+  const existingSameSide = await findOpenIdOnSide({ walletId, symbol, side: direction });
 
   if (existingSameSide) {
     logger.info(
-      { symbol, orderId, direction, existingSameSide: existingSameSide.id },
+      { symbol, orderId, direction, existingSameSide },
       '[FuturesUserStream] Skipped execution creation — same-side open exec already exists (likely from position-sync)'
     );
     return;
@@ -143,21 +175,9 @@ export async function handleManualOrderFill(
   const walletRow = await ctx.getCachedWallet(walletId);
   if (!walletRow) return;
 
-  let manualLeverage = 1;
-  let manualLiquidationPrice: string | undefined;
-  const conn = ctx.connections.get(walletId);
-  if (conn) {
-    try {
-      manualLeverage = await getConfiguredLeverage(conn.apiClient, symbol);
-    } catch {}
-    try {
-      const pos = await getPosition(conn.apiClient, symbol);
-      if (pos) {
-        const lp = parseFloat(pos.liquidationPrice);
-        if (Number.isFinite(lp)) manualLiquidationPrice = lp.toString();
-      }
-    } catch {}
-  }
+  const apiClient = ctx.connections.get(walletId)?.apiClient;
+  const leverage = apiClient ? await readLeverageOr(DEFAULT_LEVERAGE, apiClient, symbol) : DEFAULT_LEVERAGE;
+  const liquidationPrice = apiClient ? await readLiquidationPrice(apiClient, symbol) : undefined;
 
   const newExecutionId = generateEntityId();
   await db.insert(tradeExecutions).values({
@@ -173,8 +193,8 @@ export async function handleManualOrderFill(
     openedAt: new Date(),
     entryOrderType: manualOrder.type === 'MARKET' ? 'MARKET' : 'LIMIT',
     marketType: 'FUTURES',
-    leverage: manualLeverage,
-    liquidationPrice: manualLiquidationPrice,
+    leverage,
+    liquidationPrice,
   });
 
   binancePriceStreamService.invalidateExecutionCache(symbol);
@@ -185,28 +205,7 @@ export async function handleManualOrderFill(
     .where(eq(tradeExecutions.id, newExecutionId))
     .limit(1);
 
-  const wsService = getWebSocketService();
-  if (wsService && insertedExec) {
-    wsService.emitPositionUpdate(walletId, insertedExec);
-    wsService.emitOrderUpdate(walletId, {
-      id: insertedExec.id,
-      orderId: String(orderId),
-      symbol,
-      side: direction,
-      status: 'open',
-      entryPrice: fillPrice.toString(),
-      quantity: fillQty.toString(),
-    });
-
-    emitPositionOpenedToast(wsService, walletId, {
-      executionId: insertedExec.id,
-      symbol,
-      side: direction,
-      entryPrice: fillPrice,
-      quantity: fillQty,
-      source: 'MANUAL_FILL',
-    });
-  }
+  if (insertedExec) announceOpenedEntry(insertedExec, { orderId, fillPrice, fillQty });
 
   logger.info({ symbol, orderId, direction, fillPrice, fillQty, executionId: newExecutionId }, '[FuturesUserStream] Created tradeExecution for manual order fill + emitted WS');
 }

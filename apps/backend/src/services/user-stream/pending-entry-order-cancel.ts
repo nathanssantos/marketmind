@@ -43,7 +43,7 @@ export const readOutcomeOfEntryOrder = async (order: PendingEntryOrder, cancelEr
   const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await withinTimeLimit(readOrder(order), ORDER_REQUEST_LIMIT_MS);
   const executedQuantity = parseFloat(String(executedQty ?? NOTHING_EXECUTED));
 
-  if (STATUSES_OF_AN_ORDER_THAT_ENDED.has(String(status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };
+  if (STATUSES_OF_AN_ORDER_THAT_ENDED.has((status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };
   if (!hasTriggered) return { outcome: 'NOT_CANCELLED', error: cancelError };
   if (!filledAlgoOrder) return { outcome: 'ALREADY_TRIGGERED' };
   return {

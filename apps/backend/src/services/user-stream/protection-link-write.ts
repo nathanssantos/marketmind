@@ -1,3 +1,4 @@
+import { TIME_MS } from '@marketmind/types';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { type TradeExecution, tradeExecutions } from '../../db/schema';
@@ -70,7 +71,7 @@ const isAlreadyLinked = async (write: ProtectionLinkWrite, field: ProtectionOrde
   return rows.length > 0;
 };
 
-const LINKS_REMEMBERED_MS = 10 * 60 * 1000;
+const LINKS_REMEMBERED_MS = 10 * TIME_MS.MINUTE;
 
 interface RecentLink {
   leg: PlacedLeg;
