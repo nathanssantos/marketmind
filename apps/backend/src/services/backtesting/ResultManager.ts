@@ -144,6 +144,7 @@ export class ResultManager {
       '',
     ]);
 
+    ensureDir(path.dirname(outputPath));
     await fs.writeFile(outputPath, csvOf([
       ['Trade', 'Type', 'Entry Date', 'Entry Price', 'Exit Date', 'Exit Price', 'Reason', 'PnL ($)', 'PnL (%)', 'Commission', 'Net PnL', 'Equity'],
       ...trades,
@@ -171,6 +172,7 @@ export class ResultManager {
       (metrics.sharpeRatio ?? 0).toFixed(2),
     ]);
 
+    ensureDir(path.dirname(outputPath));
     await fs.writeFile(outputPath, csvOf([
       ['Rank', ...Object.keys(topResults[0]?.params ?? {}), 'Trades', 'Win Rate (%)', 'Profit Factor', 'Total PnL (%)', 'Max DD (%)', 'Sharpe Ratio'],
       ...rankedResults,

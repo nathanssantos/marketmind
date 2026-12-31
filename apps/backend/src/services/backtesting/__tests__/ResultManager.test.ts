@@ -238,6 +238,7 @@ describe('ResultManager', () => {
 
       await resultManager.exportToCSV(savedResult, '/path/to/output.csv');
 
+      expect(ensureDir).toHaveBeenCalledWith('/path/to');
       const writtenContent = vi.mocked(fs.writeFile).mock.calls[0]?.[1] as string;
 
       expect(writtenContent).toContain('Trade,Type,Entry Date');
