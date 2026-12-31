@@ -1,3 +1,4 @@
+import type { Kline } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
 import { calculateVolumeMA, getVolumeMAPeriod } from './volume';
 

@@ -41,7 +41,7 @@ const setPeriodMock = vi.fn();
 let currentPeriod: 'day' | 'week' | 'month' | 'all' = 'all';
 
 vi.mock('../../store/uiStore', () => ({
-  useUIStore: (selector: (state: { performancePeriod: string; setPerformancePeriod: typeof setPeriodMock }) => unknown) =>
+  useUIStore: (selector: (state: { performancePeriod: string; setPerformancePeriod: (period: typeof currentPeriod) => void }) => unknown) =>
     selector({
       performancePeriod: currentPeriod,
       setPerformancePeriod: (p: typeof currentPeriod) => {

@@ -23,7 +23,6 @@ const setupPage = async (page: Page, getActiveRuns: () => unknown) => {
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'backtest.getActiveRuns': getActiveRuns,
     },
   });

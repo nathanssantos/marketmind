@@ -6,10 +6,6 @@ const EMPTY_VIEWPORT: Viewport = {
   end: CHART_CONFIG.INITIAL_KLINES_VISIBLE,
   klineWidth: CHART_CONFIG.DEFAULT_KLINE_WIDTH,
   klineSpacing: CHART_CONFIG.KLINE_SPACING,
-  width: 0,
-  height: 0,
-  priceMin: 0,
-  priceMax: 0,
 };
 
 const visibleCountOf = (klineCount: number): number => Math.min(CHART_CONFIG.INITIAL_KLINES_VISIBLE, klineCount);

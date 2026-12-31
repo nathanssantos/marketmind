@@ -69,7 +69,6 @@ test.describe('SymbolTabBar — daily-change badges update from socket price:upd
       klines,
       overrides: {
         'wallet.list': () => [WALLET],
-        'wallet.listActive': () => [WALLET],
         'ticker.getDailyBatch': (input: unknown) => {
           const requested = (input as { symbols?: string[] })?.symbols ?? [];
           return SEEDS

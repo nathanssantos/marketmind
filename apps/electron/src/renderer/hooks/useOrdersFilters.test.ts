@@ -35,7 +35,7 @@ const makeOrder = (overrides: Partial<Order> = {}): Order => ({
 describe('filterOrders', () => {
   const orders = [
     makeOrder({ id: 'a', status: 'NEW', type: 'LIMIT' }),
-    makeOrder({ id: 'b', status: 'NEW', type: 'STOP_MARKET' }),
+    makeOrder({ id: 'b', status: 'NEW', type: 'STOP_LOSS' }),
     makeOrder({ id: 'c', status: 'PARTIALLY_FILLED', type: 'LIMIT' }),
     makeOrder({ id: 'd', status: 'FILLED', type: 'MARKET' }),
     makeOrder({ id: 'e', status: 'FILLED', closedAt: new Date() }),
@@ -87,9 +87,9 @@ describe('sortOrders', () => {
   const t3 = baseTime + 120_000;
 
   const orders = [
-    makeOrder({ id: 'a', symbol: 'BTCUSDT', updateTime: t1, time: t1, quantity: 1, entryPrice: 50_000, pnl: 100 }),
-    makeOrder({ id: 'b', symbol: 'AAVEUSDT', updateTime: t3, time: t3, quantity: 5, entryPrice: 100, pnl: -50 }),
-    makeOrder({ id: 'c', symbol: 'XRPUSDT', updateTime: t2, time: t2, quantity: 1000, entryPrice: 0.5, pnl: 25 }),
+    makeOrder({ id: 'a', symbol: 'BTCUSDT', updateTime: t1, time: t1, quantity: 1, entryPrice: 50_000, pnl: '100' }),
+    makeOrder({ id: 'b', symbol: 'AAVEUSDT', updateTime: t3, time: t3, quantity: 5, entryPrice: 100, pnl: '-50' }),
+    makeOrder({ id: 'c', symbol: 'XRPUSDT', updateTime: t2, time: t2, quantity: 1000, entryPrice: 0.5, pnl: '25' }),
   ];
 
   it('newest puts the latest updateTime first', () => {
@@ -122,7 +122,7 @@ describe('sortOrders', () => {
   });
 
   it('pnl-asc orders by pnl ascending', () => {
-    expect(sortOrders(orders, 'pnl-asc').map((o) => o.pnl)).toEqual([-50, 25, 100]);
+    expect(sortOrders(orders, 'pnl-asc').map((o) => o.pnl)).toEqual(['-50', '25', '100']);
   });
 
   it('price-desc orders by entry price descending', () => {

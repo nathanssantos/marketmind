@@ -40,7 +40,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => [],
       },
     });
@@ -58,7 +57,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => SNAPSHOTS_FIXTURE,
       },
     });
@@ -83,7 +81,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => SNAPSHOTS_FIXTURE,
         'layout.restoreSnapshot': () => ({ success: true }),
       },

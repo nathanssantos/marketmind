@@ -26,7 +26,7 @@ const renderActions = (walletType: string, tradeExecutions = [trade('trade-1')],
   renderHook(() => useOrderRowActions({
     orders: [restingOrder],
     tradeExecutions,
-    wallet: { id: 'w1', walletType, exchange: 'BINANCE', marketType },
+    wallet: { id: 'w1', walletType, marketType },
     sendCancel,
     sendClose,
   })).result;
@@ -37,7 +37,7 @@ describe('useOrderRowActions', () => {
     toast.error.mockClear();
     sendCancel.mockReset().mockResolvedValue({ status: 'CANCELED' });
     sendClose.mockReset().mockResolvedValue(undefined);
-    usePriceStore.setState({ prices: { BTCUSDT: { price: 50500, timestamp: 0, source: 'websocket' } } });
+    usePriceStore.setState({ prices: { BTCUSDT: { price: 50500, timestamp: 0 } } });
   });
 
   it.each([

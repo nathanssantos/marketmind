@@ -1,3 +1,4 @@
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createOptimisticEntry,
@@ -13,7 +14,7 @@ describe('createOptimisticEntry', () => {
   it('creates an optimistic execution and returns its id', () => {
     const setOptimisticExecutions = vi.fn();
     const orderLoadingMapRef = { current: new Map<string, number>() };
-    const manager = { markDirty: vi.fn() } as never;
+    const markDirty = vi.fn();
 
     const id = createOptimisticEntry({
       symbol: 'BTCUSDT',
@@ -24,13 +25,13 @@ describe('createOptimisticEntry', () => {
       rowIdsBefore: new Set(),
       setOptimisticExecutions,
       orderLoadingMapRef,
-      manager,
+      manager: { markDirty } as unknown as CanvasManager,
     });
 
     expect(id).toMatch(/^opt-\d+$/);
     expect(setOptimisticExecutions).toHaveBeenCalledOnce();
     expect(orderLoadingMapRef.current.has(id)).toBe(true);
-    expect(manager.markDirty).toHaveBeenCalledWith('overlays');
+    expect(markDirty).toHaveBeenCalledWith('overlays');
   });
 
   it('appends to existing executions via the setter callback', () => {
@@ -49,8 +50,8 @@ describe('createOptimisticEntry', () => {
       manager: null,
     });
 
-    const updater = setOptimisticExecutions.mock.calls[0][0];
-    const result = updater([]);
+    const [addEntry] = setOptimisticExecutions.mock.lastCall!;
+    const result = addEntry([]);
     expect(result).toHaveLength(1);
     expect(result[0].symbol).toBe('ETHUSDT');
     expect(result[0].side).toBe('SHORT');
@@ -90,6 +91,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -102,6 +104,7 @@ describe('submitEntryOrder', () => {
       stopPrice: undefined,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -116,6 +119,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -128,6 +132,7 @@ describe('submitEntryOrder', () => {
       stopPrice: '51000.00',
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -142,6 +147,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: true,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -154,6 +160,7 @@ describe('submitEntryOrder', () => {
       stopPrice: '49000.00',
       quantity: '0.1',
       reduceOnly: true,
+      marketType: 'FUTURES',
     });
   });
 
@@ -168,6 +175,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -180,6 +188,7 @@ describe('submitEntryOrder', () => {
       stopPrice: undefined,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -194,6 +203,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 0,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 

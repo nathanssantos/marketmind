@@ -19,14 +19,12 @@ const WALLET_FIXTURE = {
 
 const buildBoletaOverrides = (positions: unknown[] = []): Record<string, () => unknown> => ({
   'wallet.list': () => [WALLET_FIXTURE],
-  'wallet.listActive': () => [WALLET_FIXTURE],
   'futuresTrading.getPositions': () => positions,
   'futuresTrading.getOpenOrders': () => [],
   'futuresTrading.getMarkPrice': () => ({ markPrice: '50000', indexPrice: '50000' }),
   'futuresTrading.getFundingRate': () => ({ fundingRate: '0.0001', nextFundingTime: Date.now() + 60_000 }),
   'futuresTrading.getSymbolLeverage': () => ({ leverage: 5, maxLeverage: 125 }),
   'trading.getTradeExecutions': () => positions,
-  'trading.getTickerPrices': () => ({ BTCUSDT: '50000' }),
   'trading.getSymbolTrailingConfig': () => null,
   'tradingProfiles.list': () => [],
   'autoTrading.getConfig': () => null,

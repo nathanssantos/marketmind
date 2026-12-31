@@ -1,3 +1,4 @@
+import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +27,7 @@ const MINUTE_MS = 60_000;
 const TIMEFRAMES = { '15m': 15 * MINUTE_MS, '1h': 60 * MINUTE_MS, '4h': 240 * MINUTE_MS } as const;
 type Timeframe = keyof typeof TIMEFRAMES;
 
-const INDICATORS = [
+const INDICATORS: { catalogType: string; params: Record<string, IndicatorParamValue> }[] = [
   { catalogType: 'stoch', params: { period: 14, smoothK: 3, smoothD: 3, color: '#2196f3', lineWidth: 1 } },
   { catalogType: 'ema', params: { period: 9, color: '#ff00ff', lineWidth: 1 } },
   { catalogType: 'ema', params: { period: 21, color: '#00897b', lineWidth: 1 } },

@@ -21,27 +21,6 @@ const waitForBusListenerCount = (
     { timeout: timeoutMs },
   ).then(() => undefined);
 
-declare global {
-  interface Window {
-    __layoutStore?: {
-      getState: () => {
-        activeLayoutId: string;
-        layoutPresets: Array<{ id: string; grid: Array<{ id: string; kind?: string }> }>;
-        addNamedPanel: (layoutId: string, kind: string) => void;
-        removePanel: (layoutId: string, panelId: string) => void;
-        setPanelWindowState: (layoutId: string, panelId: string, state: 'normal' | 'minimized' | 'maximized') => void;
-      };
-    };
-    __socketTestBridge?: {
-      emit: (event: string, payload: unknown) => void;
-      getListenerCount: (event: string) => number;
-      getBusListenerCount: (event: string) => number;
-      getActiveRoomCount: () => number;
-      listEvents: () => string[];
-    };
-  }
-}
-
 const findPanelId = async (page: import('@playwright/test').Page, kind: string): Promise<string> =>
   page.evaluate((k) => {
     const store = window.__layoutStore?.getState();

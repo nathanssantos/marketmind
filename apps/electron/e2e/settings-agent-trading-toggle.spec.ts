@@ -40,7 +40,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
       },
     });
     await page.goto('/');
@@ -69,7 +68,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
         'wallet.update': () => ({ success: true }),
       },
     });
@@ -104,7 +102,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
         'wallet.update': () => ({ success: true }),
       },
     });

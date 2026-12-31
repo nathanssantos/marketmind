@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -44,7 +45,7 @@ const emit = (event: string, payload: unknown): void => {
   (listeners[event] ?? []).forEach((h) => h(payload));
 };
 
-function TestHarness(): JSX.Element {
+function TestHarness(): ReactElement {
   const health = useStreamHealth({ symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES' });
   return (
     <ChakraProvider value={defaultSystem}>

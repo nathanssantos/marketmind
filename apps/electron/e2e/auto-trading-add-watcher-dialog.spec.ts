@@ -26,7 +26,6 @@ const installAutoTradingMock = (page: Page) =>
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'autoTrading.getConfig': () => ({
         walletId: 'w1',
         tradingMode: 'auto',
@@ -47,7 +46,6 @@ const installAutoTradingMock = (page: Page) =>
       'tradingProfiles.list': () => PROFILE_FIXTURE,
       'autoTrading.startWatcher': () => ({ success: true }),
       'autoTrading.startWatchersBulk': () => ({ startedCount: 1 }),
-      'symbols.list': () => ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
     },
   });
 

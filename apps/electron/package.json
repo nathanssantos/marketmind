@@ -39,7 +39,7 @@
     "build:all": "pnpm build && electron-builder --mac --win",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
     "preview": "vite preview",
     "preview:web": "VITE_TARGET=web vite preview",
     "test": "npm run test:unit && npm run test:browser:run",

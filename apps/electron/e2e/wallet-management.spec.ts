@@ -4,14 +4,6 @@ import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock } from './helpers/trpcMock';
 import { waitForChartReady } from './helpers/chartTestSetup';
 
-declare global {
-  interface Window {
-    __uiStore?: {
-      getState: () => { setWalletsDialogOpen: (open: boolean) => void };
-    };
-  }
-}
-
 interface MockWallet {
   id: string;
   name: string;

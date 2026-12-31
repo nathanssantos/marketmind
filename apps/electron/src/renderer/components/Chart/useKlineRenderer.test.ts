@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartThemeColors } from '../../hooks/useChartColors';
@@ -66,30 +67,7 @@ describe('useKlineRenderer', () => {
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
 
-    mockColors = {
-      bullish: '#10b981',
-      bearish: '#ef4444',
-      volume: '#6b7280',
-      grid: '#e5e7eb',
-      background: '#ffffff',
-      axisLabel: '#000000',
-      axisLine: '#e5e7eb',
-      crosshair: '#6b7280',
-      currentPriceLabel: { bg: '#10b981', text: '#ffffff' },
-      lineDefault: '#3b82f6',
-      ma: ['#3b82f6', '#f59e0b', '#10b981'],
-      aiPattern: {
-        support: '#10b981',
-        resistance: '#ef4444',
-        trendlineBullish: '#10b981',
-        trendlineBearish: '#ef4444',
-        liquidityZone: '#3b82f6',
-        sellZone: '#ef4444',
-        buyZone: '#10b981',
-        accumulationZone: '#f59e0b',
-        tooltip: { bg: '#1f2937', text: '#ffffff', border: '#374151' },
-      },
-    } as ChartThemeColors;
+    mockColors = getChartColors('light');
   });
 
   describe('render', () => {
@@ -191,7 +169,7 @@ describe('useKlineRenderer', () => {
     });
 
     it('should handle viewport with different start/end values', () => {
-      mockManager.getViewport = vi.fn(() => ({ start: 2, end: 4, klineWidth: 15 }));
+      mockManager.getViewport = vi.fn(() => ({ start: 2, end: 4, klineWidth: 15, klineSpacing: 2 }));
       const { result } = renderHook(() =>
         useKlineRenderer({ manager: mockManager, colors: mockColors })
       );

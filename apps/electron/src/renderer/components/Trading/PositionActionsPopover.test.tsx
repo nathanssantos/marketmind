@@ -106,7 +106,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.reversePosition/i }));
 
     await waitFor(() => expect(reversePositionMock).toHaveBeenCalledTimes(1));
@@ -120,7 +120,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.closePosition'));
-    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.closePosition/i }));
 
     await waitFor(() => expect(closePositionAndCancelOrdersMock).toHaveBeenCalledTimes(1));
@@ -155,7 +155,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.reversePosition/i }));
 
     await waitFor(() => expect(errorMock).toHaveBeenCalledWith('futures.reverseFailed', 'boom'));
@@ -169,7 +169,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.closePosition'));
-    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.closePosition/i }));
 
     await waitFor(() => expect(errorMock).toHaveBeenCalledWith('futures.closePositionFailed', 'nope'));
@@ -181,7 +181,7 @@ describe('PositionActionsPopover', () => {
     renderPopover();
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     const cancelBtn = within(dialog).getByRole('button', { name: /common\.cancel/i });
     await user.click(cancelBtn);
 

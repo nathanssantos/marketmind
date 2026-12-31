@@ -59,10 +59,6 @@ describe('renderOverlayLine — right-axis price tag', () => {
     end: 10,
     klineWidth: 60,
     klineSpacing: 8,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 100,
-    priceMax: 110,
   };
 
   beforeEach(() => {

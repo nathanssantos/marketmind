@@ -64,7 +64,7 @@ describe('layoutStore — addLayout', () => {
   });
 
   it('each trading variant template renders its declared timeframes', () => {
-    const cases: Array<[Parameters<typeof useLayoutStore.getState>[0] extends never ? never : 'tradingScalp' | 'tradingDay' | 'tradingMidterm' | 'tradingPosition' | 'tradingLong', string[]]> = [
+    const cases: Array<['tradingScalp' | 'tradingDay' | 'tradingMidterm' | 'tradingPosition' | 'tradingLong', string[]]> = [
       ['tradingScalp', ['15m', '1m', '5m']],
       ['tradingDay', ['15m', '1h', '5m']],
       ['tradingMidterm', ['1d', '1h', '4h']],

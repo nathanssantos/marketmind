@@ -356,6 +356,10 @@ class PerfMonitor {
 
 export const perfMonitor = new PerfMonitor();
 
-if (typeof window !== 'undefined') {
-  Object.assign(window, { __mmPerf: perfMonitor });
+declare global {
+  interface Window {
+    __mmPerf?: PerfMonitor;
+  }
 }
+
+if (typeof window !== 'undefined') window.__mmPerf = perfMonitor;

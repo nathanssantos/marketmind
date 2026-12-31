@@ -431,7 +431,7 @@ class MockWorker {
 global.Worker = MockWorker as any;
 
 const originalCreateElement = document.createElement.bind(document);
-document.createElement = function (tagName: string, options?: any) {
+document.createElement = ((tagName: string, options?: ElementCreationOptions) => {
   if (tagName.toLowerCase() === 'canvas') {
     const canvas = originalCreateElement('canvas', options);
     
@@ -517,4 +517,4 @@ document.createElement = function (tagName: string, options?: any) {
     return canvas;
   }
   return originalCreateElement(tagName, options);
-};
+}) as typeof document.createElement;

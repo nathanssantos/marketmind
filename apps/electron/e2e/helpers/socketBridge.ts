@@ -1,28 +1,5 @@
 import type { Page } from '@playwright/test';
 
-interface SocketTestBridgeDeclaration {
-  emit: (event: string, payload: unknown) => void;
-  getListenerCount: (event: string) => number;
-  listEvents: () => string[];
-}
-
-interface ConnectionStoreState {
-  wsConnected: boolean;
-  setWsConnected: (connected: boolean) => void;
-}
-
-interface ConnectionStoreBridge {
-  getState: () => ConnectionStoreState;
-  setState?: (partial: Partial<ConnectionStoreState>) => void;
-}
-
-declare global {
-  interface Window {
-    __socketTestBridge?: SocketTestBridgeDeclaration;
-    __connectionStore?: ConnectionStoreBridge;
-  }
-}
-
 export const waitForSocket = async (
   page: Page,
   options: { event?: string; minListeners?: number; timeoutMs?: number } = {},

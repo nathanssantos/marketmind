@@ -10,14 +10,6 @@ import {
 
 declare global {
   interface Window {
-    __panActivityStore?: {
-      getState: () => {
-        beginPan: (id: string) => void;
-        endPan: (id: string) => void;
-        isPanning: boolean;
-        activePanels: Set<string>;
-      };
-    };
     __mmTestSubscriber?: {
       counts: { received: number; flushed: number };
       simulate: (payload: unknown) => void;

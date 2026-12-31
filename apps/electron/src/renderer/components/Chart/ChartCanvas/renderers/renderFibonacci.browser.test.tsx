@@ -99,10 +99,6 @@ describe('renderFibonacci — real browser', () => {
     end: FIBONACCI_LOOKBACK,
     klineWidth: 15,
     klineSpacing: 2,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 0,
-    priceMax: 0,
   };
 
   beforeEach(() => {

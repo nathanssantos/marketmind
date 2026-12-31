@@ -1,5 +1,5 @@
 import type { Kline } from '@marketmind/types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { processKlineHoverHitTest } from '../klineHoverHitTest';
 import type { KlineHoverHitTestParams } from '../klineHoverHitTest';
 
@@ -52,7 +52,7 @@ const createParams = (overrides: Partial<KlineHoverHitTestParams> = {}): KlineHo
 });
 
 describe('processKlineHoverHitTest', () => {
-  let setHoveredKline: ReturnType<typeof vi.fn>;
+  let setHoveredKline: Mock<KlineHoverHitTestParams['setHoveredKline']>;
 
   beforeEach(() => {
     setHoveredKline = vi.fn();

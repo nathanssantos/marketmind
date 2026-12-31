@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartThemeColors } from '../../hooks/useChartColors.tsx';
@@ -51,29 +52,7 @@ describe('useCurrentPriceLineRenderer', () => {
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
 
-    mockColors = {
-      bullish: '#22c55e',
-      bearish: '#ef4444',
-      background: '#1a1a1a',
-      crosshair: 'rgba(128, 128, 128, 0.8)',
-      axisLabel: '#888888',
-      axisLine: '#333333',
-      currentPriceLine: '#22c55e',
-      currentPriceLabel: { bg: '#22c55e', text: '#ffffff' },
-      lineDefault: '#666666',
-      ma: ['#3b82f6', '#f59e0b', '#8b5cf6'],
-      aiPattern: {
-        support: '#22c55e',
-        resistance: '#ef4444',
-        trendlineBullish: '#22c55e',
-        trendlineBearish: '#ef4444',
-        liquidityZone: '#3b82f6',
-        sellZone: '#ef4444',
-        buyZone: '#22c55e',
-        accumulationZone: '#f59e0b',
-        tooltip: { bg: '#1a1a1a', text: '#ffffff', border: '#333333' },
-      },
-    } as ChartThemeColors;
+    mockColors = getChartColors('light');
   });
 
   describe('renderLine', () => {

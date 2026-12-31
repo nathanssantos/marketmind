@@ -1,76 +1,8 @@
 import type { Page } from '@playwright/test';
-import type { PerfSnapshot } from '../../src/renderer/utils/canvas/perfMonitor';
+import type { Drawing, DrawingType } from '@marketmind/chart-studies';
+import type { IndicatorParamValue } from '@marketmind/trading-core';
+import { EMPTY_PERF_SNAPSHOT, type PerfSnapshot } from '../../src/renderer/utils/canvas/perfSnapshot';
 import { toRawKline, type TestKline, type RawKlineRow } from './klineFixtures';
-
-interface E2EIndicatorStoreState {
-  addInstance: (input: {
-    userIndicatorId: string;
-    catalogType: string;
-    params: Record<string, unknown>;
-    visible: boolean;
-  }) => string;
-  removeInstance: (id: string) => void;
-  instances: Array<{ id: string; catalogType: string }>;
-}
-
-interface E2EDrawingPayload {
-  id: string;
-  type: string;
-  symbol: string;
-  interval: string;
-  createdAt: number;
-  updatedAt: number;
-  visible: boolean;
-  locked: boolean;
-  zIndex: number;
-  [extra: string]: unknown;
-}
-
-interface E2EDrawingStoreState {
-  activeTool: string | null;
-  setActiveTool: (tool: string | null) => void;
-  addDrawing: (drawing: E2EDrawingPayload) => void;
-  clearAll: () => void;
-  setDrawingsForSymbol: (symbol: string, interval: string, drawings: E2EDrawingPayload[]) => void;
-}
-
-interface E2EPriceStoreState {
-  updatePrice: (symbol: string, price: number) => void;
-}
-
-interface E2EQueryClient {
-  setQueriesData: (
-    filters: { predicate?: (query: { queryKey: unknown }) => boolean },
-    updater: (old: unknown) => unknown,
-  ) => void;
-}
-
-interface E2EPreferencesStoreState {
-  set: (category: 'chart' | 'ui' | 'trading' | 'layout', key: string, value: unknown) => void;
-}
-
-declare global {
-  interface Window {
-    __mmPerf?: {
-      getSnapshot: () => PerfSnapshot;
-      refreshFlag: () => void;
-      reset: () => void;
-    };
-    __indicatorStore?: {
-      getState: () => E2EIndicatorStoreState;
-    };
-    __drawingStore?: {
-      getState: () => E2EDrawingStoreState;
-    };
-    __priceStore?: {
-      getState: () => E2EPriceStoreState;
-    };
-    __preferencesStore?: {
-      getState: () => E2EPreferencesStoreState;
-    };
-    __queryClient?: E2EQueryClient;
-  }
-}
 
 export const enablePerfOverlay = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
@@ -95,21 +27,7 @@ export const resetPerfMonitor = async (page: Page): Promise<void> => {
 };
 
 export const readPerfSnapshot = async (page: Page): Promise<PerfSnapshot> =>
-  page.evaluate(() => {
-    const snap = window.__mmPerf?.getSnapshot();
-    if (!snap) {
-      return {
-        enabled: false,
-        fps: 0,
-        lastFrameMs: 0,
-        droppedFrames: 0,
-        longSections: 0,
-        sections: [],
-        componentRenders: [],
-      };
-    }
-    return snap;
-  });
+  (await page.evaluate(() => window.__mmPerf?.getSnapshot())) ?? EMPTY_PERF_SNAPSHOT;
 
 export const waitForFrames = async (page: Page, count: number): Promise<void> => {
   await page.evaluate(
@@ -195,7 +113,7 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
 
 export interface AddIndicatorInput {
   catalogType: string;
-  params?: Record<string, unknown>;
+  params?: Record<string, IndicatorParamValue>;
   visible?: boolean;
 }
 
@@ -396,7 +314,7 @@ export const driveWheelZoom = async (page: Page, frames: number, deltaPx = 80): 
 };
 
 export interface StressDrawingSeed {
-  type: 'line' | 'rectangle' | 'horizontalLine';
+  type: Extract<DrawingType, 'line' | 'rectangle' | 'horizontalLine'>;
   startIndex: number;
   startPrice: number;
   endIndex?: number;
@@ -416,10 +334,9 @@ export const seedDrawings = async (
       if (!store) throw new Error('drawing store not exposed on window');
       const state = store.getState();
       const now = Date.now();
-      const drawings = s.map((seed, i) => {
+      const drawings = s.map((seed, i): Drawing => {
         const base = {
           id: `e2e_draw_${i}_${now}`,
-          type: seed.type,
           symbol: sym,
           interval: intv,
           createdAt: now,
@@ -431,12 +348,14 @@ export const seedDrawings = async (
         if (seed.type === 'horizontalLine') {
           return {
             ...base,
+            type: seed.type,
             index: seed.startIndex,
             price: seed.startPrice,
           };
         }
         return {
           ...base,
+          type: seed.type,
           startIndex: seed.startIndex,
           startPrice: seed.startPrice,
           endIndex: seed.endIndex ?? seed.startIndex + 10,

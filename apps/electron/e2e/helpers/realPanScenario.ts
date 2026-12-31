@@ -1,36 +1,12 @@
 import type { Page } from '@playwright/test';
+import type { PanelKind } from '../../src/shared/types/layout';
 
-export type PanelKindLite =
-  | 'ticket'
-  | 'orders'
-  | 'portfolio'
-  | 'positions'
-  | 'orderBook'
-  | 'orderFlowMetrics'
-  | 'watchers'
-  | 'autoTradingActivity'
-  | 'marketFearGreed'
-  | 'marketBtcDominance'
-  | 'marketMvrv'
-  | 'marketOpenInterest'
-  | 'marketLongShort';
+type NamedPanelKind = Exclude<PanelKind, 'chart'>;
 
 export interface ScenarioLayout {
   name: string;
   charts: number;
-  panels: PanelKindLite[];
-}
-
-declare global {
-  interface Window {
-    __layoutStore?: {
-      getState: () => {
-        activeLayoutId: string;
-        addPanel: (layoutId: string, timeframe: string) => void;
-        addNamedPanel: (layoutId: string, kind: string) => void;
-      };
-    };
-  }
+  panels: NamedPanelKind[];
 }
 
 export const buildLayout = async (page: Page, layout: ScenarioLayout): Promise<void> => {
@@ -49,26 +25,11 @@ export const buildLayout = async (page: Page, layout: ScenarioLayout): Promise<v
 
 export const waitForPanelsMounted = async (
   page: Page,
-  panelKinds: PanelKindLite[],
+  panelKinds: NamedPanelKind[],
   timeoutMs = 3_000,
 ): Promise<void> => {
-  const PANEL_SELECTORS: Record<PanelKindLite, string> = {
-    ticket: '[data-panel-kind="ticket"]',
-    orders: '[data-panel-kind="orders"]',
-    portfolio: '[data-panel-kind="portfolio"]',
-    positions: '[data-panel-kind="positions"]',
-    orderBook: '[data-panel-kind="orderBook"]',
-    orderFlowMetrics: '[data-panel-kind="orderFlowMetrics"]',
-    watchers: '[data-panel-kind="watchers"]',
-    autoTradingActivity: '[data-panel-kind="autoTradingActivity"]',
-    marketFearGreed: '[data-panel-kind="marketFearGreed"]',
-    marketBtcDominance: '[data-panel-kind="marketBtcDominance"]',
-    marketMvrv: '[data-panel-kind="marketMvrv"]',
-    marketOpenInterest: '[data-panel-kind="marketOpenInterest"]',
-    marketLongShort: '[data-panel-kind="marketLongShort"]',
-  };
   for (const kind of panelKinds) {
-    await page.waitForSelector(PANEL_SELECTORS[kind], { timeout: timeoutMs });
+    await page.waitForSelector(`[data-panel-kind="${kind}"]`, { timeout: timeoutMs });
   }
 };
 

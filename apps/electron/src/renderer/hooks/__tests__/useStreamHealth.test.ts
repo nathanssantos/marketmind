@@ -441,7 +441,7 @@ describe('useStreamHealth', () => {
     vi.useFakeTimers();
     const ethTarget = { ...BTC_1M_FUTURES, symbol: 'ETHUSDT' };
     const { result, rerender } = renderHook((target: StreamTarget) => useStreamHealth(target), {
-      initialProps: BTC_1M_FUTURES,
+      initialProps: BTC_1M_FUTURES as StreamTarget,
     });
 
     act(() => {

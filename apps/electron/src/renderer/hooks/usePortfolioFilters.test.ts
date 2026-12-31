@@ -20,6 +20,7 @@ const makePosition = (overrides: Partial<PortfolioPosition> = {}): PortfolioPosi
   status: 'open',
   count: 1,
   leverage: 1,
+  entryFee: 0,
   marketType: 'FUTURES',
   ...overrides,
 });

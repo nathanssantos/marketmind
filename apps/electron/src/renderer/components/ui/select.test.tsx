@@ -135,7 +135,7 @@ describe('Select', () => {
       await user.click(trigger);
 
       const options = screen.getAllByText('Option 2');
-      const option2 = options[options.length - 1];
+      const option2 = options.at(-1)!;
       await user.click(option2);
 
       expect(onChange).toHaveBeenCalledWith('2');
@@ -153,7 +153,7 @@ describe('Select', () => {
       expect(screen.getByText('Option 3')).toBeInTheDocument();
 
       const options = screen.getAllByText('Option 2');
-      const option2 = options[options.length - 1];
+      const option2 = options.at(-1)!;
       await user.click(option2);
 
       expect(screen.queryByText('Option 3')).not.toBeInTheDocument();

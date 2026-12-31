@@ -91,10 +91,6 @@ describe('renderFVG — real browser', () => {
     end: 20,
     klineWidth: 20,
     klineSpacing: 4,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 0,
-    priceMax: 0,
   };
 
   beforeEach(() => {
@@ -256,10 +252,6 @@ describe('renderFVG — real browser', () => {
       end: 100,
       klineWidth: 10,
       klineSpacing: 2,
-      width: CANVAS_W,
-      height: CANVAS_H,
-      priceMin: 0,
-      priceMax: 0,
     });
 
     renderFVG(makeCtx(manager), {} as never);
@@ -285,10 +277,6 @@ describe('renderFVG — real browser', () => {
       end: 10,
       klineWidth: 80,
       klineSpacing: 20,
-      width: CANVAS_W,
-      height: CANVAS_H,
-      priceMin: 0,
-      priceMax: 0,
     });
 
     renderFVG(makeCtx(manager), {} as never);

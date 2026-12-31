@@ -63,6 +63,10 @@ const klineOf = (marketType: MarketType, close: string): KlineUpdatePayload => (
   close,
   volume: '10',
   isClosed: false,
+  quoteVolume: '0',
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
+  trades: 1,
   timestamp: KLINE_OPEN_TIME,
 });
 

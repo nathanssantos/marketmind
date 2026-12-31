@@ -149,7 +149,7 @@ describe('perfMonitor', () => {
   });
 
   it('exposes window.__mmPerf', () => {
-    expect((window as unknown as { __mmPerf: typeof perfMonitor }).__mmPerf).toBe(perfMonitor);
+    expect(window.__mmPerf).toBe(perfMonitor);
   });
 
   it('clears state on reset', () => {

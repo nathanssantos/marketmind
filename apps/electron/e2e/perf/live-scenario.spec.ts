@@ -1,3 +1,4 @@
+import type { AddIndicatorInput } from '../helpers/chartTestSetup';
 import { test, expect } from '@playwright/test';
 import { generateKlines } from '../helpers/klineFixtures';
 import { installTrpcMock } from '../helpers/trpcMock';
@@ -112,7 +113,7 @@ const FAKE_OPEN_ALGO_ORDERS = [
   },
 ];
 
-const FIVE_INDICATORS = [
+const FIVE_INDICATORS: AddIndicatorInput[] = [
   { catalogType: 'sma', params: { period: 20 } },
   { catalogType: 'ema', params: { period: 50 } },
   { catalogType: 'rsi', params: { period: 14 } },
@@ -130,7 +131,6 @@ test.describe('Live-scenario perf (pan + open position + indicators + ticks)', (
       klines,
       overrides: {
         'wallet.list': () => [FAKE_WALLET],
-        'wallet.listActive': () => [FAKE_WALLET],
         'trading.getTradeExecutions': () => [FAKE_OPEN_EXECUTION],
         'trading.getOrders': () => FAKE_OPEN_ORDERS,
         'trading.getPositions': () => [],

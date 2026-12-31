@@ -69,7 +69,6 @@ const installAnalyticsMock = (page: Page, opts: InstallOpts = {}) =>
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'analytics.getPerformance': (input: unknown) => {
         const period = (input as { period?: 'day' | 'week' | 'month' | 'all' }).period ?? 'all';
         return opts.perfByPeriod?.[period] ?? buildPerformance();
@@ -77,7 +76,6 @@ const installAnalyticsMock = (page: Page, opts: InstallOpts = {}) =>
       'analytics.getEquityCurve': () => [],
       'analytics.getDailyPerformance': () => [],
       'analytics.getSetupStats': () => [],
-      'analytics.getTradeHistory': () => [],
     },
   });
 
@@ -206,12 +204,10 @@ test.describe('Analytics modal — no wallet', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => [],
-        'wallet.listActive': () => [],
         'analytics.getPerformance': () => buildPerformance(),
         'analytics.getEquityCurve': () => [],
         'analytics.getDailyPerformance': () => [],
         'analytics.getSetupStats': () => [],
-        'analytics.getTradeHistory': () => [],
       },
     });
     await page.goto('/');

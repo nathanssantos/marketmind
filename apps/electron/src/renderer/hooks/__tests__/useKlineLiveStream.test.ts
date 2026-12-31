@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Kline } from '@marketmind/types';
 
 vi.mock('../useKlineStream', () => ({
@@ -30,7 +30,7 @@ const makeBaseKlines = (count: number, startTime = BASE_TIME): Kline[] =>
   Array.from({ length: count }, (_, i) => makeKline(startTime + i * INTERVAL_MS_1H));
 
 describe('useKlineLiveStream', () => {
-  let mockRefetch: ReturnType<typeof vi.fn>;
+  let mockRefetch: Mock<() => Promise<unknown>>;
   let klineUpdateHandler: ((kline: any) => void) | undefined;
 
   beforeEach(() => {

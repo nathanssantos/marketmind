@@ -396,7 +396,7 @@ describe('computeTpProjectedProfit', () => {
   it('counts only positions with a TP set', () => {
     const out = computeTpProjectedProfit([
       pos({ takeProfit: 110 }),
-      pos(),
+      pos({}),
       pos({ takeProfit: 120 }),
     ], 0);
     expect(out.positionsWithTp).toBe(2);
@@ -456,6 +456,7 @@ describe('computeTotalExposure / computeTotalMargin / hasLeveragedPosition', () 
     currentPrice: 100,
     pnl: 0,
     pnlPercent: 0,
+    entryFee: 0,
     openedAt: new Date(),
     status: 'open',
     count: 1,

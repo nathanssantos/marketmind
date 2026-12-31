@@ -97,10 +97,6 @@ describe('renderOverlayBands', () => {
     end: KLINE_COUNT,
     klineWidth: 60,
     klineSpacing: 8,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 90,
-    priceMax: 120,
   };
 
   const klines = (): Kline[] => Array.from({ length: KLINE_COUNT }, (_, i) => baseKline(i, 105));

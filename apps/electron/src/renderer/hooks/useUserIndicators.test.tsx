@@ -55,10 +55,10 @@ vi.mock('@/renderer/utils/trpc', () => ({
   },
 }));
 
-import { useIndicatorStore } from '@/renderer/store/indicatorStore';
+import { useIndicatorStore, type IndicatorInstance } from '@/renderer/store/indicatorStore';
 import { useUserIndicators } from './useUserIndicators';
 
-const seedInstances = (entries: Array<{ id: string; userIndicatorId: string; params: Record<string, unknown> }>) => {
+const seedInstances = (entries: Array<{ id: string; userIndicatorId: string; params: IndicatorInstance['params'] }>) => {
   useIndicatorStore.setState({
     instances: entries.map((e) => ({
       id: e.id,

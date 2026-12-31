@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import type { PerfSnapshot } from '../../src/renderer/utils/canvas/perfMonitor';
+import type { PerfSnapshot } from '../../src/renderer/utils/canvas/perfSnapshot';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 

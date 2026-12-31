@@ -32,7 +32,7 @@ const makeManagerMock = () => ({
   markDirty: vi.fn(),
 });
 
-const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnType<typeof vi.fn>) => {
+const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: () => void) => {
   const canvasRef = createRef<HTMLCanvasElement>();
   Object.defineProperty(canvasRef, 'current', { value: makeCanvas(), writable: true });
 

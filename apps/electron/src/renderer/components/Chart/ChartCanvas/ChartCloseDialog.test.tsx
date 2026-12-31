@@ -80,7 +80,7 @@ describe('ChartCloseDialog', () => {
       allExecutions={entries}
       manager={mockManager}
       symbol="BTCUSDT"
-      wallet={{ walletType, exchange: 'BINANCE' }}
+      wallet={{ walletType }}
     />,
   );
 

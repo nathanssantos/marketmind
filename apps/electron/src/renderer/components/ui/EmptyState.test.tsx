@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { LuAlertCircle } from 'react-icons/lu';
+import { LuCircleAlert } from 'react-icons/lu';
 
 import { EmptyState } from './EmptyState';
 
@@ -45,7 +45,7 @@ describe('EmptyState', () => {
 
   it('should render custom icon', () => {
     const { container } = renderWithChakra(
-      <EmptyState title="Error" icon={LuAlertCircle} />
+      <EmptyState title="Error" icon={LuCircleAlert} />
     );
     expect(container.querySelector('svg')).toBeInTheDocument();
   });

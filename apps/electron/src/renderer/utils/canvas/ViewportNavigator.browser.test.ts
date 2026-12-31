@@ -47,10 +47,6 @@ describe('ViewportNavigator — real browser', () => {
     end: 100,
     klineWidth: 8,
     klineSpacing: 2,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 0,
-    priceMax: 0,
   };
 
   beforeEach(() => {

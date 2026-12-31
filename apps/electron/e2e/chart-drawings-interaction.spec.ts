@@ -1,3 +1,4 @@
+import type { DrawingType } from '@marketmind/chart-studies';
 import { test, expect, type Page } from '@playwright/test';
 import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock } from './helpers/trpcMock';
@@ -6,7 +7,7 @@ import { waitForChartReady, waitForE2EBridge, waitForFrames } from './helpers/ch
 const SYMBOL = 'BTCUSDT';
 const INTERVAL = '1h';
 
-const setActiveTool = async (page: Page, tool: string | null) => {
+const setActiveTool = async (page: Page, tool: DrawingType | null) => {
   await page.evaluate((t) => {
     window.__drawingStore?.getState().setActiveTool(t);
   }, tool);

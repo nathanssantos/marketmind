@@ -33,7 +33,6 @@ export interface TrailingStopUserConfig {
   trailingActivationPercentShort: number;
   trailingDistancePercentLong: number;
   trailingDistancePercentShort: number;
-  trailingDistanceMode: TrailingDistanceMode;
   trailingStopOffsetPercent: number;
   useAdaptiveTrailing: boolean;
 }
@@ -43,7 +42,6 @@ export const TRAILING_STOP_USER_DEFAULTS: TrailingStopUserConfig = {
   trailingActivationPercentShort: TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_SHORT,
   trailingDistancePercentLong: 0.6,
   trailingDistancePercentShort: 0.15,
-  trailingDistanceMode: 'fixed',
   trailingStopOffsetPercent: 0.002,
   useAdaptiveTrailing: true,
 };

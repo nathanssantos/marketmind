@@ -7,6 +7,7 @@ describe('toChartPoint', () => {
   it('measures the real profit against the capital plus the net transfers', () => {
     const point = toChartPoint({
       timestamp: TIMESTAMP,
+      pnl: 20,
       balance: 1_320,
       cumulativeNetTransfers: 200,
       cumulativePnl: 130,
@@ -18,7 +19,7 @@ describe('toChartPoint', () => {
   });
 
   it('counts a running total that was not sent as zero', () => {
-    const point = toChartPoint({ timestamp: TIMESTAMP, balance: 1_000 }, 1_000, 'en');
+    const point = toChartPoint({ timestamp: TIMESTAMP, pnl: 0, balance: 1_000 }, 1_000, 'en');
 
     expect(point).toMatchObject({ breakeven: 1_000, cumulativePnl: 0, cumulativeFees: 0, cumulativeFunding: 0, realProfit: 0 });
   });

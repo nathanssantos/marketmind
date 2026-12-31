@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { Kline, Viewport } from '../../../shared/types';
+import type { Kline, Viewport } from '@marketmind/types';
 import { CanvasManager } from '../../utils/canvas/CanvasManager';
 import { calculateBounds, priceToY, yToPrice } from '../../utils/canvas/coordinateSystem';
 import { clearCanvas, drawLine, drawRect, drawText } from '../../utils/canvas/drawingUtils';

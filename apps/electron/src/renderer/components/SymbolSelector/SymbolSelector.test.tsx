@@ -1,7 +1,8 @@
+import type { ComponentProps } from 'react';
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { useBackendCustomSymbols } from '../../hooks/useBackendCustomSymbols';
 import { useSearchSymbols } from '../../hooks/useSearchSymbols';
 import { SymbolSelector } from './SymbolSelector';
@@ -74,7 +75,7 @@ vi.mock('@/renderer/components/ui/Tooltip', () => ({
 }));
 
 describe('SymbolSelector', () => {
-  let mockOnChange: ReturnType<typeof vi.fn>;
+  let mockOnChange: Mock<ComponentProps<typeof SymbolSelector>['onChange']>;
   let user: ReturnType<typeof userEvent.setup>;
 
   beforeEach(() => {

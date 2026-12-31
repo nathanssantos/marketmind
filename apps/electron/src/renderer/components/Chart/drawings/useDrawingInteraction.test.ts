@@ -42,19 +42,17 @@ const makeManager = () => ({
 });
 
 const KLINES: Kline[] = Array.from({ length: 50 }, (_, i) => ({
-  symbol: 'BTCUSDT',
-  interval: '1h',
   openTime: 1_700_000_000_000 + i * 3_600_000,
   closeTime: 1_700_000_000_000 + (i + 1) * 3_600_000 - 1,
-  open: 50_000 + i,
-  high: 50_100 + i,
-  low: 49_900 + i,
-  close: 50_050 + i,
-  volume: 100 + i,
-  quoteVolume: 0,
+  open: String(50_000 + i),
+  high: String(50_100 + i),
+  low: String(49_900 + i),
+  close: String(50_050 + i),
+  volume: String(100 + i),
+  quoteVolume: '0',
   trades: 0,
-  takerBuyBaseVolume: 0,
-  takerBuyQuoteVolume: 0,
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
 }));
 
 const setup = () => {

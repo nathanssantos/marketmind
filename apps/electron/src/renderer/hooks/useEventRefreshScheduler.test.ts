@@ -1,3 +1,4 @@
+import type { TimeInterval } from '@marketmind/types';
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEventRefreshScheduler, type ActiveWatcher } from './useEventRefreshScheduler';
@@ -152,20 +153,20 @@ describe('useEventRefreshScheduler', () => {
     vi.setSystemTime(now);
 
     const { rerender } = renderHook(
-      ({ interval }) =>
+      ({ interval }: { interval: TimeInterval }) =>
         useEventRefreshScheduler({
           activeWatchers: [],
           chartInterval: interval,
           enabled: true,
           onRefresh,
         }),
-      { initialProps: { interval: '1h' as const } }
+      { initialProps: { interval: '1h' } }
     );
 
     vi.advanceTimersByTime(1 * 60 * 60 * 1000);
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
-    rerender({ interval: '4h' as const });
+    rerender({ interval: '4h' });
 
     vi.advanceTimersByTime(4 * 60 * 60 * 1000);
     expect(onRefresh).toHaveBeenCalledTimes(2);

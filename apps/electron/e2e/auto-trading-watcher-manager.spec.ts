@@ -70,7 +70,6 @@ const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'autoTrading.getConfig': () => config,
       'autoTrading.getWatcherStatus': () => ({
         activeWatchers: opts.watchers ?? [],

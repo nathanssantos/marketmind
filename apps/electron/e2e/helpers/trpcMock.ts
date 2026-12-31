@@ -1,8 +1,12 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { RouterOutputs } from '../../src/renderer/services/trpc';
 import { toRawKline, type TestKline } from './klineFixtures';
 
 type TrpcResolver = (input: unknown) => unknown;
-type TrpcResolverMap = Record<string, TrpcResolver | unknown>;
+type RoutePath = {
+  [Router in keyof RouterOutputs & string]: `${Router}.${keyof RouterOutputs[Router] & string}`
+}[keyof RouterOutputs & string];
+export type TrpcResolverMap = Partial<Record<RoutePath, unknown>>;
 
 export interface TrpcMockOptions {
   klines?: TestKline[];
@@ -40,11 +44,9 @@ const DEFAULT_RESPONSES: TrpcResolverMap = {
   'auth.resendVerificationEmail': () => ({ success: true }),
   'auth.toggleTwoFactor': () => ({ success: true, enabled: true }),
   'wallet.list': () => [],
-  'wallet.listActive': () => [],
   'trading.getOrders': () => [],
   'trading.getPositions': () => [],
   'trading.getTradeExecutions': () => [],
-  'trading.getTickerPrices': () => ({}),
   'futuresTrading.getOpenOrders': () => [],
   'futuresTrading.getOpenAlgoOrders': () => [],
   'futuresTrading.getOpenDbOrderIds': () => [],
@@ -56,21 +58,17 @@ const DEFAULT_RESPONSES: TrpcResolverMap = {
   'ticker.getDailyBatch': () => [],
   'customSymbol.list': () => [],
   'userIndicators.list': () => [],
-  'setup.getConfig': () => null,
   'signalSuggestions.list': () => [],
   'preferences.getByCategory': () => [],
   'preferences.getAll': () => [],
-  'drawing.list': () => [],
   'layout.get': () => null,
   'screener.getPresets': () => [],
   'screener.getSavedScreeners': () => [],
-  'fees.getUserFees': () => null,
-  'orderSync.getStatus': () => ({ lastSyncAt: null, isRunning: false }),
   'heatmap.getAlwaysCollectSymbols': () => [],
 };
 
 const resolveValue = (resolverMap: TrpcResolverMap, path: string, input: unknown): unknown => {
-  const resolver = resolverMap[path];
+  const resolver = resolverMap[path as RoutePath];
   if (resolver === undefined) return null;
   if (typeof resolver === 'function') return (resolver as TrpcResolver)(input);
   return resolver;
@@ -127,7 +125,7 @@ const composeResolverMap = (options: TrpcMockOptions = {}): TrpcResolverMap => {
 const klineListSource = (klines: unknown[]): string =>
   `(input) => { const data = ${JSON.stringify(klines)}; const limit = input && input.limit; return typeof limit === 'number' ? data.slice(-limit) : data; }`;
 
-const resolverSource = (resolver: TrpcResolverMap[string]): string =>
+const resolverSource = (resolver: unknown): string =>
   typeof resolver === 'function' ? `(${resolver.toString()})` : `() => (${JSON.stringify(resolver) ?? 'undefined'})`;
 
 const resolversScript = (resolverMap: TrpcResolverMap, klines: unknown[]): string => {

@@ -27,7 +27,6 @@ test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug
       klines,
       overrides: {
         'wallet.list': () => [walletFixture],
-        'wallet.listActive': () => [walletFixture],
       },
     });
     await page.goto('/');

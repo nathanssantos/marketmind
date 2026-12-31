@@ -1,26 +1,14 @@
+import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { test, expect, type Page } from '@playwright/test';
 import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock } from './helpers/trpcMock';
 import { waitForChartReady, waitForE2EBridge } from './helpers/chartTestSetup';
 
-declare global {
-  interface Window {
-    __layoutStore?: {
-      getState: () => {
-        focusedPanelId: string | null;
-        activeLayoutId: string;
-        layoutPresets: Array<{ id: string; grid: Array<{ id: string; kind?: string }> }>;
-        setFocusedPanel: (panelId: string) => void;
-      };
-    };
-  }
-}
-
 interface UserIndicatorFixture {
   id: string;
   catalogType: string;
   label: string;
-  params: Record<string, unknown>;
+  params: Record<string, IndicatorParamValue>;
   isCustom?: boolean;
 }
 
@@ -44,7 +32,7 @@ const installIndicatorsMock = async (page: Page, opts: { initial?: UserIndicator
     overrides: {
       'userIndicators.list': () => state.list,
       'userIndicators.create': (input: unknown) => {
-        const inp = input as { catalogType: string; label: string; params: Record<string, unknown> };
+        const inp = input as { catalogType: string; label: string; params: Record<string, IndicatorParamValue> };
         const created: UserIndicatorFixture = {
           id: `created-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           catalogType: inp.catalogType,
@@ -56,7 +44,7 @@ const installIndicatorsMock = async (page: Page, opts: { initial?: UserIndicator
         return created;
       },
       'userIndicators.update': (input: unknown) => {
-        const inp = input as { id: string; label?: string; params?: Record<string, unknown> };
+        const inp = input as { id: string; label?: string; params?: Record<string, IndicatorParamValue> };
         state.list = state.list.map((ui) => {
           if (ui.id !== inp.id) return ui;
           return {
