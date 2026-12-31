@@ -2,14 +2,6 @@ import { callProcedure } from './trpc.js';
 
 type AuditStatus = 'success' | 'failure' | 'denied' | 'rate_limited';
 
-/**
- * Hard-gate every write tool calls before touching the exchange. The
- * backend checks `wallet.agentTradingEnabled === true` and throws
- * FORBIDDEN (also writing a `denied` audit row) when the toggle is
- * off. Read tools never call this. Write-tool authors: invoke this
- * BEFORE the audited(...) wrapper so a denied call doesn't end up
- * looking like a normal failure.
- */
 export const assertWriteAllowed = async (walletId: string, tool: string): Promise<void> => {
   await callProcedure('mcp.assertWriteAllowed', { walletId, tool });
 };
@@ -23,14 +15,6 @@ export interface AuditOptions {
   durationMs?: number | null;
 }
 
-/**
- * Wraps an MCP tool handler with audit logging. Records one row per
- * invocation via the backend mcp.recordAudit endpoint — success rows
- * include resultJson, failure rows include the error message.
- *
- * Errors from recordAudit itself are logged to stderr but never
- * propagated; the tool's result is the source of truth for the caller.
- */
 export const audited = async <T>(
   tool: string,
   options: AuditOptions,

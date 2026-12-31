@@ -59,11 +59,6 @@ export const STORES: StoreId[] = [
   'screenerStore', 'backtestModalStore',
 ];
 
-/**
- * Allowlist of {store, action} pairs the MCP can dispatch on behalf of an agent.
- * Anything not in this list is rejected — keeps agent dispatches predictable
- * and prevents accidental writes through the wrong store.
- */
 export const STORE_DISPATCH_ALLOWLIST: Record<string, string[]> = {
   uiStore: [
     'setOrdersDialogOpen',
@@ -76,10 +71,6 @@ export const STORE_DISPATCH_ALLOWLIST: Record<string, string[]> = {
   preferencesStore: ['set'],
 };
 
-/**
- * Toolbar action ids that `app.dispatchToolbar` will accept.
- * Each maps to a CSS selector or store dispatch on the renderer side.
- */
 export const TOOLBAR_ACTIONS = [
   'toggleTrading',
   'toggleAutoTrading',

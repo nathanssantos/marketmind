@@ -1,18 +1,6 @@
 import type { BrowserContext } from 'playwright';
 import { type Fixture, VISUAL_REVIEW_FIXTURES } from './fixtures.js';
 
-/**
- * Install a fetch monkey-patch in every page of the given context that
- * intercepts `/trpc/...` requests and returns canned visual-review fixtures.
- *
- * Implementation note (Electron-safe): we use addInitScript instead of
- * page.route because Playwright's page.route enables CDP request
- * interception, which conflicts with Vite's ESM module loader in the Electron
- * renderer. addInitScript runs entirely inside the renderer JS sandbox.
- *
- * The handler replicates tRPC's batched-procedure-call wire format:
- * `/trpc/auth.me,wallet.list?input=...` returns `[{result:{data:...}},...]`.
- */
 export const installVisualFixtures = async (
   context: BrowserContext,
   extra: Fixture[] = [],
@@ -53,10 +41,6 @@ export const installVisualFixtures = async (
         catch { inputs = {}; }
       }
 
-      // Special path: `_klineMap` is a Record<symbol-interval, Kline[]> the
-      // mock dispatches on for `kline.list`. Lets a single fixture cover
-      // every (symbol, interval) combination the renderer asks for, instead
-      // of every chart panel rendering the same series.
       const klineMap = map.get('_klineMap') as Record<string, unknown> | undefined;
 
       const body = paths.map((path, i) => {

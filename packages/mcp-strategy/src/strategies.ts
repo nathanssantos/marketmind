@@ -29,7 +29,7 @@ const parsePineHeader = (source: string): Partial<StrategyMeta> => {
     if (!trimmed.startsWith('//')) {
       if (trimmed.startsWith('//@version')) continue;
       if (trimmed.length === 0) continue;
-      if (!trimmed.startsWith('// @')) break; // header section ends
+      if (!trimmed.startsWith('// @')) break;
     }
     const match = /^\/\/\s*@(\w+)\s+(.*)$/.exec(trimmed);
     if (!match) continue;
@@ -73,7 +73,6 @@ const listDir = async (dir: string, source: 'builtin' | 'user'): Promise<Strateg
         filename,
       });
     } catch {
-      /* skip unreadable file */
     }
   }
   return out;
@@ -99,7 +98,6 @@ const findStrategyFile = async (id: string): Promise<{ filepath: string; source:
       await stat(filepath);
       return { filepath, source };
     } catch {
-      /* try next */
     }
   }
   return null;

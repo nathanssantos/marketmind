@@ -47,8 +47,6 @@ const switchToLayoutWithPanel = async (page: Page, panelKind: string): Promise<b
     return true;
   }, panelKind);
   if (switched) {
-    // Give the grid panels time to mount + hydrate after the layout swap.
-    // Without this, waitForSelector races the React reconciliation.
     await page.waitForTimeout(800);
   }
   return switched;
@@ -59,19 +57,11 @@ const openSettingsTab = async (page: Page, tabId: SettingsTabId): Promise<void> 
     const actions = (window as { __globalActions?: { openSettings?: (tab?: string) => void } }).__globalActions;
     actions?.openSettings?.(id);
   }, tabId);
-  // Wait for the tab body to actually mount + hydrate. Tabs are lazy-loaded
-  // via React.lazy (since #235), so the Suspense fallback (a Chakra Spinner)
-  // shows briefly while the chunk fetches. Capturing during that window
-  // produces useless "loading" screenshots.
   await page.waitForFunction(() => {
     const content = document.querySelector('[data-testid="settings-content"]');
     if (!content) return false;
-    // Spinner has role="progressbar" via Chakra. If absent, the body has
-    // mounted.
     return !content.querySelector('[role="progressbar"]');
   }, undefined, { timeout: 5000 }).catch(() => {
-    // Fall through with a settle timeout if waitForFunction times out —
-    // better to capture a partial state than fail the whole gallery.
   });
   await page.waitForTimeout(300);
 };
@@ -86,8 +76,6 @@ const openModalById = async (page: Page, modalId: ModalId): Promise<void> => {
     await openSettingsTab(page, 'account');
     return;
   }
-  // Standalone dialogs opened via the ui-store flag (single source of
-  // truth — independent of header/sidebar UI structure that drifts).
   if (modalId === 'createWallet' || modalId === 'tradingProfiles') {
     await page.evaluate((id) => {
       const ui = (window as { __uiStore?: { getState: () => Record<string, (v?: unknown) => void> } }).__uiStore?.getState();
@@ -96,9 +84,6 @@ const openModalById = async (page: Page, modalId: ModalId): Promise<void> => {
     }, modalId);
     await page.waitForTimeout(300);
     if (modalId === 'createWallet') {
-      // The dialog opens with the wallet list visible; click the
-      // create trigger to land on the form. waitForSelector first so
-      // the click only fires once the panel has actually rendered.
       await page.waitForSelector('[data-testid="wallet-create-trigger"]', { timeout: 5000 });
       await clickTrigger(page, 'wallet-create-trigger');
     }
@@ -129,13 +114,6 @@ const openModalById = async (page: Page, modalId: ModalId): Promise<void> => {
     return;
   }
   if (modalId === 'startWatchers') {
-    // `trigger-start-watchers` lives inside `<WatchersTab>`, which the
-    // old "autoTrading sidebar" used to host. That sidebar was retired
-    // when v1.10 moved the tab into the grid as a panel kind. The
-    // `toggleSidebar('autoTrading')` preference key is now dead — toggling
-    // it doesn't mount any panel, so the trigger never renders and the
-    // capture pipeline timed out waiting for it. Switch to a layout
-    // preset that has the `watchers` panel before locating the trigger.
     await switchToLayoutWithPanel(page, 'watchers');
     await page.waitForSelector('[data-testid="trigger-start-watchers"]', { timeout: 5000 });
     await clickTrigger(page, 'trigger-start-watchers');

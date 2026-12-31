@@ -6,10 +6,6 @@ const RESTART_AFTER_CAPTURES = 50;
 const IDLE_RESTART_MS = 30 * 60 * 1000;
 const FIXTURES_ENABLED = process.env.MM_MCP_FIXTURES !== 'false';
 
-// Default to 1920×1080 with DPR 2 → 3840×2160 (4K) screenshots, suitable for
-// marketing / docs use. Override via MM_MCP_VIEWPORT (e.g. "2560x1440") and
-// MM_MCP_SCALE (DPR). For visual-diff tests, set MM_MCP_VIEWPORT=1440x900
-// MM_MCP_SCALE=1 to keep file sizes/test deltas stable.
 const DEVICE_SCALE_FACTOR = Number.parseFloat(process.env.MM_MCP_SCALE ?? '2');
 const parseViewport = (raw: string | undefined): { width: number; height: number } => {
   if (!raw) return { width: 1920, height: 1080 };
@@ -42,11 +38,6 @@ const launch = async (): Promise<BrowserHandle> => {
   if (FIXTURES_ENABLED) {
     await installVisualFixtures(context);
   }
-  // Disable CSS animations + transitions globally so dialog enter/exit
-  // animations don't end up captured mid-frame (transparent backdrop,
-  // half-slid sheet, etc.) — sources of false-positive visual diffs.
-  // addInitScript runs before any page script, so the rule beats Chakra's
-  // own keyframes the first time they'd play.
   await context.addInitScript(() => {
     const apply = () => {
       const style = document.createElement('style');
@@ -76,8 +67,8 @@ const launch = async (): Promise<BrowserHandle> => {
 };
 
 const teardown = async (h: BrowserHandle): Promise<void> => {
-  try { await h.context.close(); } catch { /* swallow */ }
-  try { await h.browser.close(); } catch { /* swallow */ }
+  try { await h.context.close(); } catch { }
+  try { await h.browser.close(); } catch { }
 };
 
 export const getPage = async (): Promise<Page> => {

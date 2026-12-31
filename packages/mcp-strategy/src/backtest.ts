@@ -1,8 +1,3 @@
-/**
- * Thin wrapper around the backend's tRPC `backtest.run` procedure. Lets agents
- * kick off a backtest without needing to drive the UI.
- */
-
 const TRPC_BASE_URL = process.env.MM_MCP_TRPC_URL ?? 'http://localhost:3001/trpc';
 const SESSION_COOKIE = process.env.MM_MCP_SESSION_COOKIE ?? '';
 

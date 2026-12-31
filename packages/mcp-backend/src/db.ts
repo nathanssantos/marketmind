@@ -9,10 +9,6 @@ const pool = new Pool({
   statement_timeout: 15_000,
 });
 
-/**
- * Tables exposed via the MCP query layer. Adding a table here is the only way
- * for an agent to read it via the typed `db.query.{table}` tools.
- */
 export const TABLE_ALLOWLIST = {
   wallets: 'wallets',
   executions: 'trade_executions',
@@ -29,10 +25,10 @@ export type TableId = keyof typeof TABLE_ALLOWLIST;
 
 interface QueryOptions {
   where?: Record<string, string | number | boolean | null>;
-  since?: string;       // ISO date — applied to created_at if column exists
-  sinceColumn?: string; // override default since-column
-  limit?: number;       // default 100, max 1000
-  orderBy?: string;     // default `created_at desc` if exists, else id
+  since?: string;
+  sinceColumn?: string;
+  limit?: number;
+  orderBy?: string;
 }
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/i;
@@ -89,7 +85,7 @@ const FORBIDDEN_TOKENS = [
   /\binsert\b/i, /\bupdate\b/i, /\bdelete\b/i, /\bdrop\b/i, /\btruncate\b/i,
   /\balter\b/i, /\bgrant\b/i, /\brevoke\b/i, /\bcreate\b/i, /\bcopy\b/i,
   /\bvacuum\b/i, /\bset\b/i, /\bdiscard\b/i, /\blisten\b/i, /\bnotify\b/i,
-  /\b;\s*\w+/i, // multiple statements
+  /\b;\s*\w+/i,
 ];
 
 export const execReadOnly = async (sql: string): Promise<{ rows: Record<string, unknown>[]; count: number }> => {

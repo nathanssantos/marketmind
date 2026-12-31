@@ -64,7 +64,6 @@ export const openModal = async (modalId: ModalId): Promise<{ ok: true; modalId: 
     await openSettings();
     return { ok: true, modalId };
   }
-  // Flow modals — driven by data-testid clicks on real UI affordances
   if (modalId === 'createWallet') {
     await openSettings('wallets');
     await clickTrigger('trigger-create-wallet');
@@ -309,7 +308,6 @@ export const inspectStore = async (storeId: StoreId): Promise<unknown> => {
     const store = w[globalKey];
     if (!store) return { error: `store '${globalKey}' not exposed (renderer must run with VITE_E2E_BYPASS_AUTH=true)` };
     const state = store.getState();
-    // Strip non-serializable fields (functions, Maps, Sets)
     return JSON.parse(
       JSON.stringify(state, (_k, v) => {
         if (typeof v === 'function') return undefined;

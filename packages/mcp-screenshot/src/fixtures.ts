@@ -1,23 +1,8 @@
-/**
- * Default fixtures for visual review captures. Mirrors the shape of the
- * production tRPC procedures so the renderer renders populated states.
- *
- * These are intentionally generous (5 wallets, ~12 closed executions, an
- * auto-trading config) — Phase 6 needs the screens to look like a real user
- * day, not a fresh install.
- */
 import LAYOUT_FIXTURE from './layoutFixture.json' with { type: 'json' };
 
-// Deterministic by default so the visual-regression baseline is stable across
-// runs. The marketing-screenshot pass sets MM_FIXTURE_NOW to the current time
-// so the candle-close countdown and "today" data look live.
 const NOW = process.env.MM_FIXTURE_NOW ?? '2026-04-27T19:00:00.000Z';
 const NOW_MS = new Date(NOW).getTime();
 
-// Synthetic kline generator — deterministic seeded RNG so screenshots are
-// reproducible across runs. Mirrors the e2e helper in
-// apps/electron/e2e/helpers/klineFixtures.ts; copied here to avoid a
-// cross-package import (mcp-screenshot ships standalone).
 interface SyntheticKline {
   symbol: string;
   interval: string;
@@ -68,7 +53,6 @@ const generateKlines = (
   const rng = mulberry32(seed);
   const klines: SyntheticKline[] = [];
   let price = endPrice;
-  // Mild upward drift so the chart looks alive (slight uptrend bias).
   const driftBias = 0.0003;
   for (let i = 0; i < count; i++) {
     const openTime = endTime - (count - 1 - i) * intervalMs;
@@ -100,9 +84,6 @@ const generateKlines = (
     });
     price = close;
   }
-  // Pin the latest close to endPrice (the symbol's "current" price) while
-  // preserving the generated shape, so every interval of a symbol ends at the
-  // same price as the ticker and open-position lines sit on the chart.
   const lastClose = klines[klines.length - 1]?.close ?? endPrice;
   const scale = endPrice / lastClose;
   if (scale !== 1) {
@@ -118,9 +99,6 @@ const generateKlines = (
   return klines;
 };
 
-// 500 candles per (symbol, interval) — enough for the chart to not look
-// thin while keeping the fixture payload reasonable. Seeds vary per
-// symbol so the curves don't visually align across panels.
 const SYNTHETIC_KLINES: Record<string, Record<string, SyntheticKline[]>> = {
   BTCUSDT: {
     '1m': generateKlines('BTCUSDT', '1m', 500, 67_450, 1001),
@@ -232,8 +210,6 @@ const TRADE_EXECUTIONS = closedExecutions.map((t, i) => {
   };
 });
 
-// 2 open positions — one LONG in profit, one SHORT in profit. Drawn on
-// the chart as order lines + populate the Portfolio / Positions panels.
 const OPEN_EXECUTIONS = [
   {
     id: 'exec-open-001',
@@ -340,8 +316,6 @@ const DAILY_PERFORMANCE = closedExecutions
   })
   .sort((a, b) => a.date.localeCompare(b.date));
 
-// User indicator instances — one per default seed in trading-core. Stable
-// IDs so confluence conditions can reference them.
 const USER_INDICATORS = [
   { id: 'ui-ema9', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 9', params: '{"period":9,"color":"#00e676","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-ema21', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 21', params: '{"period":21,"color":"#ff00ff","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
@@ -352,9 +326,6 @@ const USER_INDICATORS = [
   { id: 'ui-vp', userId: 'e2e-user', catalogType: 'volumeProfile', label: 'Volume Profile', params: '{"numBuckets":100,"maxBarWidth":120,"opacity":30}', isCustom: false, createdAt: NOW, updatedAt: NOW },
 ];
 
-// Mirrors the v1.13.x default confluence (RSI 2 + Stoch 14 ladder across
-// 1m..1d, LONG = oversold, SHORT = overbought). Weights match the formula
-// in @marketmind/trading-core/confluenceDefaults.ts.
 const TF_WEIGHTS: Record<string, number> = { '1m': 0, '5m': 0.5, '15m': 1.0, '1h': 1.5, '4h': 2.0, '1d': 2.5 };
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 const buildConfluenceConditions = () => {
@@ -366,8 +337,6 @@ const buildConfluenceConditions = () => {
   ]) {
     for (const tf of TIMEFRAMES) {
       const weight = ind.base + (TF_WEIGHTS[tf] ?? 0);
-      // ~70% of conditions enabled so the profile editor renders a
-      // mix of evaluated rows + a few greyed-out (visual variety).
       const enabled = (order % 4) !== 3;
       conditions.push({
         id: `cond-${order}-long`, userIndicatorId: ind.uid, timeframe: tf,
@@ -557,7 +526,6 @@ const MARKET_INDICATORS = {
 };
 
 export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
-  // Auth
   { path: 'auth.me', value: SYNTHETIC_USER },
   { path: 'auth.getAvatar', value: null },
   { path: 'auth.listSessions', value: [
@@ -571,10 +539,8 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
       },
     ],
   },
-  // Wallets
   { path: 'wallet.list', value: [DEMO_WALLET, PAPER_BTC_WALLET] },
   { path: 'wallet.listActive', value: [DEMO_WALLET, PAPER_BTC_WALLET] },
-  // Trading
   { path: 'trading.getOrders', value: [] },
   { path: 'trading.getPositions', value: OPEN_EXECUTIONS },
   { path: 'trading.getTradeExecutions', value: ALL_EXECUTIONS },
@@ -591,7 +557,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
     ],
   },
   { path: 'strategySignals.list', value: { signals: [], arming: [], formingOpenTime: null } },
-  // Auto-trading
   { path: 'autoTrading.getConfig', value: {
       walletId: DEMO_WALLET.id,
       isEnabled: true,
@@ -610,17 +575,13 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
     ],
   },
   { path: 'autoTrading.getWatcherStatus', value: WATCHER_STATUS },
-  // Analytics
   { path: 'analytics.getPerformance', value: PERFORMANCE_SUMMARY },
   { path: 'analytics.getEquityCurve', value: EQUITY_POINTS },
   { path: 'analytics.getDailyPerformance', value: DAILY_PERFORMANCE },
   { path: 'analytics.getTradeStats', value: PERFORMANCE_SUMMARY },
-  // Misc
   { path: 'ticker.getDailyBatch', value: DAILY_TICKERS },
   { path: 'customSymbol.list', value: [] },
   { path: 'userIndicators.list', value: USER_INDICATORS },
-  // Special path: dispatched by the trpcMock to return klines per
-  // (symbol, interval) when the renderer calls `kline.list`.
   {
     path: '_klineMap',
     value: Object.fromEntries(
@@ -634,13 +595,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'preferences.getByCategory', value: [] },
   { path: 'preferences.getAll', value: [] },
   { path: 'drawing.list', value: [] },
-  // The user's full saved layouts (8 presets: 6 trading multi-tf
-   // variants + Auto-Trading + Market Indicators).
-   // Cloned from local DB; lets the marketing-screenshots script switch
-   // between presets via `setActiveLayout(presetId)` (single-arg, global
-   // since v1.6 — was `(tabId, presetId)` before #467). The
-   // `layout.get` router parses `data` server-side and returns the
-   // already-unwrapped state — fixture mirrors that.
   { path: 'layout.get', value: LAYOUT_FIXTURE },
   { path: 'screener.getPresets', value: [] },
   { path: 'screener.getSavedScreeners', value: [] },
@@ -648,11 +602,9 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'stocks.marketStatus', value: { isOpen: true, sessionType: 'REGULAR', nextOpen: null, nextClose: '2026-04-27T20:00:00.000Z', isHoliday: false, isEarlyClose: false, earlyCloseTime: null, timezone: 'America/New_York' } },
   { path: 'orderSync.getStatus', value: { lastSyncAt: '2026-04-27T18:30:00.000Z', isRunning: false } },
   { path: 'heatmap.getAlwaysCollectSymbols', value: [] },
-  // Trading profiles + watchers
   { path: 'tradingProfiles.list', value: TRADING_PROFILES },
   { path: 'tradingProfiles.getDefault', value: TRADING_PROFILES[0] },
   { path: 'autoTrading.listWatchers', value: ACTIVE_WATCHERS },
-  // Market sidebar indicators
   { path: 'autoTrading.getMinActiveWatcherInterval', value: { halfIntervalMs: 30 * 60 * 1000 } },
   { path: 'autoTrading.getFearGreedIndex', value: MARKET_INDICATORS.fearGreed },
   { path: 'autoTrading.getBtcDominance', value: MARKET_INDICATORS.btcDominance },
@@ -664,7 +616,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'autoTrading.getBtcAdxTrendStrength', value: MARKET_INDICATORS.adxTrendStrength },
   { path: 'autoTrading.getOrderBookAnalysis', value: MARKET_INDICATORS.orderBook },
   { path: 'autoTrading.getBatchFundingRates', value: MARKET_INDICATORS.fundingRates },
-  // Auth mutations (acks)
   { path: 'auth.changePassword', value: { success: true } },
   { path: 'auth.uploadAvatar', value: { success: true } },
   { path: 'auth.deleteAvatar', value: { success: true } },

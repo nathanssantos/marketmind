@@ -40,8 +40,8 @@ const launch = async (): Promise<BrowserHandle> => {
 };
 
 const teardown = async (h: BrowserHandle): Promise<void> => {
-  try { await h.context.close(); } catch { /* swallow */ }
-  try { await h.browser.close(); } catch { /* swallow */ }
+  try { await h.context.close(); } catch { }
+  try { await h.browser.close(); } catch { }
 };
 
 export const getPage = async (): Promise<Page> => {

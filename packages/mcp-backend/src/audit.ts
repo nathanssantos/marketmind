@@ -41,7 +41,7 @@ export const tailAudit = async (opts: { event?: string; since?: string; limit?: 
       if (opts.event && entry.event !== opts.event) continue;
       if (sinceTs && entry.ts < sinceTs) continue;
       entries.push(entry);
-    } catch { /* skip malformed lines */ }
+    } catch { }
   }
   return entries.reverse();
 };

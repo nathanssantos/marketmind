@@ -1,12 +1,3 @@
-/**
- * Thin tRPC HTTP bridge. Constructs requests in the shape Fastify-tRPC expects
- * (`/trpc/{path}`) and forwards an optional session cookie so the call is
- * authenticated as the dev user.
- *
- * Queries only. Every call is a GET, and the backend refuses a mutation sent
- * as GET before the route runs.
- */
-
 const DEFAULT_TRPC_BASE_URL = 'http://localhost:3001/trpc';
 const BACKEND_HEALTH_SERVICE = 'marketmind-backend';
 const BACKEND_FIRST_PORT = 3001;

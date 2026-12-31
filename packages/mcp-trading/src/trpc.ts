@@ -1,9 +1,3 @@
-/**
- * Minimal tRPC HTTP client. Reads MM_MCP_SESSION_COOKIE from env so the
- * call lands on the authenticated user. This package's read tools are
- * thin wrappers around existing trading procedures — no DB access.
- */
-
 const DEFAULT_TRPC_BASE_URL = 'http://localhost:3001/trpc';
 const BACKEND_HEALTH_SERVICE = 'marketmind-backend';
 const BACKEND_FIRST_PORT = 3001;
