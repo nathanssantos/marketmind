@@ -34,14 +34,11 @@ describe('BUILTIN_PATTERNS', () => {
 
 describe('detection — single-bar patterns', () => {
   it('hammer: long lower wick, small body near top', () => {
-    // body=5, lowerWick=10 (≥2*body), upperWick=1 (≤0.3*body)
     expect(detect('hammer', [k(100, 106, 90, 105)])).toBe(1);
-    // Near-miss: lower wick too short
     expect(detect('hammer', [k(100, 106, 99, 105)])).toBe(0);
   });
 
   it('inverted-hammer: long upper wick, small body near bottom', () => {
-    // body=5, upperWick=10 (≥2*body), lowerWick=1 (≤0.3*body)
     expect(detect('inverted-hammer', [k(105, 115, 99, 100)])).toBe(1);
     expect(detect('inverted-hammer', [k(105, 107, 99, 100)])).toBe(0);
   });
@@ -83,7 +80,6 @@ describe('detection — single-bar patterns', () => {
 
 describe('detection — two-bar patterns', () => {
   it('bullish-engulfing: bear then bull engulfing', () => {
-    // b1 (older, idx 0) is down; b0 (newer, idx 1) is up engulfing.
     const bars = [k(105, 106, 99, 100), k(99, 108, 98, 107)];
     expect(detect('bullish-engulfing', bars)).toBe(1);
   });
@@ -126,7 +122,6 @@ describe('detection — two-bar patterns', () => {
 
 describe('detection — three-bar patterns', () => {
   it('morning-star: bear, gap-down star, bull recovers', () => {
-    // b2 (oldest) bear, b1 small star gapping below, b0 bull closing past midpoint.
     const bars = [k(110, 111, 95, 96), k(94, 95, 93, 94.2), k(95, 105, 94.5, 104)];
     expect(detect('morning-star', bars)).toBe(1);
   });
@@ -147,7 +142,6 @@ describe('detection — three-bar patterns', () => {
   });
 
   it('three-inside-up: harami confirmed by third bull bar', () => {
-    // b2 bear (110→96), b1 small bull inside body (100→102), b0 closes above topBody(b2)=110
     const bars = [k(110, 112, 95, 96), k(100, 103, 99, 102), k(102, 112, 101, 111)];
     expect(detect('three-inside-up', bars)).toBe(1);
   });

@@ -904,20 +904,8 @@ export const INDICATOR_CATALOG: Record<string, IndicatorDefinition> = Object.fro
   entries.map((e) => [e.type, e]),
 );
 
-export const INDICATORS_BY_CATEGORY: Record<IndicatorCategory, IndicatorDefinition[]> = entries.reduce(
-  (acc, def) => {
-    if (!acc[def.category]) acc[def.category] = [];
-    acc[def.category].push(def);
-    return acc;
-  },
-  {} as Record<IndicatorCategory, IndicatorDefinition[]>,
-);
+export const INDICATORS_BY_CATEGORY: Partial<Record<IndicatorCategory, IndicatorDefinition[]>> =
+  Object.groupBy(entries, ({ category }) => category);
 
-export const getDefaultParamsForType = (type: string): Record<string, IndicatorParamValue> => {
-  const def = INDICATOR_CATALOG[type];
-  if (!def) return {};
-  return def.params.reduce<Record<string, IndicatorParamValue>>((acc, p) => {
-    acc[p.key] = p.default;
-    return acc;
-  }, {});
-};
+export const getDefaultParamsForType = (type: string): Record<string, IndicatorParamValue> =>
+  Object.fromEntries((INDICATOR_CATALOG[type]?.params ?? []).map((param) => [param.key, param.default]));

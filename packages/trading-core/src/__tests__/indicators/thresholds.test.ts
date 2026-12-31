@@ -70,15 +70,12 @@ describe('getEffectiveOscillatorThresholds', () => {
   });
 
   it('handles indicators with single-threshold (gt) shape — returns undefined for oversold/overbought', () => {
-    // ADX has defaultThresholds: { gt: 25 } only — no oversold/overbought.
     const result = getEffectiveOscillatorThresholds(ADX, {});
     expect(result.oversold).toBeUndefined();
     expect(result.overbought).toBeUndefined();
   });
 
   it('reserved keys are stable strings (storage contract)', () => {
-    // Wire test — if these change, all persisted params on existing
-    // user_indicators rows would silently lose their threshold overrides.
     expect(THRESHOLD_PARAM_KEYS.oversold).toBe('_thresholdOversold');
     expect(THRESHOLD_PARAM_KEYS.overbought).toBe('_thresholdOverbought');
   });

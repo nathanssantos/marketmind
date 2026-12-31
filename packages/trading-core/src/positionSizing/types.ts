@@ -1,9 +1,3 @@
-
-
-
-
-
-
 export interface AdaptiveConditions {
   drawdownPercent: number;
   volatilityLevel: 'low' | 'normal' | 'high' | 'extreme';

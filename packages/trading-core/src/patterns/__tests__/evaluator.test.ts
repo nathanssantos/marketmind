@@ -24,7 +24,7 @@ const evalExpr = (src: string, bars: Kline[], params: Record<string, number> = {
 };
 
 describe('primitives', () => {
-  const bar = k(100, 110, 95, 105); // up bar, body=5, range=15, upperWick=5, lowerWick=5
+  const bar = k(100, 110, 95, 105);
   it('open/high/low/close', () => {
     expect(PRIMITIVE_FNS.open(bar)).toBe(100);
     expect(PRIMITIVE_FNS.high(bar)).toBe(110);
@@ -80,13 +80,12 @@ describe('evaluator', () => {
   });
 
   it('arithmetic with primitives', () => {
-    const bars = [k(100, 130, 70, 110)]; // body=10, range=60
+    const bars = [k(100, 130, 70, 110)];
     expect(evalExpr('range(b0) > 5 * body(b0)', bars)).toBe(true);
     expect(evalExpr('range(b0) < 5 * body(b0)', bars)).toBe(false);
   });
 
   it('multi-bar window: b0 vs b1', () => {
-    // b0 (most recent) is up, b1 (prev) is down
     const bars = [k(100, 110, 95, 108), k(105, 108, 95, 100)];
     expect(evalExpr("direction(b0) = 'up' and direction(b1) = 'down'", bars)).toBe(true);
     expect(evalExpr('open(b0) <= close(b1)', bars)).toBe(true);
@@ -94,8 +93,7 @@ describe('evaluator', () => {
   });
 
   it('division by zero returns false on comparison', () => {
-    const bars = [k(100, 100, 100, 100)]; // body = 0
-    // body(b0) is 0, so any ratio dividing by it should fail comparisons.
+    const bars = [k(100, 100, 100, 100)];
     expect(evalExpr('range(b0) / body(b0) > 2', bars)).toBe(false);
   });
 

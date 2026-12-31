@@ -28,33 +28,42 @@ const clampNumber = (value: number, spec: ParamSchema): number => {
   return next;
 };
 
-const coerceParam = (
-  spec: ParamSchema,
-  raw: unknown,
-): { value: IndicatorParamValue; error?: string } => {
-  if (spec.type === 'number' || spec.type === 'integer') {
-    const n = coerceNumber(raw);
-    if (n === null) return { value: spec.default, error: `${spec.key} must be a finite number` };
-    return { value: clampNumber(n, spec) };
-  }
-  if (spec.type === 'boolean') {
-    if (typeof raw === 'boolean') return { value: raw };
-    if (raw === 'true') return { value: true };
-    if (raw === 'false') return { value: false };
-    return { value: spec.default, error: `${spec.key} must be a boolean` };
-  }
-  if (spec.type === 'select') {
-    const allowed = spec.options?.map((o) => o.value) ?? [];
-    if (allowed.length === 0) return { value: spec.default };
-    const match = allowed.find((v) => v === raw);
-    if (match !== undefined) return { value: match };
-    return { value: spec.default, error: `${spec.key} must be one of ${allowed.join(', ')}` };
-  }
-  if (spec.type === 'color') {
-    if (typeof raw === 'string' && raw.trim() !== '') return { value: raw };
-    return { value: spec.default, error: `${spec.key} must be a color string` };
-  }
-  return { value: spec.default };
+interface CoercedParam {
+  value: IndicatorParamValue;
+  error?: string;
+}
+
+const refused = (spec: ParamSchema, expectation: string): CoercedParam => ({
+  value: spec.default,
+  error: `${spec.key} must be ${expectation}`,
+});
+
+const coerceNumeric = (spec: ParamSchema, raw: unknown): CoercedParam => {
+  const parsed = coerceNumber(raw);
+  return parsed === null ? refused(spec, 'a finite number') : { value: clampNumber(parsed, spec) };
+};
+
+const coerceBoolean = (spec: ParamSchema, raw: unknown): CoercedParam => {
+  if (typeof raw === 'boolean') return { value: raw };
+  return raw === 'true' || raw === 'false' ? { value: raw === 'true' } : refused(spec, 'a boolean');
+};
+
+const coerceOption = (spec: ParamSchema, raw: unknown): CoercedParam => {
+  const allowed = spec.options?.map(({ value }) => value) ?? [];
+  if (allowed.length === 0) return { value: spec.default };
+  const match = allowed.find((value) => value === raw);
+  return match === undefined ? refused(spec, `one of ${allowed.join(', ')}`) : { value: match };
+};
+
+const coerceColor = (spec: ParamSchema, raw: unknown): CoercedParam =>
+  typeof raw === 'string' && raw.trim() !== '' ? { value: raw } : refused(spec, 'a color string');
+
+const COERCE_BY_TYPE: Record<ParamSchema['type'], (spec: ParamSchema, raw: unknown) => CoercedParam> = {
+  number: coerceNumeric,
+  integer: coerceNumeric,
+  boolean: coerceBoolean,
+  select: coerceOption,
+  color: coerceColor,
 };
 
 export const sanitizeIndicatorParams = (
@@ -78,7 +87,7 @@ export const sanitizeIndicatorParams = (
       params[spec.key] = spec.default;
       continue;
     }
-    const { value, error } = coerceParam(spec, input[spec.key]);
+    const { value, error } = COERCE_BY_TYPE[spec.type](spec, input[spec.key]);
     params[spec.key] = value;
     if (error) errors.push({ field: spec.key, message: error });
   }

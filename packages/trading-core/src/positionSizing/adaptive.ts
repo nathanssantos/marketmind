@@ -53,7 +53,7 @@ export const calculateAdaptiveSize = (
     adjustments.push(`DD≥10%: ×0.75`);
   }
 
-  const volMult = ADAPTIVE_MULTIPLIERS.VOLATILITY[conditions.volatilityLevel] ?? 1.0;
+  const volMult = ADAPTIVE_MULTIPLIERS.VOLATILITY[conditions.volatilityLevel];
   if (volMult !== 1.0) {
     multiplier *= volMult;
     adjustments.push(`Vol=${conditions.volatilityLevel}: ×${volMult}`);

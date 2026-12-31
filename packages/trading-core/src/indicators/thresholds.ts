@@ -1,11 +1,5 @@
 import type { IndicatorDefinition, IndicatorParamValue } from './types';
 
-/**
- * Reserved keys inside `UserIndicator.params` for visual threshold
- * overrides. Prefixed with underscore to keep them out of the catalog's
- * compute-param namespace and to make them obvious as render-only
- * configuration when reading raw JSON.
- */
 export const THRESHOLD_PARAM_KEYS = {
   oversold: '_thresholdOversold',
   overbought: '_thresholdOverbought',
@@ -25,13 +19,6 @@ const readNumeric = (value: IndicatorParamValue | undefined): number | undefined
   return undefined;
 };
 
-/**
- * Resolves the oversold / overbought thresholds an oscillator pane
- * should render, with user overrides taking precedence over the
- * catalog's defaults. Returns an empty object if the indicator has
- * neither user nor catalog thresholds — callers should treat that as
- * "no zones to draw".
- */
 export const getEffectiveOscillatorThresholds = (
   definition: IndicatorDefinition,
   params: Record<string, IndicatorParamValue> | undefined,

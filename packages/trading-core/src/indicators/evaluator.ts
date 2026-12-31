@@ -1,143 +1,86 @@
-import type { ConditionOp, ConditionThreshold, ConditionEvaluationResult } from './types';
+import type { ConditionEvaluationResult, ConditionOp, ConditionThreshold } from './types';
 
-const DEFAULT_OVERSOLD_BOUND_PCT = 0.2;
-const DEFAULT_OVERBOUGHT_BOUND_PCT = 0.8;
+const OVERSOLD_SHARE_OF_THE_RANGE = 0.2;
+const OVERBOUGHT_SHARE_OF_THE_RANGE = 0.8;
 
-interface EvaluateInput {
-  series: (number | null)[];
-  op: ConditionOp;
-  threshold?: ConditionThreshold;
-  valueRange?: { min: number; max: number };
-  compareSeries?: (number | null)[];
-  closeSeries?: (number | null)[];
+type Series = readonly (number | null)[];
+
+interface ValueRange {
+  min: number;
+  max: number;
 }
 
-const latestDefined = (series: (number | null)[]): { index: number; value: number } | null => {
-  for (let i = series.length - 1; i >= 0; i -= 1) {
-    const v = series[i];
-    if (v !== null && v !== undefined && Number.isFinite(v)) return { index: i, value: v };
-  }
-  return null;
+interface EvaluateInput {
+  series: Series;
+  op: ConditionOp;
+  threshold?: ConditionThreshold;
+  valueRange?: ValueRange;
+  compareSeries?: Series;
+  closeSeries?: Series;
+}
+
+interface LatestValues {
+  latest: number;
+  previous: number | null;
+}
+
+type Condition = (values: LatestValues, input: EvaluateInput) => boolean;
+
+const latestValuesOf = (series: Series = []): LatestValues | null => {
+  const isDefined = (value: number | null): boolean => value !== null && Number.isFinite(value);
+  const latestIndex = series.findLastIndex(isDefined);
+  const latest = series[latestIndex];
+  if (latest === undefined || latest === null) return null;
+  const previousIndex = series.slice(0, latestIndex).findLastIndex(isDefined);
+  return { latest, previous: series[previousIndex] ?? null };
 };
 
-const previousDefined = (
-  series: (number | null)[],
-  beforeIndex: number,
-): { index: number; value: number } | null => {
-  for (let i = beforeIndex - 1; i >= 0; i -= 1) {
-    const v = series[i];
-    if (v !== null && v !== undefined && Number.isFinite(v)) return { index: i, value: v };
-  }
-  return null;
-};
+const againstThreshold = (compare: (value: number, threshold: number) => boolean): Condition =>
+  ({ latest }, { threshold }) => typeof threshold === 'number' && compare(latest, threshold);
 
-const resolveBound = (
-  range: { min: number; max: number } | undefined,
-  pct: number,
-): number | null => {
-  if (!range) return null;
-  return range.min + (range.max - range.min) * pct;
+const againstBand = (compare: (value: number, low: number, high: number) => boolean): Condition =>
+  ({ latest }, { threshold }) => Array.isArray(threshold) && compare(latest, ...threshold);
+
+const againstRange = (share: number, compare: (value: number, bound: number) => boolean): Condition =>
+  ({ latest }, { threshold, valueRange }) => {
+    if (typeof threshold === 'number') return compare(latest, threshold);
+    return valueRange !== undefined && compare(latest, valueRange.min + (valueRange.max - valueRange.min) * share);
+  };
+
+const againstPrevious = (compare: (value: number, previous: number) => boolean): Condition =>
+  ({ latest, previous }) => previous !== null && compare(latest, previous);
+
+const crossing = (hasCrossed: (before: { value: number; reference: number }, now: { value: number; reference: number }) => boolean): Condition =>
+  ({ latest, previous }, { threshold, compareSeries }) => {
+    const compared = latestValuesOf(compareSeries);
+    const reference = typeof threshold === 'number' ? threshold : compared?.latest;
+    if (reference === undefined || previous === null) return false;
+    return hasCrossed({ value: previous, reference: compared?.previous ?? reference }, { value: latest, reference });
+  };
+
+const closeAgainstValue = (compare: (close: number, value: number) => boolean): Condition =>
+  ({ latest }, { closeSeries }) => {
+    const close = latestValuesOf(closeSeries);
+    return close !== null && compare(close.latest, latest);
+  };
+
+const CONDITIONS: Record<ConditionOp, Condition> = {
+  gt: againstThreshold((value, threshold) => value > threshold),
+  lt: againstThreshold((value, threshold) => value < threshold),
+  between: againstBand((value, low, high) => value >= low && value <= high),
+  outside: againstBand((value, low, high) => value < low || value > high),
+  crossAbove: crossing((before, now) => before.value <= before.reference && now.value > now.reference),
+  crossBelow: crossing((before, now) => before.value >= before.reference && now.value < now.reference),
+  oversold: againstRange(OVERSOLD_SHARE_OF_THE_RANGE, (value, bound) => value <= bound),
+  overbought: againstRange(OVERBOUGHT_SHARE_OF_THE_RANGE, (value, bound) => value >= bound),
+  rising: againstPrevious((value, previous) => value > previous),
+  falling: againstPrevious((value, previous) => value < previous),
+  priceAbove: closeAgainstValue((close, value) => close > value),
+  priceBelow: closeAgainstValue((close, value) => close < value),
 };
 
 export const evaluateCondition = (input: EvaluateInput): ConditionEvaluationResult => {
-  const { series, op, threshold, valueRange, compareSeries, closeSeries } = input;
-
-  const latest = latestDefined(series);
-  if (!latest) return { passed: false, value: null };
-
-  const { value, index } = latest;
-
-  switch (op) {
-    case 'gt': {
-      const t = typeof threshold === 'number' ? threshold : null;
-      if (t === null) return { passed: false, value };
-      return { passed: value > t, value };
-    }
-
-    case 'lt': {
-      const t = typeof threshold === 'number' ? threshold : null;
-      if (t === null) return { passed: false, value };
-      return { passed: value < t, value };
-    }
-
-    case 'between': {
-      if (!Array.isArray(threshold) || threshold.length !== 2) return { passed: false, value };
-      const [lo, hi] = threshold;
-      return { passed: value >= lo && value <= hi, value };
-    }
-
-    case 'outside': {
-      if (!Array.isArray(threshold) || threshold.length !== 2) return { passed: false, value };
-      const [lo, hi] = threshold;
-      return { passed: value < lo || value > hi, value };
-    }
-
-    case 'crossAbove':
-    case 'crossBelow': {
-      const compareLatest = compareSeries ? latestDefined(compareSeries) : null;
-      const ref =
-        typeof threshold === 'number'
-          ? threshold
-          : compareLatest?.value ?? null;
-      if (ref === null) return { passed: false, value };
-
-      const prev = previousDefined(series, index);
-      const prevRef =
-        compareSeries && compareLatest
-          ? previousDefined(compareSeries, compareLatest.index)?.value ?? ref
-          : ref;
-
-      if (!prev) return { passed: false, value };
-
-      if (op === 'crossAbove') {
-        return { passed: prev.value <= prevRef && value > ref, value };
-      }
-      return { passed: prev.value >= prevRef && value < ref, value };
-    }
-
-    case 'oversold': {
-      const bound =
-        typeof threshold === 'number'
-          ? threshold
-          : resolveBound(valueRange, DEFAULT_OVERSOLD_BOUND_PCT);
-      if (bound === null) return { passed: false, value };
-      return { passed: value <= bound, value };
-    }
-
-    case 'overbought': {
-      const bound =
-        typeof threshold === 'number'
-          ? threshold
-          : resolveBound(valueRange, DEFAULT_OVERBOUGHT_BOUND_PCT);
-      if (bound === null) return { passed: false, value };
-      return { passed: value >= bound, value };
-    }
-
-    case 'rising': {
-      const prev = previousDefined(series, index);
-      if (!prev) return { passed: false, value };
-      return { passed: value > prev.value, value };
-    }
-
-    case 'falling': {
-      const prev = previousDefined(series, index);
-      if (!prev) return { passed: false, value };
-      return { passed: value < prev.value, value };
-    }
-
-    case 'priceAbove': {
-      const latestClose = closeSeries ? latestDefined(closeSeries) : null;
-      if (!latestClose) return { passed: false, value };
-      return { passed: latestClose.value > value, value };
-    }
-
-    case 'priceBelow': {
-      const latestClose = closeSeries ? latestDefined(closeSeries) : null;
-      if (!latestClose) return { passed: false, value };
-      return { passed: latestClose.value < value, value };
-    }
-
-    default:
-      return { passed: false, value };
-  }
+  const values = latestValuesOf(input.series);
+  if (!values) return { passed: false, value: null };
+  return { passed: CONDITIONS[input.op](values, input), value: values.latest };
 };
