@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { NotificationOptions } from '../adapters/types';
+import type { NotificationOptions } from '@shared/types/platformBridge';
 import { usePlatform } from '../context/PlatformContext';
 
 interface UseNotificationReturn {

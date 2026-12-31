@@ -1,4 +1,5 @@
-import type { UpdateAdapter, UpdateInfo, UpdateProgress, UpdateError } from '../types';
+import type { UpdateError, UpdateInfo, UpdateProgress } from '@shared/types/platformBridge';
+import type { UpdateAdapter } from '../types';
 
 const getAppVersion = (): string => {
   const version = import.meta.env['VITE_APP_VERSION'];
@@ -39,6 +40,24 @@ const notifyCallbacks = <T>(list: ((arg: T) => void)[], arg: T) => {
   list.forEach(cb => cb(arg));
 };
 
+const notifyOnceInstalled = (worker: ServiceWorker, onAvailable: InfoCallback): void => {
+  worker.addEventListener('statechange', () => {
+    if (worker.state === 'installed' && navigator.serviceWorker.controller) onAvailable({ version: 'new' });
+  });
+};
+
+const watchServiceWorkerUpdates = (onAvailable: InfoCallback): void => {
+  void navigator.serviceWorker.ready.then((registration) => {
+    registration.addEventListener('updatefound', () => {
+      if (registration.installing) notifyOnceInstalled(registration.installing, onAvailable);
+    });
+  });
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    notifyCallbacks(callbacks.downloaded, { version: 'new' });
+  });
+};
+
 export const createWebUpdateAdapter = (): UpdateAdapter => ({
   isSupported: () => 'serviceWorker' in navigator,
 
@@ -69,9 +88,7 @@ export const createWebUpdateAdapter = (): UpdateAdapter => ({
     }
   },
 
-  downloadUpdate: async () => {
-    return { success: true };
-  },
+  downloadUpdate: () => Promise.resolve({ success: true }),
 
   installUpdate: async () => {
     try {
@@ -90,14 +107,11 @@ export const createWebUpdateAdapter = (): UpdateAdapter => ({
     }
   },
 
-  getInfo: async () => ({
-    currentVersion: getAppVersion(),
-    platform: 'web',
-  }),
+  getInfo: () => Promise.resolve({ currentVersion: getAppVersion(), platform: 'web' }),
 
-  startAutoCheck: async () => ({ success: true }),
+  startAutoCheck: () => Promise.resolve({ success: true }),
 
-  stopAutoCheck: async () => ({ success: true }),
+  stopAutoCheck: () => Promise.resolve({ success: true }),
 
   onChecking: (callback: UpdateCallback) => {
     addCallback(callbacks.checking, callback);
@@ -105,26 +119,7 @@ export const createWebUpdateAdapter = (): UpdateAdapter => ({
 
   onAvailable: (callback: InfoCallback) => {
     addCallback(callbacks.available, callback);
-
-    if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker.ready.then(registration => {
-        registration.addEventListener('updatefound', () => {
-          const newWorker = registration.installing;
-          if (newWorker) {
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                callback({ version: 'new' });
-              }
-            });
-          }
-        });
-      });
-
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        const info: UpdateInfo = { version: 'new' };
-        notifyCallbacks(callbacks.downloaded, info);
-      });
-    }
+    if ('serviceWorker' in navigator) watchServiceWorkerUpdates(callback);
   },
 
   onNotAvailable: (callback: InfoCallback) => {
