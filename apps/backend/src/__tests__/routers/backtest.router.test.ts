@@ -503,6 +503,38 @@ describe('Backtest Router', () => {
     });
   });
 
+  describe('runs in memory of two users', () => {
+    const INPUT = { symbol: 'BTCUSDT', interval: '1h', startDate: '2024-01-01', endDate: '2024-01-31', initialCapital: 10000 };
+
+    it('shows a running and a finished backtest only to who started it', async () => {
+      const { user: owner, session: ownerSession } = await createAuthenticatedUser({ email: 'owner@test.com' });
+      const { user: other, session: otherSession } = await createAuthenticatedUser({ email: 'other@test.com' });
+      const ownerCaller = createAuthenticatedCaller(owner, ownerSession);
+      const otherCaller = createAuthenticatedCaller(other, otherSession);
+
+      const pendingRuns: ((result: typeof DEFAULT_BACKTEST_RESULT) => void)[] = [];
+      engineRunMock.mockReturnValueOnce(new Promise((resolve) => { pendingRuns.push(resolve); }));
+      const { backtestId: id } = await ownerCaller.backtest.run(INPUT);
+
+      const idsSeenBy = async (caller: typeof ownerCaller): Promise<{ active: string[]; listed: string[] }> => ({
+        active: (await caller.backtest.getActiveRuns()).map((run) => run.id),
+        listed: (await caller.backtest.list()).map((run) => run.id),
+      });
+
+      expect(await idsSeenBy(ownerCaller)).toEqual({ active: [id], listed: [id] });
+      expect(await idsSeenBy(otherCaller)).toEqual({ active: [], listed: [] });
+      await expect(otherCaller.backtest.getResult({ id })).rejects.toThrow('Backtest result not found');
+
+      for (const finish of pendingRuns) finish(DEFAULT_BACKTEST_RESULT);
+      await flushBackground();
+
+      expect(await idsSeenBy(ownerCaller)).toEqual({ active: [], listed: [id] });
+      expect(await idsSeenBy(otherCaller)).toEqual({ active: [], listed: [] });
+      await expect(otherCaller.backtest.getResult({ id })).rejects.toThrow('Backtest result not found');
+      expect((await ownerCaller.backtest.getResult({ id })).status).toBe('COMPLETED');
+    });
+  });
+
   describe('Input validation', () => {
     it('should reject negative initial capital', async () => {
       const { user, session } = await createAuthenticatedUser();

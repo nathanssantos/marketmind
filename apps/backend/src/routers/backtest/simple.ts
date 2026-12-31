@@ -9,13 +9,13 @@ import { protectedProcedure } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { notFound } from '../../utils/trpc-errors';
 import {
-  backtestResults,
+  cachedRunsOf,
+  cacheRun,
   describeFailure,
   findRunForUser,
   inFlightRuns,
   listRunsForUser,
   persistTerminalRun,
-  setCacheEntry,
   summarizeRun,
   type CachedBacktestResult,
 } from './shared';
@@ -43,7 +43,7 @@ const finishRun = async ({ id, userId, startTime, input }: StartedRun, outcome: 
     endTime: new Date().toISOString(),
     duration: Date.now() - startTime,
   };
-  setCacheEntry(id, finished);
+  cacheRun(userId, finished);
   await persistTerminalRun(userId, finished);
 };
 
@@ -96,7 +96,7 @@ export const simpleProcedures = {
       const startTime = Date.now();
       const userId = ctx.user.id;
 
-      setCacheEntry(backtestId, { id: backtestId, status: 'RUNNING', config: input, startTime: new Date(startTime).toISOString() });
+      cacheRun(userId, { id: backtestId, status: 'RUNNING', config: input, startTime: new Date(startTime).toISOString() });
 
       const { symbol, interval, startDate, endDate } = input;
       logger.info({ backtestId, symbol, interval, startDate, endDate }, 'Starting backtest');
@@ -115,8 +115,8 @@ export const simpleProcedures = {
       return result;
     }),
 
-  getActiveRuns: protectedProcedure.query(() =>
-    Array.from(backtestResults.values(), ({ data }) => data)
+  getActiveRuns: protectedProcedure.query(({ ctx }) =>
+    cachedRunsOf(ctx.user.id)
       .filter(({ status }) => status === 'RUNNING')
       .map(({ id, config, startTime }) => ({
         id,
