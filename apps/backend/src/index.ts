@@ -1,25 +1,20 @@
-import cookie from '@fastify/cookie';
-import cors from '@fastify/cors';
-import helmet from '@fastify/helmet';
-import rateLimit from '@fastify/rate-limit';
-import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
-import { APP_VERSION } from './constants/app-version';
-import { STARTUP_CONFIG } from './constants';
-import { db } from './db/client';
 import { ensureDatabaseExists } from './db/bootstrap';
 import { runMigrations } from './db/migrate';
 import { DatabaseUnreachableError, assertDatabaseReachable } from './db/readiness';
 import { env } from './env';
+import { registerHttpPlugins } from './server/http-plugins';
 import { listenWithFallback } from './server/listen';
-import { RENDERER_CONNECT_SRC, registerRendererStatic } from './server/renderer-static';
-import { BACKEND_HEALTH_SERVICE, readBackendRuntime, removeBackendRuntime, writeBackendRuntime } from './server/runtime-file';
+import { registerRendererStatic } from './server/renderer-static';
+import { readBackendRuntime, removeBackendRuntime, writeBackendRuntime } from './server/runtime-file';
+import { logDemoServerReady, logServerReady, startPriceStreams, startTradingServices } from './server/start-services';
+import { registerApiDescription, registerStatusRoutes } from './server/status-routes';
+import { registerTrpc } from './server/trpc-plugin';
 import { BACKEND_RUNTIME_FILE } from './utils/runtime-dirs';
 import { logger } from './logging/logger';
 import { initializeWebSocket } from './services/websocket';
 import { ROOM_HANDLERS } from './services/websocket-rooms';
-import { createContext, setWebSocketService } from './trpc/context';
-import { appRouter } from './trpc/router';
+import { setWebSocketService } from './trpc/context';
 
 const serverLogger: FastifyBaseLogger = logger.child({}, { level: 'warn' });
 
@@ -30,131 +25,37 @@ const fastify = Fastify({
   },
 });
 
+const prepareDatabase = async (): Promise<void> => {
+  if (env.MM_EMBEDDED && (await ensureDatabaseExists(env.DATABASE_URL))) logger.info('> Database created');
+
+  await assertDatabaseReachable();
+
+  if (!env.MM_RUN_MIGRATIONS) return;
+  await runMigrations();
+  logger.info('> Database migrations applied');
+};
+
+const listen = async (): Promise<number> => {
+  const preferredPort = parseInt(env.PORT, 10);
+  const port = await listenWithFallback(fastify, {
+    port: preferredPort,
+    host: env.HOST,
+    strict: env.PORT_STRICT || env.MM_EMBEDDED,
+    previousPort: readBackendRuntime(BACKEND_RUNTIME_FILE)?.port ?? null,
+  });
+  if (port !== preferredPort) fastify.log.warn(`> Port ${preferredPort} is in use by another process; listening on ${port} instead`);
+  if (!env.MM_EMBEDDED) writeBackendRuntime(BACKEND_RUNTIME_FILE, port);
+  return port;
+};
+
 const start = async (): Promise<void> => {
   try {
-    if (env.MM_EMBEDDED && (await ensureDatabaseExists(env.DATABASE_URL))) logger.info('> Database created');
-
-    await assertDatabaseReachable();
-
-    if (env.MM_RUN_MIGRATIONS) {
-      await runMigrations();
-      logger.info('> Database migrations applied');
-    }
-
-    const servesRenderer = env.MM_RENDERER_DIR !== undefined;
-
-    await fastify.register(helmet, {
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
-          scriptSrc: ["'self'"],
-          imgSrc: ["'self'", 'data:', 'https:'],
-          fontSrc: ["'self'", 'data:'],
-          workerSrc: ["'self'", 'blob:'],
-          ...(servesRenderer ? { connectSrc: RENDERER_CONNECT_SRC } : {}),
-        },
-      },
-      crossOriginEmbedderPolicy: env.NODE_ENV === 'production' && !servesRenderer,
-    });
-
-    await fastify.register(rateLimit, {
-      max: parseInt(process.env['RATE_LIMIT_MAX'] ?? '1000', 10),
-      timeWindow: parseInt(process.env['RATE_LIMIT_WINDOW'] ?? '60000', 10),
-      allowList: env.NODE_ENV === 'development' || env.MM_EMBEDDED ? ['127.0.0.1', '::1', '::ffff:127.0.0.1'] : [],
-      errorResponseBuilder: (request, context) => {
-        const message = `Rate limit exceeded. Try again in ${Math.ceil(context.ttl / 1000)}s.`;
-        if (request.url.startsWith('/trpc/')) {
-          return {
-            error: {
-              json: {
-                message,
-                code: -32004,
-                data: { code: 'TOO_MANY_REQUESTS', httpStatus: 429 },
-              },
-            },
-          };
-        }
-        return { statusCode: 429, error: 'Too Many Requests', message };
-      },
-    });
-
-    await fastify.register(cors, {
-      origin: (origin, callback) => {
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        
-        if (env.NODE_ENV === 'development') {
-          const isLocalhost = /^http:\/\/localhost:\d+$/.test(origin);
-          callback(null, isLocalhost);
-        } else {
-          callback(null, origin === env.CORS_ORIGIN);
-        }
-      },
-      credentials: true,
-    });
-
-    await fastify.register(cookie, {
-      secret: env.SESSION_SECRET,
-    });
-
-    await fastify.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router: appRouter,
-        createContext,
-        onError({ path, error }: { path?: string; error: unknown }) {
-          const code = (error as { code?: string } | null)?.code;
-          const is4xx =
-            code === 'UNAUTHORIZED' ||
-            code === 'FORBIDDEN' ||
-            code === 'NOT_FOUND' ||
-            code === 'BAD_REQUEST' ||
-            code === 'CONFLICT' ||
-            code === 'PRECONDITION_FAILED' ||
-            code === 'PAYLOAD_TOO_LARGE' ||
-            code === 'METHOD_NOT_SUPPORTED' ||
-            code === 'TIMEOUT' ||
-            code === 'UNPROCESSABLE_CONTENT' ||
-            code === 'TOO_MANY_REQUESTS' ||
-            code === 'CLIENT_CLOSED_REQUEST';
-          const isOutage = code === 'SERVICE_UNAVAILABLE';
-          if (is4xx || isOutage) {
-            logger.trace({ path, code }, 'tRPC client error');
-          } else {
-            fastify.log.error({ path, error }, 'tRPC error');
-          }
-        },
-      },
-    });
-
-    fastify.get('/health', async () => ({
-      status: 'ok',
-      service: BACKEND_HEALTH_SERVICE,
-      timestamp: new Date().toISOString(),
-      version: APP_VERSION,
-    }));
-
-    fastify.get('/ready', async () => ({
-      ready: true,
-      timestamp: new Date().toISOString(),
-    }));
-
-    if (env.MM_RENDERER_DIR) {
-      await registerRendererStatic(fastify, env.MM_RENDERER_DIR);
-    } else {
-      fastify.get('/', async () => ({
-        name: 'MarketMind API',
-        version: APP_VERSION,
-        endpoints: {
-          health: '/health',
-          ready: '/ready',
-          trpc: '/trpc',
-        },
-      }));
-    }
+    await prepareDatabase();
+    await registerHttpPlugins(fastify);
+    await registerTrpc(fastify);
+    registerStatusRoutes(fastify);
+    if (env.MM_RENDERER_DIR) await registerRendererStatic(fastify, env.MM_RENDERER_DIR);
+    else registerApiDescription(fastify);
 
     if (!env.DEMO_MODE) {
       const { startCustomSymbolService } = await import('./services/custom-symbols/custom-symbol-service');
@@ -162,145 +63,16 @@ const start = async (): Promise<void> => {
       logger.trace('> Custom symbol service started');
     }
 
-    const preferredPort = parseInt(env.PORT, 10);
-    const port = await listenWithFallback(fastify, {
-      port: preferredPort,
-      host: env.HOST,
-      strict: env.PORT_STRICT || env.MM_EMBEDDED,
-      previousPort: readBackendRuntime(BACKEND_RUNTIME_FILE)?.port ?? null,
-    });
-    if (port !== preferredPort) fastify.log.warn(`> Port ${preferredPort} is in use by another process; listening on ${port} instead`);
-    if (!env.MM_EMBEDDED) writeBackendRuntime(BACKEND_RUNTIME_FILE, port);
-
-    const websocketService = initializeWebSocket(fastify.server, ROOM_HANDLERS);
-    setWebSocketService(websocketService);
-
-    const [
-      { binancePriceStreamService },
-      { binanceKlineStreamService, binanceFuturesKlineStreamService },
-      { positionMonitorService },
-    ] = await Promise.all([
-      import('./services/binance/binance-price-stream'),
-      import('./services/binance/binance-kline-stream'),
-      import('./services/position-monitor'),
-    ]);
-
-    binancePriceStreamService.start(positionMonitorService);
-    binanceKlineStreamService.start();
-    binanceFuturesKlineStreamService.start();
+    const port = await listen();
+    setWebSocketService(initializeWebSocket(fastify.server, ROOM_HANDLERS));
+    await startPriceStreams();
 
     if (env.DEMO_MODE) {
-      logger.info(`> Backend server running on http://localhost:${port} [DEMO MODE]`);
-      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      logger.trace(`> WebSocket server initialized`);
-      logger.trace(`> Binance price stream service started`);
-      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
-      logger.trace(`> Trading services SKIPPED (demo mode)`);
-    } else {
-      const { startBinanceTimeSync } = await import('./services/binance/binance-time-sync');
-      await startBinanceTimeSync();
-
-      const [
-        { binanceUserStreamService },
-        { binanceFuturesUserStreamService },
-        { positionSyncService },
-      ] = await Promise.all([
-        import('./services/binance/binance-user-stream'),
-        import('./services/binance/binance-futures-user-stream'),
-        import('./services/position-sync/position-sync'),
-      ]);
-
-      positionMonitorService.start();
-
-      await Promise.all([
-        binanceUserStreamService.start(),
-        binanceFuturesUserStreamService.start(),
-        positionSyncService.start(),
-      ]);
-
-      const { startConfirmingEntriesInDoubt } = await import('./services/trading/confirm-entry-in-doubt');
-      startConfirmingEntriesInDoubt();
-
-      const { autoTradingScheduler } = await import('./services/auto-trading/auto-trading-scheduler');
-      await autoTradingScheduler.restoreWatchersFromDb();
-
-      const { cooldownService } = await import('./services/auto-trading/cooldown');
-      cooldownService.startCleanupScheduler(60);
-
-      const { startCleanupScheduler } = await import('./services/account/cleanup');
-      startCleanupScheduler();
-
-      const { fundingRateService } = await import('./services/market-data/funding-rate-service');
-      fundingRateService.start();
-
-      const { getKlineMaintenance } = await import('./services/kline-maintenance');
-      await getKlineMaintenance().start({ skipStartupSync: true, delayMs: STARTUP_CONFIG.KLINE_MAINTENANCE_DELAY_MS, gapsOnly: true });
-
-      const { orderSyncService } = await import('./services/order-sync/order-sync');
-      await orderSyncService.start({ autoCancelOrphans: false, autoFixMismatches: true, delayFirstSync: STARTUP_CONFIG.ORDER_SYNC_DELAY_MS });
-
-      setTimeout(() => {
-        void import('./services/startup-audit').then(({ runStartupAudit }) => {
-          runStartupAudit().catch((err) => {
-            fastify.log.error({ err }, '[startup-audit] Unhandled error');
-          });
-        });
-      }, STARTUP_CONFIG.AUDIT_DELAY_MS);
-
-      const periodicAuditInterval =
-        parseInt(process.env['AUDIT_PERIODIC_INTERVAL_MS'] ?? '', 10)
-        || STARTUP_CONFIG.AUDIT_PERIODIC_INTERVAL_MS;
-      void import('./services/startup-audit').then(({ startPeriodicAuditScheduler }) => {
-        startPeriodicAuditScheduler({
-          intervalMs: periodicAuditInterval,
-          feesCap: 1000,
-          feesDays: 90,
-          feesRateMs: 150,
-        });
-      });
-
-      const { startIncomeSync } = await import('./services/income-events');
-      startIncomeSync({ delayFirstSync: STARTUP_CONFIG.INCOME_SYNC_DELAY_MS });
-
-      const { startStrategySignalAlerts } = await import('./services/strategy-signals');
-      startStrategySignalAlerts();
-
-      const { indicatorSchedulerService } = await import('./services/market-data/indicator-scheduler');
-      await indicatorSchedulerService.start();
-
-      const { binanceBookTickerStreamService } = await import('./services/binance/binance-book-ticker-stream');
-      const { binanceMarkPriceStreamService } = await import('./services/binance/binance-mark-price-stream');
-      const { binanceAggTradeStreamService } = await import('./services/binance/binance-agg-trade-stream');
-      const { binanceDepthStreamService } = await import('./services/binance/binance-depth-stream');
-      const { createBinanceFuturesClientForPrices } = await import('./services/binance/binance-client');
-
-      binanceBookTickerStreamService.start();
-      binanceMarkPriceStreamService.start();
-      binanceAggTradeStreamService.start();
-      binanceDepthStreamService.start(createBinanceFuturesClientForPrices());
-
-      const { heatmapAlwaysCollectSymbols } = await import('./db/schema');
-      const alwaysCollectRows = await db.select().from(heatmapAlwaysCollectSymbols);
-      const symbols = alwaysCollectRows.length > 0
-        ? alwaysCollectRows.map(r => r.symbol)
-        : ['BTCUSDT'];
-      for (const s of symbols) binanceDepthStreamService.subscribe(s.toLowerCase());
-
-      const { binanceLiquidationStreamService } = await import('./services/binance/binance-liquidation-stream');
-      binanceLiquidationStreamService.start();
-
-      const { liquidityHeatmapAggregator } = await import('./services/market-data/liquidity-heatmap-aggregator');
-      liquidityHeatmapAggregator.start(binanceDepthStreamService, binanceLiquidationStreamService, symbols);
-
-      logger.info(`> Backend server running on http://localhost:${port}`);
-      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      logger.trace(`> WebSocket server initialized`);
-      logger.trace(`> Position monitor service started`);
-      logger.trace(`> Binance price stream service started`);
-      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
-      logger.trace(`> Binance user stream service started (SPOT + FUTURES)`);
-      logger.trace(`> Indicator scheduler started (snapshots every 30min)`);
+      logDemoServerReady(port);
+      return;
     }
+    await startTradingServices(fastify.log);
+    logServerReady(port);
   } catch (err) {
     if (err instanceof DatabaseUnreachableError) fastify.log.fatal(err.message);
     else fastify.log.error(err);
