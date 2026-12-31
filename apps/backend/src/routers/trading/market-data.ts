@@ -1,11 +1,13 @@
-import { EXCHANGE_IDS } from '@marketmind/types';
+import { EXCHANGE_IDS, type MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { symbolTrailingStopOverrides } from '../../db/schema';
-import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
+import { getMinNotionalFilterService, type SymbolFilters } from '../../services/auto-trading/min-notional-filter';
 import { walletQueries } from '../../services/database/walletQueries';
+import { MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL } from '../../services/trading/order-quantity';
 import { placementColumnsAfter, withPlacementsInForce } from '../../services/trailing-stop/trailing-stop-placement';
 import { protectedProcedure, router } from '../../trpc';
+import { firstRowOf } from '../../utils/first-row';
 import { badRequest } from '../../utils/trpc-errors';
 import { intervalSchema } from '../kline/shared';
 
@@ -20,6 +22,11 @@ const refuseActivationPriceThatCannotBeStored = (price: string | null | undefine
 };
 
 const STOCK_SYMBOL_FILTERS = { minNotional: 1, minQty: 1, stepSize: 1, tickSize: 0.01 } as const;
+
+const FILTERS_OF_AN_UNLISTED_SYMBOL: Record<MarketType, SymbolFilters> = {
+  FUTURES: { minNotional: MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL, minQty: 0, stepSize: 0, tickSize: 0 },
+  SPOT: { minNotional: 10, minQty: 0, stepSize: 0, tickSize: 0 },
+};
 
 export const marketDataRouter = router({
 
@@ -82,15 +89,15 @@ export const marketDataRouter = router({
       });
 
       if (existing) {
-        const [updated] = await ctx.db
+        const updated = await ctx.db
           .update(symbolTrailingStopOverrides)
           .set({ ...fields, ...placementColumnsAfter(await withPlacementsInForce(existing), fields), updatedAt: new Date() })
           .where(eq(symbolTrailingStopOverrides.id, existing.id))
           .returning();
-        return updated!;
+        return firstRowOf(updated);
       }
 
-      const [created] = await ctx.db
+      const created = await ctx.db
         .insert(symbolTrailingStopOverrides)
         .values({
           walletId,
@@ -107,7 +114,7 @@ export const marketDataRouter = router({
           ...placementColumnsAfter(null, fields),
         })
         .returning();
-      return created!;
+      return firstRowOf(created);
     }),
 
   getSymbolFilters: protectedProcedure
@@ -118,10 +125,7 @@ export const marketDataRouter = router({
     }))
     .query(async ({ input }) => {
       if (input.exchange === 'INTERACTIVE_BROKERS') return STOCK_SYMBOL_FILTERS;
-      const service = getMinNotionalFilterService();
-      const filtersMap = await service.getSymbolFilters(input.marketType);
-      const filters = filtersMap.get(input.symbol);
-      if (!filters) return { minNotional: input.marketType === 'FUTURES' ? 5 : 10, minQty: 0, stepSize: 0, tickSize: 0 };
-      return filters;
+      const symbolFilters = await getMinNotionalFilterService().getSymbolFilters(input.marketType);
+      return symbolFilters.get(input.symbol) ?? FILTERS_OF_AN_UNLISTED_SYMBOL[input.marketType];
     }),
 });

@@ -25,7 +25,7 @@ export interface CalculateQtyResult {
   balance: number;
 }
 
-const MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL = 5;
+export const MIN_NOTIONAL_OF_AN_UNLISTED_SYMBOL = 5;
 
 interface BuyingPower {
   balance: number;
