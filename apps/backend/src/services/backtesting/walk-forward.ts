@@ -48,13 +48,6 @@ export interface WalkForwardSummary {
   isRobust: boolean;
 }
 
-export interface WalkForwardResult {
-  windows: WalkForwardWindow[];
-  aggregatedMetrics: WalkForwardMetrics;
-  isRobust: boolean;
-  degradationThreshold: number;
-}
-
 export const DEGRADATION_THRESHOLD = 0.3;
 
 const DEFAULT_CONFIG: WalkForwardConfig = {
@@ -187,20 +180,4 @@ export const summarizeWindows = (windows: WalkForwardWindow[]): WalkForwardSumma
     degradation,
     isRobust: degradation <= DEGRADATION_THRESHOLD,
   };
-};
-
-export const runWalkForward = async (
-  klines: Kline[],
-  baseConfig: BacktestConfig,
-  parameterRanges: ParameterRange[],
-  config: WalkForwardConfig = DEFAULT_CONFIG,
-): Promise<WalkForwardResult> => {
-  const windows = createWindows(klines, config);
-  for (const window of windows) {
-    window.optimizationResult = await optimizeWindow(window, baseConfig, parameterRanges);
-    window.testResult = await testWindow(window, baseConfig, window.optimizationResult.parameters);
-  }
-
-  const { aggregatedMetrics, isRobust } = summarizeWindows(windows);
-  return { windows, aggregatedMetrics, isRobust, degradationThreshold: DEGRADATION_THRESHOLD };
 };

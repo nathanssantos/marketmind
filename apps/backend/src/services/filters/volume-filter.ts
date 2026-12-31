@@ -5,7 +5,6 @@ import {
   type Kline,
   type ObvTrend,
   type PositionSide,
-  type SetupVolumeType,
   type VolumeFilterConfig,
   type VolumeFilterResult,
 } from '@marketmind/types';
@@ -17,7 +16,7 @@ const BREAKOUT_MULTIPLIER = 1.5;
 const PULLBACK_MULTIPLIER = 1.0;
 const MIN_KLINES_REQUIRED = 25;
 
-export type { SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
+export type { VolumeFilterConfig, VolumeFilterResult };
 
 const OBV_DEFAULTS: Record<PositionSide, { useObv: boolean; obvLookback: number }> = {
   LONG: { useObv: FILTER_DEFAULTS.useObvCheckLong, obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackLong },

@@ -4,7 +4,7 @@ import { logger } from '../../logging/logger';
 import { computeTrailingStop, type TrailingStopUpdate } from './trailing-stop-config';
 import { calculateProfitPercent } from './trailing-stop-core';
 
-export interface SwingPoint {
+interface SwingPoint {
   type: 'high' | 'low';
   price: number;
   timestamp: number;

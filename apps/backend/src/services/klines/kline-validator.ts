@@ -13,7 +13,7 @@ export const VOLUME_TOLERANCE = 0.9;
 
 const PRICE_FIELDS = ['open', 'high', 'low', 'close'] as const;
 
-export type OHLCField = (typeof PRICE_FIELDS)[number] | 'volume';
+type OHLCField = (typeof PRICE_FIELDS)[number] | 'volume';
 
 export type OHLCData = Record<OHLCField, string>;
 

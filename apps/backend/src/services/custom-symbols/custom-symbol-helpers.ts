@@ -76,7 +76,7 @@ export const computeWeights = (method: WeightingMethod, marketCaps: number[], ca
   return method === 'CAPPED_MARKET_CAP' && capPercent ? applyCap(weights, capPercent / 100) : weights;
 };
 
-export const fetchMarketCaps = async (coingeckoIds: string[]): Promise<Map<string, number>> => {
+const fetchMarketCaps = async (coingeckoIds: string[]): Promise<Map<string, number>> => {
   const cached = marketCapCache;
   if (cached && Date.now() - cached.timestamp < COINGECKO_CACHE_TTL_MS && coingeckoIds.every((id) => cached.data.has(id))) {
     return cached.data;

@@ -13,7 +13,7 @@ export interface ParameterTestConfig {
   metric: SensitivityMetric;
 }
 
-export interface ParameterTestResult {
+interface ParameterTestResult {
   parameters: Record<string, number>;
   result: BacktestResult;
   metricValue: number;
@@ -44,7 +44,7 @@ export interface SensitivityResult {
   heatmap?: HeatmapCell[];
 }
 
-export interface HeatmapCell {
+interface HeatmapCell {
   param1Value: number;
   param2Value: number;
   metricValue: number;
