@@ -42,9 +42,8 @@ export const ChartGridPanel = memo(({ panelConfig, symbol, marketType, layoutId,
   return (
     <GridWindow
       id={panelConfig.id}
-      windowState={panelConfig.windowState}
-      isFocused={isFocused}
-      showFocusBorder={!isSinglePanel}
+      isMaximized={panelConfig.windowState === 'maximized'}
+      isHighlighted={isFocused && !isSinglePanel}
       header={header}
       onFocus={handleFocus}
       onMinimize={handleMinimize}

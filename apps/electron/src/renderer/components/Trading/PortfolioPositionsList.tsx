@@ -1,7 +1,7 @@
 import { Flex, Stack } from '@chakra-ui/react';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import { Callout, EmptyState, Select } from '@renderer/components/ui';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import type { PortfolioFilterOption, PortfolioSortOption } from '@renderer/store/uiStore';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +12,7 @@ import { ViewModeToggle } from './ViewModeToggle';
 
 const PortfolioPositionsListComponent = () => {
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const {
     activeWallet,

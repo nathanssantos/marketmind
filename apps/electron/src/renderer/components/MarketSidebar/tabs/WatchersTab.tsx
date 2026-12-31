@@ -3,7 +3,7 @@ import { Flex, Stack } from '@chakra-ui/react';
 import { MM } from '@marketmind/tokens';
 import { StartWatchersDialog } from '@renderer/components/Trading/StartWatchersDialog';
 import { useWatcherReports } from '@renderer/components/Trading/useWatcherReports';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useDisclosure } from '@renderer/hooks';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
@@ -26,7 +26,7 @@ interface WalletWatchersProps {
 
 const WalletWatchers = ({ walletId, backend, onStartWatchers }: WalletWatchersProps): ReactElement => {
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
   const { reportStop } = useWatcherReports();
   const { watcherStatus, isLoadingWatcherStatus, stopAllWatchers, isStoppingAllWatchers, config } = backend;
   const { mutate: saveConfig, isPending: isSavingConfig } = useSaveAutoTradingConfig();

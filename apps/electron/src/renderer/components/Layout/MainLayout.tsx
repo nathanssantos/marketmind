@@ -1,5 +1,4 @@
-import type { GlobalActions } from '@/renderer/context/GlobalActionsContext';
-import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsProvider';
+import { GlobalActionsContext, type GlobalActions } from '@/renderer/context/GlobalActionsContext';
 import { useDisclosure } from '@/renderer/hooks';
 import { useBacktestDialogStore } from '@/renderer/store/backtestDialogStore';
 import { useScreenerStore } from '@/renderer/store/screenerStore';
@@ -28,7 +27,6 @@ import { GridEditFloatingActions } from './GridEditFloatingActions';
 import { Toolbar } from './Toolbar';
 
 interface MainLayoutProps {
-  onOpenSymbolSelector?: () => void;
   advancedConfig: ChartAppearanceConfig;
   onAdvancedConfigChange: (config: ChartAppearanceConfig) => void;
   symbol: string;
@@ -42,7 +40,6 @@ interface MainLayoutProps {
 }
 
 const MainLayoutComponent = ({
-  onOpenSymbolSelector,
   advancedConfig,
   onAdvancedConfigChange,
   symbol,
@@ -77,9 +74,8 @@ const MainLayoutComponent = ({
       setSettingsInitialTab(tab ?? DEFAULT_SETTINGS_TAB);
       openSettingsDialog();
     },
-    openSymbolSelector: () => onOpenSymbolSelector?.(),
     navigateToSymbol: (symbol, marketType) => onNavigateToSymbol?.(symbol, marketType),
-  }), [openSettingsDialog, onOpenSymbolSelector, onNavigateToSymbol]);
+  }), [openSettingsDialog, onNavigateToSymbol]);
 
   useEffect(() => {
     exposeGlobalActionsForE2E({
@@ -93,7 +89,7 @@ const MainLayoutComponent = ({
   }, [globalActions, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
 
   return (
-    <GlobalActionsProvider actions={globalActions}>
+    <GlobalActionsContext value={globalActions}>
       <Box width="100vw" height="100vh" overflow="hidden">
         <Toolbar
           symbol={symbol}
@@ -151,7 +147,7 @@ const MainLayoutComponent = ({
           onClose={() => useUIStore.getState().setTradingProfilesDialogOpen(false)}
         />
       </Box>
-    </GlobalActionsProvider>
+    </GlobalActionsContext>
   );
 };
 

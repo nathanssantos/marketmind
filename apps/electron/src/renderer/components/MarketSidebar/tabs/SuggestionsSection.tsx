@@ -1,7 +1,7 @@
 import type { MarketType } from '@marketmind/types';
 import { Badge, Button, CryptoIcon, Separator, Slider } from '@renderer/components/ui';
 import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useSignalSuggestions } from '@renderer/hooks/useSignalSuggestions';
 import { memo, useCallback, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -148,7 +148,7 @@ SuggestionCard.displayName = 'SuggestionCard';
 export const SuggestionsSection = memo(({ walletId, userId }: { walletId: string; userId?: string }) => {
   const { t } = useTranslation();
   const { suggestions, isLoading, accept, reject, isAccepting, isRejecting } = useSignalSuggestions(walletId, userId);
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   if (isLoading || suggestions.length === 0) return null;
 

@@ -38,7 +38,7 @@ vi.mock('@renderer/utils/trpc', () => ({
   },
 }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: wallet, wallets: [wallet] }) }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => undefined }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) => selector(uiState),

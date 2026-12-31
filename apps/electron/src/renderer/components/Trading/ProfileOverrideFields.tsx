@@ -38,7 +38,7 @@ interface OverrideFieldProps {
   label: string;
 }
 
-export type OverrideOption = { value: string } & ({ label: string } | { labelKey: string });
+type OverrideOption = { value: string } & ({ label: string } | { labelKey: string });
 
 interface OverrideSelectProps extends OverrideFieldProps {
   fallback: string;

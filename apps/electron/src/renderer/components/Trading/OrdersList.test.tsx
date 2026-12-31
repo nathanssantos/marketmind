@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 const {
   useBackendTradingMock,
   useActiveWalletMock,
-  useGlobalActionsOptionalMock,
+  useGlobalActionsMock,
   useToastMock,
   useUIStoreMock,
 } = vi.hoisted(() => ({
   useBackendTradingMock: vi.fn(),
   useActiveWalletMock: vi.fn(),
-  useGlobalActionsOptionalMock: vi.fn(),
+  useGlobalActionsMock: vi.fn(),
   useToastMock: vi.fn(),
   useUIStoreMock: vi.fn(),
 }));
@@ -31,7 +31,7 @@ vi.mock('@renderer/hooks/useActiveWallet', () => ({
 }));
 
 vi.mock('@renderer/context/GlobalActionsContext', () => ({
-  useGlobalActionsOptional: useGlobalActionsOptionalMock,
+  useGlobalActions: useGlobalActionsMock,
 }));
 
 vi.mock('@renderer/hooks/useToast', () => ({
@@ -93,7 +93,7 @@ const renderOrdersList = () =>
 describe('OrdersList', () => {
   beforeEach(() => {
     useToastMock.mockReturnValue({ success: vi.fn(), error: vi.fn() });
-    useGlobalActionsOptionalMock.mockReturnValue(undefined);
+    useGlobalActionsMock.mockReturnValue(undefined);
     useUIStoreMock.mockImplementation((selector?: (s: typeof baseUIState) => unknown) =>
       selector ? selector(baseUIState) : baseUIState,
     );

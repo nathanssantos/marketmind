@@ -55,7 +55,7 @@ vi.mock('@renderer/utils/trpc', () => ({
 }));
 
 vi.mock('@renderer/context/GlobalActionsContext', () => ({
-  useGlobalActionsOptional: () => ({ openSettings: openSettingsMock }),
+  useGlobalActions: () => ({ openSettings: openSettingsMock }),
 }));
 
 vi.mock('@renderer/components/Chart/TimeframeSelector', () => ({

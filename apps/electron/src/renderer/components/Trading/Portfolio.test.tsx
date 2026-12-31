@@ -2,9 +2,9 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { usePortfolioDataMock, useGlobalActionsOptionalMock, useBackendWalletMock } = vi.hoisted(() => ({
+const { usePortfolioDataMock, useGlobalActionsMock, useBackendWalletMock } = vi.hoisted(() => ({
   usePortfolioDataMock: vi.fn(),
-  useGlobalActionsOptionalMock: vi.fn(),
+  useGlobalActionsMock: vi.fn(),
   useBackendWalletMock: vi.fn(() => ({
     syncBalance: vi.fn(),
     syncTransfers: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock('./usePortfolioData', () => ({
 }));
 
 vi.mock('@renderer/context/GlobalActionsContext', () => ({
-  useGlobalActionsOptional: useGlobalActionsOptionalMock,
+  useGlobalActions: useGlobalActionsMock,
 }));
 
 vi.mock('@renderer/hooks/useBackendWallet', () => ({
@@ -78,7 +78,7 @@ const baseData = {
 describe('Portfolio', () => {
   it('renders the no-wallet warning when activeWallet is undefined', () => {
     usePortfolioDataMock.mockReturnValue({ ...baseData, activeWallet: undefined });
-    useGlobalActionsOptionalMock.mockReturnValue(undefined);
+    useGlobalActionsMock.mockReturnValue(undefined);
 
     render(
       <ChakraProvider value={defaultSystem}>
@@ -98,7 +98,7 @@ describe('Portfolio', () => {
       },
       activeWalletId: 'w1',
     });
-    useGlobalActionsOptionalMock.mockReturnValue(undefined);
+    useGlobalActionsMock.mockReturnValue(undefined);
 
     render(
       <ChakraProvider value={defaultSystem}>

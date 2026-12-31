@@ -6,7 +6,7 @@ import {
   LuSettings,
   LuSquareArrowOutUpRight,
 } from 'react-icons/lu';
-import { useGlobalActionsOptional } from '../../context/GlobalActionsContext';
+import { useGlobalActions } from '../../context/GlobalActionsContext';
 import { useChartWindows } from '../../hooks/useChartWindows';
 import { TimeframeSelector, type Timeframe } from '../Chart/TimeframeSelector';
 import { IndicatorTogglePopover } from './IndicatorTogglePopover';
@@ -44,7 +44,7 @@ export const Toolbar = memo(({
 }: ToolbarProps) => {
   const { t } = useTranslation();
   const { openChartWindow } = useChartWindows();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const handleOpenNewWindow = (): void => {
     void openChartWindow(symbol, timeframe);

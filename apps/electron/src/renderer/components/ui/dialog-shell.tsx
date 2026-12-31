@@ -2,9 +2,9 @@ import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import { MM } from '@marketmind/tokens';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@marketmind/ui';
-import { CloseButton } from '@marketmind/ui';
 import {
+  Button,
+  CloseButton,
   DialogBackdrop,
   DialogBody,
   DialogCloseTrigger,
@@ -15,6 +15,8 @@ import {
   DialogRoot,
   DialogTitle,
 } from '@marketmind/ui';
+
+const MAX_HEIGHT = '90vh';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 
@@ -32,9 +34,7 @@ export interface DialogShellProps {
   submitColorPalette?: string;
   submitDisabled?: boolean;
   hideFooter?: boolean;
-  hideCloseButton?: boolean;
   bodyPadding?: number | string;
-  contentMaxH?: string;
   bodyFill?: boolean;
   children: ReactNode;
 }
@@ -53,9 +53,7 @@ export const DialogShell = ({
   submitColorPalette = 'blue',
   submitDisabled = false,
   hideFooter = false,
-  hideCloseButton = false,
   bodyPadding = MM.dialog.bodyPadding,
-  contentMaxH,
   bodyFill = false,
   children,
 }: DialogShellProps) => {
@@ -98,8 +96,8 @@ export const DialogShell = ({
         <DialogContent
           maxW={sizeProps.maxW}
           w={'w' in sizeProps ? sizeProps.w : undefined}
-          maxH={contentMaxH ?? '90vh'}
-          h={bodyFill ? (contentMaxH ?? '90vh') : undefined}
+          maxH={MAX_HEIGHT}
+          h={bodyFill ? MAX_HEIGHT : undefined}
         >
           <DialogHeader
             px={MM.dialog.headerPadding.x}
@@ -132,11 +130,9 @@ export const DialogShell = ({
             </Flex>
           </DialogHeader>
 
-          {!hideCloseButton && (
-            <DialogCloseTrigger asChild>
-              <CloseButton size="sm" />
-            </DialogCloseTrigger>
-          )}
+          <DialogCloseTrigger asChild>
+            <CloseButton size="sm" />
+          </DialogCloseTrigger>
 
           {bodyFill ? (
             <DialogBody p={bodyPadding} display="flex" flexDirection="column" overflow="hidden" minH={0}>

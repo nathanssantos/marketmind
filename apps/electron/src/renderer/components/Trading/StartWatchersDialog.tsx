@@ -1,7 +1,7 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import type { DialogControlProps } from '@marketmind/types';
 import { Button, Callout, DialogShell, type DirectionMode } from '@renderer/components/ui';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
@@ -17,7 +17,7 @@ import { useWatcherReports } from './useWatcherReports';
 
 export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
   const { activeWallet } = useActiveWallet();
   const walletId = activeWallet?.id ?? '';
 

@@ -25,7 +25,6 @@ const getLazyForKind = (kind: NamedPanelConfig['kind']): ReturnType<typeof lazy>
 };
 
 export const NamedPanelRenderer = memo(({ panelConfig, layoutId }: NamedPanelRendererProps) => {
-  const isFocused = useLayoutStore((s) => s.focusedPanelId === panelConfig.id);
   const setFocusedPanel = useLayoutStore((s) => s.setFocusedPanel);
   const removePanel = useLayoutStore((s) => s.removePanel);
   const gridEditMode = useLayoutStore((s) => s.gridEditMode);
@@ -39,9 +38,7 @@ export const NamedPanelRenderer = memo(({ panelConfig, layoutId }: NamedPanelRen
 
   return (
     <GridPanel
-      mode="bare"
       id={panelConfig.id}
-      isFocused={isFocused}
       onFocus={handleFocus}
       onClose={handleClose}
       editMode={gridEditMode}

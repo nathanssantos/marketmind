@@ -1,7 +1,7 @@
 import { Flex, Stack } from '@chakra-ui/react';
 import { Button, Callout, Select } from '@renderer/components/ui';
 import { Field as ChakraField } from '@chakra-ui/react/field';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
@@ -21,7 +21,7 @@ import { ViewModeToggle } from './ViewModeToggle';
 const OrdersListComponent = () => {
   if (perfMonitor.isEnabled()) perfMonitor.recordComponentRender('OrdersList');
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const { activeWallet } = useActiveWallet();
   const activeWalletId = activeWallet?.id;

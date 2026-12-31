@@ -24,7 +24,6 @@ interface SocketTestBridge {
 
 interface GlobalActionsBridge {
   openSettings: (tab?: string) => void;
-  openSymbolSelector: () => void;
   navigateToSymbol: (symbol: string, marketType?: 'SPOT' | 'FUTURES') => void;
   closeAll: () => void;
   setTimeframe: (tf: string) => void;

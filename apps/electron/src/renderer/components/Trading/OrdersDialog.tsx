@@ -5,7 +5,7 @@ import { MM } from '@marketmind/tokens';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { filterOrders, sortOrders } from '@renderer/hooks/useOrdersFilters';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { trpc } from '@renderer/utils/trpc';
 import { walletCurrencyOf } from '@renderer/utils/walletAmounts';
 import { useUIStore, type OrdersFilterOption } from '@renderer/store/uiStore';
@@ -60,7 +60,7 @@ const Pagination = ({ page, totalPages, onPrevious, onNext }: PaginationProps): 
 
 const OrdersDialogComponent = () => {
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const { isOrdersDialogOpen, setOrdersDialogOpen } = useUIStore(useShallow((s) => ({
     isOrdersDialogOpen: s.isOrdersDialogOpen,

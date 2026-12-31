@@ -30,7 +30,7 @@ vi.mock('@renderer/utils/trpc', () => ({
     },
   },
 }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => null }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => null }));
 vi.mock('@renderer/components/Chart/TimeframeSelector', () => ({
   TimeframeSelector: ({ onTimeframeChange }: { onTimeframeChange: (timeframe: string) => void }) => (
     <button type="button" onClick={() => onTimeframeChange('4h')}>use 4h</button>
