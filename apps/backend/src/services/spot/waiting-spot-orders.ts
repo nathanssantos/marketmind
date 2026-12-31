@@ -9,7 +9,8 @@ import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
 import { placeWaitingSpotOrder, readSpotOrderRow, refuseBelowTheMinimum } from './place-spot-order';
 import { readSpotSymbolRules, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
-import { cancelAndSettle, readSpotPrice } from './spot-protection';
+import { cancelAndSettle } from './cancel-spot-orders';
+import { readSpotPrice } from './spot-price';
 import { listWorkingSpotOrders, quantityLeftOf, readSpotOrderRows, storeWaitingSpotEntry, type SpotMarket } from './spot-trade-row';
 
 export interface SpotEntryMove {

@@ -11,7 +11,8 @@ import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
 import { settleAcceptedSpotOrderInTurn } from './settle-spot-order';
 import { readSpotSymbolRules, sendSpotOrder, type SpotOrderRequest, type SpotOrderType, type SpotSide, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
-import { cancelAndSettle, checkUnconfirmedOrderSoon, releaseSpotProtectionInTurn, TRADE_CLOSED_MEANWHILE } from './spot-protection';
+import { cancelAndSettle, releaseSpotProtectionInTurn } from './cancel-spot-orders';
+import { checkUnconfirmedOrderSoon, TRADE_CLOSED_MEANWHILE } from './spot-protection';
 import {
   listWorkingSpotOrders,
   quantityLeftOf,
