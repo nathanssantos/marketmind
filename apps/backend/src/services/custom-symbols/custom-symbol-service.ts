@@ -1,4 +1,4 @@
-import type { Interval } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
 import { and, eq, sql } from 'drizzle-orm';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db';
@@ -117,7 +117,7 @@ export class CustomSymbolService {
     }
   }
 
-  async ensureKlinesBackfilled(symbol: string, interval: Interval, targetCount: number): Promise<void> {
+  async ensureKlinesBackfilled(symbol: string, interval: TimeInterval, targetCount: number): Promise<void> {
     const { rows } = await db.execute<{ count: string }>(sql`
       SELECT COUNT(*) as count FROM klines
       WHERE symbol = ${symbol.toUpperCase()}
@@ -129,7 +129,7 @@ export class CustomSymbolService {
     await this.backfillKlines(symbol, interval);
   }
 
-  async backfillKlines(customSymbol: string, interval: Interval, range: OpenTimeRange = {}): Promise<void> {
+  async backfillKlines(customSymbol: string, interval: TimeInterval, range: OpenTimeRange = {}): Promise<void> {
     const state = this.getDefinition(customSymbol);
     if (state) await backfillIndexKlines(state, interval, range);
   }

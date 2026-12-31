@@ -1,8 +1,8 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 
 export interface GapInfo {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
   gapStart: Date;
   gapEnd: Date;
@@ -11,7 +11,7 @@ export interface GapInfo {
 
 export interface ActivePair {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
 }
 

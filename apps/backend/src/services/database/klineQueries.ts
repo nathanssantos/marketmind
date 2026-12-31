@@ -1,14 +1,14 @@
 import { and, asc, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { INTERVAL_MS } from '@marketmind/types';
 
 export type KlineRecord = typeof klines.$inferSelect;
 
 export interface KlineQueryParams {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
   startTime?: Date;
   endTime?: Date;
@@ -66,17 +66,17 @@ export const klineQueries = {
     return query;
   },
 
-  findLatest(symbol: string, interval: Interval, marketType: MarketType): Promise<KlineRecord | null> {
+  findLatest(symbol: string, interval: TimeInterval, marketType: MarketType): Promise<KlineRecord | null> {
     return findFirstOf({ symbol, interval, marketType }, desc(klines.openTime));
   },
 
-  findEarliest(symbol: string, interval: Interval, marketType: MarketType): Promise<KlineRecord | null> {
+  findEarliest(symbol: string, interval: TimeInterval, marketType: MarketType): Promise<KlineRecord | null> {
     return findFirstOf({ symbol, interval, marketType }, asc(klines.openTime));
   },
 
   async count(
     symbol: string,
-    interval: Interval,
+    interval: TimeInterval,
     marketType: MarketType
   ): Promise<number> {
     const [result] = await db
@@ -95,7 +95,7 @@ export const klineQueries = {
 
   async getRange(
     symbol: string,
-    interval: Interval,
+    interval: TimeInterval,
     marketType: MarketType
   ): Promise<KlineRange | null> {
     const [result] = await db
@@ -124,7 +124,7 @@ export const klineQueries = {
 
   async findGaps(
     symbol: string,
-    interval: Interval,
+    interval: TimeInterval,
     marketType: MarketType,
     startTime: Date,
     endTime: Date
@@ -166,7 +166,7 @@ export const klineQueries = {
 
   async hasKlinesInRange(
     symbol: string,
-    interval: Interval,
+    interval: TimeInterval,
     marketType: MarketType,
     startTime: Date,
     endTime: Date
@@ -187,7 +187,7 @@ export const klineQueries = {
 
   async countInRange(
     symbol: string,
-    interval: Interval,
+    interval: TimeInterval,
     marketType: MarketType,
     startTime: Date,
     endTime: Date

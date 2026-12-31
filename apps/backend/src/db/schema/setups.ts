@@ -10,8 +10,8 @@ import {
   timestamp,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { wallets } from './wallets';
+import { userIdColumn, users } from './auth';
+import { walletIdColumn } from './wallets';
 import { orders } from './orders';
 import { tradeExecutions } from './trading';
 
@@ -39,9 +39,7 @@ export const tradingSetups = pgTable('trading_setups', {
 
 export const setupDetections = pgTable('setup_detections', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   symbol: varchar({ length: 20 }).notNull(),
   interval: varchar({ length: 5 }).notNull(),
   setupType: varchar('setup_type', { length: 100 }).notNull(),
@@ -67,12 +65,8 @@ export const setupDetections = pgTable('setup_detections', {
 
 export const signalSuggestions = pgTable('signal_suggestions', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   watcherId: varchar('watcher_id', { length: 255 }),
   symbol: varchar({ length: 20 }).notNull(),
   interval: varchar({ length: 5 }).notNull(),

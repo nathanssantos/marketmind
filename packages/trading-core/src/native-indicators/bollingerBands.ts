@@ -22,12 +22,3 @@ export const calculateBollingerBands = (
   period = DEFAULT_PERIOD,
   deviations = DEFAULT_DEVIATIONS,
 ): BollingerBands | null => (klines.length < period ? null : bandsOf(klines.slice(-period).map(getKlineClose), deviations));
-
-export const calculateBollingerBandsArray = (
-  klines: Kline[],
-  period = DEFAULT_PERIOD,
-  deviations = DEFAULT_DEVIATIONS,
-): (BollingerBands | null)[] => {
-  const closes = klines.map(getKlineClose);
-  return closes.map((_, index) => (index < period - 1 ? null : bandsOf(closes.slice(index - period + 1, index + 1), deviations)));
-};

@@ -5,7 +5,8 @@ import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { logger, serializeError } from '../../logging/logger';
 import { hasCandleClosed } from '../../utils/candle-close';
-import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance/binance-historical';
+import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI } from '../binance/binance-historical';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { inSeries } from '../klines/stored-klines';
 import { findMaintenanceLog, recordEarliestKline } from './maintenance-log';
@@ -52,7 +53,7 @@ export const detectGaps = async (pair: ActivePair): Promise<GapInfo[]> => {
 
   const now = Date.now();
   const earliestOpenTime = (await findMaintenanceLog(pair))?.earliestKlineDate?.getTime();
-  const lookbackStart = now - MAINTENANCE_KLINES * getIntervalMilliseconds(pair.interval);
+  const lookbackStart = now - MAINTENANCE_KLINES * getIntervalMs(pair.interval);
   const startTime = new Date(Math.max(lookbackStart, earliestOpenTime ?? BINANCE_LAUNCH[pair.marketType]));
   const endTime = new Date(now);
 

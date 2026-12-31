@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { customSymbolComponents, klines } from '../../db/schema';
@@ -35,7 +35,7 @@ type IndexKline = typeof klines.$inferInsert;
 
 const OTHER_MARKET: Record<MarketType, MarketType> = { SPOT: 'FUTURES', FUTURES: 'SPOT' };
 
-const readNewestKlines = (symbol: string, interval: Interval, marketType: MarketType, { from, to }: OpenTimeRange): Promise<StoredKline[]> =>
+const readNewestKlines = (symbol: string, interval: TimeInterval, marketType: MarketType, { from, to }: OpenTimeRange): Promise<StoredKline[]> =>
   db.query.klines.findMany({
     where: and(
       ...inSeries({ symbol, interval, marketType }),
@@ -46,7 +46,7 @@ const readNewestKlines = (symbol: string, interval: Interval, marketType: Market
     limit: MAX_COMPONENT_KLINES,
   });
 
-const readStoredRows = async ({ symbol, marketType }: ComponentState, interval: Interval, range: OpenTimeRange): Promise<ComponentRows> => {
+const readStoredRows = async ({ symbol, marketType }: ComponentState, interval: TimeInterval, range: OpenTimeRange): Promise<ComponentRows> => {
   const configured = { rows: await readNewestKlines(symbol, interval, marketType, range), marketType };
   if (configured.rows.length > 0) return configured;
 
@@ -57,7 +57,7 @@ const readStoredRows = async ({ symbol, marketType }: ComponentState, interval: 
   return { rows, marketType: otherMarket };
 };
 
-const refreshRows = async (symbol: string, interval: Interval, range: OpenTimeRange, stored: ComponentRows): Promise<ComponentRows> => {
+const refreshRows = async (symbol: string, interval: TimeInterval, range: OpenTimeRange, stored: ComponentRows): Promise<ComponentRows> => {
   const storedCount = stored.rows.length;
   try {
     const target = storedCount === 0 ? COMPONENT_BACKFILL_TARGET : Math.min(storedCount, COMPONENT_BACKFILL_TARGET);
@@ -78,7 +78,7 @@ const refreshRows = async (symbol: string, interval: Interval, range: OpenTimeRa
   }
 };
 
-const loadComponentKlines = async (component: ComponentState, interval: Interval, range: OpenTimeRange): Promise<Map<number, ComponentKline>> => {
+const loadComponentKlines = async (component: ComponentState, interval: TimeInterval, range: OpenTimeRange): Promise<Map<number, ComponentKline>> => {
   const { rows, marketType } = await refreshRows(component.symbol, interval, range, await readStoredRows(component, interval, range));
 
   if (rows.length > 0 && marketType !== component.marketType) {
@@ -104,7 +104,7 @@ interface WeightedComponent {
 
 const usableComponentsOf = (
   { symbol, components }: CustomSymbolState,
-  interval: Interval,
+  interval: TimeInterval,
   klinesBySymbol: Map<string, Map<number, ComponentKline>>,
 ): WeightedComponent[] => {
   const usable = components.flatMap((component) => {
@@ -132,7 +132,7 @@ const usableComponentsOf = (
   }));
 };
 
-const indexKlineAt = (openTime: number, { symbol, baseValue }: CustomSymbolState, interval: Interval, components: WeightedComponent[]): IndexKline | null => {
+const indexKlineAt = (openTime: number, { symbol, baseValue }: CustomSymbolState, interval: TimeInterval, components: WeightedComponent[]): IndexKline | null => {
   const total = { open: 0, high: 0, low: 0, close: 0, volume: 0 };
   let closeTime = new Date(openTime);
 
@@ -191,7 +191,7 @@ const saveIndexKlines = async (batch: IndexKline[]): Promise<void> => {
   }
 };
 
-export const backfillIndexKlines = async (state: CustomSymbolState, interval: Interval, range: OpenTimeRange = {}): Promise<void> => {
+export const backfillIndexKlines = async (state: CustomSymbolState, interval: TimeInterval, range: OpenTimeRange = {}): Promise<void> => {
   const klinesBySymbol = new Map<string, Map<number, ComponentKline>>();
   for (const component of state.components) {
     klinesBySymbol.set(component.symbol, await loadComponentKlines(component, interval, range));

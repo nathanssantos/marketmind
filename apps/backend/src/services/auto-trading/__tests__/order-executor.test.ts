@@ -1767,35 +1767,6 @@ describe('OrderExecutor', () => {
     });
   });
 
-  describe('executePaperOrder - limit orders', () => {
-    it('should create pending order for unfilled LONG limit', async () => {
-      setupDbForPaperTrading();
-      vi.mocked(deps.getCachedConfig).mockResolvedValue(
-        createDefaultConfig({ useLimitOrders: true }),
-      );
-      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(102);
-
-      const setup = createSetup({
-        direction: 'LONG',
-        entryPrice: 100,
-        stopLoss: 90,
-        takeProfit: 115,
-        limitEntryPrice: 98,
-        expirationBars: 3,
-      } as any);
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        setup,
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(logBuffer.addTradeExecution).toBeTypeOf('function');
-    });
-  });
-
   describe('executeSetupInternal - full execution flow', () => {
     it('should release wallet lock on error during execution', async () => {
       setupDbForPaperTrading();

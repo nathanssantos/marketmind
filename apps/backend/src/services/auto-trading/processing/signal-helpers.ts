@@ -1,4 +1,4 @@
-import type { Interval, Kline, PositionSide, TimeInterval, TradingSetup } from '@marketmind/types';
+import type { Kline, PositionSide, TimeInterval, TradingSetup } from '@marketmind/types';
 import { alignToIntervalStart } from '@marketmind/types';
 import { db } from '../../../db';
 import { signalSuggestions } from '../../../db/schema';
@@ -58,7 +58,7 @@ const fetchSecondaryKlinesForStrategies = async (
 
     const klines = await fetchKlinesFromDbWithBackfill(
       symbol,
-      tf as Interval,
+      tf as TimeInterval,
       marketType,
       startTime,
       endTime,

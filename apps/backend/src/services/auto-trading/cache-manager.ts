@@ -1,4 +1,4 @@
-import { alignToIntervalStart, getNextOpenTime, type Interval, type Kline, type MarketType } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, type TimeInterval, type Kline, type MarketType } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { AUTO_TRADING_CACHE } from '../../constants';
 import { db } from '../../db';
@@ -29,10 +29,10 @@ const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries
   });
 
   rows.reverse();
-  return rows.map((row) => ({ symbol: row.symbol, interval: row.interval as Interval, ...mapDbKlineToApi(row) }));
+  return rows.map((row) => ({ symbol: row.symbol, interval: row.interval as TimeInterval, ...mapDbKlineToApi(row) }));
 };
 
-const nextCloseOf = (held: Kline[], interval: Interval): number => {
+const nextCloseOf = (held: Kline[], interval: TimeInterval): number => {
   const newest = held[held.length - 1];
   if (!newest) return 0;
 
@@ -65,9 +65,9 @@ export class CacheManager {
   private readThrough({ symbol, interval, marketType }: StoredSeries, read: () => Promise<Kline[]>): Promise<Kline[]> {
     return this.klinesCache.get({
       key: `${symbol}-${interval}-${marketType}`,
-      period: alignToIntervalStart(Date.now(), interval as Interval),
+      period: alignToIntervalStart(Date.now(), interval as TimeInterval),
       read,
-      expiresAt: (held) => nextCloseOf(held, interval as Interval),
+      expiresAt: (held) => nextCloseOf(held, interval as TimeInterval),
     });
   }
 

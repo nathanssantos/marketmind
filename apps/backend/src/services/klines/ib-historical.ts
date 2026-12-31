@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval, type Kline } from '@marketmind/types';
+import { INTERVAL_MS, type TimeInterval, type Kline } from '@marketmind/types';
 import { and, asc, gte } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines as klinesTable } from '../../db/schema';
@@ -40,7 +40,7 @@ const storeIBKlines = async (ibKlines: Kline[], { symbol, interval, marketType }
   return rows.length;
 };
 
-export const smartBackfillIBKlines = async (symbol: string, interval: Interval, targetCount: number): Promise<SmartBackfillResult> => {
+export const smartBackfillIBKlines = async (symbol: string, interval: TimeInterval, targetCount: number): Promise<SmartBackfillResult> => {
   const series: CandleSeriesKey = { symbol, interval, marketType: 'SPOT' };
   const targetStart = new Date(Date.now() - INTERVAL_MS[interval] * targetCount);
   const hasEnough = (count: number): boolean => count >= targetCount * ENOUGH_KLINES_RATIO;

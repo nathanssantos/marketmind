@@ -3,7 +3,6 @@ import {
   backfillHistoricalKlines,
   fetchHistoricalKlinesFromAPI,
   fetchFuturesKlinesFromAPI,
-  getIntervalMilliseconds,
   smartBackfillKlines,
 } from '../../services/binance/binance-historical';
 
@@ -52,48 +51,6 @@ describe('BinanceHistorical Service', () => {
         onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
       }),
     } as any);
-  });
-
-  describe('getIntervalMilliseconds', () => {
-    it('should return correct milliseconds for 1m interval', () => {
-      expect(getIntervalMilliseconds('1m')).toBe(60000);
-    });
-
-    it('should return correct milliseconds for 5m interval', () => {
-      expect(getIntervalMilliseconds('5m')).toBe(300000);
-    });
-
-    it('should return correct milliseconds for 15m interval', () => {
-      expect(getIntervalMilliseconds('15m')).toBe(900000);
-    });
-
-    it('should return correct milliseconds for 30m interval', () => {
-      expect(getIntervalMilliseconds('30m')).toBe(1800000);
-    });
-
-    it('should return correct milliseconds for 1h interval', () => {
-      expect(getIntervalMilliseconds('1h')).toBe(3600000);
-    });
-
-    it('should return correct milliseconds for 4h interval', () => {
-      expect(getIntervalMilliseconds('4h')).toBe(14400000);
-    });
-
-    it('should return correct milliseconds for 1d interval', () => {
-      expect(getIntervalMilliseconds('1d')).toBe(86400000);
-    });
-
-    it('should return correct milliseconds for 1w interval', () => {
-      expect(getIntervalMilliseconds('1w')).toBe(604800000);
-    });
-
-    it('should return correct milliseconds for 1M interval', () => {
-      expect(getIntervalMilliseconds('1M')).toBe(2592000000);
-    });
-
-    it('should return correct milliseconds for 1s interval', () => {
-      expect(getIntervalMilliseconds('1s')).toBe(1000);
-    });
   });
 
   describe('backfillHistoricalKlines', () => {

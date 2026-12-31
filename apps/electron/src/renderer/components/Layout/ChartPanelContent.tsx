@@ -3,7 +3,7 @@ import { ChartCanvas } from '@renderer/components/Chart/ChartCanvas';
 import { ErrorMessage, LoadingSpinner } from '@renderer/components/ui';
 import { useKlinePagination } from '@renderer/hooks/useKlinePagination';
 import { useKlineLiveStream } from '@renderer/hooks/useKlineLiveStream';
-import type { MarketType, Interval } from '@marketmind/types';
+import type { MarketType, TimeInterval } from '@marketmind/types';
 import type { ChartPanelConfig } from '@shared/types/layout';
 import { memo, useCallback, useMemo } from 'react';
 
@@ -23,7 +23,7 @@ export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: Char
     refetch,
   } = useKlinePagination({
     symbol,
-    interval: panelConfig.timeframe as Interval,
+    interval: panelConfig.timeframe as TimeInterval,
     marketType,
     enabled: !!symbol,
   });

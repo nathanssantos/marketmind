@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { pairMaintenanceLog, tradeExecutions } from '../../db/schema';
@@ -36,7 +36,7 @@ export const getActivePairsWithSubscriptions = async (): Promise<ActivePair[]> =
   const pairs = new Map<string, ActivePair>();
   const add: AddPair = (symbol, interval, marketType) => {
     if (isCustomSymbol(symbol)) return;
-    const pair = { symbol, interval: interval as Interval, marketType };
+    const pair = { symbol, interval: interval as TimeInterval, marketType };
     const id = candleSeriesId(pair);
     if (!pairs.has(id)) pairs.set(id, pair);
   };

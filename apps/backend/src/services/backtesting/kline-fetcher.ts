@@ -1,4 +1,4 @@
-import type { ExchangeId, Interval, Kline, MarketType } from '@marketmind/types';
+import type { ExchangeId, TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
 import { db } from '../../db';
@@ -20,7 +20,7 @@ const hasGaps = (klines: Kline[], intervalMs: number): boolean =>
 
 interface BackfillRequest {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
   startTime: Date;
   endTime: Date;
@@ -45,7 +45,7 @@ const backfill = async ({ symbol, interval, marketType, startTime, endTime, isIn
 
 export const fetchKlinesFromDbWithBackfill = async (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   requestedMarketType: MarketType,
   startTime: Date,
   endTime: Date,

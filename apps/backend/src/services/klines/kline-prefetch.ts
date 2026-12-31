@@ -1,5 +1,5 @@
 import { createLogger } from '@marketmind/logger';
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { ABSOLUTE_MINIMUM_KLINES, BACKFILL_TARGET_KLINES, TIME_MS } from '../../constants';
 import { serializeError } from '../../utils/errors';
 import { binanceApiCache } from '../binance/binance-api-cache';
@@ -55,7 +55,7 @@ const prefetchCustomSymbol = async ({ symbol, interval, marketType }: Series, ta
   const customSymbolService = getCustomSymbolService();
   if (customSymbolService) {
     if (!customSymbolService.isCustomSymbol(symbol)) return null;
-    await customSymbolService.ensureKlinesBackfilled(symbol, interval as Interval, targetCount);
+    await customSymbolService.ensureKlinesBackfilled(symbol, interval as TimeInterval, targetCount);
     return { success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true };
   }
 
@@ -98,7 +98,7 @@ export const prefetchKlines = async (options: PrefetchOptions): Promise<Prefetch
     return waitForBackfill(existingBackfill);
   }
 
-  const backfill = smartBackfillKlines(symbol, interval as Interval, targetCount, marketType, { endTime });
+  const backfill = smartBackfillKlines(symbol, interval as TimeInterval, targetCount, marketType, { endTime });
   activeBackfills.set(key, backfill);
 
   try {

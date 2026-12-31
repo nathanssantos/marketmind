@@ -1,11 +1,11 @@
-import type { Interval, Kline, MarketType } from '@marketmind/types';
+import type { TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_INITIAL_LOAD, CHART_PAGE_SIZE } from '../constants/defaults';
 import { trpc } from '../utils/trpc';
 
 interface UseKlinePaginationProps {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
   enabled: boolean;
 }

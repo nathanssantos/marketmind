@@ -1,4 +1,4 @@
-import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
+import type { BacktestConfig, TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { EXTERNAL_KLINES_NEEDED, type EntryFilterSources } from '../filters';
 import { prefetchKlines } from '../klines/kline-prefetch';
 import { getIntervalMs } from '../../utils/interval-ms';
@@ -48,7 +48,7 @@ export class EntryFilterCandles {
 
   private async fetch({ symbol, interval, marketType }: FilteredSeries, from: number): Promise<Kline[]> {
     const { endDate, exchange } = this.period;
-    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as Interval, marketType, new Date(from), new Date(endDate), exchange);
+    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as TimeInterval, marketType, new Date(from), new Date(endDate), exchange);
     console.log(`[Backtest] Loaded ${klines.length} ${symbol} ${interval} candles for the entry filters`);
     return klines;
   }

@@ -1,4 +1,4 @@
-import { getNextOpenTime, type Interval, type Kline, type MarketType, type TimeInterval } from '@marketmind/types';
+import { getNextOpenTime, type Kline, type MarketType, type TimeInterval } from '@marketmind/types';
 import { and, desc } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
@@ -31,7 +31,7 @@ export const fetchCandlesBetween = async (
   { from, to }: { from: number; to: number },
 ): Promise<Kline[]> => {
   if (isCustomSymbol(symbol)) return [];
-  return fetchKlinesOf[marketType](symbol, interval as Interval, new Date(from), new Date(to));
+  return fetchKlinesOf[marketType](symbol, interval as TimeInterval, new Date(from), new Date(to));
 };
 
 const indexesAfterHoles = (candles: Kline[], interval: TimeInterval): number[] =>

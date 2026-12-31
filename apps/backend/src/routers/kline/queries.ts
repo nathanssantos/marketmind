@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, count, desc, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { CHART_INITIAL_KLINES, TIME_MS } from '../../constants';
@@ -23,7 +23,7 @@ const CORRUPTION_CHECK_MINUTES = 2;
 
 const recentCorruptionChecks = new KeyedCache<boolean>(CORRUPTION_CHECK_MINUTES * TIME_MS.MINUTE);
 
-const triggerCorruptionCheck = ({ symbol, interval, marketType }: CandleSeriesKey & { interval: Interval }): void => {
+const triggerCorruptionCheck = ({ symbol, interval, marketType }: CandleSeriesKey & { interval: TimeInterval }): void => {
   const key = candleSeriesId({ symbol, interval, marketType });
   if (isCustomSymbol(symbol) || recentCorruptionChecks.has(key)) return;
 

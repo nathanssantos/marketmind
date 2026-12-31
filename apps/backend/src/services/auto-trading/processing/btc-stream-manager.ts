@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { getKlineMaintenance } from '../../kline-maintenance';
 import { prefetchKlines } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
@@ -40,7 +40,7 @@ export class BtcStreamManager {
 
     try {
       const klineMaintenance = getKlineMaintenance();
-      await klineMaintenance.forceCheckSymbol('BTCUSDT', interval as Interval, marketType);
+      await klineMaintenance.forceCheckSymbol('BTCUSDT', interval as TimeInterval, marketType);
     } catch (error) {
       log('! [BTC Correlation] Maintenance check failed for BTCUSDT', { error: serializeError(error) });
     }

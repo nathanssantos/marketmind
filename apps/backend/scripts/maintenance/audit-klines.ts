@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import { db } from '../../src/db/index.js';
 import { klines } from '../../src/db/schema.js';
 import { and, eq, desc } from 'drizzle-orm';
-import type { Interval } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
 
 const program = new Command();
 
@@ -59,7 +59,7 @@ const main = async () => {
   const dbKlines = await db.query.klines.findMany({
     where: and(
       eq(klines.symbol, options.symbol),
-      eq(klines.interval, options.interval as Interval),
+      eq(klines.interval, options.interval as TimeInterval),
       eq(klines.marketType, options.marketType)
     ),
     orderBy: [desc(klines.openTime)],
@@ -140,7 +140,7 @@ const main = async () => {
           .where(
             and(
               eq(klines.symbol, options.symbol),
-              eq(klines.interval, options.interval as Interval),
+              eq(klines.interval, options.interval as TimeInterval),
               eq(klines.marketType, options.marketType),
               eq(klines.openTime, kline.openTime)
             )

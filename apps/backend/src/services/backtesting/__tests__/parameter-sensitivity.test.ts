@@ -6,7 +6,7 @@ import {
   type ParameterTestConfig,
   type SensitivityAnalysis,
 } from '../parameter-sensitivity';
-import type { BacktestConfig, BacktestResult, Interval } from '@marketmind/types';
+import type { BacktestConfig, BacktestResult, TimeInterval } from '@marketmind/types';
 
 const createMockBacktestResult = (sharpeRatio: number, totalPnlPercent: number): BacktestResult => ({
   id: 'test-result',
@@ -46,7 +46,7 @@ const createMockBacktestResult = (sharpeRatio: number, totalPnlPercent: number):
 
 const createBaseConfig = (): BacktestConfig => ({
   symbol: 'BTCUSDT',
-  interval: '1d' as Interval,
+  interval: '1d' as TimeInterval,
   startDate: '2024-01-01',
   endDate: '2024-03-01',
   initialCapital: 10000,

@@ -1,13 +1,11 @@
 import { index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const backtestRuns = pgTable(
   'backtest_runs',
   {
     id: varchar('id', { length: 255 }).primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     status: varchar('status', { length: 20 }).notNull(),
     config: text('config').notNull(),
     metrics: text('metrics'),

@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval } from '@marketmind/types';
+import { INTERVAL_MS, type TimeInterval } from '@marketmind/types';
 import { logger } from '../../logging/logger';
 import { persistKline, ReconnectionGuard } from '../klines/kline-stream-persistence';
 import { getWebSocketService } from '../websocket';
@@ -9,7 +9,7 @@ const EMIT_THROTTLE_MS = 250;
 
 interface LiveKline {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   openTime: number;
   closeTime: number;
   open: number;
@@ -63,7 +63,7 @@ export class LiveIndexKlines {
     for (const interval of KLINE_INTERVALS) this.applyPriceTo(interval, symbol, price, timestamp);
   }
 
-  private applyPriceTo(interval: Interval, symbol: string, price: number, timestamp: number): void {
+  private applyPriceTo(interval: TimeInterval, symbol: string, price: number, timestamp: number): void {
     const intervalMs = INTERVAL_MS[interval];
     const openTime = Math.floor(timestamp / intervalMs) * intervalMs;
     const key = `${symbol}:${interval}`;

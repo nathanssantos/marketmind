@@ -1,6 +1,6 @@
-import type { Interval } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
 
-export const STOCHASTIC_HTF_MAPPING: Record<string, Interval> = {
+export const STOCHASTIC_HTF_MAPPING: Record<string, TimeInterval> = {
   '1m': '3m',
   '3m': '5m',
   '5m': '15m',
@@ -17,5 +17,5 @@ export const STOCHASTIC_HTF_MAPPING: Record<string, Interval> = {
   '1w': '1M',
 };
 
-export const getOneStepAboveTimeframe = (interval: string): Interval | null =>
+export const getOneStepAboveTimeframe = (interval: string): TimeInterval | null =>
   STOCHASTIC_HTF_MAPPING[interval] ?? null;

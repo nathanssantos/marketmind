@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval, type Kline, type TradingSetup } from '@marketmind/types';
+import { INTERVAL_MS, type TimeInterval, type Kline, type TradingSetup } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
@@ -30,11 +30,11 @@ const RISING_FROM = 5000;
 const RISE_PER_CANDLE = 10;
 const htfRequestFor = (symbol: string) => ({ symbol, interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' }) as const;
 
-const lastClosedOpenTime = (interval: Interval): number =>
+const lastClosedOpenTime = (interval: TimeInterval): number =>
   Math.floor(NOW / INTERVAL_MS[interval]) * INTERVAL_MS[interval] - INTERVAL_MS[interval];
-const newestStoredOpenTime = (interval: Interval): number =>
+const newestStoredOpenTime = (interval: TimeInterval): number =>
   lastClosedOpenTime(interval) - CANDLES_SINCE_THE_LAST_STORED * INTERVAL_MS[interval];
-const priceOnTheExchange = (openTime: number, interval: Interval): number => {
+const priceOnTheExchange = (openTime: number, interval: TimeInterval): number => {
   const candlesSinceStored = (openTime - newestStoredOpenTime(interval)) / INTERVAL_MS[interval];
   if (candlesSinceStored > 0) return RISING_FROM + candlesSinceStored * RISE_PER_CANDLE;
   return FALLING_FROM - (STORED_CANDLES - 1 + candlesSinceStored) * FALL_PER_CANDLE;
@@ -42,7 +42,7 @@ const priceOnTheExchange = (openTime: number, interval: Interval): number => {
 
 const exchangeCandlesFrom = (url: string): unknown[][] => {
   const params = new URL(url).searchParams;
-  const interval = params.get('interval') as Interval;
+  const interval = params.get('interval') as TimeInterval;
   const candleMs = INTERVAL_MS[interval];
   const listedAt = newestStoredOpenTime(interval) - (STORED_CANDLES - 1) * candleMs;
   const candles: unknown[][] = [];
@@ -54,7 +54,7 @@ const exchangeCandlesFrom = (url: string): unknown[][] => {
   return candles;
 };
 
-const storeFallingCandles = (symbol: string, interval: Interval) =>
+const storeFallingCandles = (symbol: string, interval: TimeInterval) =>
   getTestDatabase().insert(klines).values(
     Array.from({ length: STORED_CANDLES }, (_, ago) => {
       const openTime = newestStoredOpenTime(interval) - ago * INTERVAL_MS[interval];
@@ -84,7 +84,7 @@ const SIGNAL_CANDLE = {
   closeTime: lastClosedOpenTime(WATCHED_INTERVAL) + INTERVAL_MS[WATCHED_INTERVAL] - 1,
 } as Kline;
 
-const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, Interval]> = [
+const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, TimeInterval]> = [
   ['higher timeframe trend', { useMtfFilter: true }, 'ETHUSDT', '4h'],
   ['BTC correlation', { useBtcCorrelationFilter: true }, 'BTCUSDT', WATCHED_INTERVAL],
 ];

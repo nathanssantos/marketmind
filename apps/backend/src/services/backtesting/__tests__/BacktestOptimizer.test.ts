@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BacktestOptimizer, type OptimizationConfig, type OptimizationResult } from '../BacktestOptimizer';
-import type { BacktestConfig, BacktestMetrics, BacktestResult, Interval } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult, TimeInterval } from '@marketmind/types';
 
 const mockRun = vi.fn();
 
@@ -12,7 +12,7 @@ vi.mock('../BacktestEngine', () => ({
 
 const createBaseConfig = (): BacktestConfig => ({
   symbol: 'BTCUSDT',
-  interval: '1d' as Interval,
+  interval: '1d' as TimeInterval,
   startDate: '2024-01-01',
   endDate: '2024-03-01',
   initialCapital: 10000,

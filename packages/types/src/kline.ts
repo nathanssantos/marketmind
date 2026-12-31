@@ -24,5 +24,3 @@ export type TimeInterval =
   | '1w'
   | '1M'
   | '1y';
-
-export type Interval = TimeInterval;

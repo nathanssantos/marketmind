@@ -1,4 +1,4 @@
-import type { Interval } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
 import { and, asc, eq, gte, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
@@ -9,7 +9,7 @@ export type StoredKline = typeof klines.$inferSelect;
 
 export const inSeries = ({ symbol, interval, marketType }: CandleSeriesKey): SQL[] => [
   eq(klines.symbol, symbol),
-  eq(klines.interval, interval as Interval),
+  eq(klines.interval, interval as TimeInterval),
   eq(klines.marketType, marketType),
 ];
 

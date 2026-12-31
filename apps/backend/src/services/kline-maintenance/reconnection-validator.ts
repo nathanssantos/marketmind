@@ -1,7 +1,7 @@
 import type { OHLCMismatchEntry } from '@marketmind/logger';
 import { logger } from '../../logging/logger';
 import { outputReconnectionValidationResults } from '../auto-trading/watcher-batch-logger';
-import { getIntervalMilliseconds } from '../binance/binance-historical';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { mismatchesWithExchange } from '../klines/kline-validator';
 import { readKlinesSince, replaceStoredKline } from '../klines/stored-klines';
 import { fetchKlinesCovering } from './corruption-detection';
@@ -19,7 +19,7 @@ interface PairValidation {
 }
 
 const replaceDifferentKlines = async (pair: ActivePair): Promise<PairValidation> => {
-  const recentKlines = await readKlinesSince(pair, new Date(Date.now() - KLINES_TO_VALIDATE * getIntervalMilliseconds(pair.interval)));
+  const recentKlines = await readKlinesSince(pair, new Date(Date.now() - KLINES_TO_VALIDATE * getIntervalMs(pair.interval)));
   const validation: PairValidation = { checked: recentKlines.length, fixed: 0, mismatches: [] };
   if (recentKlines.length === 0) return validation;
 

@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { activeWatchers as activeWatchersTable } from '../../../db/schema';
@@ -99,7 +99,7 @@ export const applyRotationWithQueue = async (
       alreadyComplete: prefetchResult.alreadyComplete,
       error: prefetchResult.error,
     });
-    await klineMaintenance.forceCheckSymbol(symbol, interval as Interval, marketType);
+    await klineMaintenance.forceCheckSymbol(symbol, interval as TimeInterval, marketType);
   });
 
   for (const symbol of readySymbols) {
@@ -204,7 +204,7 @@ export const applyRotation = async (
 
     const validationResult = await klineMaintenance.forceCheckSymbol(
       symbol,
-      interval as Interval,
+      interval as TimeInterval,
       marketType
     );
 

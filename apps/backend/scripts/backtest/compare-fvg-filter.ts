@@ -1,4 +1,4 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS, type Interval, type Kline } from '@marketmind/types';
+import { FILTER_DEFAULTS, TRADING_DEFAULTS, type TimeInterval, type Kline } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { writeSync } from 'fs';
 import { dirname, resolve } from 'path';
@@ -29,7 +29,7 @@ const { smartBackfillKlines } = await import('../../src/services/binance/binance
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT'];
-const TIMEFRAME: Interval = '1h';
+const TIMEFRAME: TimeInterval = '1h';
 const INTERVAL_MS = 3600000;
 const START_DATE = '2024-01-01';
 const END_DATE = '2026-02-01';

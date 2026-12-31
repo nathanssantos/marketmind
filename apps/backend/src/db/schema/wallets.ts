@@ -8,13 +8,11 @@ import {
   varchar
 } from 'drizzle-orm/pg-core';
 import { DEFAULT_CURRENCY } from '@marketmind/types';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const wallets = pgTable('wallets', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   name: varchar({ length: 255 }).notNull(),
   walletType: varchar('wallet_type', { length: 20 }).default('paper').$type<'live' | 'testnet' | 'paper'>(),
   marketType: varchar('market_type', { length: 10 }).$type<MarketType>().default('FUTURES'),
@@ -33,6 +31,11 @@ export const wallets = pgTable('wallets', {
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 });
+
+export const walletIdColumn = () =>
+  varchar('wallet_id', { length: 255 })
+    .notNull()
+    .references(() => wallets.id, { onDelete: 'cascade' });
 
 export type Wallet = typeof wallets.$inferSelect;
 export type NewWallet = typeof wallets.$inferInsert;

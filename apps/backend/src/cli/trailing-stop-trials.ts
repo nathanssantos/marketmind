@@ -1,4 +1,4 @@
-import type { Interval, Kline } from '@marketmind/types';
+import type { TimeInterval, Kline } from '@marketmind/types';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { db } from '../db';
 import { klines as klinesTable } from '../db/schema';
@@ -17,8 +17,8 @@ type TrialLogger = ReturnType<typeof createSafeLogger>;
 
 export interface TrailingTrialConfig {
   symbol: string;
-  mainInterval: Interval;
-  granularInterval: Interval;
+  mainInterval: TimeInterval;
+  granularInterval: TimeInterval;
   startDate: string;
   endDate: string;
   marketType: 'FUTURES';
@@ -59,6 +59,19 @@ export const TRAILING_TRIAL_DEFAULTS: Omit<TrailingTrialConfig, 'startDate' | 'e
   leverage: 5,
 };
 
+type TrialDates = Pick<TrailingTrialConfig, 'startDate' | 'endDate'>;
+
+export const trialOptions = ({ startDate, endDate }: TrialDates) => ({
+  symbol: { type: 'string', default: TRAILING_TRIAL_DEFAULTS.symbol },
+  start: { type: 'string', default: startDate },
+  end: { type: 'string', default: endDate },
+  verbose: { type: 'boolean', default: false },
+  help: { type: 'boolean', short: 'h', default: false },
+} as const);
+
+export const trialConfigOf = ({ symbol, start, end }: Record<'symbol' | 'start' | 'end', string>): TrailingTrialConfig =>
+  ({ ...TRAILING_TRIAL_DEFAULTS, symbol, startDate: start, endDate: end });
+
 const ATR_PERIOD = 14;
 const STOP_LOSS_ATRS = 2;
 const TAKE_PROFIT_ATRS = 4;
@@ -71,7 +84,7 @@ export const wholeDaysPeriod = ({ startDate, endDate }: TrailingTrialConfig): Tr
 
 export const loadStoredKlines = async (
   { symbol, marketType }: TrailingTrialConfig,
-  interval: Interval,
+  interval: TimeInterval,
   { start, end }: TrialPeriod,
 ): Promise<Kline[]> => {
   const rows = await db.query.klines.findMany({
@@ -89,7 +102,7 @@ export const loadStoredKlines = async (
 
 export const downloadKlines = async (
   { symbol, marketType }: TrailingTrialConfig,
-  interval: Interval,
+  interval: TimeInterval,
   { start, end }: TrialPeriod,
   logger: TrialLogger,
 ): Promise<void> => {
@@ -99,7 +112,7 @@ export const downloadKlines = async (
 
 export const requireKlines = (
   klines: Kline[],
-  { interval, minimum, hint = '' }: { interval: Interval; minimum: number; hint?: string },
+  { interval, minimum, hint = '' }: { interval: TimeInterval; minimum: number; hint?: string },
   logger: TrialLogger,
 ): void => {
   if (klines.length >= minimum) return;

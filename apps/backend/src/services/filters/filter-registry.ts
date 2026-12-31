@@ -3,7 +3,6 @@ import {
   type BaseFilterResult,
   type ExchangeId,
   type FilterResults,
-  type Interval,
   type Kline,
   type MarketType,
   type PositionSide,
@@ -82,7 +81,7 @@ export interface EntryFilterConfig {
 
 export interface EntryFilterSources {
   getBtcKlines: () => Promise<Kline[]>;
-  getHigherKlines: (interval: Interval) => Promise<Kline[]>;
+  getHigherKlines: (interval: TimeInterval) => Promise<Kline[]>;
   getFundingRate?: () => Promise<number | null>;
 }
 

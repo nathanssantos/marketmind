@@ -1,11 +1,11 @@
-import type { Interval, KlineUpdatePayload, MarketType } from '@marketmind/types';
+import type { TimeInterval, KlineUpdatePayload, MarketType } from '@marketmind/types';
 import { useEffect, useRef } from 'react';
 import { trpc } from '../utils/trpc';
 import { useKlineSubscription, useSocketEvent } from './socket';
 
 export const useKlineStream = (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   onKlineUpdate: (kline: KlineUpdatePayload) => void,
   enabled = true,
   marketType: MarketType = 'FUTURES',

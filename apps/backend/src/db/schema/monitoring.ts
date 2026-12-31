@@ -6,18 +6,14 @@ import {
   timestamp,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { wallets } from './wallets';
+import { userIdColumn } from './auth';
+import { walletIdColumn } from './wallets';
 import { tradingProfiles } from './trading';
 
 export const activeWatchers = pgTable('active_watchers', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   profileId: varchar('profile_id', { length: 255 })
     .references(() => tradingProfiles.id, { onDelete: 'set null' }),
   symbol: varchar({ length: 20 }).notNull(),

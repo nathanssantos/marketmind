@@ -1,4 +1,4 @@
-import type { BacktestConfig, Interval, Kline } from '@marketmind/types';
+import type { BacktestConfig, TimeInterval, Kline } from '@marketmind/types';
 import chalk from 'chalk';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { startSpinner } from './spinner';
@@ -66,7 +66,7 @@ export const readBacktestConfig = (options: BacktestOptions): BacktestConfig => 
 export const fetchCandles = async ({ symbol, interval, startDate, endDate }: BacktestConfig): Promise<Kline[]> => {
   const spinner = startSpinner('Fetching historical data...');
   try {
-    const klines = await fetchHistoricalKlinesFromAPI(symbol, interval as Interval, new Date(startDate), new Date(endDate));
+    const klines = await fetchHistoricalKlinesFromAPI(symbol, interval as TimeInterval, new Date(startDate), new Date(endDate));
     spinner.succeed(chalk.green(`Fetched ${klines.length} candles`));
     console.log('');
     return klines;

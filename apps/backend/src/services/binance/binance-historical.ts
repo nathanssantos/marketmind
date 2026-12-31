@@ -1,10 +1,11 @@
-import type { Interval, MarketType } from '@marketmind/types';
-import { INTERVAL_MS, TIME_MS, alignToIntervalStart, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES, AUTO_TRADING_API, AUTO_TRADING_BATCH } from '../../constants';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { hasCandleClosed } from '../../utils/candle-close';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { withRetryFetch } from './retry';
 import { logger, serializeError } from '../../logging/logger';
 
@@ -39,7 +40,7 @@ interface ParsedKline {
 
 interface KlineRange {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   startTime: number;
   endTime: number;
 }
@@ -76,9 +77,6 @@ const KLINES_URL: Record<MarketType, string> = {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const getIntervalMilliseconds = (interval: Interval): number =>
-  (INTERVAL_MS as Partial<Record<string, number>>)[interval] ?? TIME_MS.MINUTE;
-
 const toParsedKline = (candle: BinanceKlineTuple): ParsedKline => ({
   openTime: candle[0],
   open: candle[1],
@@ -94,7 +92,7 @@ const toParsedKline = (candle: BinanceKlineTuple): ParsedKline => ({
 });
 
 async function* readKlinePages(source: KlineSource, { symbol, interval, startTime, endTime }: KlineRange): AsyncGenerator<KlinePage> {
-  const intervalMs = getIntervalMilliseconds(interval);
+  const intervalMs = getIntervalMs(interval);
   let currentStartTime = startTime;
 
   while (currentStartTime < endTime) {
@@ -117,7 +115,7 @@ async function* readKlinePages(source: KlineSource, { symbol, interval, startTim
 
 export const backfillHistoricalKlines = async (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   startTime: Date,
   endTime: Date = new Date(),
   marketType: MarketType = 'FUTURES'
@@ -181,7 +179,7 @@ const fetchAllKlines = async (source: KlineSource, range: KlineRange, label: str
 
 export const fetchHistoricalKlinesFromAPI = (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   startTime: Date,
   endTime: Date = new Date()
 ): Promise<ParsedKline[]> =>
@@ -193,7 +191,7 @@ export const fetchHistoricalKlinesFromAPI = (
 
 export const fetchFuturesKlinesFromAPI = (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   startTime: Date,
   endTime: Date = new Date()
 ): Promise<ParsedKline[]> =>
@@ -216,7 +214,7 @@ export interface SmartBackfillOptions {
 
 interface KlineSeries {
   symbol: string;
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
 }
 
@@ -242,7 +240,7 @@ const readOpenTimes = async ({ symbol, interval, marketType }: KlineSeries, from
   return rows.map(({ openTime }) => openTime.getTime());
 };
 
-const findInternalGaps = (openTimes: number[], interval: Interval): KlineGap[] =>
+const findInternalGaps = (openTimes: number[], interval: TimeInterval): KlineGap[] =>
   openTimes.slice(1).flatMap((openTime, index) => {
     const previousOpenTime = openTimes[index] ?? 0;
     const expectedDiff = getNextOpenTime(previousOpenTime, interval) - previousOpenTime;
@@ -250,12 +248,12 @@ const findInternalGaps = (openTimes: number[], interval: Interval): KlineGap[] =
     return [{ start: getNextOpenTime(previousOpenTime, interval), end: getPreviousOpenTime(openTime, interval), type: 'internal' as const }];
   });
 
-const findGaps = (openTimes: number[], interval: Interval, wanted: { start: number; end: number }): KlineGap[] => {
+const findGaps = (openTimes: number[], interval: TimeInterval, wanted: { start: number; end: number }): KlineGap[] => {
   const [oldest] = openTimes;
   const newest = openTimes.at(-1);
   if (oldest === undefined || newest === undefined) return [];
 
-  const tolerance = getIntervalMilliseconds(interval) * GAP_TOLERANCE_MULTIPLIER;
+  const tolerance = getIntervalMs(interval) * GAP_TOLERANCE_MULTIPLIER;
   const gaps: KlineGap[] = [];
   if (oldest > wanted.start + tolerance) {
     gaps.push({ start: wanted.start, end: getPreviousOpenTime(oldest, interval), type: 'start' });
@@ -299,7 +297,7 @@ const fillGaps = async (series: KlineSeries, gaps: KlineGap[]): Promise<{ downlo
 
 export const smartBackfillKlines = async (
   symbol: string,
-  interval: Interval,
+  interval: TimeInterval,
   targetCount: number,
   marketType: MarketType = 'FUTURES',
   options: SmartBackfillOptions = {}
@@ -308,7 +306,7 @@ export const smartBackfillKlines = async (
   const lastClosedCandleEndTime = alignToIntervalStart(Date.now(), interval) - 1;
   const effectiveEndTime = Math.min(options.endTime ?? lastClosedCandleEndTime, lastClosedCandleEndTime);
   const targetStartTime = Math.max(
-    effectiveEndTime - getIntervalMilliseconds(interval) * targetCount,
+    effectiveEndTime - getIntervalMs(interval) * targetCount,
     FIRST_KLINE_TIME[marketType],
   );
 

@@ -11,13 +11,11 @@ import {
   unique,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const apiKeys = pgTable('api_keys', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   provider: varchar({ length: 50 }).notNull(),
   keyEncrypted: text('key_encrypted').notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
@@ -29,9 +27,7 @@ export const apiKeys = pgTable('api_keys', {
 
 export const userPreferences = pgTable('user_preferences', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   category: varchar({ length: 50 }).notNull(),
   key: varchar({ length: 100 }).notNull(),
   value: text().notNull(),
@@ -92,9 +88,7 @@ export const customSymbolComponents = pgTable('custom_symbol_components', {
 
 export const chartDrawings = pgTable('chart_drawings', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   symbol: varchar({ length: 50 }).notNull(),
   interval: varchar({ length: 10 }).default('1h').notNull(),
   type: varchar({ length: 20 }).notNull(),

@@ -1,14 +1,12 @@
 import { index, integer, pgTable, serial, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 import { wallets } from './wallets';
 
 export const mcpTradingAudit = pgTable(
   'mcp_trading_audit',
   {
     id: serial('id').primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     walletId: varchar('wallet_id', { length: 255 })
       .references(() => wallets.id, { onDelete: 'set null' }),
     tool: varchar('tool', { length: 64 }).notNull(),

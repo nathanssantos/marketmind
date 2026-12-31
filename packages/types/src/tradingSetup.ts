@@ -1,25 +1,9 @@
 import type { PositionSide } from './direction';
 import type { TriggerCandleSnapshot, TriggerIndicatorValues } from './strategyVisualization';
 
-export type SetupType = string;
-
 export type SetupDirection = PositionSide;
 
 type SetupSpecificData = Record<string, unknown>;
-
-type SetupCancellationReason =
-  | 'ema-reversal'
-  | 'trend-broken'
-  | 'structure-broken'
-  | 'swing-lost'
-  | 'pullback-exceeded'
-  | 'failure-exceeded'
-  | 'extreme-lost'
-  | 'pattern-invalidated'
-  | 'trap-invalidated'
-  | 'breakout-failed'
-  | 'retest-failed'
-  | 'manual';
 
 export type ExitReason =
   | 'TRAILING_STOP'
@@ -39,7 +23,7 @@ export interface FibonacciProjectionData {
 
 export interface TradingSetup {
   id: string;
-  type: SetupType;
+  type: string;
   direction: SetupDirection;
   openTime: number;
   entryPrice: number;
@@ -54,17 +38,8 @@ export interface TradingSetup {
   visible: boolean;
   source: 'algorithm';
   label?: string;
-  isCancelled?: boolean;
-  cancelledAt?: number;
-  cancellationReason?: SetupCancellationReason;
-  isTriggered?: boolean;
-  triggeredAt?: number;
-  urgency?: 'immediate' | 'wait_for_pullback' | 'wait_for_confirmation';
-  contextualFactors?: string[];
-  positionSizeMultiplier?: number;
   entryOrderType?: 'MARKET' | 'LIMIT';
   limitEntryPrice?: number;
-  expirationBars?: number;
   triggerKlineIndex?: number;
   triggerCandleData?: TriggerCandleSnapshot[];
   triggerIndicatorValues?: TriggerIndicatorValues;

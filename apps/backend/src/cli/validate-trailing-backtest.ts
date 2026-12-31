@@ -12,7 +12,8 @@ import {
   placeTradesAtFixedSteps,
   requireKlines,
   runTrial,
-  TRAILING_TRIAL_DEFAULTS,
+  trialConfigOf,
+  trialOptions,
   wholeDaysPeriod,
   type TrailingTrialConfig,
   type TrialPeriod,
@@ -121,22 +122,13 @@ const reportResults = (results: ValidationResult[], logger: ValidationLogger): v
 };
 
 const runValidation = async (): Promise<void> => {
-  const { values } = parseArgs({
-    options: {
-      symbol: { type: 'string', default: TRAILING_TRIAL_DEFAULTS.symbol },
-      start: { type: 'string', default: DEFAULT_PERIOD.startDate },
-      end: { type: 'string', default: DEFAULT_PERIOD.endDate },
-      verbose: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-  });
-
+  const { values } = parseArgs({ options: trialOptions(DEFAULT_PERIOD) });
   if (values.help) {
     console.log(HELP);
     process.exit(0);
   }
 
-  const config: TrailingTrialConfig = { ...TRAILING_TRIAL_DEFAULTS, symbol: values.symbol, startDate: values.start, endDate: values.end };
+  const config = trialConfigOf(values);
   const logger = createSafeLogger({ logLevel: values.verbose ? 'verbose' : 'summary', maxConsoleLines: 500 });
 
   logger.startRun({

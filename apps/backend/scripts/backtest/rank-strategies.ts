@@ -1,4 +1,4 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS, type Interval, type Kline } from '@marketmind/types';
+import { FILTER_DEFAULTS, TRADING_DEFAULTS, type TimeInterval, type Kline } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
@@ -35,7 +35,7 @@ const parseArg = (name: string): string | undefined => {
 };
 
 const SYMBOLS = (parseArg('symbols') ?? 'BTCUSDT,ETHUSDT,SOLUSDT').split(',').map(s => s.trim());
-const TIMEFRAME = (parseArg('timeframe') ?? '1h') as Interval;
+const TIMEFRAME = (parseArg('timeframe') ?? '1h') as TimeInterval;
 const INTERVAL_MS = getIntervalMs(TIMEFRAME);
 
 const START_DATE = parseArg('start') ?? '2023-02-18';

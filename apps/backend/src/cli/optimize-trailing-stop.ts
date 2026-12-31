@@ -11,7 +11,8 @@ import {
   placeTradesAtFixedSteps,
   requireKlines,
   runTrial,
-  TRAILING_TRIAL_DEFAULTS,
+  trialConfigOf,
+  trialOptions,
   wholeDaysPeriod,
   type TrailingTrialConfig,
   type TrialPeriod,
@@ -218,23 +219,18 @@ const reportBestConfiguration = (best: OptimizationResult | undefined, logger: S
 const runOptimization = async (): Promise<void> => {
   const { values } = parseArgs({
     options: {
-      symbol: { type: 'string', default: TRAILING_TRIAL_DEFAULTS.symbol },
-      start: { type: 'string', default: DEFAULT_PERIOD.startDate },
-      end: { type: 'string', default: DEFAULT_PERIOD.endDate },
+      ...trialOptions(DEFAULT_PERIOD),
       'quick-test': { type: 'boolean', default: false },
       mode: { type: 'string', default: 'medium' },
       'top-n': { type: 'string', default: DEFAULT_TOP_N },
-      verbose: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
     },
   });
-
   if (values.help) {
     console.log(HELP);
     process.exit(0);
   }
 
-  const config: TrailingTrialConfig = { ...TRAILING_TRIAL_DEFAULTS, symbol: values.symbol, startDate: values.start, endDate: values.end };
+  const config = trialConfigOf(values);
   const mode = values['quick-test'] ? 'quick' : searchModeOf(values.mode);
   const logger = createSafeLogger({ logLevel: values.verbose ? 'verbose' : 'summary', maxConsoleLines: 1000 });
 

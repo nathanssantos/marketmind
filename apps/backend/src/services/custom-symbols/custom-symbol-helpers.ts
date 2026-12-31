@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { logger } from '../../logging/logger';
 
@@ -32,7 +32,7 @@ const MAX_CAP_ROUNDS = 20;
 const NEGLIGIBLE_EXCESS = 0.0001;
 export const DEFAULT_REBALANCE_DAYS = 30;
 
-export const KLINE_INTERVALS: Interval[] = [
+export const KLINE_INTERVALS: TimeInterval[] = [
   '1m',
   '3m',
   '5m',

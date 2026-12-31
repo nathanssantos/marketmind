@@ -3,7 +3,7 @@ import { setupTestDatabase, teardownTestDatabase, getTestDatabase, cleanupTables
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import * as schema from '../../db/schema';
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 
 vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
@@ -26,17 +26,6 @@ vi.mock('../../services/binance/binance-historical', () => ({
     totalInDb: 100,
     gaps: 0,
     alreadyComplete: true,
-  }),
-  getIntervalMilliseconds: vi.fn((interval: string) => {
-    const intervals: Record<string, number> = {
-      '1m': 60000,
-      '5m': 300000,
-      '15m': 900000,
-      '1h': 3600000,
-      '4h': 14400000,
-      '1d': 86400000,
-    };
-    return intervals[interval] || 60000;
   }),
 }));
 
@@ -78,7 +67,7 @@ describe('Kline Router', () => {
 
   const createTestKline = async (options: {
     symbol?: string;
-    interval?: Interval;
+    interval?: TimeInterval;
     marketType?: MarketType;
     openTime?: Date;
     closeTime?: Date;

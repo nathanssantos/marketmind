@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 
@@ -24,7 +24,7 @@ export class StoredCandleRepair {
   private async repair({ symbol, interval, marketType }: StoredSeries): Promise<void> {
     try {
       const { getKlineMaintenance } = await import('../kline-maintenance');
-      await getKlineMaintenance().forceCheckSymbol(symbol, interval as Interval, marketType);
+      await getKlineMaintenance().forceCheckSymbol(symbol, interval as TimeInterval, marketType);
     } catch (error) {
       logger.warn({ symbol, interval, marketType, error: serializeError(error) }, 'Could not check the stored candles against the exchange');
     }

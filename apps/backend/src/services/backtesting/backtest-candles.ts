@@ -1,4 +1,4 @@
-import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
+import type { BacktestConfig, TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { BACKTEST_ENGINE } from '../../constants';
 import type { PineStrategy } from '../pine/types';
 import { getIntervalMs } from '../../utils/interval-ms';
@@ -20,7 +20,7 @@ export const loadCandles = (series: BacktestSeries, timeframe = series.interval)
   const { symbol, marketType, period } = series;
   return fetchKlinesFromDbWithBackfill(
     symbol,
-    timeframe as Interval,
+    timeframe as TimeInterval,
     marketType,
     warmupStartOf(series),
     new Date(period.endDate),

@@ -7,7 +7,7 @@ import {
   type BacktestMetrics,
   type BacktestTrade,
   type FibLevel,
-  type Interval,
+  type TimeInterval,
   type Kline,
   type TradingSetup,
 } from '@marketmind/types';
@@ -281,7 +281,7 @@ const prefetchKlines = async (symbol: string, tf: string): Promise<Kline[]> => {
 
   let dbKlines = await klineQueries.findMany({
     symbol,
-    interval: tf as Interval,
+    interval: tf as TimeInterval,
     marketType: marketType,
     startTime,
     endTime,
@@ -290,11 +290,11 @@ const prefetchKlines = async (symbol: string, tf: string): Promise<Kline[]> => {
   if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
     log(`    DB has ${dbKlines.length} klines, backfilling...`);
     const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / intervalMs);
-    await smartBackfillKlines(symbol, tf as Interval, expectedKlines, marketType);
+    await smartBackfillKlines(symbol, tf as TimeInterval, expectedKlines, marketType);
 
     dbKlines = await klineQueries.findMany({
       symbol,
-      interval: tf as Interval,
+      interval: tf as TimeInterval,
       marketType: marketType,
       startTime,
       endTime,

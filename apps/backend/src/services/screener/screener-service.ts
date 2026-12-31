@@ -1,5 +1,5 @@
 import type {
-  Interval,
+  TimeInterval,
   Kline,
   MarketType,
   ScreenerConfig,
@@ -48,7 +48,7 @@ interface MarketData {
 }
 
 interface KlineSource {
-  interval: Interval;
+  interval: TimeInterval;
   marketType: MarketType;
   isInteractiveBrokers: boolean;
 }
@@ -195,7 +195,7 @@ const scanSymbol = async (symbol: string, klines: Kline[], market: MarketData, s
   };
 };
 
-const fetchBtcKlines = async (interval: Interval, marketType: MarketType): Promise<Kline[]> => {
+const fetchBtcKlines = async (interval: TimeInterval, marketType: MarketType): Promise<Kline[]> => {
   const stored = await fetchKlinesFromDb(BTC_SYMBOL, interval, marketType, SCREENER.MIN_KLINES_REQUIRED);
   if (stored.length >= MIN_BTC_KLINES_FOR_CORRELATION) return stored;
   await smartBackfillKlines(BTC_SYMBOL, interval, SCREENER.MIN_KLINES_REQUIRED, marketType);

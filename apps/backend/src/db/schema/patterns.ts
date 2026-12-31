@@ -1,13 +1,11 @@
 import { boolean, index, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const userPatterns = pgTable(
   'user_patterns',
   {
     id: varchar({ length: 255 }).primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     patternId: varchar('pattern_id', { length: 64 }).notNull(),
     label: varchar({ length: 120 }).notNull(),
     definition: text().notNull(),

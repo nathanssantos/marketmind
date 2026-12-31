@@ -3,7 +3,7 @@ import { API_VALIDATION_RECENT_COUNT, CORRUPTION_CHECK_KLINES, MAINTENANCE_KLINE
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { logger } from '../../logging/logger';
-import { getIntervalMilliseconds } from '../binance/binance-historical';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { fetchBinanceKlinesBatch, type BinanceKline } from '../klines/binance-klines';
 import { corruptionOf, mismatchesWithExchange, spikeCorruptionOf, staleCorruptionOf } from '../klines/kline-validator';
 import { inSeries, readKlinesSince, replaceStoredKline, type StoredKline } from '../klines/stored-klines';
@@ -39,7 +39,7 @@ const findDifferentFromExchange = async (pair: ActivePair, storedKlines: StoredK
 
 export const detectAndFixCorruptedKlines = async (pair: ActivePair, silent = false): Promise<{ corruptedFound: number; fixed: number }> => {
   const now = Date.now();
-  const recentKlines = await readKlinesSince(pair, new Date(now - CORRUPTION_CHECK_KLINES * getIntervalMilliseconds(pair.interval)));
+  const recentKlines = await readKlinesSince(pair, new Date(now - CORRUPTION_CHECK_KLINES * getIntervalMs(pair.interval)));
 
   const corruptedByShape = findCorruptedByShape(recentKlines);
   const openTimesFound = new Set(corruptedByShape.map(({ openTime }) => openTime.getTime()));
@@ -69,7 +69,7 @@ export const detectAndFixCorruptedKlines = async (pair: ActivePair, silent = fal
 export const detectAndFixMisalignedKlines = async (pair: ActivePair): Promise<number> => {
   if (NON_UNIFORM_INTERVALS.has(pair.interval)) return 0;
 
-  const intervalMs = getIntervalMilliseconds(pair.interval);
+  const intervalMs = getIntervalMs(pair.interval);
   const recentKlines = await readKlinesSince(pair, new Date(Date.now() - MAINTENANCE_KLINES * intervalMs));
   const misaligned = recentKlines.filter(({ openTime }) => {
     const alignedTime = Math.round(openTime.getTime() / intervalMs) * intervalMs;

@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
@@ -130,7 +130,7 @@ const chooseKlineToStore = async (
 };
 
 const storeClosedKline = async (update: KlineUpdate, marketType: MarketType): Promise<void> => {
-  const series = { symbol: update.symbol, interval: update.interval as Interval, marketType };
+  const series = { symbol: update.symbol, interval: update.interval as TimeInterval, marketType };
   const openTime = new Date(update.openTime);
   const isThisKline = and(...inSeries(series), eq(klines.openTime, openTime));
 

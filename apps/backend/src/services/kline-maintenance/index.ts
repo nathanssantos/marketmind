@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { COOLDOWN_CORRUPTION_CHECK, COOLDOWN_GAP_CHECK, TIME_MS } from '../../constants';
 import { logger, serializeError } from '../../logging/logger';
 import { MaintenanceLogBuffer, outputMaintenanceResults } from '../auto-trading/watcher-batch-logger';
@@ -84,7 +84,7 @@ export class KlineMaintenance {
     }
   }
 
-  async forceCheckSymbol(symbol: string, interval: Interval, marketType: MarketType = 'FUTURES'): Promise<{ gapsFilled: number; corruptedFixed: number }> {
+  async forceCheckSymbol(symbol: string, interval: TimeInterval, marketType: MarketType = 'FUTURES'): Promise<{ gapsFilled: number; corruptedFixed: number }> {
     const pair: ActivePair = { symbol, interval, marketType };
 
     if (isCustomSymbol(symbol)) {

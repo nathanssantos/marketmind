@@ -52,12 +52,10 @@ vi.mock('drizzle-orm', () => ({
 
 const mockFetchHistoricalKlinesFromAPI = vi.fn();
 const mockFetchFuturesKlinesFromAPI = vi.fn();
-const mockGetIntervalMilliseconds = vi.fn();
 
 vi.mock('../../services/binance/binance-historical', () => ({
   fetchHistoricalKlinesFromAPI: mockFetchHistoricalKlinesFromAPI,
   fetchFuturesKlinesFromAPI: mockFetchFuturesKlinesFromAPI,
-  getIntervalMilliseconds: mockGetIntervalMilliseconds,
 }));
 
 const mockSpotGetActiveSubscriptions = vi.fn();
@@ -218,7 +216,6 @@ const createApiKline = (openTime: number) => ({
 });
 
 const setupDefaultMocks = () => {
-  mockGetIntervalMilliseconds.mockReturnValue(HOUR_MS);
   mockDbQueryActiveWatchersFindMany.mockResolvedValue([]);
   mockSpotGetActiveSubscriptions.mockReturnValue([]);
   mockFuturesGetActiveSubscriptions.mockReturnValue([]);

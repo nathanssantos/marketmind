@@ -15,8 +15,8 @@ import {
   uniqueIndex,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { wallets } from './wallets';
+import { userIdColumn } from './auth';
+import { walletIdColumn } from './wallets';
 import { orders } from './orders';
 import type { IncomeType } from '../../constants/income-types';
 
@@ -24,12 +24,8 @@ type StoredFibonacciTargetLevel = 'auto' | '1' | '1.272' | '1.382' | '1.618' | '
 
 export const autoTradingConfig = pgTable('auto_trading_config', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   isEnabled: boolean('is_enabled').default(false).notNull(),
   maxConcurrentPositions: integer('max_concurrent_positions').default(5).notNull(),
   maxPositionSize: numeric('max_position_size', { precision: 10, scale: 2 }).default('15').notNull(),
@@ -152,9 +148,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
 
 export const tradingProfiles = pgTable('trading_profiles', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   name: varchar({ length: 100 }).notNull(),
   description: text(),
   enabledSetupTypes: text('enabled_setup_types').notNull(),
@@ -226,12 +220,8 @@ export const tradingProfiles = pgTable('trading_profiles', {
 
 export const tradeExecutions = pgTable('trade_executions', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   setupId: varchar('setup_id', { length: 255 }),
   setupType: varchar('setup_type', { length: 100 }),
   profileId: varchar('profile_id', { length: 255 }).references(() => tradingProfiles.id, { onDelete: 'set null' }),
@@ -313,12 +303,8 @@ export const tradeExecutions = pgTable('trade_executions', {
 
 export const incomeEvents = pgTable('income_events', {
   id: serial('id').primaryKey(),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  walletId: walletIdColumn(),
+  userId: userIdColumn(),
   binanceTranId: bigint('binance_tran_id', { mode: 'number' }).notNull(),
   incomeType: varchar('income_type', { length: 30 }).$type<IncomeType>().notNull(),
   amount: numeric({ precision: 20, scale: 8 }).notNull(),
@@ -392,9 +378,7 @@ export const strategyPerformance = pgTable('strategy_performance', {
 
 export const symbolTrailingStopOverrides = pgTable('symbol_trailing_stop_overrides', {
   id: serial('id').primaryKey(),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  walletId: walletIdColumn(),
   symbol: varchar({ length: 20 }).notNull(),
   useIndividualConfig: boolean('use_individual_config').default(false).notNull(),
   trailingStopEnabled: boolean('trailing_stop_enabled'),
@@ -447,9 +431,7 @@ export type NewSymbolTrailingStopOverride = typeof symbolTrailingStopOverrides.$
 
 export const confluenceScoreHistory = pgTable('confluence_score_history', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   profileId: varchar('profile_id', { length: 255 })
     .notNull()
     .references(() => tradingProfiles.id, { onDelete: 'cascade' }),

@@ -1,4 +1,4 @@
-import { getKlineClose, type HtfTrend, type Interval, type Kline, type MtfFilterResult, type PositionSide } from '@marketmind/types';
+import { getKlineClose, type HtfTrend, type TimeInterval, type Kline, type MtfFilterResult, type PositionSide } from '@marketmind/types';
 import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 
 const EMA_SHORT_PERIOD = 50;
@@ -7,7 +7,7 @@ const MIN_KLINES_FOR_EMA200 = EMA_LONG_PERIOD;
 
 export type { MtfFilterResult };
 
-const HTF_MAPPING: Record<string, Interval> = {
+const HTF_MAPPING: Record<string, TimeInterval> = {
   '1m': '15m',
   '3m': '15m',
   '5m': '1h',
@@ -24,7 +24,7 @@ const HTF_MAPPING: Record<string, Interval> = {
   '1w': '1M',
 };
 
-export const getHigherTimeframe = (tradingInterval: string): Interval | null =>
+export const getHigherTimeframe = (tradingInterval: string): TimeInterval | null =>
   HTF_MAPPING[tradingInterval] ?? null;
 
 const htfTrendOf = (ema50: number, ema200: number): HtfTrend => {
