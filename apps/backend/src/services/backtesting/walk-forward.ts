@@ -108,10 +108,14 @@ export const createWindows = (klines: Kline[], config: WalkForwardConfig = DEFAU
   return windows;
 };
 
-const scoreOf = ({ metrics: { sharpeRatio = 0, profitFactor, maxDrawdown } }: BacktestResult): number =>
-  clampToUnit(sharpeRatio / SCORE.FULL_SCORE_SHARPE) * SCORE.SHARPE_WEIGHT
-  + clampToUnit((profitFactor - 1) / 2) * SCORE.PROFIT_FACTOR_WEIGHT
-  + Math.max(0, 1 - maxDrawdown) * SCORE.DRAWDOWN_WEIGHT;
+const drawdownShareOf = ({ metrics }: BacktestResult): number => metrics.maxDrawdownPercent / 100;
+
+const scoreOf = (result: BacktestResult): number => {
+  const { sharpeRatio = 0, profitFactor } = result.metrics;
+  return clampToUnit(sharpeRatio / SCORE.FULL_SCORE_SHARPE) * SCORE.SHARPE_WEIGHT
+    + clampToUnit((profitFactor - 1) / 2) * SCORE.PROFIT_FACTOR_WEIGHT
+    + Math.max(0, 1 - drawdownShareOf(result)) * SCORE.DRAWDOWN_WEIGHT;
+};
 
 export const optimizeWindow = async (
   window: WalkForwardWindow,
@@ -128,8 +132,8 @@ export const optimizeWindow = async (
 
     const score = scoreOf(result);
     if (best && score <= best.score) continue;
-    const { sharpeRatio = 0, profitFactor, maxDrawdown } = result.metrics;
-    best = { parameters, score, sharpeRatio, profitFactor, maxDrawdown };
+    const { sharpeRatio = 0, profitFactor } = result.metrics;
+    best = { parameters, score, sharpeRatio, profitFactor, maxDrawdown: drawdownShareOf(result) };
   }
 
   if (!best) throw new Error('Optimization failed: no valid results');
@@ -177,7 +181,7 @@ export const summarizeWindows = (windows: WalkForwardWindow[]): WalkForwardSumma
       totalTrades,
       overallWinRate: totalTrades > 0 ? totalWins / totalTrades : 0,
       overallProfitFactor: grossLoss > 0 ? grossProfit / grossLoss : 0,
-      overallMaxDrawdown: Math.max(...tests.map(({ metrics }) => metrics.maxDrawdown)),
+      overallMaxDrawdown: Math.max(0, ...tests.map(drawdownShareOf)),
     },
     degradation,
     isRobust: degradation <= DEGRADATION_THRESHOLD,
