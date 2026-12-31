@@ -1,0 +1,42 @@
+import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
+
+export const PRODUCTION_TRADING = {
+  initialCapital: TRADING_DEFAULTS.INITIAL_CAPITAL,
+  marketType: 'FUTURES' as const,
+  leverage: 1,
+  marginType: 'CROSSED' as const,
+  minConfidence: 50,
+  useAlgorithmicLevels: true,
+  tpCalculationMode: 'fibonacci' as const,
+  fibonacciSwingRange: 'nearest' as const,
+  fibonacciTargetLevelLong: FILTER_DEFAULTS.fibonacciTargetLevelLong,
+  fibonacciTargetLevelShort: FILTER_DEFAULTS.fibonacciTargetLevelShort,
+  maxFibonacciEntryProgressPercentLong: FILTER_DEFAULTS.maxFibonacciEntryProgressPercentLong,
+  maxFibonacciEntryProgressPercentShort: FILTER_DEFAULTS.maxFibonacciEntryProgressPercentShort,
+  minRiskRewardRatioLong: FILTER_DEFAULTS.minRiskRewardRatioLong,
+  minRiskRewardRatioShort: FILTER_DEFAULTS.minRiskRewardRatioShort,
+  positionSizePercent: FILTER_DEFAULTS.positionSizePercent,
+  useCooldown: FILTER_DEFAULTS.useCooldown,
+  cooldownMinutes: FILTER_DEFAULTS.cooldownMinutes,
+  simulateFundingRates: true,
+  simulateLiquidation: true,
+  silent: true,
+};
+
+export const PRODUCTION_FILTERS = {
+  useMomentumTimingFilter: FILTER_DEFAULTS.useMomentumTimingFilter,
+  useBtcCorrelationFilter: FILTER_DEFAULTS.useBtcCorrelationFilter,
+  useVolumeFilter: FILTER_DEFAULTS.useVolumeFilter,
+  useTrendFilter: FILTER_DEFAULTS.useTrendFilter,
+  useStochasticFilter: FILTER_DEFAULTS.useStochasticFilter,
+  useStochasticRecoveryFilter: FILTER_DEFAULTS.useStochasticRecoveryFilter,
+  useStochasticHtfFilter: FILTER_DEFAULTS.useStochasticHtfFilter,
+  useStochasticRecoveryHtfFilter: FILTER_DEFAULTS.useStochasticRecoveryHtfFilter,
+  useAdxFilter: FILTER_DEFAULTS.useAdxFilter,
+  useMtfFilter: FILTER_DEFAULTS.useMtfFilter,
+  useMarketRegimeFilter: FILTER_DEFAULTS.useMarketRegimeFilter,
+  useDirectionFilter: FILTER_DEFAULTS.useDirectionFilter,
+  useFundingFilter: FILTER_DEFAULTS.useFundingFilter,
+  useConfluenceScoring: FILTER_DEFAULTS.useConfluenceScoring,
+  confluenceMinScore: FILTER_DEFAULTS.confluenceMinScore,
+};
