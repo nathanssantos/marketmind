@@ -21,7 +21,7 @@ const patchesLeftAfter = (patches: ExecutionPatches, settled: ExecutionPatches):
   return Object.fromEntries(Object.entries(patches).filter(([field]) => !isSettled(field)));
 };
 
-export function OptimisticOrderOverridesProvider({ children }: OptimisticOrderOverridesProviderProps): ReactElement {
+export function OptimisticOrderOverridesProvider({ children }: Readonly<OptimisticOrderOverridesProviderProps>): ReactElement {
   const optimisticOverridesRef = useRef<Map<string, OptimisticOverride>>(new Map());
   const [overrideVersion, setOverrideVersion] = useState(0);
   const expiryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());

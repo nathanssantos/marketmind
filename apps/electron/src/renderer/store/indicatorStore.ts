@@ -1,5 +1,6 @@
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { create } from 'zustand';
+import { createUniqueId } from '../utils/uniqueId';
 import { usePreferencesStore } from './preferencesStore';
 
 export interface IndicatorInstance {
@@ -12,14 +13,6 @@ export interface IndicatorInstance {
   panelId?: string;
   zIndex?: number;
 }
-
-const generateInstanceId = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  const randomPart = crypto.getRandomValues(new Uint32Array(2)).join('');
-  return `inst_${Date.now()}_${randomPart}`;
-};
 
 const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
   const prefs = usePreferencesStore.getState();
@@ -51,7 +44,7 @@ const sanitizeInstance = (raw: unknown): IndicatorInstance | null => {
   if (typeof candidate.catalogType !== 'string') return null;
   if (!candidate.params || typeof candidate.params !== 'object') return null;
   return {
-    id: typeof candidate.id === 'string' && candidate.id.length > 0 ? candidate.id : generateInstanceId(),
+    id: typeof candidate.id === 'string' && candidate.id.length > 0 ? candidate.id : createUniqueId(),
     userIndicatorId: candidate.userIndicatorId,
     catalogType: candidate.catalogType,
     params: candidate.params,
@@ -78,7 +71,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
   },
 
   addInstance: (input) => {
-    const id = generateInstanceId();
+    const id = createUniqueId();
     const next: IndicatorInstance = {
       id,
       userIndicatorId: input.userIndicatorId,

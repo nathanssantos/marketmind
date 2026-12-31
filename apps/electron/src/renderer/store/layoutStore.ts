@@ -25,15 +25,15 @@ const findEmptySlot = (grid: GridPanelConfig[], { w, h }: { w: number; h: number
   return { x: 0, y: lowestRow, w, h };
 };
 
-type LayoutChange = <State extends LayoutState>(state: State) => State | Pick<LayoutState, 'layoutPresets'>;
+type LayoutChange = (state: LayoutState) => Pick<LayoutState, 'layoutPresets'>;
 
 const changeGrid = (layoutId: string, change: (grid: GridPanelConfig[]) => GridPanelConfig[]): LayoutChange =>
-  (state) => {
-    const grid = state.layoutPresets.find(({ id }) => id === layoutId)?.grid;
+  ({ layoutPresets }) => {
+    const grid = layoutPresets.find(({ id }) => id === layoutId)?.grid;
     const changedGrid = grid && change(grid);
-    if (!changedGrid || changedGrid === grid) return state;
+    if (!changedGrid || changedGrid === grid) return { layoutPresets };
     return {
-      layoutPresets: state.layoutPresets.map((layout) => (layout.id === layoutId ? { ...layout, grid: changedGrid } : layout)),
+      layoutPresets: layoutPresets.map((layout) => (layout.id === layoutId ? { ...layout, grid: changedGrid } : layout)),
     };
   };
 

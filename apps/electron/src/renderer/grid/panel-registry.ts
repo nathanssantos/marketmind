@@ -296,14 +296,14 @@ export const PANEL_GROUP_LABEL_KEYS: Record<PanelGroup, string> = {
   orderFlow: 'panels.groups.orderFlow',
 };
 
+export const getPanelDefSafe = (kind: string): PanelDef | undefined =>
+  (PANEL_REGISTRY as Partial<Record<string, PanelDef>>)[kind];
+
 export const getPanelDef = (kind: PanelKind): PanelDef => {
-  const def = PANEL_REGISTRY[kind];
+  const def = getPanelDefSafe(kind);
   if (!def) throw new Error(`Unknown panel kind: ${kind}`);
   return def;
 };
-
-export const getPanelDefSafe = (kind: string): PanelDef | undefined =>
-  (PANEL_REGISTRY as Record<string, PanelDef>)[kind];
 
 export const groupedPanelDefs = (): { group: PanelGroup; defs: PanelDef[] }[] =>
   PANEL_GROUP_ORDER.map((group) => ({

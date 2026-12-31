@@ -1,10 +1,18 @@
-import { INTERVAL_MS } from '@marketmind/types';
+import { INTERVAL_MS, TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants/chartConfig';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 export const INTERVAL_MS_MAP = INTERVAL_MS;
 
 export const DEFAULT_TIMEFRAME = '1h' as const;
+
+export const WALLET_TRAILING_DEFAULTS = {
+  activationLong: 0.9,
+  activationShort: TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
+  distanceLong: 0.4,
+  distanceShort: 0.3,
+  stopOffset: 0,
+} as const;
 
 export const CHART_INITIAL_LOAD = 10_000;
 export const CHART_PAGE_SIZE = 5_000;

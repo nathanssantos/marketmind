@@ -88,7 +88,7 @@ export const useTradingCacheSync = (
   }, hasWallet);
 
   useSocketEvent('order:cancelled', (raw) => {
-    const { orderId } = (raw as { orderId?: string } | undefined) ?? {};
+    const orderId = (raw as Pick<OrderRow, 'orderId'> | undefined)?.orderId;
     if (orderId) updateOrders((orders) => mergeOrderCancelled(orders, orderId));
     scheduleRefresh('orders', 'wallet', 'positions');
   }, hasWallet);

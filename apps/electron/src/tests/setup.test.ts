@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 describe('Test Setup', () => {
-  it('should run basic test', () => {
-    expect(1 + 1).toBe(2);
-  });
-
   it('should have access to testing library matchers', () => {
     const element = document.createElement('div');
     element.textContent = 'Hello World';

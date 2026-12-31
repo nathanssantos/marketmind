@@ -115,7 +115,6 @@ export interface FilteredSymbolsForQuickStart {
   filteredSymbols: string[];
   skippedTrend: QuickStartSymbols['skippedTrend'];
   maxAffordableWatchers: number | undefined;
-  btcTrend: QuickStartSymbols['btcTrend'];
   isLoadingFiltered: boolean;
 }
 
@@ -135,7 +134,6 @@ export const useFilteredSymbolsForQuickStart = (
     filteredSymbols: data?.symbols ?? [],
     skippedTrend: data?.skippedTrend ?? [],
     maxAffordableWatchers: data?.maxAffordableWatchers,
-    btcTrend: data?.btcTrend ?? null,
     isLoadingFiltered: isLoading,
   };
 };

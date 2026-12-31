@@ -14,6 +14,9 @@ export const formatWalletCurrencyWithSign = (value: number, currency: string = D
   return `${sign}${symbol}${Math.abs(value).toFixed(2)}`;
 };
 
+export const formatSignedPercent = (percent: number, decimals = 2): string =>
+  `${percent >= 0 ? '+' : ''}${percent.toFixed(decimals)}%`;
+
 export const UTC_DAY_FORMAT = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const;
 
 export const formatRatio = (ratio: number | null, decimals = 2): string => (ratio === null ? '∞' : ratio.toFixed(decimals));
@@ -26,3 +29,11 @@ const brlFormatter = new Intl.NumberFormat('pt-BR', {
 });
 
 export const formatBRL = (value: number): string => brlFormatter.format(value);
+
+const AMOUNT_FORMAT = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
+
+export const formatAmount = (value: number): string => value.toLocaleString(undefined, AMOUNT_FORMAT);
+
+export const formatSignedAmount = (value: number): string => `${value > 0 ? '+' : ''}${formatAmount(value)}`;
+
+export const formatCurrencyAmount = (value: number, currency: string): string => `${currency} ${formatAmount(value)}`;

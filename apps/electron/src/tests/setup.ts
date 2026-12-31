@@ -1,5 +1,6 @@
 import * as matchers from '@testing-library/jest-dom/matchers';
 import { cleanup } from '@testing-library/react';
+import { useCallback, useState } from 'react';
 import { afterEach, expect, vi } from 'vitest';
 
 expect.extend(matchers);
@@ -8,11 +9,10 @@ const createUsePrefMock = () => {
   const stores = new Map<string, unknown>();
 
   return function usePref<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
-    const React = require('react');
     const storedValue = stores.has(key) ? stores.get(key) : initialValue;
-    const [value, setValueState] = React.useState<T>(storedValue as T);
+    const [value, setValueState] = useState<T>(storedValue as T);
 
-    const setValue = React.useCallback((newValue: T | ((prev: T) => T)) => {
+    const setValue = useCallback((newValue: T | ((prev: T) => T)) => {
       setValueState((prev: T) => {
         const computed = typeof newValue === 'function'
           ? (newValue as (prev: T) => T)(prev)

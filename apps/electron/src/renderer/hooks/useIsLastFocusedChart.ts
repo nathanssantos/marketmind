@@ -1,7 +1,11 @@
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { useCallback, useEffect } from 'react';
 
-const lastFocusedChart = { id: null as string | null };
+const lastFocusedChart: { id: string | null } = { id: null };
+
+const forgetChart = (panelId: string): void => {
+  if (lastFocusedChart.id === panelId) lastFocusedChart.id = null;
+};
 
 export const useIsLastFocusedChart = (panelId: string | undefined): (() => boolean) => {
   const isFocused = useLayoutStore((s) => panelId !== undefined && s.focusedPanelId === panelId);
@@ -10,8 +14,9 @@ export const useIsLastFocusedChart = (panelId: string | undefined): (() => boole
     if (isFocused && panelId) lastFocusedChart.id = panelId;
   }, [isFocused, panelId]);
 
-  useEffect(() => () => {
-    if (lastFocusedChart.id === panelId) lastFocusedChart.id = null;
+  useEffect(() => {
+    if (!panelId) return;
+    return () => forgetChart(panelId);
   }, [panelId]);
 
   return useCallback(() => !panelId || lastFocusedChart.id === null || lastFocusedChart.id === panelId, [panelId]);

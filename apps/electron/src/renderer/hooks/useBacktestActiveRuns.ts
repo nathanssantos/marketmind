@@ -5,12 +5,14 @@ const ACTIVE_RUNS_POLL_MS = 5_000;
 const NO_RUNS: RouterOutputs['backtest']['getActiveRuns'] = [];
 
 export const useBacktestActiveRuns = (): { activeRuns: RouterOutputs['backtest']['getActiveRuns']; hasActiveRuns: boolean } => {
-  const { data: activeRuns = NO_RUNS } = trpc.backtest.getActiveRuns.useQuery(undefined, {
+  const { data } = trpc.backtest.getActiveRuns.useQuery(undefined, {
     refetchInterval: ACTIVE_RUNS_POLL_MS,
     refetchOnWindowFocus: true,
     refetchIntervalInBackground: false,
     staleTime: 0,
   });
+
+  const activeRuns = data ?? NO_RUNS;
 
   return {
     activeRuns,
