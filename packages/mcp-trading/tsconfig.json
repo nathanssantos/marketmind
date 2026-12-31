@@ -5,8 +5,7 @@
     "types": ["node"],
     "rootDir": "./src",
     "module": "esnext",
-    "moduleResolution": "bundler",
-    "target": "es2022"
+    "moduleResolution": "bundler"
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
