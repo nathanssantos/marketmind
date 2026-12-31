@@ -2,7 +2,8 @@ import { Box, Grid, Stack, Text } from '@chakra-ui/react';
 import { Badge, PanelHeader, RecordRow } from '@renderer/components/ui';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatWalletCurrencyWithSign, UTC_DAY_FORMAT } from '@renderer/utils/currencyFormatter';
+import { formatSignedPercent, formatWalletCurrencyWithSign, UTC_DAY_FORMAT } from '@renderer/utils/currencyFormatter';
+import { formatTradeDuration } from '@renderer/utils/tradeDuration';
 
 interface BestWorstTradeRow {
   id: string;
@@ -20,15 +21,6 @@ interface BestWorstTradePanelProps {
   worst: BestWorstTradeRow | null;
   currency: string;
 }
-
-const formatDuration = (hours: number): string => {
-  if (hours <= 0) return '–';
-  if (hours < 1) return `${Math.round(hours * 60)}m`;
-  if (hours < 24) return `${hours.toFixed(1)}h`;
-  const days = Math.floor(hours / 24);
-  const remHours = Math.round(hours - days * 24);
-  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
-};
 
 const formatDate = (iso: string | null, language: string): string => {
   if (!iso) return '–';
@@ -67,12 +59,12 @@ const TradeCard = ({
         {formatWalletCurrencyWithSign(trade.pnl, currency)}
         {trade.pnlPercent !== 0 && (
           <Box as="span" fontSize="xs" ml={1.5} fontWeight="medium">
-            ({trade.pnlPercent >= 0 ? '+' : ''}{trade.pnlPercent.toFixed(2)}%)
+            ({formatSignedPercent(trade.pnlPercent)})
           </Box>
         )}
       </Text>
       <Text fontSize="2xs" color="fg.muted">
-        {formatDate(trade.closedAt, i18n.language)} · {formatDuration(trade.durationHours)}
+        {formatDate(trade.closedAt, i18n.language)} · {formatTradeDuration(trade.durationHours)}
       </Text>
     </RecordRow>
   );
