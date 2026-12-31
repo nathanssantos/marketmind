@@ -2,12 +2,24 @@
 import { reportViolations, sourceFiles } from './source-audit.mjs';
 import { loadTranslationKeys, REFERENCE_LOCALE } from './translations.mjs';
 
-const LITERAL_KEY = /\bt\(\s*(?:'(?<single>[^'\\]+)'|"(?<double>[^"\\]+)")/g;
+const LITERAL_KEY = /\bt\(\s*(?:'(?<single>[^'\\]+)'|"(?<double>[^"\\]+)"|`(?<template>[^`$\\]+)`)/g;
+const TEXT_CONSTANT = /\bconst (?<name>[A-Z][A-Z\d_]*) = '(?<text>[^'\\]+)'/g;
 const PLURAL_SUFFIX = /_(?:zero|one|two|few|many|other)$/;
 
 const withoutPlural = (key) => key.replace(PLURAL_SUFFIX, '');
 const comparable = (keys) => new Set([...keys].map(withoutPlural));
 const missingFrom = (keys, expected) => [...expected].filter((key) => !keys.has(key)).sort();
+
+const withConstantsWrittenOut = (content) =>
+  [...content.matchAll(TEXT_CONSTANT)].reduce(
+    (written, { groups }) => written.replaceAll(`\${${groups.name}}`, groups.text),
+    content,
+  );
+
+const literalKeysOf = ({ content }) =>
+  [...withConstantsWrittenOut(content).matchAll(LITERAL_KEY)].map(
+    ({ groups }) => groups.single ?? groups.double ?? groups.template,
+  );
 
 const translations = await loadTranslationKeys();
 const reference = comparable(translations.get(REFERENCE_LOCALE));
@@ -15,7 +27,7 @@ const reference = comparable(translations.get(REFERENCE_LOCALE));
 const files = await sourceFiles();
 const usedKeys = new Set(
   files
-    .flatMap(({ content }) => [...content.matchAll(LITERAL_KEY)].map(({ groups }) => groups.single ?? groups.double))
+    .flatMap(literalKeysOf)
     .filter((key) => key.includes('.')),
 );
 
