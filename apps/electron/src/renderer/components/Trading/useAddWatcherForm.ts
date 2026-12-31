@@ -2,6 +2,7 @@ import type { MarketType, TimeInterval } from '@marketmind/types';
 import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import { useState } from 'react';
+import { useWatcherReports } from './useWatcherReports';
 
 interface AddWatcherForm {
   isBulkMode: boolean;
@@ -39,6 +40,7 @@ const INITIAL_FORM: AddWatcherForm = {
 
 export const useAddWatcherForm = ({ walletId, onClose }: AddWatcherFormOptions): AddWatcherFormControls => {
   const { startWatcher, startWatchersBulk, isStartingWatcher, isStartingWatchersBulk } = useBackendAutoTrading(walletId);
+  const { reportStart } = useWatcherReports();
   const [form, setForm] = useState(INITIAL_FORM);
 
   const { isBulkMode, bulkSymbols, interval, marketType } = form;
@@ -54,9 +56,11 @@ export const useAddWatcherForm = ({ walletId, onClose }: AddWatcherFormOptions):
 
   const submit = async (): Promise<void> => {
     if (!hasSymbols) return;
-    if (isBulkMode) await startWatchersBulk(bulkSymbols, interval, profileId, marketType);
-    else await startWatcher(symbol, interval, profileId, marketType);
-    close();
+    await reportStart(async () => {
+      if (isBulkMode) await startWatchersBulk(bulkSymbols, interval, profileId, marketType);
+      else await startWatcher(symbol, interval, profileId, marketType);
+      close();
+    });
   };
 
   return {

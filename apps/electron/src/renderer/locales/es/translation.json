@@ -1364,7 +1364,10 @@
       "selectedCount": "{{count}} símbolos seleccionados",
       "startBulk": "Iniciar {{count}} Watchers",
       "futuresWarning": "Futures trading involves higher risk due to leverage. Ensure your wallet has Futures API permissions enabled.",
-      "options": "Options"
+      "options": "Options",
+      "startFailed": "No se pudieron iniciar los watchers",
+      "stopFailed": "No se pudieron detener los watchers",
+      "rotationFailed": "No se pudieron rotar los símbolos"
     },
     "emergencyStop": {
       "button": "Parada de Emergencia",

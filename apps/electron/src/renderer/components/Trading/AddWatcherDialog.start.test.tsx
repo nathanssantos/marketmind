@@ -3,7 +3,8 @@ import type { MarketType, TradingProfile } from '@marketmind/types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { startWatcher, startWatchersBulk } = vi.hoisted(() => ({
+const { startWatcher, startWatchersBulk, toastError } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   startWatcher: vi.fn().mockResolvedValue(undefined),
   startWatchersBulk: vi.fn().mockResolvedValue(undefined),
 }));
@@ -11,6 +12,7 @@ const { startWatcher, startWatchersBulk } = vi.hoisted(() => ({
 vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({
   useBackendAutoTrading: () => ({ startWatcher, startWatchersBulk, isStartingWatcher: false, isStartingWatchersBulk: false }),
 }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));
 vi.mock('../SymbolSelector/SymbolSelector', () => ({
   SymbolSelector: ({ value, onChange }: { value: string; onChange: (symbol: string, marketType?: MarketType) => void }) => (
     <>
@@ -76,6 +78,15 @@ describe('AddWatcherDialog start', () => {
     expect(screen.getByTestId('symbol')).toHaveTextContent('BTCUSDT');
     expect(screen.getByText('interval 1h')).toBeInTheDocument();
     expect(screen.getByText('tradingProfiles.watchers.futuresWarning')).toBeInTheDocument();
+  });
+
+  it('stays open and says why when the start is refused', async () => {
+    startWatcher.mockRejectedValueOnce(new Error('not enough capital'));
+    const onClose = renderDialog();
+    fireEvent.click(screen.getByText('tradingProfiles.watchers.start'));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('tradingProfiles.watchers.startFailed', 'not enough capital'));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('starts with the profile chosen for these watchers', async () => {

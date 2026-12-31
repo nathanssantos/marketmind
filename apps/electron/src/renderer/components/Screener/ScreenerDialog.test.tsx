@@ -104,7 +104,7 @@ describe('ScreenerDialog', () => {
     fireEvent.click(screen.getByText('sort by rsi'));
     expect(useScreenerStore.getState()).toMatchObject({ sortBy: 'rsi', sortDirection: 'desc' });
     fireEvent.click(screen.getByText('open btc'));
-    expect(onSymbolClick).toHaveBeenCalledWith('BTCUSDT');
+    expect(onSymbolClick).toHaveBeenCalledWith('BTCUSDT', 'FUTURES');
     fireEvent.click(buttonOf('screener.actions.refresh'));
     expect(calls.refetch).toHaveBeenCalledTimes(1);
     fireEvent.click(document.querySelector('[data-part="close-trigger"]') as HTMLElement);

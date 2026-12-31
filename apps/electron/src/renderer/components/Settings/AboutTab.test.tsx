@@ -106,7 +106,7 @@ describe('AboutTab', () => {
         renderWithChakra(<AboutTab />);
 
         const docsLink = screen.getByRole('link', { name: /documentation/i });
-        expect(docsLink.getAttribute('href')).toContain('copilot-instructions.md');
+        expect(docsLink.getAttribute('href')).toContain('README.md');
         expect(docsLink.getAttribute('target')).toBe('_blank');
     });
 

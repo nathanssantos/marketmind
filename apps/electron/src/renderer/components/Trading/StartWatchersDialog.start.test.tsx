@@ -2,9 +2,10 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { startWatchersBulk, asked, market } = vi.hoisted(() => ({
+const { startWatchersBulk, asked, market, toastError } = vi.hoisted(() => ({
   startWatchersBulk: vi.fn().mockResolvedValue(undefined),
   asked: vi.fn(),
+  toastError: vi.fn(),
   market: { symbols: ['BTCUSDT', 'ETHUSDT', 'XUSDT'], max: 7 },
 }));
 
@@ -16,6 +17,7 @@ vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({
     return { filteredSymbols: market.symbols, maxAffordableWatchers: market.max, isLoadingFiltered: false };
   },
 }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: 'w1' } }) }));
 vi.mock('@renderer/hooks/useDebounce', () => ({ useDebounce: <T,>(value: T) => value }));
 vi.mock('@renderer/hooks/useSaveAutoTradingConfig', () => ({ useSaveAutoTradingConfig: () => ({ mutate: vi.fn(), isPending: false }) }));
@@ -64,6 +66,15 @@ describe('StartWatchersDialog start', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(startWatchersBulk).toHaveBeenCalledWith(['BTCUSDT', 'ETHUSDT'], '4h', undefined, 'FUTURES', 20);
+  });
+
+  it('stays open and says why when the start is refused', async () => {
+    startWatchersBulk.mockRejectedValueOnce(new Error('not enough capital'));
+    const onClose = renderDialog();
+    fireEvent.click(startButton());
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('tradingProfiles.watchers.startFailed', 'not enough capital'));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('asks for the symbols of the chosen market and keeps the ones of extreme funding on spot', async () => {

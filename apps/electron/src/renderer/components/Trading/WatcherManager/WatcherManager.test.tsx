@@ -3,7 +3,8 @@ import type { MarketType } from '@marketmind/types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { calls, state } = vi.hoisted(() => ({
+const { calls, state, toastError } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   calls: {
     startWatchersBulk: vi.fn().mockResolvedValue(undefined),
     stopWatcher: vi.fn().mockResolvedValue(undefined),
@@ -16,6 +17,7 @@ const { calls, state } = vi.hoisted(() => ({
   state: { wallet: { id: 'w1', name: 'Mine' } as { id: string; name: string } | null },
 }));
 
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: state.wallet }) }));
 vi.mock('@renderer/hooks/useTradingProfiles', () => ({ useTradingProfiles: () => ({ profiles: [], getProfileById: vi.fn() }) }));
 vi.mock('@renderer/hooks/useDebounce', () => ({ useDebounce: <T,>(value: T) => value }));
@@ -114,6 +116,18 @@ describe('WatcherManager', () => {
     fireEvent.click(screen.getByText('tradingProfiles.emergencyStop.confirm'));
     expect(await screen.findByText('tradingProfiles.emergencyStop.button')).toBeInTheDocument();
     expect(calls.emergencyStop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a start', 'startWatchersBulk', 'tradingProfiles.dynamicSelection.quickStartButton', 'startFailed'],
+    ['the stop of one watcher', 'stopWatcher', 'stop one', 'stopFailed'],
+    ['the stop of all watchers', 'stopAllWatchers', 'stop all', 'stopFailed'],
+    ['a rotation', 'triggerRotation', 'tradingProfiles.dynamicSelection.triggerNow', 'rotationFailed'],
+  ] as const)('says why %s was refused', async (_action, call, button, failure) => {
+    calls[call].mockRejectedValueOnce(new Error('offline'));
+    renderManager();
+    fireEvent.click(screen.getByText(button));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(`tradingProfiles.watchers.${failure}`, 'offline'));
   });
 
   it('opens and closes the dialogs to add a watcher and to see the rankings', () => {

@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ColorModeContext } from '@renderer/components/ui/color-mode-context';
 
-const { backend, saveConfig } = vi.hoisted(() => ({
+const { backend, saveConfig, toastError } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   saveConfig: vi.fn(),
   backend: { current: {} as Record<string, unknown> },
 }));
@@ -12,6 +13,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock('@renderer/hooks/useBackendAuth', () => ({ useBackendAuth: () => ({ currentUser: { id: 1 } }) }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ error: toastError }) }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: 'wallet-1' } }) }));
 vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => backend.current }));
 vi.mock('@renderer/hooks/useSignalSuggestions', () => ({
@@ -77,5 +79,13 @@ describe('WatchersTab', () => {
     fireEvent.click(screen.getByText('marketSidebar.watchers.stopAll'));
 
     expect(stopAllWatchers).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why the watchers could not be stopped', async () => {
+    const stopAllWatchers = vi.fn().mockRejectedValue(new Error('offline'));
+    renderTab({ stopAllWatchers, watcherStatus: { active: true, watchers: 3, activeWatchers: WATCHERS, persistedWatchers: 0 } });
+    fireEvent.click(screen.getByText('marketSidebar.watchers.stopAll'));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('tradingProfiles.watchers.stopFailed', 'offline'));
   });
 });

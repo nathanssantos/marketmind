@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { errorMessageOf } from '../utils/errorMessage';
 import { useToast } from './useToast';
 
-type ReportedAction = (action: () => Promise<void>, failureTitle: string) => Promise<void>;
+type ReportedAction = (action: () => Promise<unknown>, failureTitle: string) => Promise<void>;
 
 export const useReportedAction = (): ReportedAction => {
   const { error: toastError } = useToast();

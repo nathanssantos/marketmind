@@ -18,7 +18,7 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
   const { t } = useTranslation();
   const saveDialog = useDisclosure();
   const { results, isLoading, isFetching, error, refetch, saveScreener, isSaving, ...filterSources } = useScreener();
-  const { isScreenerOpen, setScreenerOpen, hasFilters, sortBy, sortDirection, toggleSort } = useScreenerStore(
+  const { isScreenerOpen, setScreenerOpen, hasFilters, sortBy, sortDirection, toggleSort, marketType } = useScreenerStore(
     useShallow((s) => ({
       isScreenerOpen: s.isScreenerOpen,
       setScreenerOpen: s.setScreenerOpen,
@@ -26,6 +26,7 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
       sortBy: s.sortBy,
       sortDirection: s.sortDirection,
       toggleSort: s.toggleSort,
+      marketType: s.marketType,
     })),
   );
 
@@ -69,7 +70,7 @@ export const ScreenerDialog = memo(({ onSymbolClick }: { onSymbolClick?: (symbol
               sortKey={sortBy}
               sortDirection={sortDirection}
               onSort={(key) => toggleSort(key as ScreenerSortField)}
-              onSymbolClick={onSymbolClick ? (symbol) => onSymbolClick(symbol) : undefined}
+              onSymbolClick={onSymbolClick ? (symbol) => onSymbolClick(symbol, marketType) : undefined}
             />
           )}
         </Stack>

@@ -157,6 +157,18 @@ describe('AccountTab', () => {
     });
   });
 
+  it('goes back to the saved color when the new one is refused', async () => {
+    currentUserMock = { ...currentUserMock!, hasAvatar: false, avatarColor: '#3B82F6' };
+    mockUpdateProfile.mockRejectedValueOnce(new Error('offline'));
+    renderTab();
+    const preview = screen.getByTestId('account-avatar-preview');
+    const saved = preview.className;
+    fireEvent.click(screen.getByTestId('avatar-color-#10B981'));
+    expect(preview.className).not.toBe(saved);
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('settings.account.errors.saveFailed', 'offline'));
+    expect(preview.className).toBe(saved);
+  });
+
   it('rejects a file over the size limit and tells the limit', async () => {
     renderTab();
     const file = new File(['x'], 'a.png', { type: 'image/png' });

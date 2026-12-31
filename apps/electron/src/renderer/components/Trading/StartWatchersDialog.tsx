@@ -13,6 +13,7 @@ import { DirectionButtons } from './DirectionButtons';
 import { QuickStartControls } from './QuickStartControls';
 import { QuickStartHeading } from './QuickStartHeading';
 import { useQuickStart } from './useQuickStart';
+import { useWatcherReports } from './useWatcherReports';
 
 export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
@@ -24,13 +25,14 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
   const { data: config } = trpc.autoTrading.getConfig.useQuery({ walletId }, { enabled: !!walletId });
   const updateConfig = useSaveAutoTradingConfig();
   const quickStart = useQuickStart({ walletId, config, startWatchersBulk });
+  const { reportStart } = useWatcherReports();
 
   const saveDirectionMode = (directionMode: DirectionMode): void => updateConfig.mutate({ walletId, directionMode });
 
-  const startAndClose = async (): Promise<void> => {
+  const startAndClose = (): Promise<void> => reportStart(async () => {
     await quickStart.start();
     onClose();
-  };
+  });
 
   const openSettings = (): void => {
     globalActions?.openSettings();

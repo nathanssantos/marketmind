@@ -33,7 +33,12 @@ export const useAvatarEditor = (): AvatarEditor => {
   const pickColor = async (picked: string): Promise<void> => {
     setColor(picked);
     await report(async () => {
-      await updateProfile({ avatarColor: picked });
+      try {
+        await updateProfile({ avatarColor: picked });
+      } catch (error) {
+        setColor(savedColor);
+        throw error;
+      }
     }, t('settings.account.errors.saveFailed'));
   };
 

@@ -48,7 +48,7 @@ export const AutoUpdateSection = (): ReactElement => {
 
       {settings.isAutoCheckOn && (
         <Box>
-          <Text fontSize="xs" mb={1.5} id="settings-update-interval-label">
+          <Text fontSize="xs" mb={1.5}>
             {t('settings.autoUpdate.checkInterval', { hours: settings.intervalHours })}
           </Text>
           <Slider
@@ -57,7 +57,7 @@ export const AutoUpdateSection = (): ReactElement => {
             min={1}
             max={168}
             step={1}
-            aria-label={t('settings.autoUpdate.checkAutomatically')}
+            aria-label={t('settings.autoUpdate.checkInterval', { hours: settings.intervalHours })}
           />
         </Box>
       )}

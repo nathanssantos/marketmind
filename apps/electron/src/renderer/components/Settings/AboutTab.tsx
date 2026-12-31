@@ -11,8 +11,8 @@ const REPOSITORY_URL = 'https://github.com/nathanssantos/marketmind';
 
 const RESOURCES = [
   { labelKey: 'about.resourcesList.github', href: REPOSITORY_URL },
-  { labelKey: 'about.resourcesList.documentation', href: `${REPOSITORY_URL}/blob/main/.github/copilot-instructions.md` },
-  { labelKey: 'about.resourcesList.changelog', href: `${REPOSITORY_URL}/blob/main/docs/CHANGELOG.md` },
+  { labelKey: 'about.resourcesList.documentation', href: `${REPOSITORY_URL}/blob/main/README.md` },
+  { labelKey: 'about.resourcesList.changelog', href: `${REPOSITORY_URL}/blob/main/CHANGELOG.md` },
 ];
 
 export const AboutTab = (): ReactElement => {

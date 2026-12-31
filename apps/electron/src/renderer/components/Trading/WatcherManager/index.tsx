@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { AddWatcherDialog } from '../AddWatcherDialog';
 import { DynamicSymbolRankings } from '../DynamicSymbolRankings';
 import { useQuickStart } from '../useQuickStart';
+import { useWatcherReports } from '../useWatcherReports';
 import { DynamicSelectionSection } from './DynamicSelectionSection';
 import { EmergencyStopSection } from './EmergencyStopSection';
 import { useEmergencyStop } from './hooks/useEmergencyStop';
@@ -47,6 +48,7 @@ export const WatcherManager = (): ReactElement => {
 
   const { rotationStatus, isLoadingRotationStatus } = useRotationStatus(walletId);
   const { triggerRotation, isTriggeringRotation } = useTriggerRotation(walletId);
+  const { reportStop, reportRotation } = useWatcherReports();
   const quickStart = useQuickStart({ walletId, config, startWatchersBulk });
 
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
@@ -79,8 +81,8 @@ export const WatcherManager = (): ReactElement => {
         persistedWatchers={persistedWatchers}
         isLoading={isLoadingWatcherStatus}
         onAddWatcher={addDialog.open}
-        onStopWatcher={(symbol, interval, marketType) => { void stopWatcher(symbol, interval, marketType); }}
-        onStopAll={() => { void stopAllWatchers(); }}
+        onStopWatcher={(symbol, interval, marketType) => { void reportStop(() => stopWatcher(symbol, interval, marketType)); }}
+        onStopAll={() => { void reportStop(stopAllWatchers); }}
         isStoppingWatcher={isStoppingWatcher}
         isStoppingAll={isStoppingAllWatchers}
         getProfileById={getProfileById}
@@ -96,7 +98,7 @@ export const WatcherManager = (): ReactElement => {
         onAutoRotationToggle={(enabled) => handleConfigUpdate({ enableAutoRotation: enabled })}
         rotationStatus={rotationStatus}
         isLoadingRotationStatus={isLoadingRotationStatus}
-        onTriggerRotation={() => { void triggerRotation(); }}
+        onTriggerRotation={() => { void reportRotation(triggerRotation); }}
         isTriggeringRotation={isTriggeringRotation}
         onViewRankings={rankingsDialog.open}
         isPending={isSaving}

@@ -2,7 +2,7 @@ import { HStack, Stack } from '@chakra-ui/react';
 import { Field, FormSection, NumberInput, Select } from '@renderer/components/ui';
 import { useDebounceCallback } from '@renderer/hooks/useDebounceCallback';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface AppearanceNumber {
@@ -68,11 +68,17 @@ interface ChartAppearanceSectionsProps {
 
 export const ChartAppearanceSections = ({ config, onConfigChange }: ChartAppearanceSectionsProps): ReactElement => {
   const { t } = useTranslation();
-  const saveWhenTypingStops = useDebounceCallback(onConfigChange, SAVE_DEBOUNCE_MS);
+  const unsaved = useRef<Partial<ChartAppearanceConfig>>({});
+  const saveWhenTypingStops = useDebounceCallback(() => {
+    onConfigChange({ ...config, ...unsaved.current });
+    unsaved.current = {};
+  }, SAVE_DEBOUNCE_MS);
 
   const changeNumber: AppearanceNumbersProps['onChange'] = (configKey, typed) => {
     const value = parseFloat(typed);
-    if (!isNaN(value)) saveWhenTypingStops({ ...config, [configKey]: value });
+    if (isNaN(value)) return;
+    unsaved.current = { ...unsaved.current, [configKey]: value };
+    saveWhenTypingStops();
   };
 
   return (

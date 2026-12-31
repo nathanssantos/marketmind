@@ -6,6 +6,7 @@ import { LuPlay } from 'react-icons/lu';
 import { QuickStartControls } from '../QuickStartControls';
 import { QuickStartHeading } from '../QuickStartHeading';
 import type { QuickStart } from '../useQuickStart';
+import { useWatcherReports } from '../useWatcherReports';
 
 interface QuickStartSectionProps {
   quickStart: QuickStart;
@@ -14,6 +15,7 @@ interface QuickStartSectionProps {
 
 export const QuickStartSection = ({ quickStart, isStarting }: QuickStartSectionProps): ReactElement => {
   const { t } = useTranslation();
+  const { reportStart } = useWatcherReports();
 
   return (
     <Stack gap={3}>
@@ -28,7 +30,7 @@ export const QuickStartSection = ({ quickStart, isStarting }: QuickStartSectionP
         <Button
           size="sm"
           colorPalette="green"
-          onClick={() => { void quickStart.start(); }}
+          onClick={() => { void reportStart(quickStart.start); }}
           loading={isStarting}
           disabled={!quickStart.canStart}
         >
