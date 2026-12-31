@@ -61,11 +61,9 @@ const {
 }));
 
 vi.mock('../../services/indicator-engine', () => ({
-  IndicatorEngine: class {
-    evaluateScreenerIndicator = mockEvaluateScreenerIndicator;
-    evaluateScreenerIndicators = mockEvaluateScreenerIndicators;
-    getScreenerPreviousValue = mockGetScreenerPreviousValue;
-  },
+  evaluateScreenerIndicator: mockEvaluateScreenerIndicator,
+  evaluateScreenerIndicators: mockEvaluateScreenerIndicators,
+  evaluatePreviousScreenerIndicator: mockGetScreenerPreviousValue,
   isTickerBasedIndicator: mockIsTickerBasedIndicator,
 }));
 
@@ -73,6 +71,7 @@ vi.mock('../../services/screener/filter-evaluator', () => ({
   evaluateFilters: vi.fn().mockReturnValue({ passed: true, matchedCount: 1, totalCount: 1 }),
   needsPreviousValues: vi.fn().mockReturnValue(false),
   getLookbackBars: vi.fn().mockReturnValue(0),
+  comparesWithPreviousValue: ({ operator }: ScreenerFilterCondition) => operator === 'CROSSES_ABOVE',
 }));
 
 vi.mock('../../logging/logger', () => ({
@@ -98,7 +97,6 @@ import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import {
   ScreenerService,
   getScreenerService,
-  resetScreenerService,
 } from '../../services/screener/screener-service';
 
 const makeKline = (close: number, index = 0): Kline => ({
@@ -183,7 +181,6 @@ const setupMarketData = (coins: TopCoin[], tickers: Map<string, Ticker24hr> = ne
 describe('ScreenerService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetScreenerService();
     setupDbSelect([]);
     vi.mocked(evaluateIndicators).mockReturnValue({ RSI: 55, ADX: 30, ATR_PERCENT: 2, VOLUME_RATIO: 1.5 });
     vi.mocked(evaluateFilters).mockReturnValue({ passed: true, matchedCount: 1, totalCount: 1 });
@@ -206,21 +203,6 @@ describe('ScreenerService', () => {
       expect(first).toBe(second);
     });
 
-    it('should return a new instance after resetScreenerService', () => {
-      const first = getScreenerService();
-      resetScreenerService();
-      const second = getScreenerService();
-      expect(first).not.toBe(second);
-    });
-  });
-
-  describe('resetScreenerService', () => {
-    it('should clear the singleton', () => {
-      const first = getScreenerService();
-      resetScreenerService();
-      const next = getScreenerService();
-      expect(first).not.toBe(next);
-    });
   });
 
   describe('hashConfig', () => {
@@ -233,8 +215,7 @@ describe('ScreenerService', () => {
 
       const service = new ScreenerService();
       const r1 = await service.runScreener(config);
-      service.clearCache();
-      const r2 = await service.runScreener(config);
+      const r2 = await new ScreenerService().runScreener(config);
 
       expect(r1.results).toEqual(r2.results);
     });
@@ -676,15 +657,12 @@ describe('ScreenerService', () => {
       expect(getPreviousValue).toHaveBeenCalled();
     });
 
-    it('should evaluate compare indicators when present', async () => {
-      vi.mocked(evaluateIndicators).mockReturnValue({ RSI: 55, ADX: 30, ATR_PERCENT: 2, VOLUME_RATIO: 1.5 });
-
+    it('should evaluate the indicator a filter compares with', async () => {
       const coins = [makeTopCoin('BTCUSDT')];
       setupMarketData(coins, new Map([['BTCUSDT', makeTicker('BTCUSDT')]]));
       setupDbSelect(makeKlines(5));
 
-      const service = new ScreenerService();
-      await service.runScreener(makeConfig({
+      await new ScreenerService().runScreener(makeConfig({
         filters: [makeCondition({
           indicator: 'EMA',
           operator: 'ABOVE',
@@ -694,10 +672,10 @@ describe('ScreenerService', () => {
         })],
       }));
 
-      expect(evaluateIndicator).toHaveBeenCalledWith(
-        'SMA',
+      expect(evaluateIndicators).toHaveBeenCalledWith(
+        expect.arrayContaining(['EMA', 'SMA']),
         expect.any(Array),
-        { period: 20 },
+        { EMA: { period: 9 }, SMA: { period: 20 } },
         expect.anything(),
         expect.anything(),
       );
@@ -1038,21 +1016,6 @@ describe('ScreenerService', () => {
       const service = new ScreenerService();
       await service.runScreener(makeConfig({ sortBy: 'rsi' }));
       await service.runScreener(makeConfig({ sortBy: 'adx' }));
-
-      expect(getMarketCapDataService).toHaveBeenCalledTimes(2);
-    });
-
-    it('should clear cache with clearCache()', async () => {
-      const coins = [makeTopCoin('BTCUSDT')];
-      setupMarketData(coins, new Map([['BTCUSDT', makeTicker('BTCUSDT')]]));
-      setupDbSelect(makeKlines(5));
-
-      const service = new ScreenerService();
-      const config = makeConfig();
-
-      await service.runScreener(config);
-      service.clearCache();
-      await service.runScreener(config);
 
       expect(getMarketCapDataService).toHaveBeenCalledTimes(2);
     });
