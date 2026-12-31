@@ -48,15 +48,15 @@ export const drawInfoTagFlash = (
   ctx.save();
   ctx.globalAlpha = flashAlpha;
   ctx.fillStyle = ORDER_LINE_COLORS.FLASH_OVERLAY;
-  drawPillPath(
+  drawPillPath({
     ctx,
-    0,
-    y - tagSize.height / 2,
-    tagSize.width,
-    tagSize.height,
-    ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
-    'left',
-  );
+    x: 0,
+    y: y - tagSize.height / 2,
+    width: tagSize.width,
+    height: tagSize.height,
+    radius: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
+    flatEdge: 'left',
+  });
   ctx.fill();
   ctx.restore();
 };
@@ -126,15 +126,17 @@ const drawActionsDots = (ctx: CanvasRenderingContext2D, y: number, color: string
   }
 };
 
-const drawLeadingButton = (
-  ctx: CanvasRenderingContext2D,
-  button: SquareButton,
-  glyph: 'cross' | 'dots',
-  y: number,
-  color: string,
-  isLoading: boolean,
-  timestamp: number,
-): void => {
+interface LeadingButton {
+  ctx: CanvasRenderingContext2D;
+  button: SquareButton;
+  glyph: 'cross' | 'dots';
+  y: number;
+  color: string;
+  isLoading: boolean;
+  timestamp: number;
+}
+
+const drawLeadingButton = ({ ctx, button, glyph, y, color, isLoading, timestamp }: LeadingButton): void => {
   if (isLoading) drawSpinner(ctx, LABEL_PADDING + CLOSE_BUTTON_SIZE / 2, y, CLOSE_BUTTON_SIZE / 2 - SPINNER_INSET, timestamp);
   else if (glyph === 'cross') drawCloseCross(ctx, y, color);
   else drawActionsDots(ctx, y, color);
@@ -144,15 +146,17 @@ const drawLeadingButton = (
   button.size = CLOSE_BUTTON_SIZE;
 };
 
-const drawInlineButton = (
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  background: string,
-  radii: CornerRadii,
-  hitArea: ScreenBox | null | undefined,
-): void => {
+interface InlineButton {
+  ctx: CanvasRenderingContext2D;
+  text: string;
+  x: number;
+  y: number;
+  background: string;
+  radii: CornerRadii;
+  hitArea: ScreenBox | null | undefined;
+}
+
+const drawInlineButton = ({ ctx, text, x, y, background, radii, hitArea }: InlineButton): void => {
   const top = y - SLTP_BUTTON.HEIGHT / 2;
   ctx.fillStyle = background;
   ctx.beginPath();
@@ -179,8 +183,24 @@ const drawInlineSlTpButtons = (
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 1;
-  if (showSl) drawInlineButton(ctx, 'SL', x, y, SLTP_BUTTON.SL_BG, areJoined ? ROUNDED_ON_LEFT : ROUNDED, slButtonRef);
-  if (showTp) drawInlineButton(ctx, 'TP', showSl ? x + SLTP_BUTTON.WIDTH : x, y, SLTP_BUTTON.TP_BG, areJoined ? ROUNDED_ON_RIGHT : ROUNDED, tpButtonRef);
+  if (showSl) {drawInlineButton({
+    ctx,
+    text: 'SL',
+    x,
+    y,
+    background: SLTP_BUTTON.SL_BG,
+    radii: areJoined ? ROUNDED_ON_LEFT : ROUNDED,
+    hitArea: slButtonRef,
+  });}
+  if (showTp) {drawInlineButton({
+    ctx,
+    text: 'TP',
+    x: showSl ? x + SLTP_BUTTON.WIDTH : x,
+    y,
+    background: SLTP_BUTTON.TP_BG,
+    radii: areJoined ? ROUNDED_ON_RIGHT : ROUNDED,
+    hitArea: tpButtonRef,
+  });}
   ctx.restore();
 };
 
@@ -189,22 +209,39 @@ const inlineButtonsWidth = ({ showSl, showTp }: InlineSlTpButtons): number => {
   return buttonCount === 0 ? 0 : SLTP_BUTTON.GAP + buttonCount * SLTP_BUTTON.WIDTH;
 };
 
-export const drawInfoTag = (
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  y: number,
-  borderColor: string,
-  bgColor: string,
-  textColor: string,
+interface InfoTagOptions {
+  ctx: CanvasRenderingContext2D;
+  text: string;
+  y: number;
+  borderColor: string;
+  bgColor: string;
+  textColor: string;
+  hasCloseButton?: boolean;
+  closeButtonRef?: SquareButton | null;
+  icon?: 'bot' | 'shield' | null;
+  isLoading?: boolean;
+  timestamp?: number;
+  inlineSlTp?: InlineSlTpButtons | null;
+  direction?: TagDirection | null;
+  actionsButtonRef?: SquareButton | null;
+}
+
+export const drawInfoTag = ({
+  ctx,
+  text,
+  y,
+  borderColor,
+  bgColor,
+  textColor,
   hasCloseButton = false,
-  closeButtonRef?: SquareButton | null,
-  icon: 'bot' | 'shield' | null = null,
+  closeButtonRef,
+  icon = null,
   isLoading = false,
   timestamp = 0,
-  inlineSlTp: InlineSlTpButtons | null = null,
-  direction: TagDirection | null = null,
-  actionsButtonRef?: SquareButton | null,
-): { width: number; height: number } => {
+  inlineSlTp = null,
+  direction = null,
+  actionsButtonRef,
+}: InfoTagOptions): { width: number; height: number } => {
   const actionsButton = closeButtonRef ? null : actionsButtonRef;
   const hasLeadingButton = hasCloseButton || Boolean(actionsButton);
   const iconX = LABEL_PADDING + (hasLeadingButton ? LEADING_BUTTON_SPACE : 0);
@@ -217,16 +254,16 @@ export const drawInfoTag = (
   ctx.save();
 
   ctx.fillStyle = bgColor;
-  drawPillPath(ctx, 0, top, tagWidth, LABEL_HEIGHT, ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS, 'left');
+  drawPillPath({ ctx, x: 0, y: top, width: tagWidth, height: LABEL_HEIGHT, radius: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS, flatEdge: 'left' });
   ctx.fill();
 
   ctx.strokeStyle = borderColor;
   ctx.lineWidth = ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH;
-  drawPillOutlineOpenOnLeft(ctx, 0, top, tagWidth, LABEL_HEIGHT, ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS);
+  drawPillOutlineOpenOnLeft({ ctx, x: 0, y: top, width: tagWidth, height: LABEL_HEIGHT, radius: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS });
   ctx.stroke();
 
-  if (hasCloseButton && closeButtonRef) drawLeadingButton(ctx, closeButtonRef, 'cross', y, textColor, isLoading, timestamp);
-  else if (actionsButton) drawLeadingButton(ctx, actionsButton, 'dots', y, textColor, isLoading, timestamp);
+  if (hasCloseButton && closeButtonRef) drawLeadingButton({ ctx, button: closeButtonRef, glyph: 'cross', y, color: textColor, isLoading, timestamp });
+  else if (actionsButton) drawLeadingButton({ ctx, button: actionsButton, glyph: 'dots', y, color: textColor, isLoading, timestamp });
 
   if (icon === 'bot') drawBotIcon(ctx, iconX, y - ICON_SIZE / 2, ICON_SIZE);
   else if (icon === 'shield') drawShieldIcon(ctx, iconX, y - ICON_SIZE / 2 - 1, ICON_SIZE);

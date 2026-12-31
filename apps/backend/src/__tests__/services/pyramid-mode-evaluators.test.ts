@@ -119,10 +119,16 @@ describe('evaluateDynamicPyramid', () => {
       atrRatio: 1,
     });
 
-    const result = await evaluateDynamicPyramid(
-      mockEvaluateStatic, 'u1', 'w1', 'BTCUSDT', 'LONG', 100,
-      createKlines(50), defaultConfig
-    );
+    const result = await evaluateDynamicPyramid({
+      evaluateStatic: mockEvaluateStatic,
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 100,
+      klines: createKlines(50),
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.mode).toBe('dynamic');
@@ -153,20 +159,30 @@ describe('evaluateDynamicPyramid', () => {
     };
     mockEvaluateStatic.mockResolvedValue(staticResult);
 
-    const result = await evaluateDynamicPyramid(
-      mockEvaluateStatic, 'u1', 'w1', 'BTCUSDT', 'LONG', 110,
-      createKlines(50), defaultConfig
-    );
+    const result = await evaluateDynamicPyramid({
+      evaluateStatic: mockEvaluateStatic,
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      klines: createKlines(50),
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(true);
     expect(result.mode).toBe('dynamic');
     expect(result.adxValue).toBe(35);
     expect(result.adjustedScaleFactor).toBe(0.75);
     expect(result.adjustedMinDistance).toBe(0.003);
-    expect(mockEvaluateStatic).toHaveBeenCalledWith(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110,
-      expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.8 })
-    );
+    expect(mockEvaluateStatic).toHaveBeenCalledWith({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      config: expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.8 }),
+    });
   });
 
   it('should propagate static rejection with dynamic metadata', async () => {
@@ -192,10 +208,16 @@ describe('evaluateDynamicPyramid', () => {
     };
     mockEvaluateStatic.mockResolvedValue(staticResult);
 
-    const result = await evaluateDynamicPyramid(
-      mockEvaluateStatic, 'u1', 'w1', 'BTCUSDT', 'LONG', 110,
-      createKlines(50), defaultConfig
-    );
+    const result = await evaluateDynamicPyramid({
+      evaluateStatic: mockEvaluateStatic,
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      klines: createKlines(50),
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.mode).toBe('dynamic');
@@ -216,9 +238,15 @@ describe('evaluateFibonacciPyramid', () => {
       }),
     } as never);
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.reason).toContain('No existing position');
@@ -240,9 +268,15 @@ describe('evaluateFibonacciPyramid', () => {
       }),
     } as never);
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.reason).toContain('Maximum entries');
@@ -260,9 +294,15 @@ describe('evaluateFibonacciPyramid', () => {
       }),
     } as never);
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.reason).toContain('Stop loss required');
@@ -290,12 +330,18 @@ describe('evaluateFibonacciPyramid', () => {
 
     mockedCalculateLeverageAdjustedScaleFactor.mockReturnValue(0.8);
 
-    await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, 90, defaultConfig
-    );
+    await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      stopLoss: 90,
+      config: defaultConfig,
+    });
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      [], 'LONG', 100, 90, 110, expect.any(Object)
+      { usedLevels: [], direction: 'LONG', entryPrice: 100, stopLoss: 90, currentPrice: 110, config: expect.any(Object) }
     );
   });
 
@@ -319,9 +365,15 @@ describe('evaluateFibonacciPyramid', () => {
       reason: 'Price has not reached next Fibonacci level',
     });
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 105, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 105,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(false);
     expect(result.fiboTriggerLevel).toBe('1.272');
@@ -350,9 +402,15 @@ describe('evaluateFibonacciPyramid', () => {
 
     mockedCalculateLeverageAdjustedScaleFactor.mockReturnValue(0.8);
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 112, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 112,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.canPyramid).toBe(true);
     expect(result.mode).toBe('fibonacci');
@@ -382,9 +440,15 @@ describe('evaluateFibonacciPyramid', () => {
       reason: 'Level triggered',
     });
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 110,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.profitPercent).toBeCloseTo(0.1);
   });
@@ -409,9 +473,15 @@ describe('evaluateFibonacciPyramid', () => {
       reason: 'Level triggered',
     });
 
-    const result = await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'SHORT', 90, null, defaultConfig
-    );
+    const result = await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'SHORT',
+      currentPrice: 90,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(result.profitPercent).toBeCloseTo(0.1);
   });
@@ -436,12 +506,18 @@ describe('evaluateFibonacciPyramid', () => {
       reason: 'Not triggered',
     });
 
-    await evaluateFibonacciPyramid(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 105, null, defaultConfig
-    );
+    await evaluateFibonacciPyramid({
+      userId: 'u1',
+      walletId: 'w1',
+      symbol: 'BTCUSDT',
+      direction: 'LONG',
+      currentPrice: 105,
+      stopLoss: null,
+      config: defaultConfig,
+    });
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      [], 'LONG', 100, 92, 105, expect.any(Object)
+      { usedLevels: [], direction: 'LONG', entryPrice: 100, stopLoss: 92, currentPrice: 105, config: expect.any(Object) }
     );
   });
 });

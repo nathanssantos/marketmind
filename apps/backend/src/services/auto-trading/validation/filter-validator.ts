@@ -1,6 +1,5 @@
 import type { TimeInterval, Kline, TradingSetup } from '@marketmind/types';
 import { evaluateEntryFilters, type EntryFilterCheck } from '../../filters';
-import type { PineStrategy } from '../../pine/types';
 import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher, FilterValidatorConfig, FilterValidatorDeps, FilterValidationResult } from '../types';
 import { checkEntryConditions } from './entry-conditions';
@@ -15,17 +14,18 @@ const logCheck = (logBuffer: WatcherLogBuffer, { displayName, status, reason, sh
 
 const detailsOf = ({ reason, details }: EntryFilterCheck): Record<string, unknown> => ({ reason, ...details });
 
+interface FiltersToValidate {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  config: FilterValidatorConfig;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+}
+
 export class FilterValidator {
   constructor(private deps: FilterValidatorDeps) {}
 
-  async validateFilters(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    config: FilterValidatorConfig,
-    cycleKlines: Kline[],
-    _strategies: PineStrategy[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<FilterValidationResult> {
+  async validateFilters({ watcher, setup, config, cycleKlines, logBuffer }: FiltersToValidate): Promise<FilterValidationResult> {
     const { symbol, interval, marketType } = watcher;
     const getHigherKlines = (higherInterval: TimeInterval): Promise<Kline[]> =>
       this.deps.getHtfKlines({ symbol, interval: higherInterval, marketType });

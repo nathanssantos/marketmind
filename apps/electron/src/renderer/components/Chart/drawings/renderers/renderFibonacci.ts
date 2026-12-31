@@ -34,15 +34,11 @@ const drawSwingPoint = (ctx: CanvasRenderingContext2D, x: number, y: number): vo
 const drawLevelLabel = (
   ctx: CanvasRenderingContext2D,
   { level, label, price }: FibonacciLine,
-  direction: FibonacciDrawing['direction'],
-  x: number,
-  y: number,
-  color: string,
+  { direction, x, y }: { direction: FibonacciDrawing['direction']; x: number; y: number },
 ): void => {
   if (label === undefined) return;
   const isBelowItsLine = level === GOLDEN_ZONE_START && direction === 'down';
 
-  ctx.fillStyle = color;
   ctx.font = CANVAS_FONTS.SMALL;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -79,6 +75,7 @@ export const renderFibonacci = ({ ctx, drawing, mapper, isSelected, chartHeight,
 
     const color = lineColorOf(line.level, colors);
     ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = LINE_WIDTH;
     ctx.setLineDash([...LINE_DASHES.FIBONACCI]);
     ctx.beginPath();
@@ -87,7 +84,7 @@ export const renderFibonacci = ({ ctx, drawing, mapper, isSelected, chartHeight,
     ctx.stroke();
     ctx.setLineDash([]);
 
-    drawLevelLabel(ctx, line, drawing.direction, linesStartX + LABEL_OFFSET_X, y, color);
+    drawLevelLabel(ctx, line, { direction: drawing.direction, x: linesStartX + LABEL_OFFSET_X, y });
   }
 
   ctx.restore();

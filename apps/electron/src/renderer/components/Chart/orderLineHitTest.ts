@@ -37,13 +37,15 @@ export const getClickedOrderId = (
 export const getHoveredOrder = (x: number, y: number, orderHitboxes: OrderHitbox[]): Order | null =>
   boxAt(x, y, orderHitboxes)?.order ?? null;
 
-export const getOrderAtPosition = (
-  x: number,
-  y: number,
-  manager: CanvasManager | null,
-  hasTradingEnabled: boolean,
-  orderHitboxes: OrderHitbox[],
-): Order | null => (manager && hasTradingEnabled ? getHoveredOrder(x, y, orderHitboxes) : null);
+interface OrderHitTest {
+  x: number;
+  y: number;
+  manager: CanvasManager | null;
+  hasTradingEnabled: boolean;
+  orderHitboxes: OrderHitbox[];
+}
+
+export const getOrderAtPosition = ({ x, y, manager, hasTradingEnabled, orderHitboxes }: OrderHitTest): Order | null => (manager && hasTradingEnabled ? getHoveredOrder(x, y, orderHitboxes) : null);
 
 export const getSLTPAtPosition = (
   x: number,

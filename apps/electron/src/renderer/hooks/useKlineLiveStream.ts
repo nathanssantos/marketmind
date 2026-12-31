@@ -268,13 +268,7 @@ export const useKlineLiveStream = ({
     handleRealtimeUpdate(kline, backendKline.isClosed);
   }, [handleRealtimeUpdate]);
 
-  useKlineStream(
-    symbol,
-    timeframe as TimeInterval,
-    handleKlineStreamUpdate,
-    enabled,
-    marketType,
-  );
+  useKlineStream({ symbol, interval: timeframe as TimeInterval, onKlineUpdate: handleKlineStreamUpdate, enabled, marketType });
 
   const requestResync = useCallback((now: number): void => {
     if (now - lastRefetchRef.current < MIN_REFETCH_INTERVAL_MS) return;

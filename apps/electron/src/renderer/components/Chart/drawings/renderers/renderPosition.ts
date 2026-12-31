@@ -93,7 +93,16 @@ const drawPercentBadge = (ctx: CanvasRenderingContext2D, text: string, rightX: n
   ctx.fillText(text, rightX - BADGE_PADDING, centerY);
 };
 
-const fillBetween = (ctx: CanvasRenderingContext2D, startX: number, endX: number, y1: number, y2: number, color: string): void => {
+interface PriceBand {
+  ctx: CanvasRenderingContext2D;
+  startX: number;
+  endX: number;
+  y1: number;
+  y2: number;
+  color: string;
+}
+
+const fillBetween = ({ ctx, startX, endX, y1, y2, color }: PriceBand): void => {
   const top = Math.min(y1, y2);
   ctx.fillStyle = color;
   ctx.fillRect(startX, top, endX - startX, Math.max(y1, y2) - top);
@@ -131,14 +140,16 @@ const drawTicketButton = (
   ticketButtonRef.height = TICKET_BTN_SIZE;
 };
 
-const drawRewardToRiskBlock = (
-  ctx: CanvasRenderingContext2D,
-  rewardToRiskText: string,
-  risk: PositionRiskContext | null,
-  rightX: number,
-  centerY: number,
-  color: string,
-): void => {
+interface RewardToRiskBlock {
+  ctx: CanvasRenderingContext2D;
+  rewardToRiskText: string;
+  risk: PositionRiskContext | null;
+  rightX: number;
+  centerY: number;
+  color: string;
+}
+
+const drawRewardToRiskBlock = ({ ctx, rewardToRiskText, risk, rightX, centerY, color }: RewardToRiskBlock): void => {
   const exceedsWarning = risk !== null && risk.exposurePercent > risk.warningThresholdPct;
   const warningMark = exceedsWarning ? '⚠ ' : '';
   const riskText = risk ? `${warningMark}Risk: ${risk.exposurePercent.toFixed(2)}%` : null;
@@ -169,14 +180,16 @@ const drawRewardToRiskBlock = (
   ctx.fillText(riskText, textX, firstLineY + RR_BLOCK_LINE_HEIGHT);
 };
 
-const drawSelectionOutline = (
-  ctx: CanvasRenderingContext2D,
-  startX: number,
-  endX: number,
-  top: number,
-  bottom: number,
-  color: string,
-): void => {
+interface SelectionOutline {
+  ctx: CanvasRenderingContext2D;
+  startX: number;
+  endX: number;
+  top: number;
+  bottom: number;
+  color: string;
+}
+
+const drawSelectionOutline = ({ ctx, startX, endX, top, bottom, color }: SelectionOutline): void => {
   ctx.strokeStyle = color;
   ctx.lineWidth = SELECTION_LINE_WIDTH;
   ctx.setLineDash([]);
@@ -204,8 +217,8 @@ export const renderPosition = ({ ctx, drawing, mapper, isSelected, chartWidth, t
 
   ctx.save();
 
-  fillBetween(ctx, startX, chartWidth, entryY, slY, isSlProfit ? PROFIT_COLOR : LOSS_COLOR);
-  fillBetween(ctx, startX, chartWidth, entryY, tpY, isTpProfit ? PROFIT_COLOR : LOSS_COLOR);
+  fillBetween({ ctx, startX, endX: chartWidth, y1: entryY, y2: slY, color: isSlProfit ? PROFIT_COLOR : LOSS_COLOR });
+  fillBetween({ ctx, startX, endX: chartWidth, y1: entryY, y2: tpY, color: isTpProfit ? PROFIT_COLOR : LOSS_COLOR });
 
   ctx.setLineDash(LINE_DASH);
   ctx.lineWidth = drawing.lineWidth ?? 1;
@@ -231,9 +244,9 @@ export const renderPosition = ({ ctx, drawing, mapper, isSelected, chartWidth, t
   drawTicketButton(ctx, ticketButtonX, entryY, color, ticketButtonRef);
 
   const rewardToRiskText = formatRewardToRisk(entryPrice, stopLossPrice, takeProfitPrice);
-  drawRewardToRiskBlock(ctx, rewardToRiskText, risk, labelX, (entryY + tpY) / 2, color);
+  drawRewardToRiskBlock({ ctx, rewardToRiskText, risk, rightX: labelX, centerY: (entryY + tpY) / 2, color });
 
-  if (isSelected) drawSelectionOutline(ctx, startX, chartWidth, Math.min(entryY, slY, tpY), Math.max(entryY, slY, tpY), color);
+  if (isSelected) drawSelectionOutline({ ctx, startX, endX: chartWidth, top: Math.min(entryY, slY, tpY), bottom: Math.max(entryY, slY, tpY), color });
 
   ctx.restore();
 };

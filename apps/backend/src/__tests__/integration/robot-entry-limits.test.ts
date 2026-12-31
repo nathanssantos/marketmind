@@ -44,9 +44,16 @@ describe('the limits of an automatic entry', () => {
     const signal = { type: 'test', direction: 'LONG', entryPrice: ENTRY_PRICE, stopLoss: 98, takeProfit: 110, ...setup } as TradingSetup;
     const logBuffer = new WatcherLogBuffer('watcher', 'BTCUSDT', '1h', 'FUTURES');
     const rejections = vi.spyOn(logBuffer, 'addRejection');
-    const accepted = await validateExecutionChecks(
-      watcher, signal, config, [], [], allFiltersPass, () => ({ active: true, watchers }), WALLET_BALANCE, logBuffer,
-    );
+    const accepted = await validateExecutionChecks({
+      watcher,
+      setup: signal,
+      config,
+      cycleKlines: [],
+      filterValidator: allFiltersPass,
+      getWatcherStatus: () => ({ active: true, watchers }),
+      walletBalance: WALLET_BALANCE,
+      logBuffer,
+    });
     accepted?.release();
     return { accepted, reason: rejections.mock.calls[0]?.[0].details?.['reason'] };
   };

@@ -4,16 +4,16 @@ import type { Kline } from '@marketmind/types';
 
 const { streamHandlers } = vi.hoisted(() => ({ streamHandlers: [] as Array<(kline: unknown) => void> }));
 
-vi.mock('./useKlineStream', () => ({
-  useKlineStream: (_symbol: string, _interval: string, onUpdate: (kline: unknown) => void) => {
-    streamHandlers[0] = onUpdate;
+vi.mock('../useKlineStream', () => ({
+  useKlineStream: ({ onKlineUpdate }: { onKlineUpdate: (kline: unknown) => void }) => {
+    streamHandlers[0] = onKlineUpdate;
     return { isConnected: true, isSubscribing: false };
   },
 }));
 
-import { MIN_UPDATE_INTERVAL_MS } from '../constants/defaults';
-import { useKlineLiveStream } from './useKlineLiveStream';
-import { useConnectionStore } from '../store/connectionStore';
+import { MIN_UPDATE_INTERVAL_MS } from '../../constants/defaults';
+import { useKlineLiveStream } from '../useKlineLiveStream';
+import { useConnectionStore } from '../../store/connectionStore';
 
 const MINUTE_MS = 60_000;
 const T0 = Date.UTC(2026, 8, 26, 12, 0, 0);

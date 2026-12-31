@@ -247,7 +247,7 @@ const syncOrdersOf = async (wallet: TestWallet): Promise<void> => {
   const results = await new OrderSyncService().runOnce({ autoCancelOrphans: false, autoFixMismatches: true });
   if (!results.some((result) => result.walletId === wallet.id && result.synced)) throw new Error('Wallet was not synced');
   for (const [executionId, walletId, symbol] of debouncedUpdates) {
-    await executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, executionId, walletId, symbol);
+    await executeDebouncedSlTpUpdate({ ctx: binanceFuturesUserStreamService, executionId, walletId, symbol });
   }
 };
 

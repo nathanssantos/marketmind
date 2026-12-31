@@ -12,10 +12,10 @@ export const renderPitchfork = ({ ctx, drawing, mapper, isSelected, chartWidth, 
   const my = (y2 + y3) / 2;
 
   ctx.save();
-  applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.pitchfork);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.pitchfork });
 
   for (const [x, y] of [[x1, y1], [x2, y2], [x3, y3]] as const) {
-    const [leftX, leftY, rightX, rightY] = extendLineToEdges(x, y, x + mx - x1, y + my - y1, chartWidth, chartHeight);
+    const [leftX, leftY, rightX, rightY] = extendLineToEdges({ sx: x, sy: y, ex: x + mx - x1, ey: y + my - y1, chartWidth, chartHeight });
     ctx.beginPath();
     ctx.moveTo(leftX, leftY);
     ctx.lineTo(rightX, rightY);

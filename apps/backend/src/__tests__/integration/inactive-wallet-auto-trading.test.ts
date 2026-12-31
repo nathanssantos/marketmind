@@ -84,7 +84,14 @@ const setActive = async (wallet: Wallet, isActive: boolean): Promise<void> => {
 };
 
 const startWatcher = async (wallet: Wallet, isManual = true): Promise<void> =>
-  autoTradingScheduler.startWatcher(wallet.id, wallet.userId, SYMBOL, INTERVAL, undefined, false, 'FUTURES', isManual);
+  autoTradingScheduler.startWatcher({
+    walletId: wallet.id,
+    userId: wallet.userId,
+    symbol: SYMBOL,
+    interval: INTERVAL,
+    marketType: 'FUTURES',
+    isManual,
+  });
 
 const storedWatchersOf = async (walletId: string) =>
   getTestDatabase().select().from(activeWatchers).where(eq(activeWatchers.walletId, walletId));

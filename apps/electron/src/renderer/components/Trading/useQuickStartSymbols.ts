@@ -33,13 +33,13 @@ export const useQuickStartSymbols = ({
   config,
   followsBtcTrend,
 }: QuickStartSymbolsInput): QuickStartSymbols => {
-  const { filteredSymbols, maxAffordableWatchers, isLoadingFiltered, skippedTrend } = useFilteredSymbolsForQuickStart(
+  const { filteredSymbols, maxAffordableWatchers, isLoadingFiltered, skippedTrend } = useFilteredSymbolsForQuickStart({
     walletId,
     marketType,
-    timeframe,
-    useDebounce(count, COUNT_DEBOUNCE_MS),
-    followsBtcTrend,
-  );
+    interval: timeframe,
+    limit: useDebounce(count, COUNT_DEBOUNCE_MS),
+    useBtcCorrelationFilter: followsBtcTrend,
+  });
 
   const { data: btcTrendStatus } = trpc.autoTrading.getBtcTrendStatus.useQuery(
     { interval: timeframe },

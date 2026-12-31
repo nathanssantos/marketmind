@@ -91,7 +91,7 @@ describe('ResultManager', () => {
     const average = { winRate: 0, totalPnlPercent: 0, profitFactor: 0, sharpeRatio: 0 };
     const saves: Record<string, () => Promise<string>> = {
       validations: () => manager.saveValidation(...run, BACKTEST_CONFIG, createMockBacktestResult()),
-      optimizations: () => manager.saveOptimization(...run, BACKTEST_CONFIG, [], { average }),
+      optimizations: () => manager.saveOptimization({ strategy: 'ema', symbol: 'BTCUSDT', interval: '1d', config: BACKTEST_CONFIG, results: [], statistics: { average } }),
       walkforward: () => manager.saveWalkForward(...run, {}),
       montecarlo: () => manager.saveMonteCarlo(...run, {}),
       sensitivity: () => manager.saveSensitivity(...run, {}),
@@ -157,14 +157,14 @@ describe('ResultManager', () => {
         average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 },
       };
 
-      const filepath = await resultManager.saveOptimization(
-        'test-strategy',
-        'BTCUSDT',
-        '1d',
-        BACKTEST_CONFIG,
+      const filepath = await resultManager.saveOptimization({
+        strategy: 'test-strategy',
+        symbol: 'BTCUSDT',
+        interval: '1d',
+        config: BACKTEST_CONFIG,
         results,
-        statistics
-      );
+        statistics,
+      });
 
       expect(filepath).toContain('optimizations');
       expect(filepath).toContain('test-strategy');
@@ -179,14 +179,14 @@ describe('ResultManager', () => {
         metrics: createMockMetrics(),
       }));
 
-      await resultManager.saveOptimization(
-        'test-strategy',
-        'BTCUSDT',
-        '1d',
-        BACKTEST_CONFIG,
+      await resultManager.saveOptimization({
+        strategy: 'test-strategy',
+        symbol: 'BTCUSDT',
+        interval: '1d',
+        config: BACKTEST_CONFIG,
         results,
-        { average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 } }
-      );
+        statistics: { average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 } },
+      });
 
       const writtenContent = vi.mocked(fs.writeFile).mock.calls[0]?.[1] as string;
       const parsed = JSON.parse(writtenContent);

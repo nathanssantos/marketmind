@@ -18,7 +18,14 @@ const trailingStopLabel = ({ entryPrice, activationPrice }: TrailingStopLine): s
 };
 
 const drawTrailingStopLevel = (rc: RenderContext, activationPrice: number, levelY: number): void => {
-  drawHorizontalLine(rc.ctx, levelY, rc.chartWidth, ORDER_LINE_COLORS.TRAILING_STOP_LINE, LINE_WIDTH, LINE_DASH);
+  drawHorizontalLine({
+    ctx: rc.ctx,
+    y: levelY,
+    chartWidth: rc.chartWidth,
+    color: ORDER_LINE_COLORS.TRAILING_STOP_LINE,
+    lineWidth: LINE_WIDTH,
+    dash: LINE_DASH,
+  });
   rc.priceTags.push({ priceText: formatChartPrice(activationPrice), y: levelY, fillColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL });
 };
 
@@ -38,7 +45,21 @@ export const renderTrailingStops = (rc: RenderContext, trailingStopLines: Traili
     setStandardFont(ctx);
     const closeButton = newLeadingButton();
     const direction = directionOnScreen(line.side === 'LONG', manager);
-    const tagSize = drawInfoTag(ctx, trailingStopLabel(line), tagY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, closeButton, 'shield', false, 0, null, direction);
+    const tagSize = drawInfoTag({
+      ctx,
+      text: trailingStopLabel(line),
+      y: tagY,
+      borderColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL,
+      bgColor: rc.infoTagBg,
+      textColor: rc.infoTagText,
+      hasCloseButton: true,
+      closeButtonRef: closeButton,
+      icon: 'shield',
+      isLoading: false,
+      timestamp: 0,
+      inlineSlTp: null,
+      direction,
+    });
     rc.tsCloseButtons.push({ ...closeButton, tag: recordTag(rc, tagY, tagSize) });
     ctx.restore();
   }

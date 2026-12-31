@@ -217,7 +217,7 @@ const settleTriggeredLeg = async (report: AlgoReport, execution: TradeExecution,
 
   const { id: executionId, side, openedAt } = execution;
   setTimeout(() => {
-    void ctx.verifyAlgoFillProcessed(walletId, executionId, symbol, side, openedAt.getTime(), leg);
+    void ctx.verifyAlgoFillProcessed({ walletId, executionId, symbol, side, openedAt: openedAt.getTime(), exitReason: leg });
   }, ALGO_FILL_CHECK_DELAY_MS);
 };
 

@@ -149,14 +149,14 @@ describe('runSetupDetection', () => {
   it('returns empty array when detectSetups returns no results', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(result).toEqual([]);
   });
@@ -183,14 +183,14 @@ describe('runSetupDetection', () => {
 
     const logBuffer = makeLogBuffer();
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [{ metadata: { id: 'test-strat', name: 'Test Strategy' } }] as never[],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [{ metadata: { id: 'test-strat', name: 'Test Strategy' } }] as never[],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
       logBuffer,
-    );
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]!.type).toBe('test-strat');
@@ -211,14 +211,14 @@ describe('runSetupDetection', () => {
       } as never,
     ]);
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(result).toEqual([]);
   });
@@ -237,14 +237,14 @@ describe('runSetupDetection', () => {
 
     const logBuffer = makeLogBuffer();
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [{ metadata: { id: 'rejected-strat', name: 'Rejected Strategy' } }] as never[],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [{ metadata: { id: 'rejected-strat', name: 'Rejected Strategy' } }] as never[],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
       logBuffer,
-    );
+    });
 
     expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({
       setupType: 'Rejected Strategy',
@@ -257,14 +257,14 @@ describe('runSetupDetection', () => {
   it('uses TRADING_DEFAULTS for minRR when effectiveConfig is null', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
@@ -276,14 +276,14 @@ describe('runSetupDetection', () => {
   it('passes directionMode when not auto', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'long_only',
-      { interval: '4h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'long_only',
+      watcher: { interval: '4h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
@@ -295,14 +295,14 @@ describe('runSetupDetection', () => {
   it('passes undefined directionMode when auto', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({

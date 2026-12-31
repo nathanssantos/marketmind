@@ -1,4 +1,4 @@
-import type { PositionSide, StreamReconnectedPayload } from '@marketmind/types';
+import type { StreamReconnectedPayload } from '@marketmind/types';
 import type { USDMClient} from 'binance';
 import { WebsocketClient } from 'binance';
 import type { WsKey } from 'binance/lib/util/websockets/websocket-util';
@@ -13,7 +13,7 @@ import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from '../../logging/logger';
 import { cancelSizesToConfirm } from '../user-stream/size-to-confirm';
 import { getWebSocketService } from '../websocket';
-import type { PositionMergeOptions, PositionSyncOptions, UserStreamContext } from '../user-stream/types';
+import type { AlgoFillCheck, PositionMerge, PositionSyncOptions, UserStreamContext } from '../user-stream/types';
 import { dispatchUserEvent } from '../user-stream/dispatch-user-event';
 import { mergeIntoPosition } from '../user-stream/merge-into-position';
 import { PyramidLock } from '../user-stream/pyramid-lock';
@@ -91,30 +91,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       withProtectionTurn(executionId, async () => {
         const refusals = await linkProtectionLeftUnlinked(this, executionId);
         if (refusals.length > 0) return { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals };
-        return executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs);
+        return executeDebouncedSlTpUpdate({ ctx: this, executionId, walletId, symbol, legPrices, legs });
       }));
   }
 
-  async mergeIntoExistingPosition(
-    walletId: string,
-    symbol: string,
-    existingExecId: string,
-    addedQty: number,
-    addedPrice: number,
-    deleteExecId?: string,
-    logContext?: string,
-    options: PositionMergeOptions = {}
-  ): Promise<boolean> {
-    return mergeIntoPosition(this, {
-      ...options,
-      walletId,
-      symbol,
-      executionId: existingExecId,
-      addedQuantity: addedQty,
-      addedPrice,
-      deleteExecId,
-      logContext,
-    });
+  async mergeIntoExistingPosition(merge: PositionMerge): Promise<boolean> {
+    return mergeIntoPosition(this, merge);
   }
 
   async syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options: PositionSyncOptions = {}): Promise<boolean> {
@@ -129,8 +111,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return closeResidualPositionFn(this, walletId, symbol, executionId);
   }
 
-  async verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void> {
-    return verifyAlgoFillProcessedFn(this, walletId, executionId, symbol, side, openedAt, exitReason);
+  async verifyAlgoFillProcessed(check: AlgoFillCheck): Promise<void> {
+    return verifyAlgoFillProcessedFn(this, check);
   }
 
   async start(): Promise<void> {

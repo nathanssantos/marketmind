@@ -8,7 +8,7 @@ export const renderPencil = ({ ctx, drawing, mapper, isSelected }: DrawingToRend
   if (drawing.points.length < 2) return;
 
   ctx.save();
-  applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.pencil);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.pencil });
   strokeFreehandPath(ctx, drawing.points, mapper);
   ctx.restore();
 };

@@ -34,7 +34,7 @@ export const autoTradingWatchersRouter = router({
       }
       assertNotLiveSpot(wallet, input.marketType);
 
-      const klineCheck = await checkKlineAvailability(input.symbol, input.interval, input.marketType);
+      const klineCheck = await checkKlineAvailability({ symbol: input.symbol, interval: input.interval, marketType: input.marketType });
 
       if (!klineCheck.hasSufficient) {
         log('! Symbol has insufficient klines', {
@@ -55,16 +55,15 @@ export const autoTradingWatchersRouter = router({
         .set({ isEnabled: true, updatedAt: new Date() })
         .where(isConfigOf({ walletId: input.walletId, userId: ctx.user.id }));
 
-      await autoTradingScheduler.startWatcher(
-        input.walletId,
-        ctx.user.id,
-        input.symbol,
-        input.interval,
-        input.profileId,
-        false,
-        input.marketType,
-        true
-      );
+      await autoTradingScheduler.startWatcher({
+        walletId: input.walletId,
+        userId: ctx.user.id,
+        symbol: input.symbol,
+        interval: input.interval,
+        profileId: input.profileId,
+        marketType: input.marketType,
+        isManual: true,
+      });
 
       log('✓ Watcher started', { walletId: input.walletId, symbol: input.symbol, interval: input.interval, profileId: input.profileId, marketType: input.marketType });
 

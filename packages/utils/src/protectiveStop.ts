@@ -46,12 +46,14 @@ export const resolveTrailingOffset = ({ configuredOffset, distanceMode, atr, pri
   return configuredOffset * (atrRatio / OFFSET_REFERENCE_ATR_RATIO);
 };
 
-export const shouldUpdateStopLoss = (
-  newStopLoss: number,
-  currentStopLoss: number | null,
-  isLong: boolean,
-  minChangeRatio: number = MIN_STOP_CHANGE_RATIO
-): boolean => {
+interface StopChange {
+  newStopLoss: number;
+  currentStopLoss: number | null;
+  isLong: boolean;
+  minChangeRatio?: number;
+}
+
+export const shouldUpdateStopLoss = ({ newStopLoss, currentStopLoss, isLong, minChangeRatio = MIN_STOP_CHANGE_RATIO }: StopChange): boolean => {
   if (currentStopLoss === null) return true;
 
   const changeRatio = Math.abs(newStopLoss - currentStopLoss) / currentStopLoss;
@@ -84,5 +86,5 @@ export const placeTrailingStop = ({
   const stop = raiseStopPastFees({ ...position, stop: offsetStop });
 
   if (!isStopBehindPrice({ stop, price: currentPrice, side: position.side })) return null;
-  return shouldUpdateStopLoss(stop, currentStop, isLong, minChangeRatio) ? stop : null;
+  return shouldUpdateStopLoss({ newStopLoss: stop, currentStopLoss: currentStop, isLong, minChangeRatio }) ? stop : null;
 };

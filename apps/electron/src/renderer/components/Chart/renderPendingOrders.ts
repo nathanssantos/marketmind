@@ -32,7 +32,14 @@ const exitLevelOf = (order: Order, type: ExitType): ExitLevel | null => {
   };
 };
 
-const drawPendingEntry = (rc: RenderContext, order: Order, y: number, isHovered: boolean): void => {
+interface PendingEntryToDraw {
+  rc: RenderContext;
+  order: Order;
+  y: number;
+  isHovered: boolean;
+}
+
+const drawPendingEntry = ({ rc, order, y, isHovered }: PendingEntryToDraw): void => {
   const { ctx, chartWidth } = rc;
   const isLong = isOrderLong(order);
   const orderId = getOrderId(order);
@@ -44,28 +51,28 @@ const drawPendingEntry = (rc: RenderContext, order: Order, y: number, isHovered:
   ctx.save();
   setStandardFont(ctx);
 
-  if (isHovered) drawPriceTag(ctx, priceText, y, chartWidth, fillColor, PRICE_TAG_WIDTH);
+  if (isHovered) drawPriceTag({ ctx, priceText, y, x: chartWidth, fillColor, fixedWidth: PRICE_TAG_WIDTH });
   else rc.priceTags.push({ priceText, y, fillColor, flashAlpha });
 
-  drawHorizontalLine(ctx, y, chartWidth, lineColor);
+  drawHorizontalLine({ ctx, y, chartWidth, color: lineColor });
 
   const infoText = `${isLong ? 'L' : 'S'} (${getOrderQuantity(order)})`;
   const closeButton = newLeadingButton();
-  const tagSize = drawInfoTag(
+  const tagSize = drawInfoTag({
     ctx,
-    infoText,
+    text: infoText,
     y,
-    lineColor,
-    rc.infoTagBg,
-    rc.infoTagText,
-    true,
-    closeButton,
-    order.isAutoTrade ? 'bot' : null,
-    markIfLoading(rc, [orderId]),
-    rc.now,
-    null,
-    directionOnScreen(isLong, rc.manager),
-  );
+    borderColor: lineColor,
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: true,
+    closeButtonRef: closeButton,
+    icon: order.isAutoTrade ? 'bot' : null,
+    isLoading: markIfLoading(rc, [orderId]),
+    timestamp: rc.now,
+    inlineSlTp: null,
+    direction: directionOnScreen(isLong, rc.manager),
+  });
   drawInfoTagFlash(ctx, tagSize, y, flashAlpha);
 
   const tag = recordTag(rc, y, tagSize);
@@ -83,7 +90,7 @@ export const renderPendingOrders = (rc: RenderContext, pendingOrders: Order[]): 
     const entryY = rc.manager.priceToY(getOrderPrice(order));
     if (!isInsideChart(entryY, rc)) continue;
 
-    drawPendingEntry(rc, order, entryY, false);
+    drawPendingEntry({ rc, order, y: entryY, isHovered: false });
 
     const stop = exitLevelOf(order, 'stopLoss');
     const target = exitLevelOf(order, 'takeProfit');
@@ -100,7 +107,7 @@ export const renderHoveredPendingOrder = (rc: RenderContext, order: Order): void
   const entryY = rc.manager.priceToY(getOrderPrice(order));
   if (!isInsideChart(entryY, rc)) return;
 
-  drawPendingEntry(rc, order, entryY, true);
+  drawPendingEntry({ rc, order, y: entryY, isHovered: true });
 
   const stop = exitLevelOf(order, 'stopLoss');
   const target = exitLevelOf(order, 'takeProfit');

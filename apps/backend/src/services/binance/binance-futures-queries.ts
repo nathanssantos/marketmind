@@ -5,6 +5,7 @@ import type {
     AllTradeFeesResult,
     OrderEntryFeeResult,
     IncomeHistoryRecord,
+  PositionFeesLookup,
 } from '../../exchange/futures-client';
 import { guardBinanceCall } from './binance-api-cache';
 import { describeFeeAsPaid, sumCommissionsAsPaid, sumCommissionsInQuoteAsset, type CommissionInQuoteAsset, type PaidCommission } from '../wallets/commission-in-quote-asset';
@@ -153,15 +154,11 @@ export async function getLastClosingTrade(
   }
 }
 
-export async function getAllTradeFeesForPosition(
-  client: USDMClient,
-  symbol: string,
-  side: PositionSide,
-  openedAt: number,
-  closedAt?: number,
-  entryOrderId?: string | null,
-  exitOrderId?: string | null,
-): Promise<AllTradeFeesResult | null> {
+interface ClientFeesLookup extends PositionFeesLookup {
+  client: USDMClient;
+}
+
+export async function getAllTradeFeesForPosition({ client, symbol, side, openedAt, closedAt, entryOrderId, exitOrderId }: ClientFeesLookup): Promise<AllTradeFeesResult | null> {
   try {
     const endTime = closedAt ?? Date.now();
     const trades = await guardBinanceCall(() => client.getAccountTrades({

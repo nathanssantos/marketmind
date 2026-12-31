@@ -21,14 +21,16 @@ import { auditPending } from './audit/audit-pending';
 import { auditProtection } from './audit/audit-protection';
 import { auditFees, auditBalance } from './audit/audit-fees-balance-pnl';
 
-async function auditWallet(
-  wallet: (typeof wallets.$inferSelect),
-  dryRun: boolean,
-  enabledChecks: Set<AuditCheck>,
-  feesCap?: number,
-  feesDays?: number,
-  feesRateMs?: number,
-): Promise<AuditSummary> {
+interface WalletAudit {
+  wallet: (typeof wallets.$inferSelect);
+  dryRun: boolean;
+  enabledChecks: Set<AuditCheck>;
+  feesCap?: number;
+  feesDays?: number;
+  feesRateMs?: number;
+}
+
+async function auditWallet({ wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs }: WalletAudit): Promise<AuditSummary> {
   const start = Date.now();
   const summary: AuditSummary = {
     walletId: wallet.id,
@@ -158,7 +160,7 @@ export async function runStartupAudit(options?: {
   const enabledChecks = new Set(options?.checks ?? ALL_AUDIT_CHECKS);
 
   for (const wallet of targetWallets) {
-    const summary = await auditWallet(wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs);
+    const summary = await auditWallet({ wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs });
     summaries.push(summary);
     totalFixed += summary.fixed;
     totalWarnings += summary.warnings.length;

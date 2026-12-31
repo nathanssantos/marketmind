@@ -799,15 +799,12 @@ describe('TrailingStopService - Manager Methods', () => {
   });
 
   describe('applyStopLossUpdate', () => {
-    const callApplyStopLossUpdate = (_svc: TrailingStopService) =>
-      applyStopLossUpdate;
-
     it('should update trade execution in database with new stop loss', async () => {
       const exec = makeExecution({ side: 'LONG', marketType: 'FUTURES' });
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockDbUpdate).toHaveBeenCalled();
       expect(updateChain.setFn).toHaveBeenCalledWith(
@@ -820,7 +817,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, true, 110);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: true, currentExtremePrice: 110 });
 
       expect(updateChain.setFn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -836,7 +833,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 99, 105, true, 90);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 99, oldStopLoss: 105, isFirstActivation: true, currentExtremePrice: 90 });
 
       expect(updateChain.setFn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -855,7 +852,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 105, 100, false, 110);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 105, oldStopLoss: 100, isFirstActivation: false, currentExtremePrice: 110 });
 
       expect(updateChain.setFn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -872,7 +869,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 105, 100, false, 110);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 105, oldStopLoss: 100, isFirstActivation: false, currentExtremePrice: 110 });
 
       const setCallArg = updateChain.setFn.mock.calls[0]?.[0] as Record<string, unknown>;
       expect(setCallArg['highestPriceSinceTrailingActivation']).toBeUndefined();
@@ -886,7 +883,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 95, 100, false, 85);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 95, oldStopLoss: 100, isFirstActivation: false, currentExtremePrice: 85 });
 
       expect(updateChain.setFn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -903,7 +900,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 95, 100, false, 85);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 95, oldStopLoss: 100, isFirstActivation: false, currentExtremePrice: 85 });
 
       const setCallArg = updateChain.setFn.mock.calls[0]?.[0] as Record<string, unknown>;
       expect(setCallArg['lowestPriceSinceTrailingActivation']).toBeUndefined();
@@ -928,7 +925,7 @@ describe('TrailingStopService - Manager Methods', () => {
       mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999' });
       setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -954,7 +951,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec, wallet);
 
       setupUpdateChain();
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
@@ -973,7 +970,7 @@ describe('TrailingStopService - Manager Methods', () => {
       mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999', isAlgoOrder: true });
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ triggerPrice: 101, currentAlgoId: '12345' })
@@ -992,7 +989,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
 
       setupUpdateChain();
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
@@ -1017,7 +1014,7 @@ describe('TrailingStopService - Manager Methods', () => {
       });
       setupUpdateChain();
 
-      const applied = await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      const applied = await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(applied).toBe(false);
       expect(mockLogger.error).toHaveBeenCalledWith(
@@ -1040,7 +1037,7 @@ describe('TrailingStopService - Manager Methods', () => {
         emitPositionUpdate: mockEmitPositionUpdate,
       });
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockEmitTradeNotification).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
         type: 'TRAILING_STOP_UPDATED',
@@ -1065,7 +1062,7 @@ describe('TrailingStopService - Manager Methods', () => {
         emitPositionUpdate: mockEmitPositionUpdate,
       });
 
-      await callApplyStopLossUpdate(service)(exec, 99, 105, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 99, oldStopLoss: 105, isFirstActivation: false });
 
       expect(mockEmitTradeNotification).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
         body: expect.stringContaining('Short'),
@@ -1078,7 +1075,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupUpdateChain();
       mockGetWebSocketService.mockReturnValue(null);
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(mockEmitTradeNotification).not.toHaveBeenCalled();
       expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
@@ -1094,7 +1091,7 @@ describe('TrailingStopService - Manager Methods', () => {
         emitPositionUpdate: mockEmitPositionUpdate,
       });
 
-      await callApplyStopLossUpdate(service)(exec, 101, null, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: null, isFirstActivation: false });
 
       expect(mockEmitTradeNotification).toHaveBeenCalledWith(
         'wallet-1',
@@ -1109,7 +1106,7 @@ describe('TrailingStopService - Manager Methods', () => {
       setupStoredRows(exec);
       setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, true, 110);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: true, currentExtremePrice: 110 });
 
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.objectContaining({ executionId: 'exec-1', currentExtremePrice: 110 }),
@@ -1131,7 +1128,7 @@ describe('TrailingStopService - Manager Methods', () => {
       mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999' });
       const updateChain = setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      await applyStopLossUpdate({ execution: exec, newStopLoss: 101, oldStopLoss: 95, isFirstActivation: false });
 
       expect(updateChain.setFn).toHaveBeenCalledWith(
         expect.objectContaining({

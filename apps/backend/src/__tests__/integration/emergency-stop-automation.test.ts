@@ -76,7 +76,7 @@ const enterFromWatcher = async (wallet: Wallet, watcherLog: WatcherLogBuffer): P
     enabledStrategies: [], isManual: false, lastProcessedTime: 0,
   } as unknown as ActiveWatcher;
   const setup = { ...LONG_SETUP, stopLoss: 49_000, takeProfit: 55_000, riskRewardRatio: 5 } as TradingSetup;
-  await executor.executeSetupSafe(watcher, setup, [], [], watcherLog);
+  await executor.executeSetupSafe({ watcher, setup, cycleKlines: [], logBuffer: watcherLog });
 };
 
 const expectNothingLeftOnTheExchange = (): void => {

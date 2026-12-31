@@ -95,23 +95,22 @@ const startWatcher = async (starts: WatcherStarts, symbol: string, fromRanking: 
   attempted.add(symbol);
 
   try {
-    const { hasSufficient, totalAvailable, required } = await checkKlineAvailability(symbol, interval, marketType, true);
+    const { hasSufficient, totalAvailable, required } = await checkKlineAvailability({ symbol, interval, marketType, silent: true });
     if (!hasSufficient) {
       results.push({ symbol, success: false, error: `Insufficient klines: ${totalAvailable}/${required}`, skippedReason: 'insufficient_klines', fromRanking });
       return;
     }
 
     const isManualWatcher = request.isManual ?? !(useDynamicSelection || fromRanking);
-    await autoTradingScheduler.startWatcher(
+    await autoTradingScheduler.startWatcher({
       walletId,
       userId,
       symbol,
       interval,
       profileId,
-      false,
       marketType,
-      isManualWatcher,
-    );
+      isManual: isManualWatcher,
+    });
     started.add(symbol);
     results.push({ symbol, success: true, fromRanking });
   } catch (error) {

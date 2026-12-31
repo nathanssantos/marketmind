@@ -13,7 +13,7 @@ export const renderHorizontalLine = ({ ctx, drawing, mapper, isSelected, chartWi
   const y = mapper.priceToY(drawing.price);
 
   ctx.save();
-  applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.horizontalLine);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.horizontalLine });
   ctx.setLineDash([...LINE_DASHES.STANDARD]);
   ctx.beginPath();
   ctx.moveTo(0, y);
@@ -34,5 +34,12 @@ export const renderHorizontalLineTag = (
   if (y < 0 || y > chartHeight) return;
 
   const tagFill = drawing.color ?? DRAWING_COLORS.horizontalLine;
-  drawPriceTag(ctx, formatDrawingPrice(drawing.price, TAG_DECIMALS_BELOW_ONE), y, chartWidth, tagFill, PRICE_TAG_WIDTH);
+  drawPriceTag({
+    ctx,
+    priceText: formatDrawingPrice(drawing.price, TAG_DECIMALS_BELOW_ONE),
+    y,
+    x: chartWidth,
+    fillColor: tagFill,
+    fixedWidth: PRICE_TAG_WIDTH,
+  });
 };

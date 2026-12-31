@@ -31,9 +31,13 @@ const createDeps = () => ({
 const validate = async (config: Partial<FilterValidatorConfig>, klines: Kline[] = RISING) => {
   const deps = createDeps();
   const logBuffer = createLogBuffer();
-  const result = await new FilterValidator(deps).validateFilters(
-    watcher, longSetup, config as FilterValidatorConfig, klines, [], logBuffer as unknown as WatcherLogBuffer,
-  );
+  const result = await new FilterValidator(deps).validateFilters({
+    watcher,
+    setup: longSetup,
+    config: config as FilterValidatorConfig,
+    cycleKlines: klines,
+    logBuffer: logBuffer as unknown as WatcherLogBuffer,
+  });
   return { deps, logBuffer, result };
 };
 

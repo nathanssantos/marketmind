@@ -154,7 +154,7 @@ describe('a stop or target placed by hand for less than the trade', () => {
     submitExitOrder.mockRejectedValue(new Error('the test exchange sells nothing'));
     resizesWaiting = [];
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      resizesWaiting.push(() => executeDebouncedSlTpUpdate(stream, executionId, walletId, symbol));
+      resizesWaiting.push(() => executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
     });
     ({ user } = await createAuthenticatedUser());
     wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });

@@ -17,7 +17,7 @@ export const renderChannel = ({ ctx, drawing, mapper, isSelected, chartWidth, ch
   const dy = y2 - y1;
 
   const strokeParallelThrough = (x: number, y: number): void => {
-    const [leftX, leftY, rightX, rightY] = extendLineToEdges(x, y, x + dx, y + dy, chartWidth, chartHeight);
+    const [leftX, leftY, rightX, rightY] = extendLineToEdges({ sx: x, sy: y, ex: x + dx, ey: y + dy, chartWidth, chartHeight });
     ctx.beginPath();
     ctx.moveTo(leftX, leftY);
     ctx.lineTo(rightX, rightY);
@@ -42,7 +42,7 @@ export const renderChannel = ({ ctx, drawing, mapper, isSelected, chartWidth, ch
   }
 
   if (showsPart(drawing, 'border')) {
-    const baseWidth = applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.channel);
+    const baseWidth = applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.channel });
     strokeParallelThrough(x1, y1);
     strokeParallelThrough(wx, wy);
 

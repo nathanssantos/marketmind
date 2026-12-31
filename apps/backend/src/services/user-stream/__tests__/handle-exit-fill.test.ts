@@ -175,9 +175,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.05', '0.25', true, false, false, false, onlyFillOf('0.05')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.05',
+      commission: '0.25',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.05'),
+    });
 
     expect(mockDbUpdate).toHaveBeenCalled();
     expect(mockInvalidateExecutionCache).toHaveBeenCalledWith('BTCUSDT');
@@ -193,9 +205,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution({ stopLoss: '49000', takeProfit: '52000' });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.05', '0.25', true, false, false, false, onlyFillOf('0.05')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.05',
+      commission: '0.25',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.05'),
+    });
 
     expect(ctx.scheduleDebouncedSlTpUpdate).toHaveBeenCalledWith('exec-1', 'wallet-1', 'BTCUSDT');
   });
@@ -206,9 +230,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(mockEmitPositionClosed).toHaveBeenCalled();
   });
@@ -222,9 +258,21 @@ describe('handleExitFill', () => {
       takeProfitIsAlgo: true,
     });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'tp-algo-1'));
   });
@@ -238,9 +286,21 @@ describe('handleExitFill', () => {
       stopLossIsAlgo: true,
     });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '52000', '52000', '0.1', '0.5', false, true, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '52000',
+      lastFilledPrice: '52000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'sl-algo-1'));
   });
@@ -251,9 +311,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution({ exitReason: 'STOP_LOSS', stopLossAlgoId: null });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', false, false, true, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: true,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['tp-algo-1']));
   });
@@ -264,9 +336,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution({ stopLossOrderId: '998' });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.05', '0.25', false, true, false, false, onlyFillOf('0.05')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.05',
+      commission: '0.25',
+      isStopOrder: false,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.05'),
+    });
 
     expect(mockCancelFuturesAlgoOrder).not.toHaveBeenCalled();
     expect(mockCancelFuturesOrder).not.toHaveBeenCalled();
@@ -278,9 +362,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', false, false, false, true, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: false,
+      isLiquidation: true,
+      ...onlyFillOf('0.1'),
+    });
 
     const closedCall = mockEmitPositionClosed.mock.calls[0]?.[1];
     expect(closedCall?.exitReason).toBe('LIQUIDATION');
@@ -293,9 +389,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(mockEmitPositionClosed).toHaveBeenCalled();
   });
@@ -313,9 +421,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(mockEmitPositionClosed).not.toHaveBeenCalled();
   });
@@ -327,7 +447,21 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await expect(
-      handleExitFill(ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1'))
+      handleExitFill({
+        ctx,
+        walletId: 'wallet-1',
+        execution: execution as never,
+        symbol: 'BTCUSDT',
+        orderId: 100,
+        avgPrice: '51000',
+        lastFilledPrice: '51000',
+        executedQty: '0.1',
+        commission: '0.5',
+        isStopOrder: true,
+        isAlgoTriggerFill: false,
+        isLiquidation: false,
+        ...onlyFillOf('0.1'),
+      })
     ).rejects.toThrow('Wallet not found: wallet-1');
   });
 
@@ -337,9 +471,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     const setCall = mockDbUpdate.mock.results[0]?.value.set;
     expect(setCall).toHaveBeenCalledWith(expect.objectContaining({ exitReason: 'STOP_LOSS' }));
@@ -351,9 +497,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '52000', '52000', '0.1', '0.5', false, true, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '52000',
+      lastFilledPrice: '52000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     const setCall = mockDbUpdate.mock.results[0]?.value.set;
     expect(setCall).toHaveBeenCalledWith(expect.objectContaining({ exitReason: 'TAKE_PROFIT' }));
@@ -365,9 +523,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution({ exitReason: 'TRAILING_STOP' });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '52000', '52000', '0.1', '0.5', false, true, true, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '52000',
+      lastFilledPrice: '52000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: true,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     const setCall = mockDbUpdate.mock.results[0]?.value.set;
     expect(setCall).toHaveBeenCalledWith(expect.objectContaining({ exitReason: 'TRAILING_STOP' }));
@@ -386,9 +556,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(mockEmitPositionClosed).toHaveBeenCalledWith(
       'wallet-1',
@@ -402,9 +584,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(ctx.cancelPendingEntryOrders).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
@@ -415,9 +609,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.07', '0.5', true, false, false, false, onlyFillOf('0.07')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '51000',
+      lastFilledPrice: '51000',
+      executedQty: '0.07',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.07'),
+    });
 
     expect(ctx.closeResidualPosition).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
@@ -430,9 +636,21 @@ describe('handleExitFill', () => {
     const ctx = createMockCtx();
     const execution = createMockExecution();
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     expect(mockEmitPositionClosed).toHaveBeenCalled();
     await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['sl-algo-1', 'tp-algo-1']));
@@ -453,9 +671,21 @@ describe('handleExitFill', () => {
       takeProfitIsAlgo: false,
     });
 
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', false, true, false, false, onlyFillOf('0.1')
-    );
+    await handleExitFill({
+      ctx,
+      walletId: 'wallet-1',
+      execution: execution as never,
+      symbol: 'BTCUSDT',
+      orderId: 100,
+      avgPrice: '49000',
+      lastFilledPrice: '49000',
+      executedQty: '0.1',
+      commission: '0.5',
+      isStopOrder: false,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
+      ...onlyFillOf('0.1'),
+    });
 
     await vi.waitFor(
       () => expect(mockCancelFuturesOrder.mock.calls.map((call) => call[2])).toEqual(['999', '999']),

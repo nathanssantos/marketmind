@@ -74,13 +74,27 @@ type PlacementOutcome = Awaited<ReturnType<typeof withRetrySafe<OrderResult>>>;
 
 const sendStop = ({ wallet, watcher, setup, quantity }: Omit<EntryToProtect, 'takeProfit'>): Promise<PlacementOutcome> =>
   withRetrySafe(
-    () => autoTradingService.createStopLossOrder(wallet, watcher.symbol, quantity, setup.stopLoss, setup.direction, watcher.marketType),
+    () => autoTradingService.createStopLossOrder({
+      wallet,
+      symbol: watcher.symbol,
+      quantity,
+      stopLoss: setup.stopLoss,
+      side: setup.direction,
+      marketType: watcher.marketType,
+    }),
     RETRY_LIMITS
   );
 
 const sendTarget = ({ wallet, watcher, setup, takeProfit, quantity }: EntryToProtect): Promise<PlacementOutcome> =>
   withRetrySafe(
-    () => autoTradingService.createTakeProfitOrder(wallet, watcher.symbol, quantity, takeProfit, setup.direction, watcher.marketType),
+    () => autoTradingService.createTakeProfitOrder({
+      wallet,
+      symbol: watcher.symbol,
+      quantity,
+      takeProfit,
+      side: setup.direction,
+      marketType: watcher.marketType,
+    }),
     RETRY_LIMITS
   );
 
@@ -111,7 +125,14 @@ const placeBothLegs = async (entry: EntryToProtect, logs: { stop: LegLogs; targe
 
 const placeExitOco = async ({ wallet, watcher, setup, takeProfit, quantity }: EntryToProtect) => {
   try {
-    const placed = await ocoOrderService.createExitOCO(wallet, watcher.symbol, quantity, setup.stopLoss, takeProfit, setup.direction);
+    const placed = await ocoOrderService.createExitOCO({
+      wallet,
+      symbol: watcher.symbol,
+      quantity,
+      stopLoss: setup.stopLoss,
+      takeProfit,
+      side: setup.direction,
+    });
     if (!placed) {
       log('! OCO placement returned null, falling back to separate orders');
       return null;

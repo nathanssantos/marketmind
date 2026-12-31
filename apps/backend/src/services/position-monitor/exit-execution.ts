@@ -106,7 +106,14 @@ const resultAtPrice = (exit: SizedExit, actualExitPrice: number, actualEntryFee:
   const { exitFee: actualExitFee } = calculateTotalFees(0, calculateNotional(actualExitPrice, quantity), { marketType });
   const actualFees = actualEntryFee + actualExitFee;
   const accumulatedFunding = parseFloat(currentExecution.accumulatedFunding ?? '0');
-  const { pnl: actualPnl, pnlPercent: actualPnlPercent } = recalcPnl(entryPrice, actualExitPrice, quantity, execution.side, actualFees, accumulatedFunding);
+  const { pnl: actualPnl, pnlPercent: actualPnlPercent } = recalcPnl({
+    entryPrice,
+    exitPrice: actualExitPrice,
+    quantity,
+    side: execution.side,
+    fees: actualFees,
+    accumulatedFunding,
+  });
   return { actualExitPrice, actualEntryFee, actualExitFee, actualFees, actualPnl, actualPnlPercent };
 };
 
@@ -117,10 +124,16 @@ const settleResult = async (exit: SizedExit, { filledPrice, isPositionGone }: Ex
   if (marketType !== 'FUTURES') return result;
 
   if (isPositionGone) {
-    return fetchActualFeesFromExchange(
-      wallet, execution, entryPrice, exitPrice, quantity,
-      accumulatedFunding, entryFeeFromRecord, result.actualExitFee
-    );
+    return fetchActualFeesFromExchange({
+      wallet,
+      execution,
+      entryPrice,
+      exitPrice,
+      quantity,
+      accumulatedFunding,
+      actualEntryFeeFromRecord: entryFeeFromRecord,
+      estimatedExitFee: result.actualExitFee,
+    });
   }
   if (result.actualEntryFee !== 0 || !execution.entryOrderId || isPaper) return result;
 

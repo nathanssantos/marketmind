@@ -30,7 +30,14 @@ interface OrphanResult extends PnlCalculationResult {
 
 const readExitPrice = async ({ apiClient, walletId, symbol }: FlatSymbol, orphan: TradeExecution): Promise<number | null> => {
   try {
-    const fees = await getAllTradeFeesForPosition(apiClient, symbol, orphan.side, orphan.createdAt.getTime(), undefined, orphan.entryOrderId, orphan.exitOrderId);
+    const fees = await getAllTradeFeesForPosition({
+      client: apiClient,
+      symbol,
+      side: orphan.side,
+      openedAt: orphan.createdAt.getTime(),
+      entryOrderId: orphan.entryOrderId,
+      exitOrderId: orphan.exitOrderId,
+    });
     return fees && fees.exitPrice > 0 ? fees.exitPrice : null;
   } catch (error) {
     logger.warn({ walletId, symbol, error: serializeError(error) }, '[FuturesUserStream] Failed to fetch trade fees for orphaned siblings');

@@ -6,27 +6,31 @@ export const clearCanvas = (
   ctx.clearRect(0, 0, width, height);
 };
 
-export const drawRect = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  fillStyle: string,
-): void => {
+interface RectToDraw {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fillStyle: string;
+}
+
+export const drawRect = ({ ctx, x, y, width, height, fillStyle }: RectToDraw): void => {
   ctx.fillStyle = fillStyle;
   ctx.fillRect(x, y, width, height);
 };
 
-export const drawLine = (
-  ctx: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  strokeStyle: string,
-  lineWidth = 1,
-): void => {
+interface LineToDraw {
+  ctx: CanvasRenderingContext2D;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  strokeStyle: string;
+  lineWidth?: number;
+}
+
+export const drawLine = ({ ctx, x1, y1, x2, y2, strokeStyle, lineWidth = 1 }: LineToDraw): void => {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
   ctx.lineWidth = lineWidth;
@@ -37,16 +41,27 @@ export const drawLine = (
   ctx.restore();
 };
 
-export const drawText = (
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  fillStyle: string,
+interface TextToDraw {
+  ctx: CanvasRenderingContext2D;
+  text: string;
+  x: number;
+  y: number;
+  fillStyle: string;
+  font?: string;
+  textAlign?: CanvasTextAlign;
+  textBaseline?: CanvasTextBaseline;
+}
+
+export const drawText = ({
+  ctx,
+  text,
+  x,
+  y,
+  fillStyle,
   font = '12px sans-serif',
-  textAlign: CanvasTextAlign = 'left',
-  textBaseline: CanvasTextBaseline = 'top',
-): void => {
+  textAlign = 'left',
+  textBaseline = 'top',
+}: TextToDraw): void => {
   ctx.save();
   ctx.fillStyle = fillStyle;
   ctx.font = font;
@@ -80,15 +95,17 @@ export const setupCanvas = (
   return ctx;
 };
 
-export const drawGrid = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  horizontalLines: number,
-  verticalLines: number,
-  strokeStyle: string,
-  lineWidth = 1,
-): void => {
+interface GridToDraw {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  horizontalLines: number;
+  verticalLines: number;
+  strokeStyle: string;
+  lineWidth?: number;
+}
+
+export const drawGrid = ({ ctx, width, height, horizontalLines, verticalLines, strokeStyle, lineWidth = 1 }: GridToDraw): void => {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
   ctx.lineWidth = lineWidth;

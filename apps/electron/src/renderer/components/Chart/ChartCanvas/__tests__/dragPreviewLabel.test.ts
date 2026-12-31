@@ -29,7 +29,7 @@ const labelWhileDraggingTheTargetTo = (price: number): { text: string; y: number
   const context = new Proxy({}, { get: () => () => undefined, set: () => true });
   const manager = { getContext: () => context, getDimensions: () => ({ chartWidth: 800, chartHeight: CHART_HEIGHT }), priceToY, isFlipped: () => false };
   renderDragPreview(manager as unknown as CanvasManager, result.current, { background: 'black', text: 'white' });
-  const [, text, y] = vi.mocked(drawInfoTag).mock.calls[0]!;
+  const [{ text, y }] = vi.mocked(drawInfoTag).mock.calls[0]!;
   return { text, y };
 };
 

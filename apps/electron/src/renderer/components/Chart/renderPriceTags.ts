@@ -26,7 +26,7 @@ export const renderPriceTags = (rc: RenderContext): void => {
 
   tags.forEach(({ priceText, y: levelY, fillColor, flashAlpha, width, textColor }, index) => {
     const y = stackedYs?.[index] ?? levelY;
-    const { height } = drawPriceTag(ctx, priceText, y, chartWidth, fillColor, width, textColor);
+    const { height } = drawPriceTag({ ctx, priceText, y, x: chartWidth, fillColor, fixedWidth: width, textColor });
     if (!flashAlpha || flashAlpha <= 0) return;
     ctx.save();
     ctx.globalAlpha = flashAlpha;

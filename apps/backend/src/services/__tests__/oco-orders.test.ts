@@ -42,14 +42,14 @@ describe('OCOOrderService', () => {
         apiSecretEncrypted: 'paper-trading',
       };
 
-      const result = await service.createExitOCO(
-        paperWallet as never,
-        'BTCUSDT',
-        0.1,
-        48000,
-        54000,
-        'LONG'
-      );
+      const result = await service.createExitOCO({
+        wallet: paperWallet as never,
+        symbol: 'BTCUSDT',
+        quantity: 0.1,
+        stopLoss: 48000,
+        takeProfit: 54000,
+        side: 'LONG',
+      });
 
       expect(result).toBeNull();
     });

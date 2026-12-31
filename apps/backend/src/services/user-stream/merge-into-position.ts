@@ -9,17 +9,7 @@ import { getWebSocketService } from '../websocket';
 import { emitPositionPyramidedToast } from './emit-position-toast';
 import { mergeSizes, type PositionSize } from './merged-size';
 import { confirmSizeLater } from './size-to-confirm';
-import type { PositionMergeOptions, UserStreamContext } from './types';
-
-export interface PositionMerge extends PositionMergeOptions {
-  walletId: string;
-  symbol: string;
-  executionId: string;
-  addedQuantity: number;
-  addedPrice: number;
-  deleteExecId?: string;
-  logContext?: string;
-}
+import type { PositionMerge, UserStreamContext } from './types';
 
 interface ReportedPosition {
   size: PositionSize | null;

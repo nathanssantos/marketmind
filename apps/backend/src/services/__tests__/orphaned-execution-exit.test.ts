@@ -82,7 +82,7 @@ describe('resolveOrphanedExecutionExit', () => {
     await resolveOrphanedExecutionExit(client, executionWith({ exitOrderId: '222' }));
 
     expect(exchange.getAllTradeFeesForPosition.mock.calls).toEqual([
-      [client, 'BTCUSDT', 'LONG', OPENED_AT.getTime(), undefined, '111', '222'],
+      [{ client, symbol: 'BTCUSDT', side: 'LONG', openedAt: OPENED_AT.getTime(), entryOrderId: '111', exitOrderId: '222' }],
     ]);
   });
 

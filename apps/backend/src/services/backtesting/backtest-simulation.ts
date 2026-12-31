@@ -123,14 +123,14 @@ export class BacktestSimulation {
     const entry = await this.sizeEntry(setup, klineIndex, price);
     if (!this.isWorthTaking(entry)) return;
 
-    const exit = this.exitManager.findExit(
-      setup,
-      this.input.klines,
-      klineIndex,
-      entry.stopLoss,
-      entry.takeProfit,
-      this.input.exitSignalsMap.get(setup.type),
-    );
+    const exit = this.exitManager.findExit({
+      direction: setup.direction,
+      klines: this.input.klines,
+      entryIndex: klineIndex,
+      stopLoss: entry.stopLoss,
+      takeProfit: entry.takeProfit,
+      exitSignals: this.input.exitSignalsMap.get(setup.type),
+    });
     if (exit) this.recordTrade(entry, exit);
   }
 
@@ -189,17 +189,17 @@ export class BacktestSimulation {
 
   private recordTrade({ setup, price, quantity, value, stopLoss, takeProfit }: Entry, exit: ExitResult): void {
     const { symbol, interval, initialCapital } = this.input.config;
-    const trade = this.tradeExecutor.createTrade(
+    const trade = this.tradeExecutor.createTrade({
       setup,
-      setup.openTime,
-      price,
-      exit.exitTime,
-      exit.exitPrice,
-      quantity,
+      actualEntryTime: setup.openTime,
+      entryPrice: price,
+      exitTime: exit.exitTime,
+      exitPrice: exit.exitPrice,
+      positionSize: quantity,
       stopLoss,
       takeProfit,
-      exit.exitReason,
-    );
+      exitReason: exit.exitReason,
+    });
     const exitTime = new Date(exit.exitTime).getTime();
 
     this.trades.push(trade);

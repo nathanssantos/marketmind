@@ -324,17 +324,17 @@ describe('TradeExecutor', () => {
       const setup = createMockSetup('LONG');
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        51000,
-        0.1,
-        49000,
-        52000,
-        'TAKE_PROFIT'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 51000,
+        positionSize: 0.1,
+        stopLoss: 49000,
+        takeProfit: 52000,
+        exitReason: 'TAKE_PROFIT',
+      });
 
       expect(result.id).toBe('test-trade-id');
       expect(result.setupType).toBe('test-setup');
@@ -354,17 +354,17 @@ describe('TradeExecutor', () => {
       const setup = createMockSetup('SHORT');
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        49000,
-        0.1,
-        51000,
-        48000,
-        'STOP_LOSS'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 49000,
+        positionSize: 0.1,
+        stopLoss: 51000,
+        takeProfit: 48000,
+        exitReason: 'STOP_LOSS',
+      });
 
       expect(result.side).toBe('SHORT');
       expect(result.pnl).toBe(100);
@@ -376,17 +376,17 @@ describe('TradeExecutor', () => {
       const setup = createMockSetup('LONG');
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        49000,
-        0.1,
-        48000,
-        52000,
-        'STOP_LOSS'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 49000,
+        positionSize: 0.1,
+        stopLoss: 48000,
+        takeProfit: 52000,
+        exitReason: 'STOP_LOSS',
+      });
 
       expect(result.pnl).toBe(-100);
       expect(result.netPnl).toBeLessThan(-100);
@@ -397,17 +397,17 @@ describe('TradeExecutor', () => {
       const setup = createMockSetup('LONG', { confidence: 85 });
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        51000,
-        0.1,
-        49000,
-        52000,
-        'TAKE_PROFIT'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 51000,
+        positionSize: 0.1,
+        stopLoss: 49000,
+        takeProfit: 52000,
+        exitReason: 'TAKE_PROFIT',
+      });
 
       expect(result.setupConfidence).toBe(85);
     });
@@ -417,57 +417,38 @@ describe('TradeExecutor', () => {
       const setup = createMockSetup('LONG');
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        50500,
-        0.1,
-        49000,
-        52000,
-        'EXIT_CONDITION'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 50500,
+        positionSize: 0.1,
+        stopLoss: 49000,
+        takeProfit: 52000,
+        exitReason: 'EXIT_CONDITION',
+      });
 
       expect(result.exitReason).toBe('EXIT_CONDITION');
     });
 
-    it('should handle MAX_BARS reason', () => {
-      const executor = executorOf({});
-      const setup = createMockSetup('SHORT');
-      const entryTime = Date.now();
-
-      const result = executor.createTrade(
-        setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        49800,
-        0.1,
-        51000,
-        48000,
-        'MAX_BARS'
-      );
-
-      expect(result.exitReason).toBe('MAX_BARS');
-    });
 
     it('should handle END_OF_PERIOD reason', () => {
       const executor = executorOf({});
       const setup = createMockSetup('LONG');
       const entryTime = Date.now();
 
-      const result = executor.createTrade(
+      const result = executor.createTrade({
         setup,
-        entryTime,
-        50000,
-        new Date(entryTime + 3600000).toISOString(),
-        50200,
-        0.1,
-        49000,
-        52000,
-        'END_OF_PERIOD'
-      );
+        actualEntryTime: entryTime,
+        entryPrice: 50000,
+        exitTime: new Date(entryTime + 3600000).toISOString(),
+        exitPrice: 50200,
+        positionSize: 0.1,
+        stopLoss: 49000,
+        takeProfit: 52000,
+        exitReason: 'END_OF_PERIOD',
+      });
 
       expect(result.exitReason).toBe('END_OF_PERIOD');
     });

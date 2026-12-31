@@ -80,7 +80,7 @@ export const useChartRenderPipeline = ({ manager, ...frame }: UseChartRenderPipe
       timed('previews', () => {
         renderDragPreview(manager, r.orderDragHandler, tagColors);
         renderSlTpPreview(manager, r.slTpPlacement, r.allExecutions, tagColors);
-        renderTsPreview(manager, r.tsPlacementActive, r.tsPlacementPreviewPrice, tagColors);
+        renderTsPreview({ manager, isPlacementActive: r.tsPlacementActive, price: r.tsPlacementPreviewPrice, tagColors });
       });
 
       timed('currentPriceLabel', b.renderCurrentPriceLabel);

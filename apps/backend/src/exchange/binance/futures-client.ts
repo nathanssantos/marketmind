@@ -14,6 +14,7 @@ import type {
   LeverageBracket,
   MarginModifyResult,
   OrderEntryFeeResult,
+  PositionFeesLookup,
 } from '../futures-client';
 import type { ExchangeCredentials } from '../types';
 import {
@@ -156,15 +157,8 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
     return binanceGetLastClosingTrade(this.client, symbol, side, openedAt);
   }
 
-  async getAllTradeFeesForPosition(
-    symbol: string,
-    side: PositionSide,
-    openedAt: number,
-    closedAt?: number,
-    entryOrderId?: string | null,
-    exitOrderId?: string | null,
-  ): Promise<AllTradeFeesResult | null> {
-    return binanceGetAllTradeFeesForPosition(this.client, symbol, side, openedAt, closedAt, entryOrderId, exitOrderId);
+  async getAllTradeFeesForPosition(lookup: PositionFeesLookup): Promise<AllTradeFeesResult | null> {
+    return binanceGetAllTradeFeesForPosition({ client: this.client, ...lookup });
   }
 
   async getOrderEntryFee(

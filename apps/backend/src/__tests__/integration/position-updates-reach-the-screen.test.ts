@@ -229,7 +229,13 @@ describe('what the screen is told about a live futures trade', () => {
       const id = await holdProtectedPosition();
       fakeFuturesAccount.planPositionReads({ beforeTheAnswer: async () => { await changeRow(id, { stopLoss: String(STOP.newLevel) }); } });
 
-      await stream.mergeIntoExistingPosition(wallet.id, SYMBOL, id, QUANTITY, fakeFuturesAccount.MARK_PRICE);
+      await stream.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: SYMBOL,
+        executionId: id,
+        addedQuantity: QUANTITY,
+        addedPrice: fakeFuturesAccount.MARK_PRICE,
+      });
 
       const row = await expectTheScreenToHoldTheStoredRow(id);
       expect(parseFloat(row.stopLoss ?? '0')).toBe(STOP.newLevel);

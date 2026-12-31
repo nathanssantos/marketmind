@@ -15,14 +15,16 @@ const colorForSentiment = (sentiment: PatternHit['sentiment'], colors: ChartThem
   return colors.axisLabel;
 };
 
-const drawTriangle = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  pointing: 'up' | 'down',
-  size: number,
-  color: string,
-): void => {
+interface Triangle {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  pointing: 'up' | 'down';
+  size: number;
+  color: string;
+}
+
+const drawTriangle = ({ ctx, x, y, pointing, size, color }: Triangle): void => {
   ctx.fillStyle = color;
   ctx.beginPath();
   if (pointing === 'up') {
@@ -77,26 +79,45 @@ const countSameSentimentBefore = (group: PatternHit[], position: number): number
   return count;
 };
 
-const glyphYOf = (sentiment: PatternHit['sentiment'], highY: number, lowY: number, isFlipped: boolean, stackOffset: number): number => {
+interface GlyphPlacement {
+  sentiment: PatternHit['sentiment'];
+  highY: number;
+  lowY: number;
+  isFlipped: boolean;
+  stackOffset: number;
+}
+
+const glyphYOf = ({ sentiment, highY, lowY, isFlipped, stackOffset }: GlyphPlacement): number => {
   if (sentiment === 'neutral') return (isFlipped ? lowY : highY) - NEUTRAL_OFFSET - stackOffset;
   const candleEdgeY = sentiment === 'bullish' ? lowY : highY;
   const isBelowCandle = (sentiment === 'bullish') !== isFlipped;
   return isBelowCandle ? candleEdgeY + GLYPH_OFFSET + stackOffset : candleEdgeY - GLYPH_OFFSET - stackOffset;
 };
 
-const drawGlyph = (ctx: CanvasRenderingContext2D, sentiment: PatternHit['sentiment'], x: number, y: number, isFlipped: boolean, color: string): void => {
+interface Glyph {
+  ctx: CanvasRenderingContext2D;
+  sentiment: PatternHit['sentiment'];
+  x: number;
+  y: number;
+  isFlipped: boolean;
+  color: string;
+}
+
+const drawGlyph = ({ ctx, sentiment, x, y, isFlipped, color }: Glyph): void => {
   if (sentiment === 'neutral') drawCircle(ctx, x, y, GLYPH_SIZE, color);
-  else drawTriangle(ctx, x, y, (sentiment === 'bullish') === isFlipped ? 'down' : 'up', GLYPH_SIZE, color);
+  else drawTriangle({ ctx, x, y, pointing: (sentiment === 'bullish') === isFlipped ? 'down' : 'up', size: GLYPH_SIZE, color });
 };
 
-export const renderCandlePatterns = (
-  ctx: CanvasRenderingContext2D,
-  manager: CanvasManager,
-  klines: readonly Kline[],
-  hits: readonly PatternHit[],
-  colors: ChartThemeColors,
-  draws?: PatternHitDraw[],
-): void => {
+interface CandlePatternsToRender {
+  ctx: CanvasRenderingContext2D;
+  manager: CanvasManager;
+  klines: readonly Kline[];
+  hits: readonly PatternHit[];
+  colors: ChartThemeColors;
+  draws?: PatternHitDraw[];
+}
+
+export const renderCandlePatterns = ({ ctx, manager, klines, hits, colors, draws }: CandlePatternsToRender): void => {
   if (draws) draws.length = 0;
   const dimensions = manager.getDimensions();
   if (hits.length === 0 || !dimensions) return;
@@ -113,8 +134,8 @@ export const renderCandlePatterns = (
       const hit = group[position];
       if (!hit) continue;
       const stackOffset = countSameSentimentBefore(group, position) * (GLYPH_SIZE + GLYPH_GAP);
-      const y = glyphYOf(hit.sentiment, highY, lowY, isFlipped, stackOffset);
-      drawGlyph(ctx, hit.sentiment, x, y, isFlipped, colorForSentiment(hit.sentiment, colors));
+      const y = glyphYOf({ sentiment: hit.sentiment, highY, lowY, isFlipped, stackOffset });
+      drawGlyph({ ctx, sentiment: hit.sentiment, x, y, isFlipped, color: colorForSentiment(hit.sentiment, colors) });
       draws?.push({ hit, x, y });
     }
   }

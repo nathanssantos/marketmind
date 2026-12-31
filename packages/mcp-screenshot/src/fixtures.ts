@@ -40,22 +40,25 @@ const mulberry32 = (seed: number) => {
   };
 };
 
-const generateKlines = (
-  symbol: string,
-  interval: string,
-  count: number,
-  endPrice: number,
-  seed: number,
-  volatility = 0.004,
-): SyntheticKline[] => {
+interface KlineSeries {
+  symbol: string;
+  interval: string;
+  endPrice: number;
+  seed: number;
+  volatility?: number;
+}
+
+const KLINES_PER_SERIES = 500;
+
+const generateKlines = ({ symbol, interval, endPrice, seed, volatility = 0.004 }: KlineSeries): SyntheticKline[] => {
   const intervalMs = INTERVAL_MS[interval] ?? 60_000;
   const endTime = Math.floor(new Date(NOW).getTime() / intervalMs) * intervalMs;
   const rng = mulberry32(seed);
   const klines: SyntheticKline[] = [];
   let price = endPrice;
   const driftBias = 0.0003;
-  for (let i = 0; i < count; i++) {
-    const openTime = endTime - (count - 1 - i) * intervalMs;
+  for (let i = 0; i < KLINES_PER_SERIES; i++) {
+    const openTime = endTime - (KLINES_PER_SERIES - 1 - i) * intervalMs;
     const closeTime = openTime + intervalMs - 1;
     const drift = (rng() - 0.5) * 2 * volatility + driftBias;
     const open = price;
@@ -101,28 +104,28 @@ const generateKlines = (
 
 const SYNTHETIC_KLINES: Record<string, Record<string, SyntheticKline[]>> = {
   BTCUSDT: {
-    '1m': generateKlines('BTCUSDT', '1m', 500, 67_450, 1001),
-    '5m': generateKlines('BTCUSDT', '5m', 500, 67_450, 1002),
-    '15m': generateKlines('BTCUSDT', '15m', 500, 67_450, 1003),
-    '1h': generateKlines('BTCUSDT', '1h', 500, 67_450, 1004),
-    '4h': generateKlines('BTCUSDT', '4h', 500, 67_450, 1005),
-    '1d': generateKlines('BTCUSDT', '1d', 500, 67_450, 1006, 0.012),
+    '1m': generateKlines({ symbol: 'BTCUSDT', interval: '1m', endPrice: 67_450, seed: 1001 }),
+    '5m': generateKlines({ symbol: 'BTCUSDT', interval: '5m', endPrice: 67_450, seed: 1002 }),
+    '15m': generateKlines({ symbol: 'BTCUSDT', interval: '15m', endPrice: 67_450, seed: 1003 }),
+    '1h': generateKlines({ symbol: 'BTCUSDT', interval: '1h', endPrice: 67_450, seed: 1004 }),
+    '4h': generateKlines({ symbol: 'BTCUSDT', interval: '4h', endPrice: 67_450, seed: 1005 }),
+    '1d': generateKlines({ symbol: 'BTCUSDT', interval: '1d', endPrice: 67_450, seed: 1006, volatility: 0.012 }),
   },
   ETHUSDT: {
-    '1m': generateKlines('ETHUSDT', '1m', 500, 3_478, 2001),
-    '5m': generateKlines('ETHUSDT', '5m', 500, 3_478, 2002),
-    '15m': generateKlines('ETHUSDT', '15m', 500, 3_478, 2003),
-    '1h': generateKlines('ETHUSDT', '1h', 500, 3_478, 2004),
-    '4h': generateKlines('ETHUSDT', '4h', 500, 3_478, 2005),
-    '1d': generateKlines('ETHUSDT', '1d', 500, 3_478, 2006, 0.012),
+    '1m': generateKlines({ symbol: 'ETHUSDT', interval: '1m', endPrice: 3_478, seed: 2001 }),
+    '5m': generateKlines({ symbol: 'ETHUSDT', interval: '5m', endPrice: 3_478, seed: 2002 }),
+    '15m': generateKlines({ symbol: 'ETHUSDT', interval: '15m', endPrice: 3_478, seed: 2003 }),
+    '1h': generateKlines({ symbol: 'ETHUSDT', interval: '1h', endPrice: 3_478, seed: 2004 }),
+    '4h': generateKlines({ symbol: 'ETHUSDT', interval: '4h', endPrice: 3_478, seed: 2005 }),
+    '1d': generateKlines({ symbol: 'ETHUSDT', interval: '1d', endPrice: 3_478, seed: 2006, volatility: 0.012 }),
   },
   SOLUSDT: {
-    '1m': generateKlines('SOLUSDT', '1m', 500, 171.4, 3001),
-    '5m': generateKlines('SOLUSDT', '5m', 500, 171.4, 3002),
-    '15m': generateKlines('SOLUSDT', '15m', 500, 171.4, 3003),
-    '1h': generateKlines('SOLUSDT', '1h', 500, 171.4, 3004),
-    '4h': generateKlines('SOLUSDT', '4h', 500, 171.4, 3005),
-    '1d': generateKlines('SOLUSDT', '1d', 500, 171.4, 3006, 0.012),
+    '1m': generateKlines({ symbol: 'SOLUSDT', interval: '1m', endPrice: 171.4, seed: 3001 }),
+    '5m': generateKlines({ symbol: 'SOLUSDT', interval: '5m', endPrice: 171.4, seed: 3002 }),
+    '15m': generateKlines({ symbol: 'SOLUSDT', interval: '15m', endPrice: 171.4, seed: 3003 }),
+    '1h': generateKlines({ symbol: 'SOLUSDT', interval: '1h', endPrice: 171.4, seed: 3004 }),
+    '4h': generateKlines({ symbol: 'SOLUSDT', interval: '4h', endPrice: 171.4, seed: 3005 }),
+    '1d': generateKlines({ symbol: 'SOLUSDT', interval: '1d', endPrice: 171.4, seed: 3006, volatility: 0.012 }),
   },
 };
 

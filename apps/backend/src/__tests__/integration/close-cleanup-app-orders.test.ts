@@ -139,7 +139,19 @@ describe('orders left on the symbol after the last open entry of a live futures 
   };
 
   const closeByItsStop = async (entry: TradeExecution): Promise<void> => {
-    await handleExitFill(stream, entry.walletId, entry, SYMBOL, EXIT_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, EXIT_FEE, true, false, false, false, {
+    await handleExitFill({
+      ctx: stream,
+      walletId: entry.walletId,
+      execution: entry,
+      symbol: SYMBOL,
+      orderId: EXIT_ORDER_ID,
+      avgPrice: STOP_PRICE,
+      lastFilledPrice: STOP_PRICE,
+      executedQty: QUANTITY,
+      commission: EXIT_FEE,
+      isStopOrder: true,
+      isAlgoTriggerFill: false,
+      isLiquidation: false,
       fromOwnProtectionOrder: true,
       lastFilledQuantity: parseFloat(QUANTITY),
       commissionAsset: 'USDT', filledAt: Date.now(),

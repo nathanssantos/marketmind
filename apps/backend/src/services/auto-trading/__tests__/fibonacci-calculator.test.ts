@@ -119,7 +119,7 @@ describe('calculateFibonacciTakeProfit', () => {
   it('should return null when projection fails', async () => {
     mockedCalculateFibonacciProjection.mockReturnValue(null);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG' });
     expect(result).toBeNull();
   });
 
@@ -132,7 +132,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG' });
     expect(result).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG', '2');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG', fibonacciTargetLevel: '2' });
     expect(result).toBe(130);
   });
 
@@ -165,7 +165,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG', '2');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG', fibonacciTargetLevel: '2' });
     expect(result).toBe(120);
   });
 
@@ -181,7 +181,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG', '2');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG', fibonacciTargetLevel: '2' });
     expect(result).toBeNull();
   });
 
@@ -198,7 +198,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG', 'auto');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG', fibonacciTargetLevel: 'auto' });
     expect(result).toBe(130);
   });
 
@@ -213,7 +213,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG' });
     expect(result).toBe(130);
   });
 
@@ -226,7 +226,13 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'SHORT',
     } as never);
     const klines = createKlines(50);
-    await calculateFibonacciTakeProfit(klines, 100, 'SHORT', '1.618', '1h', 'extended');
+    await calculateFibonacciTakeProfit({
+      klines,
+      direction: 'SHORT',
+      fibonacciTargetLevel: '1.618',
+      interval: '1h',
+      swingRange: 'extended',
+    });
     expect(mockedCalculateTimeframeLookback).toHaveBeenCalledWith('1h');
     expect(mockedCalculateFibonacciProjection).toHaveBeenCalledWith(
       klines, 49, 100, 'SHORT', 'extended'
@@ -244,7 +250,7 @@ describe('calculateFibonacciTakeProfit', () => {
       direction: 'LONG',
     } as never);
     const klines = createKlines(50);
-    const result = await calculateFibonacciTakeProfit(klines, 100, 'LONG', '1.618');
+    const result = await calculateFibonacciTakeProfit({ klines, direction: 'LONG', fibonacciTargetLevel: '1.618' });
     expect(result).toBe(120);
   });
 });

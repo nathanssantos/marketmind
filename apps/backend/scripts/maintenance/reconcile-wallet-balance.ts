@@ -63,15 +63,15 @@ const reconcile = async () => {
         const openedAt = exec.openedAt?.getTime() ?? exec.createdAt.getTime();
         const closedAt = exec.closedAt?.getTime();
 
-        const realFees = await getAllTradeFeesForPosition(
+        const realFees = await getAllTradeFeesForPosition({
           client,
-          exec.symbol,
-          exec.side,
+          symbol: exec.symbol,
+          side: exec.side,
           openedAt,
           closedAt,
-          exec.entryOrderId,
-          exec.exitOrderId,
-        );
+          entryOrderId: exec.entryOrderId,
+          exitOrderId: exec.exitOrderId,
+        });
 
         if (!realFees) {
           console.log(`  - ${exec.id}: no Binance trades found, skipping`);

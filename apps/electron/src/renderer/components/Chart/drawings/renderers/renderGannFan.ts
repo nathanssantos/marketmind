@@ -16,14 +16,16 @@ const lineWidthOf = (isMainAngle: boolean, isSelected: boolean, baseWidth: numbe
   return isSelected ? baseWidth : baseWidth * SECONDARY_ANGLE_WIDTH_RATIO;
 };
 
-const drawAngleLabel = (
-  ctx: CanvasRenderingContext2D,
-  ratio: string,
-  originX: number,
-  originY: number,
-  dx: number,
-  dy: number,
-): void => {
+interface AngleLabel {
+  ctx: CanvasRenderingContext2D;
+  ratio: string;
+  originX: number;
+  originY: number;
+  dx: number;
+  dy: number;
+}
+
+const drawAngleLabel = ({ ctx, ratio, originX, originY, dx, dy }: AngleLabel): void => {
   const length = Math.sqrt(dx * dx + dy * dy);
   if (length === 0) return;
   const x = originX + (dx / length) * LABEL_DISTANCE;
@@ -45,7 +47,14 @@ export const renderGannFan = ({ ctx, drawing, mapper, isSelected, chartWidth, ch
 
   for (const { ratio, slope } of GANN_ANGLES) {
     const dy = referenceDy * slope;
-    const [endX, endY] = extendRayToEdge(originX, originY, originX + dx, originY + dy, chartWidth, chartHeight);
+    const [endX, endY] = extendRayToEdge({
+      startX: originX,
+      startY: originY,
+      throughX: originX + dx,
+      throughY: originY + dy,
+      chartWidth,
+      chartHeight,
+    });
 
     const isMainAngle = slope === MAIN_ANGLE_SLOPE;
     ctx.strokeStyle = color;
@@ -62,7 +71,7 @@ export const renderGannFan = ({ ctx, drawing, mapper, isSelected, chartWidth, ch
     ctx.fillStyle = color;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    drawAngleLabel(ctx, ratio, originX, originY, dx, dy);
+    drawAngleLabel({ ctx, ratio, originX, originY, dx, dy });
   }
 
   ctx.restore();

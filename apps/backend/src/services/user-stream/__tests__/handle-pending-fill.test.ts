@@ -233,9 +233,16 @@ describe('handlePendingFill', () => {
     await fillPending(pending, { ctx, existingOpen });
 
     expect(ctx.withPyramidLock).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', expect.any(Function));
-    expect(ctx.mergeIntoExistingPosition).toHaveBeenCalledWith(
-      'wallet-1', 'BTCUSDT', 'existing-1', 0.1, 50000, 'pending-1', expect.any(String), { announcedQuantity: 0.1 }
-    );
+    expect(ctx.mergeIntoExistingPosition).toHaveBeenCalledWith({
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      executionId: 'existing-1',
+      addedQuantity: 0.1,
+      addedPrice: 50000,
+      deleteExecId: 'pending-1',
+      logContext: expect.any(String),
+      announcedQuantity: 0.1,
+    });
   });
 
   it('should delete pending execution when opposite-side open execution exists', async () => {

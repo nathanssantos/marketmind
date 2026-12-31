@@ -206,7 +206,7 @@ const renderChartSlTpLines = (backend: FakeBackend) => {
   const drawnPrices = (): string[] => {
     vi.mocked(drawPriceTag).mockClear();
     result.current.renderOrderLines();
-    return vi.mocked(drawPriceTag).mock.calls.map(([, priceText]) => priceText);
+    return vi.mocked(drawPriceTag).mock.calls.map(([{ priceText }]) => priceText);
   };
   const dragTo = (prices: { stopLoss?: number; takeProfit?: number }): void => {
     act(() => {

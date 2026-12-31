@@ -150,7 +150,7 @@ describe('order that reduces a position whose entry the app is still writing', (
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate(stream, executionId, wallet, symbol));
+      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret', initialBalance: WALLET_BALANCE });

@@ -47,10 +47,24 @@ const drawPricePreview = (manager: CanvasManager, tagColors: TagColors, preview:
 
   ctx.save();
   ctx.globalAlpha = lineAlpha;
-  drawHorizontalLine(ctx, y, dimensions.chartWidth, color, PREVIEW_LINE_WIDTH);
+  drawHorizontalLine({ ctx, y, chartWidth: dimensions.chartWidth, color, lineWidth: PREVIEW_LINE_WIDTH });
   ctx.globalAlpha = 1;
   setStandardFont(ctx);
-  drawInfoTag(ctx, label, tagY, color, tagColors.background, tagColors.text, false, null, icon, false, 0, null, direction);
+  drawInfoTag({
+    ctx,
+    text: label,
+    y: tagY,
+    borderColor: color,
+    bgColor: tagColors.background,
+    textColor: tagColors.text,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon,
+    isLoading: false,
+    timestamp: 0,
+    inlineSlTp: null,
+    direction,
+  });
   ctx.restore();
 };
 
@@ -100,12 +114,14 @@ export const renderSlTpPreview = (
   drawPricePreview(manager, tagColors, exitPreview(slTpPlacement.type === 'stopLoss' ? 'stopLoss' : 'takeProfit', price, entries));
 };
 
-export const renderTsPreview = (
-  manager: CanvasManager,
-  isPlacementActive: boolean,
-  price: number | null,
-  tagColors: TagColors,
-): void => {
+interface TrailingStopPreview {
+  manager: CanvasManager;
+  isPlacementActive: boolean;
+  price: number | null;
+  tagColors: TagColors;
+}
+
+export const renderTsPreview = ({ manager, isPlacementActive, price, tagColors }: TrailingStopPreview): void => {
   if (!isPlacementActive || price === null) return;
   drawPricePreview(manager, tagColors, {
     price,

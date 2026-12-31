@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { RetryResult } from '../../binance/retry';
 import type { TradingSetup } from '@marketmind/types';
+import type { Wallet } from '../../../db/schema';
 
 vi.mock('../../../constants', () => ({
   EXIT_REASON: { SL_CREATION_FAILED: 'sl_creation_failed' },
@@ -98,7 +99,7 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): SetupWithStop => ({
 const createWallet = () => ({
   id: 'w1',
   walletType: 'live' as const,
-} as Parameters<typeof autoTradingService.createStopLossOrder>[0]);
+} as Wallet);
 
 const mockWsService = {
   emitRiskAlert: vi.fn(),
@@ -292,9 +293,7 @@ describe('ProtectionOrderHandler', () => {
       expect(result.takeProfitAlgoId).toBeNull();
       expect(result.stopLossIsAlgo).toBe(false);
       expect(result.takeProfitIsAlgo).toBe(false);
-      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith(
-        wallet, 'BTCUSDT', 0.1, 49000, 52000, 'LONG'
-      );
+      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith({ wallet, symbol: 'BTCUSDT', quantity: 0.1, stopLoss: 49000, takeProfit: 52000, side: 'LONG' });
     });
 
     it('should call OCO with correct direction for SHORT setup', async () => {
@@ -310,9 +309,7 @@ describe('ProtectionOrderHandler', () => {
 
       await handler.placeProtectionOrders(watcher, setup, 48000, wallet, 0.2);
 
-      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith(
-        wallet, 'BTCUSDT', 0.2, 51000, 48000, 'SHORT'
-      );
+      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith({ wallet, symbol: 'BTCUSDT', quantity: 0.2, stopLoss: 51000, takeProfit: 48000, side: 'SHORT' });
     });
 
     it('should fall back to separate orders when OCO returns null', async () => {
@@ -498,14 +495,10 @@ describe('ProtectionOrderHandler', () => {
       const tpFn = mockWithRetrySafe.mock.calls[1]![0];
 
       await slFn();
-      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith(
-        wallet, 'ETHUSDT', 1.5, 3200, 'SHORT', 'SPOT'
-      );
+      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith({ wallet, symbol: 'ETHUSDT', quantity: 1.5, stopLoss: 3200, side: 'SHORT', marketType: 'SPOT' });
 
       await tpFn();
-      expect(mockAutoTradingService.createTakeProfitOrder).toHaveBeenCalledWith(
-        wallet, 'ETHUSDT', 1.5, 2800, 'SHORT', 'SPOT'
-      );
+      expect(mockAutoTradingService.createTakeProfitOrder).toHaveBeenCalledWith({ wallet, symbol: 'ETHUSDT', quantity: 1.5, takeProfit: 2800, side: 'SHORT', marketType: 'SPOT' });
     });
   });
 
@@ -578,9 +571,7 @@ describe('ProtectionOrderHandler', () => {
 
       const slFn = mockWithRetrySafe.mock.calls[0]![0];
       await slFn();
-      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith(
-        wallet, 'SOLUSDT', 10, 180, 'SHORT', 'FUTURES'
-      );
+      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith({ wallet, symbol: 'SOLUSDT', quantity: 10, stopLoss: 180, side: 'SHORT', marketType: 'FUTURES' });
     });
   });
 

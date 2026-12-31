@@ -40,8 +40,8 @@ describe('useKlineLiveStream', () => {
     klineUpdateHandler = undefined;
 
     (useKlineStream as ReturnType<typeof vi.fn>).mockImplementation(
-      (_symbol: string, _interval: string, handler: (kline: any) => void) => {
-        klineUpdateHandler = handler;
+      ({ onKlineUpdate }: { onKlineUpdate: (kline: any) => void }) => {
+        klineUpdateHandler = onKlineUpdate;
         return { isConnected: true, isSubscribing: false };
       }
     );

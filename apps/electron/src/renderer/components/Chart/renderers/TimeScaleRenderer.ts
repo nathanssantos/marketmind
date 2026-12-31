@@ -142,18 +142,9 @@ export const createTimeScaleRenderer = (options: TimeScaleRendererOptions): Time
     const timeAxisY = height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
 
     visibleLabels.forEach((label) => {
-      drawText(
-        ctx,
-        label.text,
-        label.x,
-        timeAxisY + 10,
-        labelColor,
-        font,
-        'center',
-        'top',
-      );
+      drawText({ ctx, text: label.text, x: label.x, y: timeAxisY + 10, fillStyle: labelColor, font, textAlign: 'center', textBaseline: 'top' });
 
-      drawLine(ctx, label.x, timeAxisY, label.x, timeAxisY + TICK_LENGTH, axisLineColor, 1);
+      drawLine({ ctx, x1: label.x, y1: timeAxisY, x2: label.x, y2: timeAxisY + TICK_LENGTH, strokeStyle: axisLineColor, lineWidth: 1 });
     });
   };
 };

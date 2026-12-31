@@ -43,7 +43,14 @@ describe('futures user stream protection resize wait', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(mockExecuteResize).toHaveBeenCalledTimes(1);
-    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, {}, ['STOP_LOSS', 'TAKE_PROFIT']);
+    expect(mockExecuteResize).toHaveBeenCalledWith({
+      ctx: service,
+      executionId: EXECUTION_ID,
+      walletId: WALLET_ID,
+      symbol: SYMBOL,
+      legPrices: {},
+      legs: ['STOP_LOSS', 'TAKE_PROFIT'],
+    });
   });
 
   it('runs any other resize after 3 s', async () => {
@@ -77,7 +84,7 @@ describe('futures user stream protection resize wait', () => {
     service.scheduleDebouncedSlTpUpdate(EXECUTION_ID, WALLET_ID, SYMBOL, { sizeIncreased: true });
     await vi.advanceTimersByTimeAsync(SHORT_WAIT_MS);
 
-    expect(mockExecuteResize.mock.calls.map(([, executionId]) => executionId)).toEqual([EXECUTION_ID]);
+    expect(mockExecuteResize.mock.calls.map(([{ executionId }]) => executionId)).toEqual([EXECUTION_ID]);
   });
 
   it('hands the prices the add carries for the legs to the run', async () => {
@@ -86,7 +93,14 @@ describe('futures user stream protection resize wait', () => {
     service.scheduleDebouncedSlTpUpdate(EXECUTION_ID, WALLET_ID, SYMBOL, { sizeIncreased: true, legPrices: { stopLoss: TICKET_STOP } });
     await vi.advanceTimersByTimeAsync(SHORT_WAIT_MS);
 
-    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, { stopLoss: TICKET_STOP }, ['STOP_LOSS', 'TAKE_PROFIT']);
+    expect(mockExecuteResize).toHaveBeenCalledWith({
+      ctx: service,
+      executionId: EXECUTION_ID,
+      walletId: WALLET_ID,
+      symbol: SYMBOL,
+      legPrices: { stopLoss: TICKET_STOP },
+      legs: ['STOP_LOSS', 'TAKE_PROFIT'],
+    });
   });
 
   it('runs no pending resize after shutdown', async () => {

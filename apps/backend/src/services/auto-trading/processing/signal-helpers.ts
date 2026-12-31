@@ -130,15 +130,25 @@ const logDetectedSetup = (setup: TradingSetup, confidence: number, logBuffer: Wa
   logBuffer.log('>', 'Setup detected', { type, direction, confidence });
 };
 
-export const runSetupDetection = async (
-  closedKlines: Kline[],
-  filteredStrategies: PineStrategy[],
-  effectiveConfig: AutoTradingConfig | null,
-  directionMode: string,
-  watcher: ActiveWatcher,
-  logBuffer: WatcherLogBuffer,
-  evaluateLastCandle?: (strategy: PineStrategy) => Promise<StrategyPlots>
-): Promise<TradingSetup[]> => {
+interface SetupDetectionRun {
+  closedKlines: Kline[];
+  filteredStrategies: PineStrategy[];
+  effectiveConfig: AutoTradingConfig | null;
+  directionMode: string;
+  watcher: ActiveWatcher;
+  logBuffer: WatcherLogBuffer;
+  evaluateLastCandle?: (strategy: PineStrategy) => Promise<StrategyPlots>;
+}
+
+export const runSetupDetection = async ({
+  closedKlines,
+  filteredStrategies,
+  effectiveConfig,
+  directionMode,
+  watcher,
+  logBuffer,
+  evaluateLastCandle,
+}: SetupDetectionRun): Promise<TradingSetup[]> => {
   const currentIndex = closedKlines.length - 1;
 
   const secondaryKlines = await fetchSecondaryKlinesForStrategies(
@@ -182,17 +192,27 @@ export const runSetupDetection = async (
 
 const textOrNull = (value: number | null | undefined): string | null => (value == null ? null : String(value));
 
-export const handleSemiAssistedSetups = async (
-  detectedSetups: TradingSetup[],
-  watcher: ActiveWatcher,
-  watcherId: string,
-  effectiveConfig: AutoTradingConfig | null,
-  filteredStrategies: PineStrategy[],
-  closedKlines: Kline[],
-  lastCandle: Kline,
-  deps: SignalProcessorDeps,
-  logBuffer: WatcherLogBuffer
-): Promise<void> => {
+interface SetupsToSuggest {
+  detectedSetups: TradingSetup[];
+  watcher: ActiveWatcher;
+  watcherId: string;
+  effectiveConfig: AutoTradingConfig | null;
+  closedKlines: Kline[];
+  lastCandle: Kline;
+  deps: SignalProcessorDeps;
+  logBuffer: WatcherLogBuffer;
+}
+
+export const handleSemiAssistedSetups = async ({
+  detectedSetups,
+  watcher,
+  watcherId,
+  effectiveConfig,
+  closedKlines,
+  lastCandle,
+  deps,
+  logBuffer,
+}: SetupsToSuggest): Promise<void> => {
   const wsService = getWebSocketService();
   const userId = effectiveConfig?.userId ?? watcher.userId;
   const defaultPositionSizePercent = effectiveConfig?.positionSizePercent ?? '10';
@@ -200,9 +220,7 @@ export const handleSemiAssistedSetups = async (
   const expiresAt = new Date(Date.now() + intervalMs * 3);
 
   for (const setup of detectedSetups) {
-    const passesFilters = await deps.validateSetupFilters(
-      watcher, setup, filteredStrategies, closedKlines, logBuffer
-    );
+    const passesFilters = await deps.validateSetupFilters({ watcher, setup, cycleKlines: closedKlines, logBuffer });
     if (!passesFilters) {
       logBuffer.log('~', 'Setup filtered out (semi-assisted)', {
         type: setup.type,

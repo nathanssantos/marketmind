@@ -415,7 +415,13 @@ describe('trading on a live spot wallet', () => {
     it('trails the real stop on the exchange', async () => {
       const trade = await buyProtected();
 
-      await expect(applyStopLossUpdate(trade, 49000, 48000, true, 52000)).resolves.toBe(true);
+      await expect(applyStopLossUpdate({
+        execution: trade,
+        newStopLoss: 49000,
+        oldStopLoss: 48000,
+        isFirstActivation: true,
+        currentExtremePrice: 52000,
+      })).resolves.toBe(true);
 
       expect(workingLegs().map(({ stopPrice }) => stopPrice)).toEqual([49000, 55000]);
       expect(withNumbers(await openTrade())).toMatchObject({ stopLoss: 49000, trailingActivatedAt: expect.any(Date) });

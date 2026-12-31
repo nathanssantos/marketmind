@@ -3,13 +3,15 @@ import { useEffect, useRef } from 'react';
 import { trpc } from '../utils/trpc';
 import { useKlineSubscription, useSocketEvent } from './socket';
 
-export const useKlineStream = (
-  symbol: string,
-  interval: TimeInterval,
-  onKlineUpdate: (kline: KlineUpdatePayload) => void,
-  enabled = true,
-  marketType: MarketType = 'FUTURES',
-): void => {
+interface KlineStreamOptions {
+  symbol: string;
+  interval: TimeInterval;
+  onKlineUpdate: (kline: KlineUpdatePayload) => void;
+  enabled?: boolean;
+  marketType?: MarketType;
+}
+
+export const useKlineStream = ({ symbol, interval, onKlineUpdate, enabled = true, marketType = 'FUTURES' }: KlineStreamOptions): void => {
   const { mutate: subscribeStream } = trpc.kline.subscribeStream.useMutation();
   const { mutate: unsubscribeStream } = trpc.kline.unsubscribeStream.useMutation();
   const subscribedRef = useRef(false);

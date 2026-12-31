@@ -4,15 +4,17 @@ import { drawPillPath } from './pillPath';
 
 const DEFAULT_TAG_WIDTH = 64;
 
-export const drawPriceTag = (
-  ctx: CanvasRenderingContext2D,
-  priceText: string,
-  y: number,
-  x: number,
-  fillColor: string,
-  fixedWidth = DEFAULT_TAG_WIDTH,
-  textColor?: string
-): { width: number; height: number } => {
+interface PriceTag {
+  ctx: CanvasRenderingContext2D;
+  priceText: string;
+  y: number;
+  x: number;
+  fillColor: string;
+  fixedWidth?: number;
+  textColor?: string;
+}
+
+export const drawPriceTag = ({ ctx, priceText, y, x, fillColor, fixedWidth = DEFAULT_TAG_WIDTH, textColor }: PriceTag): { width: number; height: number } => {
   const resolvedTextColor = textColor ?? getReadableTextColor(fillColor);
   const labelHeight = ORDER_LINE_LAYOUT.LABEL_HEIGHT;
 
@@ -22,15 +24,15 @@ export const drawPriceTag = (
   ctx.textBaseline = 'middle';
   ctx.fillStyle = fillColor;
 
-  drawPillPath(
+  drawPillPath({
     ctx,
     x,
-    y - labelHeight / 2,
-    fixedWidth,
-    labelHeight,
-    ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
-    'right',
-  );
+    y: y - labelHeight / 2,
+    width: fixedWidth,
+    height: labelHeight,
+    radius: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
+    flatEdge: 'right',
+  });
   ctx.fill();
 
   ctx.fillStyle = resolvedTextColor;
@@ -40,16 +42,18 @@ export const drawPriceTag = (
   return { width: fixedWidth, height: labelHeight };
 };
 
-export const drawCurrentPriceTag = (
-  ctx: CanvasRenderingContext2D,
-  priceText: string,
-  timerText: string | null,
-  y: number,
-  x: number,
-  fillColor: string,
-  fixedWidth = DEFAULT_TAG_WIDTH,
-  textColor?: string
-): void => {
+interface CurrentPriceTag {
+  ctx: CanvasRenderingContext2D;
+  priceText: string;
+  timerText: string | null;
+  y: number;
+  x: number;
+  fillColor: string;
+  fixedWidth?: number;
+  textColor?: string;
+}
+
+export const drawCurrentPriceTag = ({ ctx, priceText, timerText, y, x, fillColor, fixedWidth = DEFAULT_TAG_WIDTH, textColor }: CurrentPriceTag): void => {
   const resolvedTextColor = textColor ?? getReadableTextColor(fillColor);
   const priceHeight = ORDER_LINE_LAYOUT.LABEL_HEIGHT;
   const timerHeight = ORDER_LINE_LAYOUT.TIMER_HEIGHT;
@@ -64,15 +68,7 @@ export const drawCurrentPriceTag = (
   ctx.textBaseline = 'middle';
 
   ctx.fillStyle = fillColor;
-  drawPillPath(
-    ctx,
-    x,
-    topY,
-    fixedWidth,
-    totalHeight,
-    ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
-    'right',
-  );
+  drawPillPath({ ctx, x, y: topY, width: fixedWidth, height: totalHeight, radius: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS, flatEdge: 'right' });
   ctx.fill();
 
   ctx.fillStyle = resolvedTextColor;

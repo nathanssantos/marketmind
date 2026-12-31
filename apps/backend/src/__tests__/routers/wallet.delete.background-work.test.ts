@@ -55,7 +55,14 @@ const createLiveWallet = async (caller: TestCaller, marketType: 'SPOT' | 'FUTURE
 
 const startWatcher = async (wallet: Wallet): Promise<void> => {
   await createTestAutoTradingConfig({ userId: wallet.userId, walletId: wallet.id, isEnabled: true });
-  await autoTradingScheduler.startWatcher(wallet.id, wallet.userId, WATCHED_SYMBOL, WATCHED_INTERVAL, undefined, false, 'FUTURES', true);
+  await autoTradingScheduler.startWatcher({
+    walletId: wallet.id,
+    userId: wallet.userId,
+    symbol: WATCHED_SYMBOL,
+    interval: WATCHED_INTERVAL,
+    marketType: 'FUTURES',
+    isManual: true,
+  });
 };
 
 const storedWatchersOf = async (walletId: string) =>

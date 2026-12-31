@@ -14,7 +14,7 @@ export const renderArrow = ({ ctx, drawing, mapper, isSelected }: DrawingToRende
 
   ctx.save();
   ctx.fillStyle = color;
-  applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.arrow);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.arrow });
 
   ctx.beginPath();
   ctx.moveTo(x1, y1);

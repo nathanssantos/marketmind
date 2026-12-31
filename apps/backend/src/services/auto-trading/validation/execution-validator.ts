@@ -1,6 +1,5 @@
 import { checkEntryLevels } from '@marketmind/risk';
 import { TIME_MS, type Kline, type PositionSide, type TradingSetup } from '@marketmind/types';
-import type { PineStrategy } from '../../pine/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../../db';
 import { type autoTradingConfig, tradeExecutions, type TradeExecution, tradingProfiles } from '../../../db/schema';
@@ -164,10 +163,13 @@ interface TargetRequest {
 
 const readUsableTarget = async ({ setup, cycleKlines, interval, tpConfig }: TargetRequest): Promise<number | undefined | 'none'> => {
   if (tpConfig.tpCalculationMode !== 'fibonacci') return setup.takeProfit;
-  const target = await calculateFibonacciTakeProfit(
-    cycleKlines, setup.entryPrice, setup.direction,
-    tpConfig.effectiveFibLevel, interval, tpConfig.fibonacciSwingRange
-  );
+  const target = await calculateFibonacciTakeProfit({
+    klines: cycleKlines,
+    direction: setup.direction,
+    fibonacciTargetLevel: tpConfig.effectiveFibLevel,
+    interval,
+    swingRange: tpConfig.fibonacciSwingRange,
+  });
   return target !== null && isBeyondEntry(setup, target) ? target : 'none';
 };
 
@@ -183,15 +185,16 @@ const findOpposite = (positions: TradeExecution[], { symbol }: ActiveWatcher, di
 const findManual = (positions: TradeExecution[], { symbol }: ActiveWatcher): TradeExecution | undefined =>
   positions.find((pos) => pos.symbol === symbol && !pos.setupType);
 
-export const validateSetupFilters = async (
-  deps: ExecutionValidatorDeps,
-  filterValidator: FilterValidator,
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  strategies: PineStrategy[],
-  cycleKlines: Kline[],
-  logBuffer: WatcherLogBuffer
-): Promise<boolean> => {
+interface SetupToFilter {
+  deps: ExecutionValidatorDeps;
+  filterValidator: FilterValidator;
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+}
+
+export const validateSetupFilters = async ({ deps, filterValidator, watcher, setup, cycleKlines, logBuffer }: SetupToFilter): Promise<boolean> => {
   const config = await resolveConfig(deps, watcher);
   const tpConfig = resolveTpConfig(config, setup.direction);
   const takeProfit = await readUsableTarget({ setup, cycleKlines, interval: watcher.interval, tpConfig });
@@ -210,9 +213,13 @@ export const validateSetupFilters = async (
 
   if (!config) return false;
 
-  const filterValidation = await filterValidator.validateFilters(
-    watcher, setup, buildFilterConfig(config), cycleKlines, strategies, logBuffer
-  );
+  const filterValidation = await filterValidator.validateFilters({
+    watcher,
+    setup,
+    config: buildFilterConfig(config),
+    cycleKlines,
+    logBuffer,
+  });
   if (!filterValidation.passed) return false;
 
   const activePositions = await listActivePositions(watcher.walletId);
@@ -359,18 +366,29 @@ const findSideRefusal = (watcher: ActiveWatcher, setup: TradingSetup, { directio
   };
 };
 
-export const validateExecutionChecks = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  config: EffectiveAutoTradingConfig,
-  cycleKlines: Kline[],
-  strategies: PineStrategy[],
-  filterValidator: FilterValidator,
-  getWatcherStatus: (walletId: string) => { active: boolean; watchers: number },
-  walletBalance: number,
-  logBuffer: WatcherLogBuffer,
-  limits: EffectiveAutoTradingConfig = config
-): Promise<ExecutionChecksResult | null> => {
+interface ExecutionToCheck {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  config: EffectiveAutoTradingConfig;
+  cycleKlines: Kline[];
+  filterValidator: FilterValidator;
+  getWatcherStatus: (walletId: string) => { active: boolean; watchers: number };
+  walletBalance: number;
+  logBuffer: WatcherLogBuffer;
+  limits?: EffectiveAutoTradingConfig;
+}
+
+export const validateExecutionChecks = async ({
+  watcher,
+  setup,
+  config,
+  cycleKlines,
+  filterValidator,
+  getWatcherStatus,
+  walletBalance,
+  logBuffer,
+  limits = config,
+}: ExecutionToCheck): Promise<ExecutionChecksResult | null> => {
   const refuse = (refusal: SetupRefusal): null => refuseSetup(setup, logBuffer, refusal);
   const pass = (name: string, reason: string): void => logBuffer.addValidationCheck({ name, passed: true, reason });
 
@@ -389,7 +407,7 @@ export const validateExecutionChecks = async (
   if (sideRefusal) return refuse(sideRefusal);
 
   const { passed, rejectionReason, rejectionDetails } =
-    await filterValidator.validateFilters(watcher, setup, buildFilterConfig(config), cycleKlines, strategies, logBuffer);
+    await filterValidator.validateFilters({ watcher, setup, config: buildFilterConfig(config), cycleKlines, logBuffer });
   if (!passed) {
     return refuse({
       check: 'Filters',

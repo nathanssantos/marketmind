@@ -8,17 +8,19 @@ const STRONGEST_INTENSITY = 255;
 const FAINTEST_VISIBLE_INTENSITY = 3;
 const SMALLEST_CELL_HEIGHT = 2;
 
-const paintLevels = (
-  canvasCtx: CanvasRenderingContext2D,
-  levels: Map<number, number>,
-  lut: string[],
-  manager: CanvasManager,
-  x: number,
-  columnWidth: number,
-  cellHeight: number,
-  chartHeight: number,
-  intensityPerUnit: number,
-): void => {
+interface LevelsToPaint {
+  canvasCtx: CanvasRenderingContext2D;
+  levels: Map<number, number>;
+  lut: string[];
+  manager: CanvasManager;
+  x: number;
+  columnWidth: number;
+  cellHeight: number;
+  chartHeight: number;
+  intensityPerUnit: number;
+}
+
+const paintLevels = ({ canvasCtx, levels, lut, manager, x, columnWidth, cellHeight, chartHeight, intensityPerUnit }: LevelsToPaint): void => {
   for (const [price, quantity] of levels) {
     const intensity = Math.min(STRONGEST_INTENSITY, Math.trunc(quantity * intensityPerUnit));
     const color = lut[intensity];
@@ -63,8 +65,8 @@ export const renderLiquidityHeatmap: GenericRenderer = ({ manager, external }) =
     const { bids, asks, nextSearchStart } = heatmapLevelsBetween(data.buckets, kline.openTime, kline.closeTime, searchStart);
     searchStart = nextSearchStart;
 
-    paintLevels(canvasCtx, bids, bidLut, manager, x, columnWidth, cellHeight, chartHeight, intensityPerUnit);
-    paintLevels(canvasCtx, asks, askLut, manager, x, columnWidth, cellHeight, chartHeight, intensityPerUnit);
+    paintLevels({ canvasCtx, levels: bids, lut: bidLut, manager, x, columnWidth, cellHeight, chartHeight, intensityPerUnit });
+    paintLevels({ canvasCtx, levels: asks, lut: askLut, manager, x, columnWidth, cellHeight, chartHeight, intensityPerUnit });
   }
   canvasCtx.restore();
 };

@@ -42,9 +42,14 @@ export const valueToYBetween = (
   minValue: number,
   maxValue: number,
 ): ((value: number) => number) =>
-  createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, minValue, maxValue, isFlipped);
+  createDynamicValueToY({ panelTop, panelHeight, padding: CHART_CONFIG.PANEL_PADDING, minValue, maxValue, flipped: isFlipped });
 
 export const valueToYOfFixedRange = (setup: OscillatorSetup, { min, max }: { min: number; max: number }): ((value: number) => number) =>
   min === 0 && max === 100
-    ? createNormalizedValueToY(setup.panelTop, setup.panelHeight, CHART_CONFIG.PANEL_PADDING, setup.isFlipped)
+    ? createNormalizedValueToY({
+      panelTop: setup.panelTop,
+      panelHeight: setup.panelHeight,
+      padding: CHART_CONFIG.PANEL_PADDING,
+      flipped: setup.isFlipped,
+    })
     : valueToYBetween(setup, min, max);

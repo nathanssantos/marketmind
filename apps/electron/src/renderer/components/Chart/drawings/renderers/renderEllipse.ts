@@ -15,7 +15,7 @@ export const renderEllipse = ({ ctx, drawing, mapper, isSelected }: DrawingToRen
   if (rx === 0 || ry === 0) return;
 
   ctx.save();
-  applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.ellipse);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor: DRAWING_COLORS.ellipse });
 
   const color = drawing.color ?? DRAWING_COLORS.ellipse;
   ctx.fillStyle = hexToRgba(color, FILL_OPACITY.ELLIPSE);

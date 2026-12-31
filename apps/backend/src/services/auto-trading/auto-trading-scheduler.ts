@@ -1,11 +1,10 @@
-import type { MarketType, TradingSetup } from '@marketmind/types';
-import type { PineStrategy } from '../pine/types';
+import type { MarketType } from '@marketmind/types';
+import type { WatcherStart } from './types';
 import { db } from '../../db';
 import type { SuggestedTradeOutcome, SuggestedTradeRequest } from './processing/signal-processor';
 import type { RotationSettings, SymbolSelectionSettings } from './rotation/rotation-settings';
 import type { RotationConfig, RotationResult } from './dynamic-symbol-rotation';
 import { opportunityCostManagerService } from './opportunity-cost-manager';
-import type { WatcherLogBuffer } from './watcher-batch-logger';
 import {
   SignalProcessor,
   OrderExecutor,
@@ -44,7 +43,7 @@ export class AutoTradingScheduler {
     });
 
     this.rotationManager = new RotationManager({
-      startWatcher: (...args) => this.watcherManager.startWatcher(...args),
+      startWatcher: (start) => this.watcherManager.startWatcher(start),
       stopWatcher: (...args) => this.watcherManager.stopWatcher(...args),
       addToProcessingQueue: (ids) => this.signalProcessor.addToProcessingQueue(ids),
       getActiveWatchers: () => this.watcherManager.getActiveWatchersMap(),
@@ -61,23 +60,8 @@ export class AutoTradingScheduler {
     this.signalProcessor = new SignalProcessor(
       {
         getActiveWatchers: () => this.watcherManager.getActiveWatchersMap(),
-        executeSetupSafe: (watcher, setup, strategies, cycleKlines, logBuffer, choices) =>
-          this.orderExecutor.executeSetupSafe(
-            watcher,
-            setup as TradingSetup,
-            strategies as PineStrategy[],
-            cycleKlines,
-            logBuffer as WatcherLogBuffer,
-            choices
-          ),
-        validateSetupFilters: (watcher, setup, strategies, cycleKlines, logBuffer) =>
-          this.orderExecutor.validateSetupFilters(
-            watcher,
-            setup as TradingSetup,
-            strategies as PineStrategy[],
-            cycleKlines,
-            logBuffer as WatcherLogBuffer
-          ),
+        executeSetupSafe: (entry) => this.orderExecutor.executeSetupSafe(entry),
+        validateSetupFilters: (entry) => this.orderExecutor.validateSetupFilters(entry),
         isWatcherRecentlyRotated: (watcherId) => this.rotationManager.isWatcherRecentlyRotated(watcherId),
         getRotationPendingWatcher: (watcherId) => this.rotationManager.getRotationPendingWatcher(watcherId),
         deleteRotationPendingWatcher: (watcherId) => this.rotationManager.deleteRotationPendingWatcher(watcherId),
@@ -110,24 +94,8 @@ export class AutoTradingScheduler {
     await opportunityCostManagerService.countClosedCandle({ symbol, interval, currentPrice });
   }
 
-  async startWatcher(
-    walletId: string,
-    userId: string,
-    symbol: string,
-    interval: string,
-    profileId?: string,
-    skipDbPersist?: boolean,
-    marketType?: MarketType,
-    isManual?: boolean,
-    runImmediateCheck?: boolean,
-    silent?: boolean,
-    targetCandleClose?: number
-  ): Promise<void> {
-    await this.watcherManager.startWatcher(
-      walletId, userId, symbol, interval, profileId,
-      skipDbPersist, marketType, isManual, runImmediateCheck,
-      silent, targetCandleClose
-    );
+  async startWatcher(start: WatcherStart): Promise<void> {
+    await this.watcherManager.startWatcher(start);
   }
 
   forgetProfile(profileId: string): void {

@@ -71,12 +71,14 @@ const checkRateLimit = (
   return { allowed: remainingAttempts > 0, remainingAttempts, blockedUntil: null };
 };
 
-const recordAttempt = (
-  store: Map<string, RateLimitEntry>,
-  key: string,
-  config: RateLimitConfig,
-  success: boolean
-): void => {
+interface LoginAttempt {
+  store: Map<string, RateLimitEntry>;
+  key: string;
+  config: RateLimitConfig;
+  success: boolean;
+}
+
+const recordAttempt = ({ store, key, config, success }: LoginAttempt): void => {
   const now = Date.now();
   const entry = store.get(key);
 
@@ -128,7 +130,7 @@ export const checkLoginRateLimit = (
 
 export const recordLoginAttempt = (ip: string, email: string, success: boolean): void => {
   const key = createKey(ip, email.toLowerCase());
-  recordAttempt(loginAttempts, key, RATE_LIMITS.LOGIN, success);
+  recordAttempt({ store: loginAttempts, key, config: RATE_LIMITS.LOGIN, success });
 };
 
 export const checkRegisterRateLimit = (
@@ -155,7 +157,7 @@ export const checkRegisterRateLimit = (
 };
 
 export const recordRegisterAttempt = (ip: string, success: boolean): void => {
-  recordAttempt(registerAttempts, ip, RATE_LIMITS.REGISTER, success);
+  recordAttempt({ store: registerAttempts, key: ip, config: RATE_LIMITS.REGISTER, success });
 };
 
 export const resetLoginAttempts = (ip: string, email: string): void => {
@@ -190,7 +192,7 @@ export const checkPasswordResetRateLimit = (
 
 export const recordPasswordResetAttempt = (email: string, success: boolean): void => {
   const key = email.toLowerCase();
-  recordAttempt(passwordResetAttempts, key, RATE_LIMITS.PASSWORD_RESET, success);
+  recordAttempt({ store: passwordResetAttempts, key, config: RATE_LIMITS.PASSWORD_RESET, success });
 };
 
 export const checkEmailVerificationRateLimit = (
@@ -216,7 +218,7 @@ export const checkEmailVerificationRateLimit = (
 
 export const recordEmailVerificationAttempt = (email: string, success: boolean): void => {
   const key = email.toLowerCase();
-  recordAttempt(emailVerificationAttempts, key, RATE_LIMITS.EMAIL_VERIFICATION, success);
+  recordAttempt({ store: emailVerificationAttempts, key, config: RATE_LIMITS.EMAIL_VERIFICATION, success });
 };
 
 export const checkTwoFactorRateLimit = (
@@ -239,5 +241,5 @@ export const checkTwoFactorRateLimit = (
 };
 
 export const recordTwoFactorAttempt = (userId: string, success: boolean): void => {
-  recordAttempt(twoFactorAttempts, userId, RATE_LIMITS.TWO_FACTOR, success);
+  recordAttempt({ store: twoFactorAttempts, key: userId, config: RATE_LIMITS.TWO_FACTOR, success });
 };

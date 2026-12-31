@@ -118,13 +118,15 @@ export interface FilteredSymbolsForQuickStart {
   isLoadingFiltered: boolean;
 }
 
-export const useFilteredSymbolsForQuickStart = (
-  walletId: string,
-  marketType: MarketType,
-  interval: string,
-  limit: number,
-  useBtcCorrelationFilter = true,
-): FilteredSymbolsForQuickStart => {
+interface QuickStartSymbolsQuery {
+  walletId: string;
+  marketType: MarketType;
+  interval: string;
+  limit: number;
+  useBtcCorrelationFilter?: boolean;
+}
+
+export const useFilteredSymbolsForQuickStart = ({ walletId, marketType, interval, limit, useBtcCorrelationFilter = true }: QuickStartSymbolsQuery): FilteredSymbolsForQuickStart => {
   const { data, isLoading } = trpc.autoTrading.getFilteredSymbolsForQuickStart.useQuery(
     { walletId, marketType, interval, limit: Math.max(1, limit), useBtcCorrelationFilter },
     { enabled: !!walletId && limit >= 1, staleTime: QUICK_START_STALE_TIME_MS, placeholderData: keepPreviousData },

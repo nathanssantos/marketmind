@@ -37,13 +37,13 @@ const pnlPercentOnMargin = ({ entryPrice, exitPrice, quantity, leverage }: Trade
 };
 
 const correctFeesOf = async ({ wallet, dryRun, client }: AuditContext, exec: TradeExecutionRecord, closedAt: Date): Promise<boolean> => {
-  const realFees = await getAllTradeFeesForPosition(
+  const realFees = await getAllTradeFeesForPosition({
     client,
-    exec.symbol,
-    exec.side,
-    exec.openedAt.getTime(),
-    closedAt.getTime()
-  );
+    symbol: exec.symbol,
+    side: exec.side,
+    openedAt: exec.openedAt.getTime(),
+    closedAt: closedAt.getTime(),
+  });
 
   if (!realFees || realFees.isEntryFeePartial || realFees.isExitFeePartial) return false;
 

@@ -69,16 +69,27 @@ export const drawOscillatorBand = ({
   drawZoneLines({ ctx, chartWidth, levels: [{ y: topY }, { y: centerY }, { y: bottomY }] });
 };
 
-export const drawLineOnPanel = (
-  ctx: CanvasRenderingContext2D,
-  values: ValueSeries,
-  visibleStart: number,
-  visibleEnd: number,
-  indexToX: (i: number) => number,
-  valueToY: (v: number) => number,
-  color: string,
-  lineWidth: number = OSCILLATOR_CONFIG.LINE_WIDTH,
-): void => {
+interface PanelLine {
+  ctx: CanvasRenderingContext2D;
+  values: ValueSeries;
+  visibleStart: number;
+  visibleEnd: number;
+  indexToX: (i: number) => number;
+  valueToY: (v: number) => number;
+  color: string;
+  lineWidth?: number;
+}
+
+export const drawLineOnPanel = ({
+  ctx,
+  values,
+  visibleStart,
+  visibleEnd,
+  indexToX,
+  valueToY,
+  color,
+  lineWidth = OSCILLATOR_CONFIG.LINE_WIDTH,
+}: PanelLine): void => {
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
@@ -101,18 +112,31 @@ export const drawLineOnPanel = (
   ctx.stroke();
 };
 
-export const drawHistogramBars = (
-  ctx: CanvasRenderingContext2D,
-  values: ValueSeries,
-  visibleStart: number,
-  visibleEnd: number,
-  indexToX: (i: number) => number,
-  valueToY: (v: number) => number,
-  zeroY: number,
-  positiveColor: string,
-  negativeColor: string,
-  barWidth: number,
-): void => {
+interface HistogramBars {
+  ctx: CanvasRenderingContext2D;
+  values: ValueSeries;
+  visibleStart: number;
+  visibleEnd: number;
+  indexToX: (i: number) => number;
+  valueToY: (v: number) => number;
+  zeroY: number;
+  positiveColor: string;
+  negativeColor: string;
+  barWidth: number;
+}
+
+export const drawHistogramBars = ({
+  ctx,
+  values,
+  visibleStart,
+  visibleEnd,
+  indexToX,
+  valueToY,
+  zeroY,
+  positiveColor,
+  negativeColor,
+  barWidth,
+}: HistogramBars): void => {
   ctx.fillStyle = positiveColor;
   for (let i = visibleStart; i < visibleEnd; i++) {
     const value = values[i];
@@ -181,12 +205,14 @@ export const getCachedVisibleRange = (
   return manager.getFrameCached<VisibleRange>(key, () => calculateVisibleRange(series, startIndex, endIndex));
 };
 
-export const createNormalizedValueToY = (
-  panelTop: number,
-  panelHeight: number,
-  padding: number,
-  flipped = false,
-): ((value: number) => number) => {
+interface NormalizedScale {
+  panelTop: number;
+  panelHeight: number;
+  padding: number;
+  flipped?: boolean;
+}
+
+export const createNormalizedValueToY = ({ panelTop, panelHeight, padding, flipped = false }: NormalizedScale): ((value: number) => number) => {
   const innerHeight = panelHeight - padding * 2;
   return (value: number) => {
     const ratio = value / 100;
@@ -196,14 +222,16 @@ export const createNormalizedValueToY = (
   };
 };
 
-export const createDynamicValueToY = (
-  panelTop: number,
-  panelHeight: number,
-  padding: number,
-  minValue: number,
-  maxValue: number,
-  flipped = false,
-): ((value: number) => number) => {
+interface DynamicScale {
+  panelTop: number;
+  panelHeight: number;
+  padding: number;
+  minValue: number;
+  maxValue: number;
+  flipped?: boolean;
+}
+
+export const createDynamicValueToY = ({ panelTop, panelHeight, padding, minValue, maxValue, flipped = false }: DynamicScale): ((value: number) => number) => {
   const innerHeight = panelHeight - padding * 2;
   const range = maxValue - minValue || 1;
   return (value: number) => {
@@ -232,18 +260,20 @@ const formatPanelValue = (value: number): string => {
   return value.toFixed(DECIMALS_BELOW_ONE);
 };
 
-export const drawPanelValueTag = (
-  ctx: CanvasRenderingContext2D,
-  values: ValueSeries,
-  visibleStart: number,
-  visibleEnd: number,
-  valueToY: (v: number) => number,
-  chartWidth: number,
-  color: string,
-): void => {
+interface PanelValueTag {
+  ctx: CanvasRenderingContext2D;
+  values: ValueSeries;
+  visibleStart: number;
+  visibleEnd: number;
+  valueToY: (v: number) => number;
+  chartWidth: number;
+  color: string;
+}
+
+export const drawPanelValueTag = ({ ctx, values, visibleStart, visibleEnd, valueToY, chartWidth, color }: PanelValueTag): void => {
   const lastValue = lastValidValue(values, visibleStart, visibleEnd);
   if (lastValue === null) return;
 
   const y = valueToY(lastValue);
-  drawPriceTag(ctx, formatPanelValue(lastValue), y, chartWidth, color, PANEL_TAG_WIDTH);
+  drawPriceTag({ ctx, priceText: formatPanelValue(lastValue), y, x: chartWidth, fillColor: color, fixedWidth: PANEL_TAG_WIDTH });
 };

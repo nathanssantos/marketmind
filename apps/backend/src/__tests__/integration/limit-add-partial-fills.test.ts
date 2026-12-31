@@ -73,7 +73,7 @@ describe('LIMIT add that fills in parts', () => {
   const runEveryScheduledResizeAtOnce = (): (() => Promise<void>) => {
     const runs: Array<Promise<unknown>> = [];
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      runs.push(executeDebouncedSlTpUpdate(stream, executionId, walletId, symbol));
+      runs.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
     });
     return async () => {
       await Promise.all(runs);

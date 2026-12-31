@@ -365,7 +365,12 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     scheduledProtectionUpdates = [];
     const outcomes: ProtectionResizeOutcome[] = [];
     for (const update of lastPerPosition.values()) {
-      outcomes.push(await executeDebouncedSlTpUpdate(stream, update.executionId, update.walletId, update.symbol));
+      outcomes.push(await executeDebouncedSlTpUpdate({
+        ctx: stream,
+        executionId: update.executionId,
+        walletId: update.walletId,
+        symbol: update.symbol,
+      }));
     }
     return outcomes;
   };

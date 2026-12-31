@@ -22,6 +22,17 @@ export const renderPaneHistogram: GenericRenderer = ({ manager }, input) => {
   const positiveColor = textParam(input, 'color') ?? DEFAULT_POSITIVE_COLOR;
   const barWidth = Math.max(1, klineWidth * BAR_SHARE_OF_KLINE);
 
-  drawHistogramBars(ctx, series, visibleStart, visibleEnd, indexToX, valueToY, valueToY(0), positiveColor, NEGATIVE_COLOR, barWidth);
-  drawPanelValueTag(ctx, series, visibleStart, visibleEnd, valueToY, chartWidth, positiveColor);
+  drawHistogramBars({
+    ctx,
+    values: series,
+    visibleStart,
+    visibleEnd,
+    indexToX,
+    valueToY,
+    zeroY: valueToY(0),
+    positiveColor,
+    negativeColor: NEGATIVE_COLOR,
+    barWidth,
+  });
+  drawPanelValueTag({ ctx, values: series, visibleStart, visibleEnd, valueToY, chartWidth, color: positiveColor });
 };

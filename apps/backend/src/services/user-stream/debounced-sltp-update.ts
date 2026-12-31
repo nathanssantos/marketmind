@@ -132,14 +132,16 @@ const legOutcome = (price: string | null, placement: LegPlacement): ProtectionLe
 const priceUnlessMoved = (price: string | undefined, { before, level }: { before: string | null | undefined; level: string | null }): string | undefined =>
   before === undefined || before === level ? price : undefined;
 
-export const executeDebouncedSlTpUpdate = async (
-  ctx: UserStreamContext,
-  executionId: string,
-  walletId: string,
-  symbol: string,
-  legPrices: ProtectionLegPrices = {},
-  legs: readonly ProtectionLeg[] = BOTH_LEGS,
-): Promise<ProtectionResizeOutcome> => {
+interface ProtectionResizeRequest {
+  ctx: UserStreamContext;
+  executionId: string;
+  walletId: string;
+  symbol: string;
+  legPrices?: ProtectionLegPrices;
+  legs?: readonly ProtectionLeg[];
+}
+
+export const executeDebouncedSlTpUpdate = async ({ ctx, executionId, walletId, symbol, legPrices = {}, legs = BOTH_LEGS }: ProtectionResizeRequest): Promise<ProtectionResizeOutcome> => {
   try {
     await finishPendingLinkWrite(executionId);
 

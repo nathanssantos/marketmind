@@ -83,16 +83,17 @@ const growExecutionByPart = async (
 ): Promise<string> => {
   const { ctx, walletId, symbol, orderId } = part;
   await storeAndShowPendingEntry(pending.id, { quantity: stillResting });
-  const merged = await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition({
     walletId,
     symbol,
-    existingOpen.id,
-    quantity,
-    price,
-    undefined,
-    'Part of a resting LIMIT order merged into the open position',
-    { announcedQuantity: 0, trackedFill: part.trackedFill, mayBeCountedAlready: part.mayBeCountedAlready },
-  );
+    executionId: existingOpen.id,
+    addedQuantity: quantity,
+    addedPrice: price,
+    logContext: 'Part of a resting LIMIT order merged into the open position',
+    announcedQuantity: 0,
+    trackedFill: part.trackedFill,
+    mayBeCountedAlready: part.mayBeCountedAlready,
+  });
   if (!merged) return openExecutionOfPart(part, pending, { quantity, price, stillResting });
 
   await applyTicketProtectionOfFilledAdd({

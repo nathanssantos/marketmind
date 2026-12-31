@@ -102,10 +102,7 @@ describe('renderHorizontalLineTag', () => {
     const ctx = makeMockCtx();
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, 800, 1000);
     expect(drawPriceTag).toHaveBeenCalledTimes(1);
-    const args = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
-    expect(args[1]).toBe('250.0000');
-    expect(args[2]).toBe(750);
-    expect(args[3]).toBe(800);
+    expect(drawPriceTag).toHaveBeenCalledWith(expect.objectContaining({ priceText: '250.0000', y: 750, x: 800 }));
   });
 
   it('skips rendering when the line is above the chart bounds', () => {
@@ -130,8 +127,7 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const fillColor = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![4];
-    expect(fillColor).toBe('#abcdef');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ fillColor: '#abcdef' }));
   });
 
   it('formats large prices (≥1000) with 2 decimals, no thousands separator', () => {
@@ -144,8 +140,7 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const formatted = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1];
-    expect(formatted).toBe('78605.60');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ priceText: '78605.60' }));
   });
 
   it('formats sub-1 prices with 8 decimals', () => {
@@ -158,7 +153,6 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const formatted = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1];
-    expect(formatted).toBe('0.00012340');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ priceText: '0.00012340' }));
   });
 });

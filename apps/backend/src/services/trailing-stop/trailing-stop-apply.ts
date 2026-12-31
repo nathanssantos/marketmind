@@ -165,12 +165,14 @@ const applyInItsTurn = async (computedFrom: TradeExecution, move: StopMove): Pro
   return true;
 };
 
-export const applyStopLossUpdate = (
-  execution: TradeExecution,
-  newStopLoss: number,
-  oldStopLoss: number | null,
-  isFirstActivation?: boolean,
-  currentExtremePrice?: number,
-): Promise<boolean> =>
+interface StopLossUpdate {
+  execution: TradeExecution;
+  newStopLoss: number;
+  oldStopLoss: number | null;
+  isFirstActivation?: boolean;
+  currentExtremePrice?: number;
+}
+
+export const applyStopLossUpdate = ({ execution, newStopLoss, oldStopLoss, isFirstActivation, currentExtremePrice }: StopLossUpdate): Promise<boolean> =>
   withProtectionTurn(execution.id, () =>
     applyInItsTurn(execution, { newStopLoss, oldStopLoss, isFirstActivation, currentExtremePrice }));

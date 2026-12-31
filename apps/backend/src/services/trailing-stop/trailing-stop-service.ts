@@ -76,7 +76,6 @@ export class TrailingStopService {
   }
 
   private getCurrentPrice = getCurrentPrice;
-  private applyStopLossUpdate = applyStopLossUpdate;
 
   private async openTrailingExecutions(): Promise<{ executions: TradeExecution[]; settings: TrailingSettings }> {
     const openExecutions = await db
@@ -269,7 +268,13 @@ export class TrailingStopService {
       isFirstActivation: candidate.isFirstActivation,
     }, 'Trailing stop updated');
 
-    const applied = await this.applyStopLossUpdate(execution, newStopLoss, oldStopLoss, candidate.isFirstActivation, candidate.currentExtremePrice);
+    const applied = await applyStopLossUpdate({
+      execution,
+      newStopLoss,
+      oldStopLoss,
+      isFirstActivation: candidate.isFirstActivation,
+      currentExtremePrice: candidate.currentExtremePrice,
+    });
     return applied ? { ...candidate, newStopLoss } : null;
   }
 
@@ -299,7 +304,7 @@ export class TrailingStopService {
     const factor = isLong ? 1 - offset : 1 + offset;
     const newStopLoss = offset > 0 ? update.newStopLoss * factor : update.newStopLoss;
 
-    return shouldUpdateStopLoss(newStopLoss, currentStopLoss, isLong) ? newStopLoss : null;
+    return shouldUpdateStopLoss({ newStopLoss, currentStopLoss, isLong }) ? newStopLoss : null;
   }
 
 }

@@ -144,12 +144,14 @@ const logAvailability = (series: Series, { hasSufficient, totalAvailable, requir
   }
 };
 
-export const checkKlineAvailability = async (
-  symbol: string,
-  interval: string,
-  marketType: MarketType = 'FUTURES',
-  silent = false
-): Promise<KlineAvailabilityResult> => {
+interface KlineAvailabilityCheck {
+  symbol: string;
+  interval: string;
+  marketType?: MarketType;
+  silent?: boolean;
+}
+
+export const checkKlineAvailability = async ({ symbol, interval, marketType = 'FUTURES', silent = false }: KlineAvailabilityCheck): Promise<KlineAvailabilityResult> => {
   const series: Series = { symbol, interval, marketType };
   const unavailable: KlineAvailabilityResult = { hasSufficient: false, totalAvailable: 0, required: REQUIRED_KLINES, apiExhausted: false };
 

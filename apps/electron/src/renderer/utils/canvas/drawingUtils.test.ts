@@ -50,7 +50,7 @@ describe('drawingUtils', () => {
 
   describe('drawRect', () => {
     it('should draw rectangle with correct style', () => {
-      drawRect(ctx, 10, 20, 100, 50, '#ff0000');
+      drawRect({ ctx, x: 10, y: 20, width: 100, height: 50, fillStyle: '#ff0000' });
       
       expect(ctx.fillStyle).toBe('#ff0000');
       expect(ctx.fillRect).toHaveBeenCalledWith(10, 20, 100, 50);
@@ -59,7 +59,7 @@ describe('drawingUtils', () => {
 
   describe('drawLine', () => {
     it('should draw line with default width', () => {
-      drawLine(ctx, 0, 0, 100, 100, '#00ff00');
+      drawLine({ ctx, x1: 0, y1: 0, x2: 100, y2: 100, strokeStyle: '#00ff00' });
       
       expect(ctx.save).toHaveBeenCalled();
       expect(ctx.strokeStyle).toBe('#00ff00');
@@ -72,7 +72,7 @@ describe('drawingUtils', () => {
     });
 
     it('should draw line with custom width', () => {
-      drawLine(ctx, 0, 0, 100, 100, '#0000ff', 3);
+      drawLine({ ctx, x1: 0, y1: 0, x2: 100, y2: 100, strokeStyle: '#0000ff', lineWidth: 3 });
       
       expect(ctx.lineWidth).toBe(3);
     });
@@ -80,7 +80,7 @@ describe('drawingUtils', () => {
 
   describe('drawText', () => {
     it('should draw text with default settings', () => {
-      drawText(ctx, 'Hello', 10, 20, '#000000');
+      drawText({ ctx, text: 'Hello', x: 10, y: 20, fillStyle: '#000000' });
       
       expect(ctx.save).toHaveBeenCalled();
       expect(ctx.fillStyle).toBe('#000000');
@@ -92,7 +92,7 @@ describe('drawingUtils', () => {
     });
 
     it('should draw text with custom settings', () => {
-      drawText(ctx, 'World', 50, 100, '#ffffff', '16px Arial', 'center', 'middle');
+      drawText({ ctx, text: 'World', x: 50, y: 100, fillStyle: '#ffffff', font: '16px Arial', textAlign: 'center', textBaseline: 'middle' });
       
       expect(ctx.font).toBe('16px Arial');
       expect(ctx.textAlign).toBe('center');
@@ -161,7 +161,7 @@ describe('drawingUtils', () => {
 
   describe('drawGrid', () => {
     it('should draw grid with horizontal and vertical lines', () => {
-      drawGrid(ctx, 800, 600, 5, 10, '#cccccc');
+      drawGrid({ ctx, width: 800, height: 600, horizontalLines: 5, verticalLines: 10, strokeStyle: '#cccccc' });
       
       expect(ctx.save).toHaveBeenCalled();
       expect(ctx.strokeStyle).toBe('#cccccc');
@@ -172,13 +172,13 @@ describe('drawingUtils', () => {
     });
 
     it('should draw grid with custom line width', () => {
-      drawGrid(ctx, 800, 600, 3, 5, '#000000', 2);
+      drawGrid({ ctx, width: 800, height: 600, horizontalLines: 3, verticalLines: 5, strokeStyle: '#000000', lineWidth: 2 });
       
       expect(ctx.lineWidth).toBe(2);
     });
 
     it('should calculate correct spacing for horizontal lines', () => {
-      drawGrid(ctx, 800, 600, 5, 0, '#cccccc');
+      drawGrid({ ctx, width: 800, height: 600, horizontalLines: 5, verticalLines: 0, strokeStyle: '#cccccc' });
       
       const horizontalSpacing = 600 / 6;
       expect(ctx.moveTo).toHaveBeenCalledWith(0, horizontalSpacing);
@@ -186,7 +186,7 @@ describe('drawingUtils', () => {
     });
 
     it('should calculate correct spacing for vertical lines', () => {
-      drawGrid(ctx, 800, 600, 0, 10, '#cccccc');
+      drawGrid({ ctx, width: 800, height: 600, horizontalLines: 0, verticalLines: 10, strokeStyle: '#cccccc' });
 
       const verticalSpacing = 800 / 11;
       expect(ctx.moveTo).toHaveBeenCalledWith(verticalSpacing, 0);

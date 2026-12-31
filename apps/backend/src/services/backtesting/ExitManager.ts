@@ -10,7 +10,7 @@ export interface ExitConfig {
 export interface ExitResult {
   exitPrice: number;
   exitTime: string;
-  exitReason: 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_CONDITION' | 'MAX_BARS' | 'END_OF_PERIOD';
+  exitReason: 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_CONDITION' | 'END_OF_PERIOD';
 }
 
 interface LevelHit {
@@ -27,18 +27,29 @@ const exitAt = (kline: Kline, exitPrice: number, exitReason: ExitResult['exitRea
   exitReason,
 });
 
+interface CandleAndLevels {
+  direction: PositionSide;
+  high: number;
+  low: number;
+  open: number;
+  close: number;
+  stopLoss: number | undefined;
+  takeProfit: number | undefined;
+}
+
+interface TradeToFollow {
+  direction: PositionSide;
+  klines: Kline[];
+  entryIndex: number;
+  stopLoss: number | undefined;
+  takeProfit: number | undefined;
+  exitSignals?: (number | null)[];
+}
+
 export class ExitManager {
   constructor(private readonly config: ExitConfig) {}
 
-  checkStopLossAndTakeProfit(
-    direction: PositionSide,
-    high: number,
-    low: number,
-    open: number,
-    close: number,
-    stopLoss: number | undefined,
-    takeProfit: number | undefined,
-  ): LevelHit {
+  checkStopLossAndTakeProfit({ direction, high, low, open, close, stopLoss, takeProfit }: CandleAndLevels): LevelHit {
     const isLong = direction === 'LONG';
     const isStopHit = isLong ? isAtOrBelow(low, stopLoss) : isAtOrAbove(high, stopLoss);
     const isTargetHit = isLong ? isAtOrAbove(high, takeProfit) : isAtOrBelow(low, takeProfit);
@@ -55,21 +66,12 @@ export class ExitManager {
     return direction === 'LONG' ? exitPrice - slippage : exitPrice + slippage;
   }
 
-  findExit(
-    { direction }: { direction: PositionSide },
-    klines: Kline[],
-    entryIndex: number,
-    stopLoss: number | undefined,
-    takeProfit: number | undefined,
-    exitSignals: (number | null)[] = [],
-    maxBarsInTrade = 0,
-  ): ExitResult | null {
+  findExit({ direction, klines, entryIndex, stopLoss, takeProfit, exitSignals = [] }: TradeToFollow): ExitResult | null {
     for (let index = entryIndex + 1; index < klines.length; index++) {
       const kline = klines[index];
       if (!kline) continue;
       const close = parseFloat(kline.close);
       if (exitSignals[index] === EXIT_SIGNAL[direction]) return exitAt(kline, close, 'EXIT_CONDITION');
-      if (maxBarsInTrade > 0 && index - entryIndex >= maxBarsInTrade) return exitAt(kline, close, 'MAX_BARS');
 
       const exit = this.exitAtLevel(direction, kline, stopLoss, takeProfit);
       if (exit) return exit;
@@ -80,15 +82,15 @@ export class ExitManager {
   }
 
   private exitAtLevel(direction: PositionSide, kline: Kline, stopLoss?: number, takeProfit?: number): ExitResult | null {
-    const { hit, price } = this.checkStopLossAndTakeProfit(
+    const { hit, price } = this.checkStopLossAndTakeProfit({
       direction,
-      parseFloat(kline.high),
-      parseFloat(kline.low),
-      parseFloat(kline.open),
-      parseFloat(kline.close),
+      high: parseFloat(kline.high),
+      low: parseFloat(kline.low),
+      open: parseFloat(kline.open),
+      close: parseFloat(kline.close),
       stopLoss,
       takeProfit,
-    );
+    });
     if (hit === null || price === undefined) return null;
     const exitReason = hit === 'TP' ? 'TAKE_PROFIT' : 'STOP_LOSS';
     return exitAt(kline, this.applySlippage(price, exitReason, direction), exitReason);

@@ -1,13 +1,15 @@
 type FlatEdge = 'left' | 'right';
 
-const traceRightRoundedEdges = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): void => {
+interface PillBox {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+const traceRightRoundedEdges = ({ ctx, x, y, width, height, radius }: PillBox): void => {
   const cornerRadius = Math.min(radius, height / 2);
   const right = x + width;
   const bottom = y + height;
@@ -19,14 +21,16 @@ const traceRightRoundedEdges = (
   ctx.lineTo(x, bottom);
 };
 
-const traceLeftRoundedEdges = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): void => {
+interface PillBox {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+const traceLeftRoundedEdges = ({ ctx, x, y, width, height, radius }: PillBox): void => {
   const cornerRadius = Math.min(radius, height / 2);
   const right = x + width;
   const bottom = y + height;
@@ -38,29 +42,33 @@ const traceLeftRoundedEdges = (
   ctx.lineTo(right, bottom);
 };
 
-export const drawPillPath = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-  flatEdge: FlatEdge,
-): void => {
+interface PillPath {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+  flatEdge: FlatEdge;
+}
+
+export const drawPillPath = ({ ctx, x, y, width, height, radius, flatEdge }: PillPath): void => {
   ctx.beginPath();
-  if (flatEdge === 'left') traceRightRoundedEdges(ctx, x, y, width, height, radius);
-  else traceLeftRoundedEdges(ctx, x, y, width, height, radius);
+  if (flatEdge === 'left') traceRightRoundedEdges({ ctx, x, y, width, height, radius });
+  else traceLeftRoundedEdges({ ctx, x, y, width, height, radius });
   ctx.closePath();
 };
 
-export const drawPillOutlineOpenOnLeft = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): void => {
+interface PillOutline {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+export const drawPillOutlineOpenOnLeft = ({ ctx, x, y, width, height, radius }: PillOutline): void => {
   ctx.beginPath();
-  traceRightRoundedEdges(ctx, x, y, width, height, radius);
+  traceRightRoundedEdges({ ctx, x, y, width, height, radius });
 };

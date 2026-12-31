@@ -1,4 +1,3 @@
-import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { TIME_MS } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -12,7 +11,7 @@ import { logger, serializeError } from '../../logging/logger';
 import { positionSyncService } from '../position-sync/position-sync';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
 import { getWebSocketService } from '../websocket';
-import type { UserStreamContext } from './types';
+import type { AlgoFillCheck, UserStreamContext } from './types';
 import { executionWhileOpen, futuresExecutionsOfSymbol } from '../executions/futures-executions';
 import { emitPositionClosedEvents } from '../wallets/wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallets/wallet-snapshot';
@@ -46,15 +45,7 @@ const readEntryFeeOnTheExchange = async (apiClient: USDMClient, { symbol, entryO
   }
 };
 
-export async function verifyAlgoFillProcessed(
-  ctx: UserStreamContext,
-  walletId: string,
-  executionId: string,
-  symbol: string,
-  side: PositionSide,
-  openedAt: number,
-  exitReason: string
-): Promise<void> {
+export async function verifyAlgoFillProcessed(ctx: UserStreamContext, { walletId, executionId, symbol, side, openedAt, exitReason }: AlgoFillCheck): Promise<void> {
   try {
     const [execution] = await db.select().from(tradeExecutions).where(executionWhileOpen(executionId)).limit(1);
 
@@ -85,7 +76,7 @@ export async function verifyAlgoFillProcessed(
     if (!closingTrade) {
       logger.warn({ walletId, executionId, symbol }, '[FuturesUserStream] No closing trade found yet - scheduling retry');
       setTimeout(() => {
-        void ctx.verifyAlgoFillProcessed(walletId, executionId, symbol, side, openedAt, exitReason);
+        void ctx.verifyAlgoFillProcessed({ walletId, executionId, symbol, side, openedAt, exitReason });
       }, FILL_NOT_FOUND_RETRY_MS);
       return;
     }

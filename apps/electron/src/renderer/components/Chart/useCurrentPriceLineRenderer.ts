@@ -76,7 +76,15 @@ export const useCurrentPriceLineRenderer = ({
     const { ctx, chartWidth, lastKline, price, y } = current;
     const countdown = timeframe ? formatCountdown(secondsUntil(lastKline.closeTime)) : null;
     const fillColor = isKlineBullishInclusive(lastKline) ? colors.bullish : colors.bearish;
-    drawCurrentPriceTag(ctx, formatChartPrice(price), countdown, y, chartWidth, fillColor, CHART_CONFIG.CANVAS_PADDING_RIGHT);
+    drawCurrentPriceTag({
+      ctx,
+      priceText: formatChartPrice(price),
+      timerText: countdown,
+      y,
+      x: chartWidth,
+      fillColor,
+      fixedWidth: CHART_CONFIG.CANVAS_PADDING_RIGHT,
+    });
   }, [manager, colors, timeframe]);
 
   const render = useCallback((): void => {

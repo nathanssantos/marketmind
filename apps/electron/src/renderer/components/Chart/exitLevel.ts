@@ -37,9 +37,18 @@ export const drawExitPreview = (rc: RenderContext, { type, price, resultPercent,
   const y = rc.manager.priceToY(price);
 
   ctx.save();
-  drawHorizontalLine(ctx, y, rc.chartWidth, exitLineColor(type, isInProfit));
+  drawHorizontalLine({ ctx, y, chartWidth: rc.chartWidth, color: exitLineColor(type, isInProfit) });
   setStandardFont(ctx);
-  const tagSize = drawInfoTag(ctx, exitLabel(type, resultPercent), y, exitFillColor(type, isInProfit), rc.infoTagBg, rc.infoTagText, true, null);
+  const tagSize = drawInfoTag({
+    ctx,
+    text: exitLabel(type, resultPercent),
+    y,
+    borderColor: exitFillColor(type, isInProfit),
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: true,
+    closeButtonRef: null,
+  });
   recordTag(rc, y, tagSize);
   ctx.restore();
 };
@@ -51,7 +60,7 @@ export const drawExitLevel = (rc: RenderContext, level: ExitLevel): PartOfTag<Sc
   const fillColor = exitFillColor(type, isInProfit);
 
   ctx.save();
-  drawHorizontalLine(ctx, y, chartWidth, exitLineColor(type, isInProfit));
+  drawHorizontalLine({ ctx, y, chartWidth, color: exitLineColor(type, isInProfit) });
   setStandardFont(ctx);
 
   const flashAlpha = highestFlashAlpha(rc, orderIds, EXIT_NAMES[type].flashKey);
@@ -59,7 +68,19 @@ export const drawExitLevel = (rc: RenderContext, level: ExitLevel): PartOfTag<Sc
 
   const closeButton = newLeadingButton();
   const isLoading = markIfLoading(rc, orderIds);
-  const tagSize = drawInfoTag(ctx, exitLabel(type, resultPercent), y, fillColor, rc.infoTagBg, rc.infoTagText, true, closeButton, null, isLoading, rc.now);
+  const tagSize = drawInfoTag({
+    ctx,
+    text: exitLabel(type, resultPercent),
+    y,
+    borderColor: fillColor,
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: true,
+    closeButtonRef: closeButton,
+    icon: null,
+    isLoading,
+    timestamp: rc.now,
+  });
   drawInfoTagFlash(ctx, tagSize, y, flashAlpha);
   const tag = recordTag(rc, y, tagSize);
 
@@ -81,6 +102,6 @@ interface ExitAreas {
 
 export const drawExitAreas = (rc: RenderContext, { entryY, entryX, stopLoss, takeProfit, isStopInProfit }: ExitAreas): void => {
   const { ctx, manager, chartWidth } = rc;
-  if (stopLoss) drawProfitLossArea(ctx, entryY, manager.priceToY(stopLoss), chartWidth, isStopInProfit, entryX);
-  if (takeProfit) drawProfitLossArea(ctx, entryY, manager.priceToY(takeProfit), chartWidth, true, entryX);
+  if (stopLoss) drawProfitLossArea({ ctx, y1: entryY, y2: manager.priceToY(stopLoss), chartWidth, isProfit: isStopInProfit, startX: entryX });
+  if (takeProfit) drawProfitLossArea({ ctx, y1: entryY, y2: manager.priceToY(takeProfit), chartWidth, isProfit: true, startX: entryX });
 };

@@ -36,43 +36,32 @@ const EXTENT_LIMITS: Record<LineExtent, readonly [min: number, max: number]> = {
   line: [-Infinity, Infinity],
 };
 
-export const pointToLineDistance = (
-  px: number, py: number,
-  x1: number, y1: number,
-  x2: number, y2: number,
-  extent: LineExtent = 'segment',
-): number => {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
+export const pointToLineDistance = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint, extent: LineExtent = 'segment'): number => {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
   const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return Math.hypot(px - x1, py - y1);
+  if (lengthSquared === 0) return Math.hypot(point.x - from.x, point.y - from.y);
   const [min, max] = EXTENT_LIMITS[extent];
-  const along = Math.min(max, Math.max(min, ((px - x1) * dx + (py - y1) * dy) / lengthSquared));
-  return Math.hypot(px - (x1 + along * dx), py - (y1 + along * dy));
+  const along = Math.min(max, Math.max(min, ((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (from.x + along * dx), point.y - (from.y + along * dy));
 };
 
-export const pointInRect = (
-  px: number, py: number,
-  x1: number, y1: number,
-  x2: number, y2: number,
-): boolean => {
-  const minX = Math.min(x1, x2);
-  const maxX = Math.max(x1, x2);
-  const minY = Math.min(y1, y2);
-  const maxY = Math.max(y1, y2);
-  return px >= minX && px <= maxX && py >= minY && py <= maxY;
-};
+export const pointInRect = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint): boolean =>
+  point.x >= Math.min(from.x, to.x)
+  && point.x <= Math.max(from.x, to.x)
+  && point.y >= Math.min(from.y, to.y)
+  && point.y <= Math.max(from.y, to.y);
 
 export const pointNearPath = (
-  px: number, py: number,
-  points: { x: number; y: number }[],
+  point: ScreenPoint,
+  points: ScreenPoint[],
   threshold: number = PENCIL_HIT_THRESHOLD,
 ): boolean => {
   for (let i = 0; i < points.length - 1; i++) {
     const p1 = points[i];
     const p2 = points[i + 1];
     if (!p1 || !p2) continue;
-    if (pointToLineDistance(px, py, p1.x, p1.y, p2.x, p2.y) <= threshold) return true;
+    if (pointToLineDistance(point, p1, p2) <= threshold) return true;
   }
   return false;
 };
@@ -107,14 +96,11 @@ const nearestWithin = (distances: number[], threshold: number = HIT_THRESHOLD): 
   return distance <= threshold ? { handleType: null, distance } : null;
 };
 
-const lineDistance = ({ x, y }: ScreenPoint, from: ScreenPoint, to: ScreenPoint, extent: LineExtent): number =>
-  pointToLineDistance(x, y, from.x, from.y, to.x, to.y, extent);
-
 const rectBorderDistance = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint): number => {
   const besideFrom = { x: to.x, y: from.y };
   const besideTo = { x: from.x, y: to.y };
   const sides: [ScreenPoint, ScreenPoint][] = [[from, besideFrom], [besideFrom, to], [to, besideTo], [besideTo, from]];
-  return Math.min(...sides.map(([start, end]) => lineDistance(point, start, end, 'segment')));
+  return Math.min(...sides.map(([start, end]) => pointToLineDistance(point, start, end)));
 };
 
 const ellipseHitDistances = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint): { isInside: boolean; border: number } => {
@@ -144,16 +130,16 @@ interface HitContext<D extends Drawing = Drawing> {
 type HitHandlers = { [T in DrawingType]: (context: HitContext<Extract<Drawing, { type: T }>>) => ShapeHit | null };
 
 const hitStraightLine = (extent: LineExtent) => ({ point, anchors: [from, to] }: Pick<HitContext, 'point' | 'anchors'>): ShapeHit | null =>
-  from && to ? nearestWithin([lineDistance(point, from, to, extent)]) : null;
+  from && to ? nearestWithin([pointToLineDistance(point, from, to, extent)]) : null;
 
 const hitFreehand = ({ point, drawing, mapper }: HitContext<PencilDrawing | HighlighterDrawing>): ShapeHit | null => {
   const path = drawing.points.map((anchor) => screenPointAt(mapper, anchor));
-  return pointNearPath(point.x, point.y, path) ? { handleType: null, distance: 0 } : null;
+  return pointNearPath(point, path) ? { handleType: null, distance: 0 } : null;
 };
 
 const hitBox = ({ point, drawing, anchors: [from, to] }: HitContext<RectangleDrawing | AreaDrawing | PriceRangeDrawing>): ShapeHit | null =>
   from && to
-    ? hitFilledShape(drawing, pointInRect(point.x, point.y, from.x, from.y, to.x, to.y), rectBorderDistance(point, from, to))
+    ? hitFilledShape(drawing, pointInRect(point, from, to), rectBorderDistance(point, from, to))
     : null;
 
 const hitPosition = ({ point, anchors: [entry, stop, target] }: HitContext<LongPositionDrawing | ShortPositionDrawing>): ShapeHit | null => {
@@ -189,30 +175,30 @@ const HIT_HANDLERS: HitHandlers = {
     const lines = drawing.text.split('\n');
     const width = Math.max(...lines.map((line) => line.length)) * drawing.fontSize * TEXT_CHARACTER_WIDTH_RATIO;
     const height = lines.length * drawing.fontSize * TEXT_LINE_HEIGHT;
-    return pointInRect(point.x, point.y, anchor.x, anchor.y - height, anchor.x + width, anchor.y) ? BODY_HIT : null;
+    return pointInRect(point, { x: anchor.x, y: anchor.y - height }, { x: anchor.x + width, y: anchor.y }) ? BODY_HIT : null;
   },
   gannFan: ({ point, anchors: [origin, reach] }) => {
     if (!origin || !reach) return null;
     return nearestWithin(GANN_ANGLES.map(({ slope }) =>
-      lineDistance(point, origin, { x: reach.x, y: origin.y + (reach.y - origin.y) * slope }, 'ray')));
+      pointToLineDistance(point, origin, { x: reach.x, y: origin.y + (reach.y - origin.y) * slope }, 'ray')));
   },
   channel: ({ point, drawing, anchors: [from, to, opposite] }) => {
     if (!from || !to || !opposite) return null;
     const oppositeEnd = { x: opposite.x + to.x - from.x, y: opposite.y + to.y - from.y };
-    const toFirst = lineDistance(point, from, to, 'line');
-    const toOpposite = lineDistance(point, opposite, oppositeEnd, 'line');
+    const toFirst = pointToLineDistance(point, from, to, 'line');
+    const toOpposite = pointToLineDistance(point, opposite, oppositeEnd, 'line');
     if (showsPart(drawing, 'border')) return nearestWithin([toFirst, toOpposite]);
-    return Math.max(toFirst, toOpposite) <= lineDistance(opposite, from, to, 'line') ? BODY_HIT : null;
+    return Math.max(toFirst, toOpposite) <= pointToLineDistance(opposite, from, to, 'line') ? BODY_HIT : null;
   },
   pitchfork: ({ point, anchors: [origin, upper, lower] }) => {
     if (!origin || !upper || !lower) return null;
     const direction = { x: (upper.x + lower.x) / 2 - origin.x, y: (upper.y + lower.y) / 2 - origin.y };
     return nearestWithin([origin, upper, lower].map((from) =>
-      lineDistance(point, from, { x: from.x + direction.x, y: from.y + direction.y }, 'line')));
+      pointToLineDistance(point, from, { x: from.x + direction.x, y: from.y + direction.y }, 'line')));
   },
   fibonacci: ({ point, drawing, anchors: [low, high], mapper }) => {
     if (!low || !high) return null;
-    const swingHit = nearestWithin([lineDistance(point, low, high, 'segment')]);
+    const swingHit = nearestWithin([pointToLineDistance(point, low, high, 'segment')]);
     if (swingHit) return swingHit;
     const left = Math.min(low.x, high.x) - FIBONACCI_LEVEL_HIT_MARGIN_LEFT;
     const right = Math.max(low.x, high.x) + FIBONACCI_LEVEL_HIT_MARGIN_RIGHT;

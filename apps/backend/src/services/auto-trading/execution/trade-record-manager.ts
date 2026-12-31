@@ -96,20 +96,35 @@ const logPlannedTrade = ({ watcher, setup, wallet, dynamicSize, isLiveExecution 
 const asFilledEntry = (paper: PaperOrderResult | null): LiveOrderResult | null =>
   paper && { ...NO_PROTECTION_PLACED, ...paper, entryOrderId: null, actualEntryFee: null };
 
-export const createAndExecuteTrade = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  effectiveTakeProfit: number | undefined,
-  wallet: Wallet,
-  config: EffectiveAutoTradingConfig,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
-  isLiveExecution: boolean,
-  logBuffer: WatcherLogBuffer,
-  sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[],
-  executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>,
-  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>,
-  reachedFiboLevels: FiboLevel[] = []
-): Promise<string | null> => {
+interface TradeToOpen {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  wallet: Wallet;
+  config: EffectiveAutoTradingConfig;
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  isLiveExecution: boolean;
+  logBuffer: WatcherLogBuffer;
+  sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[];
+  executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>;
+  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>;
+  reachedFiboLevels?: FiboLevel[];
+}
+
+export const createAndExecuteTrade = async ({
+  watcher,
+  setup,
+  effectiveTakeProfit,
+  wallet,
+  config,
+  dynamicSize,
+  isLiveExecution,
+  logBuffer,
+  sameDirectionPositions,
+  executeLiveOrderFn,
+  executePaperOrderFn,
+  reachedFiboLevels = [],
+}: TradeToOpen): Promise<string | null> => {
   const setupId = await storeSetupDetection(watcher, setup);
   const executionId = `exec-${Date.now()}-${generateIdSuffix()}`;
   logPlannedTrade({ watcher, setup, wallet, dynamicSize, isLiveExecution });

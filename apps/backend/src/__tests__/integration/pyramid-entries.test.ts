@@ -86,7 +86,12 @@ describe('the entries of an automatic position', () => {
       getBtcKlines: async () => [], getHtfKlines: async () => [], getCachedFundingRate: async () => null,
       getCachedConfig: config, getWatcherStatus: () => ({ active: true, watchers: 0 }),
     });
-    await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES'));
+    await executor.executeSetupSafe({
+      watcher,
+      setup,
+      cycleKlines: [],
+      logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES'),
+    });
     const bought = Number((await openQuantity() - held).toFixed(QUANTITY_DECIMALS));
     if (bought > 0) entries = [...entries, bought];
   };
@@ -113,7 +118,13 @@ describe('the entries of an automatic position', () => {
 
   const addByHand = async (quantity: number, price: number): Promise<void> => {
     const { id } = await openPosition();
-    await binanceFuturesUserStreamService.mergeIntoExistingPosition(wallet.id, SYMBOL, id, quantity, price);
+    await binanceFuturesUserStreamService.mergeIntoExistingPosition({
+      walletId: wallet.id,
+      symbol: SYMBOL,
+      executionId: id,
+      addedQuantity: quantity,
+      addedPrice: price,
+    });
   };
 
   beforeAll(setupTestDatabase);

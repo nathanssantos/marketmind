@@ -191,7 +191,7 @@ export const useOrderLinesRenderer = ({
     orderAt(x, y, onTopAt(x, y, clickableAreasRef.current.orderHitboxes));
 
   const getOrderAtPosition = (x: number, y: number): Order | null =>
-    clickableOrderAt(x, y, manager, hasTradingEnabled, onTopAt(x, y, clickableAreasRef.current.orderHitboxes));
+    clickableOrderAt({ x, y, manager, hasTradingEnabled, orderHitboxes: onTopAt(x, y, clickableAreasRef.current.orderHitboxes) });
 
   const getSLTPAtPosition = (x: number, y: number): GrabbedExit | null =>
     exitAt(x, y, onTopAt(x, y, clickableAreasRef.current.sltpHitboxes));

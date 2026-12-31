@@ -155,7 +155,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     const { caller, execution } = await openLivePosition();
     await caller.trading.updateTradeExecutionSLTP({ id: execution.id, stopLoss: INITIAL_STOP });
 
-    await applyStopLossUpdate(await readExecution(execution.id), TRAILED_STOP, INITIAL_STOP);
+    await applyStopLossUpdate({ execution: await readExecution(execution.id), newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
     const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
     const stored = await readExecution(execution.id);
@@ -169,7 +169,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     const { execution } = await openLivePosition({ stopLossAlgoId: previousStop.algoId });
     expect(execution.stopLossIsAlgo).toBe(false);
 
-    await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+    await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
     const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
     const stored = await readExecution(execution.id);
@@ -182,7 +182,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
   it('replaces a stored regular stop order by an algo stop and records the new kind', async () => {
     const { execution } = await openLivePosition({ stopLossOrderId: exchange.placeRegularOrder() });
 
-    await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+    await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
     const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
     const stored = await readExecution(execution.id);
@@ -199,7 +199,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const previousStop = placeExchangeStop(INITIAL_STOP);
       const { execution } = await openPositionOn('testnet', { stopLossAlgoId: previousStop.algoId });
 
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
       const stored = await readExecution(execution.id);
@@ -212,7 +212,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     it('moves only the stored stop of a paper position and sends nothing to the exchange', async () => {
       const { execution } = await openPositionOn('paper', { stopLossAlgoId: PAPER_STOP_ID });
 
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       const stored = await readExecution(execution.id);
       expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
@@ -225,7 +225,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     it('never leaves the position without a stop on the exchange', async () => {
       const { execution } = await openLivePositionWithExchangeStop();
 
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       const stopCounts = exchange.openCountAfterEachRequest('STOP_MARKET');
       expect(stopCounts.length).toBeGreaterThan(0);
@@ -253,7 +253,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const { execution, previousStop } = await openLivePositionWithExchangeStop();
       exchange.rejectCancels(new Error(EXCHANGE_UNREACHABLE));
 
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
       const stored = await readExecution(execution.id);
@@ -289,8 +289,8 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const { execution } = await openLivePositionWithExchangeStop();
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
 
-      const firstMove = await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
-      const secondMove = await applyStopLossUpdate(execution, FURTHER_TRAILED_STOP, INITIAL_STOP);
+      const firstMove = await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
+      const secondMove = await applyStopLossUpdate({ execution, newStopLoss: FURTHER_TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       expect([firstMove, secondMove]).toEqual([false, false]);
       expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION)]);
@@ -301,13 +301,13 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     it('is sent again for a failure that comes after a successful move', async () => {
       const { execution } = await openLivePositionWithExchangeStop();
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
       exchange.acceptNewOrders();
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
       expect(notifications).toHaveLength(1);
 
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
-      await applyStopLossUpdate(await readExecution(execution.id), FURTHER_TRAILED_STOP, TRAILED_STOP);
+      await applyStopLossUpdate({ execution: await readExecution(execution.id), newStopLoss: FURTHER_TRAILED_STOP, oldStopLoss: TRAILED_STOP });
 
       expect(notifications).toEqual([
         notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION),
@@ -320,8 +320,8 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const second = await openLivePositionWithExchangeStop();
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
 
-      await applyStopLossUpdate(first.execution, TRAILED_STOP, INITIAL_STOP);
-      await applyStopLossUpdate(second.execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution: first.execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
+      await applyStopLossUpdate({ execution: second.execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       expect(notifications.map(({ walletId }) => walletId)).toEqual([first.execution.walletId, second.execution.walletId]);
     });
@@ -332,12 +332,12 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       await database.update(tradeExecutions).set({ stopLoss: String(INITIAL_STOP) }).where(eq(tradeExecutions.id, execution.id));
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
 
-      await applyStopLossUpdate(await readExecution(execution.id), TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution: await readExecution(execution.id), newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
       expect(notifications).toEqual([]);
 
       const placedLater = placeExchangeStop(INITIAL_STOP);
       await database.update(tradeExecutions).set({ stopLoss: String(INITIAL_STOP), stopLossAlgoId: placedLater.algoId }).where(eq(tradeExecutions.id, execution.id));
-      await applyStopLossUpdate(await readExecution(execution.id), TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution: await readExecution(execution.id), newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
       expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION)]);
     });
 
@@ -346,7 +346,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const ban = new BinanceIpBannedError(BAN_WAIT_SECONDS);
       exchange.rejectNewOrders(ban);
 
-      await expect(applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP)).rejects.toBe(ban);
+      await expect(applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP })).rejects.toBe(ban);
 
       expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, ban.message)]);
     });
@@ -357,7 +357,13 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       const { execution, previousStop } = await openLivePositionWithExchangeStop();
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
 
-      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP, true, MARK_PRICE);
+      await applyStopLossUpdate({
+        execution,
+        newStopLoss: TRAILED_STOP,
+        oldStopLoss: INITIAL_STOP,
+        isFirstActivation: true,
+        currentExtremePrice: MARK_PRICE,
+      });
 
       const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
       const stored = await readExecution(execution.id);
@@ -479,11 +485,11 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     ])('is not announced when $cause', async ({ values }) => {
       const { execution } = await openTrailingPositionWithoutStopOrder('live');
       const readByThePass = await readExecution(execution.id);
-      await applyStopLossUpdate(readByThePass, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate({ execution: readByThePass, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
       await update(execution.id, values);
       await letTimePass(MISSING_STOP_SETTLE_MS);
 
-      const applied = await applyStopLossUpdate(readByThePass, TRAILED_STOP, INITIAL_STOP);
+      const applied = await applyStopLossUpdate({ execution: readByThePass, newStopLoss: TRAILED_STOP, oldStopLoss: INITIAL_STOP });
 
       expect(applied).toBe(false);
       expect(notifications).toEqual([]);

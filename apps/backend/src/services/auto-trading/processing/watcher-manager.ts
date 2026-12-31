@@ -19,7 +19,7 @@ import {
   outputStartupResults,
   StartupLogBuffer,
 } from '../watcher-batch-logger';
-import { type ActiveWatcher, createWatcherId, type WatcherManagerDeps } from '../types';
+import { type ActiveWatcher, createWatcherId, type WatcherManagerDeps, type WatcherStart } from '../types';
 import { log } from '../utils';
 import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer';
 
@@ -70,19 +70,18 @@ export class WatcherManager {
     return this.activeWatchers;
   }
 
-  async startWatcher(
-    walletId: string,
-    userId: string,
-    symbol: string,
-    interval: string,
-    profileId?: string,
+  async startWatcher({
+    walletId,
+    userId,
+    symbol,
+    interval,
+    profileId,
     skipDbPersist = false,
-    marketType: MarketType = 'FUTURES',
+    marketType = 'FUTURES',
     isManual = true,
-    _runImmediateCheck = false,
     silent = false,
-    targetCandleClose?: number
-  ): Promise<void> {
+    targetCandleClose,
+  }: WatcherStart): Promise<void> {
     const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
 
     const say = silent ? () => undefined : log;
@@ -354,18 +353,17 @@ export class WatcherManager {
       const marketType = storedMarketTypeOf(pw);
 
       try {
-        await this.startWatcher(
-          pw.walletId,
-          pw.userId,
-          pw.symbol,
-          pw.interval,
-          pw.profileId ?? undefined,
-          true,
+        await this.startWatcher({
+          walletId: pw.walletId,
+          userId: pw.userId,
+          symbol: pw.symbol,
+          interval: pw.interval,
+          profileId: pw.profileId ?? undefined,
+          skipDbPersist: true,
           marketType,
-          pw.isManual,
-          false,
-          true
-        );
+          isManual: pw.isManual,
+          silent: true,
+        });
 
         startupBuffer.addRestoredWatcher({
           symbol: pw.symbol,

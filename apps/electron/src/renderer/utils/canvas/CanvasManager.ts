@@ -8,6 +8,7 @@ import {
     yToPrice,
     type Bounds,
     type Dimensions,
+  type PriceScale,
 } from './coordinateSystem';
 import { clearCanvas, setupCanvas } from './drawingUtils';
 import { PanelManager, type PanelConfig } from './PanelManager';
@@ -347,14 +348,25 @@ export class CanvasManager {
     return this.flipped;
   }
 
+  private currentPriceScale(): PriceScale | null {
+    if (!this.bounds || !this.dimensions) return null;
+    return {
+      bounds: this.bounds,
+      dimensions: this.dimensions,
+      paddingTop: this.paddingTop,
+      paddingBottom: this.paddingBottom,
+      flipped: this.flipped,
+    };
+  }
+
   public priceToY(price: number): number {
-    if (!this.bounds || !this.dimensions) return 0;
-    return priceToY(price, this.bounds, this.dimensions, this.paddingTop, this.paddingBottom, this.flipped);
+    const scale = this.currentPriceScale();
+    return scale ? priceToY(price, scale) : 0;
   }
 
   public yToPrice(y: number): number {
-    if (!this.bounds || !this.dimensions) return 0;
-    return yToPrice(y, this.bounds, this.dimensions, this.paddingTop, this.paddingBottom, this.flipped);
+    const scale = this.currentPriceScale();
+    return scale ? yToPrice(y, scale) : 0;
   }
 
   public indexToX(index: number): number {

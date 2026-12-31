@@ -164,7 +164,7 @@ describe('WatcherManager', () => {
     });
 
     it('should reflect watchers added through startWatcher', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       const map = manager.getActiveWatchersMap();
       expect(map.size).toBe(1);
@@ -355,7 +355,7 @@ describe('WatcherManager', () => {
     it('should skip if watcher already exists', async () => {
       insertWatcherDirectly(manager, 'w1-BTCUSDT-1h-FUTURES');
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(deps.getCachedConfig).not.toHaveBeenCalled();
     });
@@ -366,7 +366,7 @@ describe('WatcherManager', () => {
       });
       manager = new WatcherManager(deps);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
       expect(db.delete).toHaveBeenCalled();
@@ -378,7 +378,7 @@ describe('WatcherManager', () => {
       });
       manager = new WatcherManager(deps);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
@@ -392,45 +392,45 @@ describe('WatcherManager', () => {
       });
       manager = new WatcherManager(deps);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
 
     it('should create a watcher in the active map', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(manager.getActiveWatchersMap().has('w1-BTCUSDT-1h-FUTURES')).toBe(true);
     });
 
     it('should persist watcher to database by default', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(db.select).toHaveBeenCalled();
       expect(db.insert).toHaveBeenCalled();
     });
 
     it('should skip DB persist when skipDbPersist is true', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
 
       expect(db.insert).not.toHaveBeenCalled();
     });
 
     it('should call ensureBtcKlineStream', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(deps.ensureBtcKlineStream).toHaveBeenCalledWith('w1', 'u1', '1h', 'FUTURES');
     });
 
     it('should subscribe to kline stream', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       const { getKlineStreamService } = await import('../../exchange-stream-factory');
       expect(getKlineStreamService).toHaveBeenCalledWith('FUTURES');
     });
 
     it('should queue processing after delay', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       vi.advanceTimersByTime(3600000);
 
@@ -438,13 +438,21 @@ describe('WatcherManager', () => {
     });
 
     it('should use provided market type', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, false, 'SPOT');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT' });
 
       expect(manager.getActiveWatchersMap().has('w1-BTCUSDT-1h-SPOT')).toBe(true);
     });
 
     it('should set isManual on the watcher', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true, 'FUTURES', false);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        skipDbPersist: true,
+        marketType: 'FUTURES',
+        isManual: false,
+      });
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher!.isManual).toBe(false);
@@ -456,7 +464,15 @@ describe('WatcherManager', () => {
       insertWatcherDirectly(manager, 'w1-BTCUSDT-1h-FUTURES');
       const { log: mockLog } = await import('../utils');
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, false, 'FUTURES', true, false, true);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: true,
+      });
 
       expect(mockLog).not.toHaveBeenCalledWith('! Watcher already exists', expect.anything());
     });
@@ -468,7 +484,15 @@ describe('WatcherManager', () => {
       manager = new WatcherManager(deps);
       const { log: mockLog } = await import('../utils');
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, false, 'FUTURES', true, false, true);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: true,
+      });
 
       expect(mockLog).not.toHaveBeenCalledWith('! Auto-trading not enabled for wallet', expect.anything());
       expect(mockLog).not.toHaveBeenCalledWith('✗ Removed stale watcher from database', expect.anything());
@@ -484,7 +508,15 @@ describe('WatcherManager', () => {
       manager = new WatcherManager(deps);
       const { log: mockLog } = await import('../utils');
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, false, 'FUTURES', true, false, true);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: true,
+      });
 
       expect(mockLog).not.toHaveBeenCalledWith('! No strategies enabled', expect.anything());
     });
@@ -506,7 +538,7 @@ describe('WatcherManager', () => {
       const mockExistingFrom = vi.fn(() => ({ where: mockExistingWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockExistingFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'p1');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', profileId: 'p1' });
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher).toBeDefined();
@@ -526,7 +558,7 @@ describe('WatcherManager', () => {
       const mockExistingFrom = vi.fn(() => ({ where: mockExistingWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockExistingFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'nonexistent-profile');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', profileId: 'nonexistent-profile' });
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher).toBeDefined();
@@ -547,7 +579,16 @@ describe('WatcherManager', () => {
 
       const { log: mockLog } = await import('../utils');
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'nonexistent-profile', false, 'FUTURES', true, false, true);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        profileId: 'nonexistent-profile',
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: true,
+      });
 
       expect(mockLog).not.toHaveBeenCalledWith('! Profile not found, falling back to global config', expect.anything());
     });
@@ -560,7 +601,7 @@ describe('WatcherManager', () => {
       });
       manager = new WatcherManager(deps);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
@@ -578,7 +619,7 @@ describe('WatcherManager', () => {
       const mockFrom = vi.fn(() => ({ where: mockWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'missing-profile');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', profileId: 'missing-profile' });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
@@ -600,7 +641,15 @@ describe('WatcherManager', () => {
       const mockExistingFrom = vi.fn(() => ({ where: mockExistingWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockExistingFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'new-profile', false, 'FUTURES', true);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        profileId: 'new-profile',
+        marketType: 'FUTURES',
+        isManual: true,
+      });
 
       expect(db.update).toHaveBeenCalled();
     });
@@ -623,20 +672,30 @@ describe('WatcherManager', () => {
       const mockExistingFrom = vi.fn(() => ({ where: mockExistingWhere }));
       vi.mocked(db.select).mockReturnValueOnce({ from: mockExistingFrom } as never);
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', 'p1');
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', profileId: 'p1' });
 
       expect(db.update).not.toHaveBeenCalled();
     });
 
     it('does not watch an interval it does not know', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '2w', undefined, true);
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '2w', skipDbPersist: true });
 
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
 
     it('should set lastProcessedCandleOpenTime 2 candles back when targetCandleClose is set', async () => {
       const targetClose = Date.now() + 3600000;
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true, 'FUTURES', true, false, false, targetClose);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        skipDbPersist: true,
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: false,
+        targetCandleClose: targetClose,
+      });
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher).toBeDefined();
@@ -647,7 +706,17 @@ describe('WatcherManager', () => {
       const { log: mockLog } = await import('../utils');
       const targetClose = Date.now() + 3600000;
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true, 'FUTURES', true, false, false, targetClose);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        skipDbPersist: true,
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: false,
+        targetCandleClose: targetClose,
+      });
 
       expect(mockLog).toHaveBeenCalledWith('> [Rotation] Watcher initialized for rotation', expect.objectContaining({
         watcherId: 'w1-BTCUSDT-1h-FUTURES',
@@ -658,7 +727,17 @@ describe('WatcherManager', () => {
       const { log: mockLog } = await import('../utils');
       const targetClose = Date.now() + 3600000;
 
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true, 'FUTURES', true, false, true, targetClose);
+      await manager.startWatcher({
+        walletId: 'w1',
+        userId: 'u1',
+        symbol: 'BTCUSDT',
+        interval: '1h',
+        skipDbPersist: true,
+        marketType: 'FUTURES',
+        isManual: true,
+        silent: true,
+        targetCandleClose: targetClose,
+      });
 
       expect(mockLog).not.toHaveBeenCalledWith('> [Rotation] Watcher initialized for rotation', expect.anything());
     });
@@ -673,7 +752,7 @@ describe('WatcherManager', () => {
       beforeEach(() => vi.setSystemTime(STARTED_AT));
 
       it('queues the watcher at once when its candle closes on the stream', async () => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
         closeHandlers[0]!(closedCandle());
 
         expect(hub.candleClosed).toHaveBeenCalledWith({ symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' }, closedCandle());
@@ -681,21 +760,21 @@ describe('WatcherManager', () => {
       });
 
       it.each([{ symbol: 'ETHUSDT' }, { interval: '4h' }, { marketType: 'SPOT' }])('ignores the candle of another series (%o)', async (other) => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
         closeHandlers[0]!(closedCandle(other));
 
         expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
       });
 
       it('listens to each stream once, however many watchers use it', async () => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
-        await manager.startWatcher('w1', 'u1', 'ETHUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', skipDbPersist: true });
 
         expect(stream.onKlineClose).toHaveBeenCalledTimes(1);
       });
 
       it('checks two seconds after every close in case the stream missed it', async () => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
 
         vi.advanceTimersByTime(NOON + HOUR_MS - STARTED_AT + 1_999);
         expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
@@ -709,7 +788,7 @@ describe('WatcherManager', () => {
         { interval: '1w', nextClose: Date.UTC(2026, 0, 12) },
         { interval: '1M', nextClose: Date.UTC(2026, 1, 1) },
       ])('follows the calendar of the $interval candle', async ({ interval, nextClose }) => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', interval, undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval, skipDbPersist: true });
 
         vi.advanceTimersByTime(nextClose - STARTED_AT + 1_999);
         expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
@@ -721,7 +800,7 @@ describe('WatcherManager', () => {
         { how: 'one watcher is stopped', stop: () => manager.stopWatcher('w1', 'BTCUSDT', '1h') },
         { how: 'every watcher of the wallet is stopped', stop: () => manager.stopAllWatchersForWallet('w1') },
       ])('lets go of the timer, the stream and the candles when $how', async ({ stop }) => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
         await stop();
         vi.advanceTimersByTime(2 * HOUR_MS);
 
@@ -731,8 +810,8 @@ describe('WatcherManager', () => {
       });
 
       it('keeps the candles while another wallet watches the same series', async () => {
-        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
-        await manager.startWatcher('w2', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
+        await manager.startWatcher({ walletId: 'w2', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
         await manager.stopWatcher('w1', 'BTCUSDT', '1h');
 
         expect(hub.release).not.toHaveBeenCalled();
@@ -740,13 +819,13 @@ describe('WatcherManager', () => {
     });
 
     it('checks the exits once the candles are loaded', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
       await vi.waitFor(() => expect(deps.queueWatcherProcessing).toHaveBeenCalledWith('w1-BTCUSDT-1h-FUTURES'));
       expect(hub.open).toHaveBeenCalledTimes(1);
     });
 
     it('loads no candles for a watcher already stopped', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
       manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES')?.stopTimer();
       manager.getActiveWatchersMap().clear();
       await vi.advanceTimersByTimeAsync(1);
@@ -760,13 +839,13 @@ describe('WatcherManager', () => {
       ['live', 'FUTURES', 1],
       ['paper', 'SPOT', 1],
     ] as const)('on a %s wallet in %s starts %i watcher', async (walletId, marketType, count) => {
-      await manager.startWatcher(walletId, 'u1', 'BTCUSDT', '1h', undefined, true, marketType);
+      await manager.startWatcher({ walletId, userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true, marketType });
 
       expect(manager.getActiveWatchersMap().size).toBe(count);
     });
 
     it('starts once when it is asked twice at the same time', async () => {
-      const start = () => manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      const start = () => manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
       await Promise.all([start(), start()]);
 
       expect(stream.subscribe).toHaveBeenCalledTimes(1);
@@ -781,7 +860,7 @@ describe('WatcherManager', () => {
     });
 
     it('uses the profile assigned while it runs', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h', skipDbPersist: true });
       manager.setWatcherProfile({ watcherId: 'w1-BTCUSDT-1h-FUTURES', profile: { id: 'p2', name: 'Swing' } });
 
       expect(manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES')).toMatchObject({ profileId: 'p2', profileName: 'Swing' });

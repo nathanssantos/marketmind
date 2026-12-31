@@ -28,10 +28,24 @@ export const renderLiquidationLines = (rc: RenderContext, positions: GroupedPosi
     if (y < 0 || y > chartHeight) continue;
 
     ctx.save();
-    drawHorizontalLine(ctx, y, chartWidth, ORDER_LINE_COLORS.LIQUIDATION_LINE, LINE_WIDTH, LINE_DASH);
+    drawHorizontalLine({ ctx, y, chartWidth, color: ORDER_LINE_COLORS.LIQUIDATION_LINE, lineWidth: LINE_WIDTH, dash: LINE_DASH });
     setStandardFont(ctx);
     const direction = directionOnScreen(position.netQuantity > 0, manager);
-    drawInfoTag(ctx, 'LIQ', y, ORDER_LINE_COLORS.LIQUIDATION_FILL, rc.infoTagBg, rc.infoTagText, false, null, null, false, 0, null, direction);
+    drawInfoTag({
+      ctx,
+      text: 'LIQ',
+      y,
+      borderColor: ORDER_LINE_COLORS.LIQUIDATION_FILL,
+      bgColor: rc.infoTagBg,
+      textColor: rc.infoTagText,
+      hasCloseButton: false,
+      closeButtonRef: null,
+      icon: null,
+      isLoading: false,
+      timestamp: 0,
+      inlineSlTp: null,
+      direction,
+    });
     rc.priceTags.push({ priceText: formatChartPrice(price), y, fillColor: ORDER_LINE_COLORS.LIQUIDATION_FILL });
     ctx.restore();
   }

@@ -56,7 +56,13 @@ describe('trailing-stop-core', () => {
 
   describe('calculateProgressiveFloor', () => {
     it('should return progressive stop for LONG with profit', () => {
-      const result = calculateProgressiveFloor(100, 120, undefined, true, 0.3);
+      const result = calculateProgressiveFloor({
+        entryPrice: 100,
+        highestPrice: 120,
+        lowestPrice: undefined,
+        isLong: true,
+        trailingDistancePercent: 0.3,
+      });
       expect(result).not.toBeNull();
       const peakProfit = (120 - 100) / 100;
       const floorProfit = peakProfit * (1 - 0.3);
@@ -64,7 +70,13 @@ describe('trailing-stop-core', () => {
     });
 
     it('should return progressive stop for SHORT with profit', () => {
-      const result = calculateProgressiveFloor(100, undefined, 80, false, 0.3);
+      const result = calculateProgressiveFloor({
+        entryPrice: 100,
+        highestPrice: undefined,
+        lowestPrice: 80,
+        isLong: false,
+        trailingDistancePercent: 0.3,
+      });
       expect(result).not.toBeNull();
       const peakProfit = (100 - 80) / 100;
       const floorProfit = peakProfit * (1 - 0.3);
@@ -72,25 +84,37 @@ describe('trailing-stop-core', () => {
     });
 
     it('should return null for LONG when highestPrice is undefined', () => {
-      expect(calculateProgressiveFloor(100, undefined, undefined, true, 0.3)).toBeNull();
+      expect(calculateProgressiveFloor({
+        entryPrice: 100,
+        highestPrice: undefined,
+        lowestPrice: undefined,
+        isLong: true,
+        trailingDistancePercent: 0.3,
+      })).toBeNull();
     });
 
     it('should return null for SHORT when lowestPrice is undefined', () => {
-      expect(calculateProgressiveFloor(100, undefined, undefined, false, 0.3)).toBeNull();
+      expect(calculateProgressiveFloor({
+        entryPrice: 100,
+        highestPrice: undefined,
+        lowestPrice: undefined,
+        isLong: false,
+        trailingDistancePercent: 0.3,
+      })).toBeNull();
     });
 
     it('should return null for LONG when highestPrice <= entryPrice', () => {
-      expect(calculateProgressiveFloor(100, 100, undefined, true, 0.3)).toBeNull();
-      expect(calculateProgressiveFloor(100, 99, undefined, true, 0.3)).toBeNull();
+      expect(calculateProgressiveFloor({ entryPrice: 100, highestPrice: 100, lowestPrice: undefined, isLong: true, trailingDistancePercent: 0.3 })).toBeNull();
+      expect(calculateProgressiveFloor({ entryPrice: 100, highestPrice: 99, lowestPrice: undefined, isLong: true, trailingDistancePercent: 0.3 })).toBeNull();
     });
 
     it('should return null for SHORT when lowestPrice >= entryPrice', () => {
-      expect(calculateProgressiveFloor(100, undefined, 100, false, 0.3)).toBeNull();
-      expect(calculateProgressiveFloor(100, undefined, 101, false, 0.3)).toBeNull();
+      expect(calculateProgressiveFloor({ entryPrice: 100, highestPrice: undefined, lowestPrice: 100, isLong: false, trailingDistancePercent: 0.3 })).toBeNull();
+      expect(calculateProgressiveFloor({ entryPrice: 100, highestPrice: undefined, lowestPrice: 101, isLong: false, trailingDistancePercent: 0.3 })).toBeNull();
     });
 
     it('should use default trailing distance when not provided', () => {
-      const result = calculateProgressiveFloor(100, 110, undefined, true);
+      const result = calculateProgressiveFloor({ entryPrice: 100, highestPrice: 110, lowestPrice: undefined, isLong: true });
       expect(result).not.toBeNull();
       expect(result).toBeCloseTo(100 + 10 * (1 - TRAILING_STOP.PEAK_PROFIT_FLOOR), 6);
     });
@@ -98,21 +122,21 @@ describe('trailing-stop-core', () => {
 
   describe('calculateATRTrailingStop', () => {
     it('should subtract ATR distance for LONG', () => {
-      expect(calculateATRTrailingStop(110, 5, true, 2)).toBeCloseTo(100, 6);
+      expect(calculateATRTrailingStop({ extremePrice: 110, atr: 5, isLong: true, atrMultiplier: 2 })).toBeCloseTo(100, 6);
     });
 
     it('should add ATR distance for SHORT', () => {
-      expect(calculateATRTrailingStop(90, 5, false, 2)).toBeCloseTo(100, 6);
+      expect(calculateATRTrailingStop({ extremePrice: 90, atr: 5, isLong: false, atrMultiplier: 2 })).toBeCloseTo(100, 6);
     });
 
     it('should handle atrMultiplier of 1', () => {
-      expect(calculateATRTrailingStop(100, 3, true, 1)).toBeCloseTo(97, 6);
-      expect(calculateATRTrailingStop(100, 3, false, 1)).toBeCloseTo(103, 6);
+      expect(calculateATRTrailingStop({ extremePrice: 100, atr: 3, isLong: true, atrMultiplier: 1 })).toBeCloseTo(97, 6);
+      expect(calculateATRTrailingStop({ extremePrice: 100, atr: 3, isLong: false, atrMultiplier: 1 })).toBeCloseTo(103, 6);
     });
 
     it('should handle zero ATR', () => {
-      expect(calculateATRTrailingStop(100, 0, true, 2)).toBe(100);
-      expect(calculateATRTrailingStop(100, 0, false, 2)).toBe(100);
+      expect(calculateATRTrailingStop({ extremePrice: 100, atr: 0, isLong: true, atrMultiplier: 2 })).toBe(100);
+      expect(calculateATRTrailingStop({ extremePrice: 100, atr: 0, isLong: false, atrMultiplier: 2 })).toBe(100);
     });
   });
 
@@ -123,7 +147,7 @@ describe('trailing-stop-core', () => {
         { price: 105, type: 'low' as const },
         { price: 108, type: 'low' as const },
       ];
-      const result = findBestSwingStop(swingPoints, 115, 100, true, 0.002);
+      const result = findBestSwingStop({ swingPoints, currentPrice: 115, entryPrice: 100, isLong: true, minDistancePercent: 0.002 });
       expect(result).not.toBeNull();
       const expectedBuffer = 108 * 0.002;
       expect(result).toBeCloseTo(108 - expectedBuffer, 6);
@@ -135,7 +159,7 @@ describe('trailing-stop-core', () => {
         { price: 95, type: 'high' as const },
         { price: 92, type: 'high' as const },
       ];
-      const result = findBestSwingStop(swingPoints, 85, 100, false, 0.002);
+      const result = findBestSwingStop({ swingPoints, currentPrice: 85, entryPrice: 100, isLong: false, minDistancePercent: 0.002 });
       expect(result).not.toBeNull();
       const expectedBuffer = 92 * 0.002;
       expect(result).toBeCloseTo(92 + expectedBuffer, 6);
@@ -146,7 +170,7 @@ describe('trailing-stop-core', () => {
         { price: 90, type: 'low' as const },
         { price: 95, type: 'low' as const },
       ];
-      expect(findBestSwingStop(swingPoints, 115, 100, true, 0.002)).toBeNull();
+      expect(findBestSwingStop({ swingPoints, currentPrice: 115, entryPrice: 100, isLong: true, minDistancePercent: 0.002 })).toBeNull();
     });
 
     it('should return null when no valid swing highs for SHORT', () => {
@@ -154,12 +178,12 @@ describe('trailing-stop-core', () => {
         { price: 110, type: 'high' as const },
         { price: 115, type: 'high' as const },
       ];
-      expect(findBestSwingStop(swingPoints, 85, 100, false, 0.002)).toBeNull();
+      expect(findBestSwingStop({ swingPoints, currentPrice: 85, entryPrice: 100, isLong: false, minDistancePercent: 0.002 })).toBeNull();
     });
 
     it('should return null for empty swing points', () => {
-      expect(findBestSwingStop([], 115, 100, true, 0.002)).toBeNull();
-      expect(findBestSwingStop([], 85, 100, false, 0.002)).toBeNull();
+      expect(findBestSwingStop({ swingPoints: [], currentPrice: 115, entryPrice: 100, isLong: true, minDistancePercent: 0.002 })).toBeNull();
+      expect(findBestSwingStop({ swingPoints: [], currentPrice: 85, entryPrice: 100, isLong: false, minDistancePercent: 0.002 })).toBeNull();
     });
 
     it('should filter by swing type (ignore highs for LONG)', () => {
@@ -167,7 +191,7 @@ describe('trailing-stop-core', () => {
         { price: 105, type: 'high' as const },
         { price: 108, type: 'high' as const },
       ];
-      expect(findBestSwingStop(swingPoints, 115, 100, true, 0.002)).toBeNull();
+      expect(findBestSwingStop({ swingPoints, currentPrice: 115, entryPrice: 100, isLong: true, minDistancePercent: 0.002 })).toBeNull();
     });
 
     it('should only use last 5 swing points', () => {
@@ -180,7 +204,7 @@ describe('trailing-stop-core', () => {
         { price: 106, type: 'low' as const },
         { price: 107, type: 'low' as const },
       ];
-      const result = findBestSwingStop(swingPoints, 115, 100, true, 0.002);
+      const result = findBestSwingStop({ swingPoints, currentPrice: 115, entryPrice: 100, isLong: true, minDistancePercent: 0.002 });
       expect(result).not.toBeNull();
       const expectedBuffer = 107 * 0.002;
       expect(result).toBeCloseTo(107 - expectedBuffer, 6);
@@ -210,34 +234,34 @@ describe('trailing-stop-core', () => {
 
   describe('shouldUpdateStopLoss', () => {
     it('should return true when currentStopLoss is null', () => {
-      expect(shouldUpdateStopLoss(105, null, true)).toBe(true);
-      expect(shouldUpdateStopLoss(95, null, false)).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 105, currentStopLoss: null, isLong: true })).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 95, currentStopLoss: null, isLong: false })).toBe(true);
     });
 
     it('should return true for LONG when new stop is higher', () => {
-      expect(shouldUpdateStopLoss(106, 105, true)).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 106, currentStopLoss: 105, isLong: true })).toBe(true);
     });
 
     it('should return false for LONG when new stop is lower', () => {
-      expect(shouldUpdateStopLoss(104, 105, true)).toBe(false);
+      expect(shouldUpdateStopLoss({ newStopLoss: 104, currentStopLoss: 105, isLong: true })).toBe(false);
     });
 
     it('should return true for SHORT when new stop is lower', () => {
-      expect(shouldUpdateStopLoss(94, 95, false)).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 94, currentStopLoss: 95, isLong: false })).toBe(true);
     });
 
     it('should return false for SHORT when new stop is higher', () => {
-      expect(shouldUpdateStopLoss(96, 95, false)).toBe(false);
+      expect(shouldUpdateStopLoss({ newStopLoss: 96, currentStopLoss: 95, isLong: false })).toBe(false);
     });
 
     it('should return false when change is below 0.1% threshold', () => {
-      expect(shouldUpdateStopLoss(100.05, 100, true)).toBe(false);
-      expect(shouldUpdateStopLoss(99.95, 100, false)).toBe(false);
+      expect(shouldUpdateStopLoss({ newStopLoss: 100.05, currentStopLoss: 100, isLong: true })).toBe(false);
+      expect(shouldUpdateStopLoss({ newStopLoss: 99.95, currentStopLoss: 100, isLong: false })).toBe(false);
     });
 
     it('should return true when change clearly exceeds 0.1% threshold', () => {
-      expect(shouldUpdateStopLoss(100.2, 100, true)).toBe(true);
-      expect(shouldUpdateStopLoss(99.8, 100, false)).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 100.2, currentStopLoss: 100, isLong: true })).toBe(true);
+      expect(shouldUpdateStopLoss({ newStopLoss: 99.8, currentStopLoss: 100, isLong: false })).toBe(true);
     });
   });
 

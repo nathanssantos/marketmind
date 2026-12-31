@@ -52,14 +52,21 @@ const describeSwing = ({ swingHigh, swingLow, range }: Partial<FibonacciProjecti
   range,
 });
 
-export const calculateFibonacciTakeProfit = async (
-  klines: Kline[],
-  _entryPrice: number,
-  direction: PositionSide,
-  fibonacciTargetLevel: FibLevel = '2',
+interface FibonacciTargetRequest {
+  klines: Kline[];
+  direction: PositionSide;
+  fibonacciTargetLevel?: FibLevel;
+  interval?: string;
+  swingRange?: 'extended' | 'nearest';
+}
+
+export const calculateFibonacciTakeProfit = async ({
+  klines,
+  direction,
+  fibonacciTargetLevel = '2',
   interval = '4h',
-  swingRange: 'extended' | 'nearest' = 'nearest'
-): Promise<number | null> => {
+  swingRange = 'nearest',
+}: FibonacciTargetRequest): Promise<number | null> => {
   const currentIndex = klines.length - 1;
   const lookback = calculateTimeframeLookback(interval as TimeInterval);
   const projection = calculateFibonacciProjection(klines, currentIndex, lookback, direction, swingRange);

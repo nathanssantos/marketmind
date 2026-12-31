@@ -469,8 +469,13 @@ describe('PyramidingService Extended', () => {
       });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        [], 'LONG', expect.any(Number), 49000, 52000,
-        expect.objectContaining({ enabledLevels: expect.any(Array) })
+        expect.objectContaining({
+          usedLevels: [],
+          direction: 'LONG',
+          stopLoss: 49000,
+          currentPrice: 52000,
+          config: expect.objectContaining({ enabledLevels: expect.any(Array) }),
+        }),
       );
     });
 
@@ -495,8 +500,13 @@ describe('PyramidingService Extended', () => {
       });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        [], 'LONG', expect.any(Number), 48000, 52000,
-        expect.objectContaining({ enabledLevels: expect.any(Array) })
+        expect.objectContaining({
+          usedLevels: [],
+          direction: 'LONG',
+          stopLoss: 48000,
+          currentPrice: 52000,
+          config: expect.objectContaining({ enabledLevels: expect.any(Array) }),
+        }),
       );
     });
 
@@ -1030,9 +1040,13 @@ describe('PyramidingService Extended', () => {
         quantity: '0.1',
       });
 
-      const result = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'SHORT', 48000
-      );
+      const result = await service.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'SHORT',
+        currentPrice: 48000,
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);

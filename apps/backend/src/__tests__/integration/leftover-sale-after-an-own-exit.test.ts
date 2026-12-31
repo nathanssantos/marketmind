@@ -184,7 +184,7 @@ describe('what the stop or the target of an entry leaves on the exchange', () =>
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate(stream, executionId, wallet, symbol));
+      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -510,7 +510,7 @@ describe('what the stop or the target of an entry leaves on the exchange', () =>
 
   describe('check that runs after a trigger', () => {
     const verify = (entry: TradeExecution): Promise<void> =>
-      stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'TAKE_PROFIT');
+      stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'TAKE_PROFIT' });
 
     beforeEach(() => {
       api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });

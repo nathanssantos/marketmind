@@ -42,18 +42,31 @@ const countDynamicWatchersForInterval = (
   marketType: MarketType
 ): number => dynamicWatchersOf(watchers, { walletId, interval, marketType }).length;
 
-export const applyRotationWithQueue = async (
-  deps: RotationManagerDeps,
-  rotationPendingWatchers: Map<string, RotationPendingWatcher>,
-  recentlyRotatedWatchers: Map<string, number>,
-  walletId: string,
-  userId: string,
-  result: RotationResult,
-  interval: string,
-  profileId?: string,
-  marketType: MarketType = 'FUTURES',
-  targetCandleClose?: number
-): Promise<string[]> => {
+interface QueuedRotation {
+  deps: RotationManagerDeps;
+  rotationPendingWatchers: Map<string, RotationPendingWatcher>;
+  recentlyRotatedWatchers: Map<string, number>;
+  walletId: string;
+  userId: string;
+  result: RotationResult;
+  interval: string;
+  profileId?: string;
+  marketType?: MarketType;
+  targetCandleClose?: number;
+}
+
+export const applyRotationWithQueue = async ({
+  deps,
+  rotationPendingWatchers,
+  recentlyRotatedWatchers,
+  walletId,
+  userId,
+  result,
+  interval,
+  profileId,
+  marketType = 'FUTURES',
+  targetCandleClose,
+}: QueuedRotation): Promise<string[]> => {
   const addedWatcherIds: string[] = [];
 
   for (const symbol of result.removed) {
@@ -105,7 +118,7 @@ export const applyRotationWithQueue = async (
   for (const symbol of readySymbols) {
     const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
     const isStarted = await addsSymbol(symbol, () =>
-      deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true, targetCandleClose)
+      deps.startWatcher({ walletId, userId, symbol, interval, profileId, marketType, isManual: false, silent: true, targetCandleClose })
     );
     if (!isStarted) continue;
     addedWatcherIds.push(watcherId);
@@ -125,15 +138,17 @@ export const applyRotationWithQueue = async (
   return addedWatcherIds;
 };
 
-export const applyRotation = async (
-  deps: RotationManagerDeps,
-  walletId: string,
-  userId: string,
-  result: RotationResult,
-  interval: string,
-  profileId?: string,
-  marketType: MarketType = 'FUTURES'
-): Promise<string[]> => {
+interface RotationToApply {
+  deps: RotationManagerDeps;
+  walletId: string;
+  userId: string;
+  result: RotationResult;
+  interval: string;
+  profileId?: string;
+  marketType?: MarketType;
+}
+
+export const applyRotation = async ({ deps, walletId, userId, result, interval, profileId, marketType = 'FUTURES' }: RotationToApply): Promise<string[]> => {
   const addedWatcherIds: string[] = [];
 
   for (const symbol of result.removed) {
@@ -219,7 +234,7 @@ export const applyRotation = async (
 
   for (const symbol of readySymbols) {
     const isStarted = await addsSymbol(symbol, () =>
-      deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true)
+      deps.startWatcher({ walletId, userId, symbol, interval, profileId, marketType, isManual: false, silent: true })
     );
     if (isStarted) addedWatcherIds.push(createWatcherId({ walletId, symbol, interval, marketType }));
   }

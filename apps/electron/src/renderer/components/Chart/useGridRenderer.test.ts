@@ -200,15 +200,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        10,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom horizontal lines', () => {
@@ -222,15 +222,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        8,
-        10,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 8,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom vertical lines', () => {
@@ -244,15 +244,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        15,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 15,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom line width', () => {
@@ -266,15 +266,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        10,
-        mockColors.grid,
-        2,
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: 2,
+      });
     });
 
     it('should draw price labels on the right axis', () => {

@@ -215,7 +215,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
 
   const runTheResizeAskedFor = async (): Promise<number> => {
     const submittedBefore = fakeFuturesAccount.algoOrdersSubmitted();
-    if (resizeAsked) await executeDebouncedSlTpUpdate(stream, resizeAsked, wallet.id, SYMBOL);
+    if (resizeAsked) await executeDebouncedSlTpUpdate({ ctx: stream, executionId: resizeAsked, walletId: wallet.id, symbol: SYMBOL });
     resizeAsked = null;
     return fakeFuturesAccount.algoOrdersSubmitted() - submittedBefore;
   };

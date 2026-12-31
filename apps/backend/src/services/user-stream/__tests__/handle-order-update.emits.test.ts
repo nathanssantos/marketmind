@@ -340,13 +340,9 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
     expect(handleExitFill).toHaveBeenCalledTimes(1);
-    const callArgs = (handleExitFill as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    const passedExecution = callArgs[2];
-    const isSLOrder = callArgs[9];
-    const isTPOrder = callArgs[10];
-    expect(passedExecution.id).toBe('exec-with-both-sltp');
-    expect(isSLOrder).toBe(false);
-    expect(isTPOrder).toBe(true);
+    expect(handleExitFill).toHaveBeenCalledWith(
+      expect.objectContaining({ execution: expect.objectContaining({ id: 'exec-with-both-sltp' }), isStopOrder: false }),
+    );
   });
 
   it('skips update when WS avgPrice matches DB within tolerance', async () => {

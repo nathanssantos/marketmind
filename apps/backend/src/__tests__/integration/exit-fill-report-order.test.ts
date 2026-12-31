@@ -174,7 +174,7 @@ describe('exit fill and account report of the same reduction', () => {
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate(stream, executionId, wallet, symbol));
+      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -525,7 +525,7 @@ describe('exit fill and account report of the same reduction', () => {
 
       api.leaveOnExchange('0');
       api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
-      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+      await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'STOP_LOSS' });
 
       await expectClosedOnce(entry);
     });
@@ -538,7 +538,7 @@ describe('exit fill and account report of the same reduction', () => {
       expect(resizes).toEqual([]);
       expect(openSizes('STOP_MARKET')).toEqual([]);
 
-      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+      await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'STOP_LOSS' });
       await settle();
 
       expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.003, partialProfit: 0 }]);

@@ -14,7 +14,7 @@ export async function guardedCall<T>(fn: () => Promise<T>): Promise<T> {
   return guardBinanceCall(fn);
 }
 
-export async function waitIfBanned(): Promise<void> {
+async function waitIfBanned(): Promise<void> {
   if (binanceApiCache.isBanned()) {
     const waitMs = binanceApiCache.getBanExpiresIn() + 2000;
     const waitSeconds = Math.ceil(waitMs / 1000);

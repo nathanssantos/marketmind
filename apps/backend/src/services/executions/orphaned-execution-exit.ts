@@ -21,15 +21,14 @@ export const resolveOrphanedExecutionExit = async (
   execution: TradeExecution,
 ): Promise<OrphanedExecutionExit> => {
   const openedAt = execution.openedAt.getTime() || execution.createdAt.getTime() || Date.now();
-  const exchangeFills = await getAllTradeFeesForPosition(
+  const exchangeFills = await getAllTradeFeesForPosition({
     client,
-    execution.symbol,
-    execution.side,
+    symbol: execution.symbol,
+    side: execution.side,
     openedAt,
-    undefined,
-    execution.entryOrderId,
-    execution.exitOrderId,
-  ).catch(() => null);
+    entryOrderId: execution.entryOrderId,
+    exitOrderId: execution.exitOrderId,
+  }).catch(() => null);
 
   if (!exchangeFills || exchangeFills.exitPrice <= 0) {
     return { exitPrice: UNKNOWN_EXIT_PRICE, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(execution.entryFee ?? '0'), entryFeeAsset: execution.commissionAsset, exitFee: 0 };

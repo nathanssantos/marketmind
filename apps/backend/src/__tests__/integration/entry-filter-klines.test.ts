@@ -105,7 +105,13 @@ describe('the candles an entry filter decides with', () => {
       getCachedFundingRate: async () => null,
     });
     const logBuffer = new WatcherLogBuffer('watcher', 'ETHUSDT', WATCHED_INTERVAL, 'FUTURES');
-    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [SIGNAL_CANDLE], [], logBuffer);
+    const result = await validator.validateFilters({
+      watcher: watcherOn(on),
+      setup: LONG_ENTRY,
+      config: filter as FilterValidatorConfig,
+      cycleKlines: [SIGNAL_CANDLE],
+      logBuffer,
+    });
     return result.passed;
   };
 

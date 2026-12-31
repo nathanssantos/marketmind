@@ -328,7 +328,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
 
       await syncOnlyWallet();
       for (const [scheduledExecutionId, walletId, symbol] of debouncedUpdates) {
-        await executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, scheduledExecutionId, walletId, symbol);
+        await executeDebouncedSlTpUpdate({ ctx: binanceFuturesUserStreamService, executionId: scheduledExecutionId, walletId, symbol });
       }
 
       const row = await readExecution(executionId);

@@ -1559,7 +1559,13 @@ describe('BinanceFuturesUserStreamService', () => {
       const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
       mockGetPosition.mockResolvedValueOnce(exchangePositionOf('0.15'));
 
-      await service.mergeIntoExistingPosition(wallet.id, 'BTCUSDT', executionId, 0.05, 50100);
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.05,
+        addedPrice: 50100,
+      });
 
       expect(scheduled).toHaveBeenCalledTimes(1);
       expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased: true });
@@ -1628,15 +1634,14 @@ describe('BinanceFuturesUserStreamService', () => {
         positionSide: 'BOTH',
       });
 
-      await service.mergeIntoExistingPosition(
-        wallet.id,
-        'BTCUSDT',
-        executionId,
-        0.110,
-        79298.9,
-        undefined,
-        'pyramid race test',
-      );
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.110,
+        addedPrice: 79298.9,
+        logContext: 'pyramid race test',
+      });
 
       const [updated] = await db
         .select()
@@ -1682,15 +1687,14 @@ describe('BinanceFuturesUserStreamService', () => {
 
       mockGetPosition.mockRejectedValueOnce(new Error('exchange unavailable'));
 
-      await service.mergeIntoExistingPosition(
-        wallet.id,
-        'BTCUSDT',
-        executionId,
-        0.110,
-        79298.9,
-        undefined,
-        'pyramid fallback test',
-      );
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.110,
+        addedPrice: 79298.9,
+        logContext: 'pyramid fallback test',
+      });
 
       const [updated] = await db
         .select()

@@ -73,7 +73,7 @@ const openChart = () => {
   const view = renderHook(() => {
     useCustomSymbolsOnSpot();
     const tab = useLayoutStore((s) => s.getActiveTab())!;
-    useKlineStream(tab.symbol, '1h', onCandle, true, tab.marketType);
+    useKlineStream({ symbol: tab.symbol, interval: '1h', onKlineUpdate: onCandle, enabled: true, marketType: tab.marketType });
   });
   return { ...view, onCandle };
 };

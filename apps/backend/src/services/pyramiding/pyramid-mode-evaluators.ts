@@ -25,16 +25,22 @@ import {
 import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 
-export const evaluateDynamicPyramid = async (
-  evaluateStatic: (
-    userId: string, walletId: string, symbol: string,
-    direction: PositionSide, currentPrice: number,
-    config?: Partial<PyramidConfig>
-  ) => Promise<PyramidEvaluation>,
-  userId: string, walletId: string, symbol: string,
-  direction: PositionSide, currentPrice: number,
-  klines: Kline[], config: PyramidConfig
-): Promise<PyramidEvaluation> => {
+export interface PyramidCheck {
+  userId: string;
+  walletId: string;
+  symbol: string;
+  direction: PositionSide;
+  currentPrice: number;
+  config?: Partial<PyramidConfig>;
+}
+
+interface DynamicPyramidCheck extends PyramidCheck {
+  evaluateStatic: (check: PyramidCheck) => Promise<PyramidEvaluation>;
+  klines: Kline[];
+  config: PyramidConfig;
+}
+
+export const evaluateDynamicPyramid = async ({ evaluateStatic, userId, walletId, symbol, direction, currentPrice, klines, config }: DynamicPyramidCheck): Promise<PyramidEvaluation> => {
   const dynamicConfig: DynamicPyramidConfig = {
     useAtr: config.useAtr, useAdx: config.useAdx, useRsi: config.useRsi,
     adxThreshold: config.adxThreshold, rsiLowerBound: config.rsiLowerBound,
@@ -71,7 +77,7 @@ export const evaluateDynamicPyramid = async (
     minDistance: dynamicEval.adjustedMinDistance,
   };
 
-  const staticEval = await evaluateStatic(userId, walletId, symbol, direction, currentPrice, adjustedConfig);
+  const staticEval = await evaluateStatic({ userId, walletId, symbol, direction, currentPrice, config: adjustedConfig });
 
   if (staticEval.canPyramid) {
     logPyramidDecision('APPROVED', symbol, direction, {
@@ -96,11 +102,17 @@ export const evaluateDynamicPyramid = async (
   };
 };
 
-export const evaluateFibonacciPyramid = async (
-  userId: string, walletId: string, symbol: string,
-  direction: PositionSide, currentPrice: number,
-  stopLoss: number | null, config: PyramidConfig
-): Promise<PyramidEvaluation> => {
+interface FibonacciPyramidCheck {
+  userId: string;
+  walletId: string;
+  symbol: string;
+  direction: PositionSide;
+  currentPrice: number;
+  stopLoss: number | null;
+  config: PyramidConfig;
+}
+
+export const evaluateFibonacciPyramid = async ({ userId, walletId, symbol, direction, currentPrice, stopLoss, config }: FibonacciPyramidCheck): Promise<PyramidEvaluation> => {
   const openExecutions = await db
     .select()
     .from(tradeExecutions)
@@ -137,7 +149,14 @@ export const evaluateFibonacciPyramid = async (
     leverageAware: config.leverageAware, baseScaleFactor: config.scaleFactor,
   };
 
-  const fiboEval = evaluateFiboPyramidTrigger(usedFiboLevels(firstEntry.usedFibonacciLevels), direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
+  const fiboEval = evaluateFiboPyramidTrigger({
+    usedLevels: usedFiboLevels(firstEntry.usedFibonacciLevels),
+    direction,
+    entryPrice: avgEntryPrice,
+    stopLoss: effectiveStopLoss,
+    currentPrice,
+    config: fiboConfig,
+  });
 
   const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
 

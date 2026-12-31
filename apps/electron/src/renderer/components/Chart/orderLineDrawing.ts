@@ -18,14 +18,16 @@ export const positionFillColor = (isLong: boolean): string =>
 export const directionOnScreen = (isLong: boolean, manager: CanvasManager): TagDirection =>
   isLong === manager.isFlipped() ? 'down' : 'up';
 
-export const drawProfitLossArea = (
-  ctx: CanvasRenderingContext2D,
-  y1: number,
-  y2: number,
-  chartWidth: number,
-  isProfit: boolean,
-  startX = 0
-): void => {
+interface ProfitLossArea {
+  ctx: CanvasRenderingContext2D;
+  y1: number;
+  y2: number;
+  chartWidth: number;
+  isProfit: boolean;
+  startX?: number;
+}
+
+export const drawProfitLossArea = ({ ctx, y1, y2, chartWidth, isProfit, startX = 0 }: ProfitLossArea): void => {
   const minY = Math.min(y1, y2);
   const maxY = Math.max(y1, y2);
   const height = maxY - minY;
@@ -41,13 +43,15 @@ export const drawProfitLossArea = (
   ctx.restore();
 };
 
-export const drawPercentBadge = (
-  ctx: CanvasRenderingContext2D,
-  percentText: string,
-  x: number,
-  y: number,
-  isPositive: boolean
-): { width: number; height: number } => {
+interface PercentBadge {
+  ctx: CanvasRenderingContext2D;
+  percentText: string;
+  x: number;
+  y: number;
+  isPositive: boolean;
+}
+
+export const drawPercentBadge = ({ ctx, percentText, x, y, isPositive }: PercentBadge): { width: number; height: number } => {
   const borderRadius = ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS;
   const percentWidth = ctx.measureText(percentText).width;
   const badgeWidth = percentWidth + BADGE_PADDING * 2;
@@ -85,14 +89,16 @@ export const drawFlashLine = (
   ctx.restore();
 };
 
-export const drawHorizontalLine = (
-  ctx: CanvasRenderingContext2D,
-  y: number,
-  chartWidth: number,
-  color: string,
-  lineWidth = 1,
-  dash: number[] | null = null,
-): void => {
+interface HorizontalLine {
+  ctx: CanvasRenderingContext2D;
+  y: number;
+  chartWidth: number;
+  color: string;
+  lineWidth?: number;
+  dash?: number[] | null;
+}
+
+export const drawHorizontalLine = ({ ctx, y, chartWidth, color, lineWidth = 1, dash = null }: HorizontalLine): void => {
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
   if (dash) ctx.setLineDash(dash);

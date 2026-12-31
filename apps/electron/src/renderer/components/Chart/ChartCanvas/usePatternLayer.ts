@@ -50,7 +50,7 @@ export const usePatternLayer = ({ panelId, klines, manager, colors, isVisible, c
     const ctx = isVisible && hits.length > 0 ? manager?.getContext() : null;
     if (!manager || !ctx) return;
     ctx.save();
-    renderCandlePatterns(ctx, manager, klines, hits, colors, drawsRef.current);
+    renderCandlePatterns({ ctx, manager, klines, hits, colors, draws: drawsRef.current });
     ctx.restore();
   }, [isVisible, manager, hits, klines, colors]);
 

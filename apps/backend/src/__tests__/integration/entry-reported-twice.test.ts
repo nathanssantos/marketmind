@@ -320,7 +320,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
       const merges = vi.spyOn(stream, 'mergeIntoExistingPosition');
       const syncs = vi.spyOn(stream, 'syncPositionFromExchange');
-      const positionOfTheAdd = (): string => (merges.mock.calls[0] ?? syncs.mock.calls[0])![2];
+      const positionOfTheAdd = (): string => merges.mock.calls[0]?.[0].executionId ?? syncs.mock.calls[0]![2];
       closeThePositionDuringTheNextRead(positionOfTheAdd, 'answers', HELD_QUANTITY + ENTRY_QUANTITY);
 
       await handleReport();

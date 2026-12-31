@@ -46,14 +46,16 @@ export const calculateFiboTargetPrice = (
     : entryPrice - risk * multiplier;
 };
 
-export const evaluateFiboPyramidTrigger = (
-  usedLevels: readonly FiboLevel[],
-  direction: PositionSide,
-  entryPrice: number,
-  stopLoss: number,
-  currentPrice: number,
-  config: FiboPyramidConfig
-): FiboPyramidEvaluation => {
+interface FiboPyramidTrigger {
+  usedLevels: readonly FiboLevel[];
+  direction: PositionSide;
+  entryPrice: number;
+  stopLoss: number;
+  currentPrice: number;
+  config: FiboPyramidConfig;
+}
+
+export const evaluateFiboPyramidTrigger = ({ usedLevels, direction, entryPrice, stopLoss, currentPrice, config }: FiboPyramidTrigger): FiboPyramidEvaluation => {
   const sortedLevels = [...config.enabledLevels].sort(
     (a, b) => FIBO_LEVEL_VALUES[a] - FIBO_LEVEL_VALUES[b]
   );

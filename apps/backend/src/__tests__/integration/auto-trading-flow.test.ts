@@ -205,13 +205,13 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { pyramidingService } = await import('../../services/pyramiding/pyramiding');
 
-      const evalResult = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        51000
-      );
+      const evalResult = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 51000,
+      });
 
       expect(evalResult).toBeDefined();
       expect(evalResult.currentEntries).toBe(1);

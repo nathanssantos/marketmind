@@ -31,7 +31,7 @@ export interface ExitBookedAs {
 
 const BOOKED_BY_THE_ALGORITHM: ExitBookedAs = { exitSource: 'ALGORITHM', exitReason: null, toastSource: 'EXIT_FILL' };
 
-export interface ExitFillContext {
+interface ExitFillContext {
   trackedFill?: TrackedFill;
   fromOwnProtectionOrder: boolean;
   lastFilledQuantity: number;
@@ -342,22 +342,42 @@ const syncIncomeAfterClose = async (ctx: UserStreamContext, walletId: string, ex
   }
 };
 
-export async function handleExitFill(
-  ctx: UserStreamContext,
-  walletId: string,
-  execution: OpenTrade,
-  symbol: string,
-  orderId: number,
-  avgPrice: string,
-  lastFilledPrice: string,
-  executedQty: string,
-  commission: string,
-  isSLOrder: boolean,
-  _isTPOrder: boolean,
-  isAlgoTriggerFill: boolean,
-  isLiquidation: boolean,
-  fill: ExitFillContext,
-): Promise<void> {
+export interface ExitFill extends ExitFillContext {
+  ctx: UserStreamContext;
+  walletId: string;
+  execution: OpenTrade;
+  symbol: string;
+  orderId: number;
+  avgPrice: string;
+  lastFilledPrice: string;
+  executedQty: string;
+  commission: string;
+  isStopOrder: boolean;
+  isAlgoTriggerFill: boolean;
+  isLiquidation: boolean;
+}
+
+export async function handleExitFill({
+  ctx,
+  walletId,
+  execution,
+  symbol,
+  orderId,
+  avgPrice,
+  lastFilledPrice,
+  executedQty,
+  commission,
+  isStopOrder,
+  isAlgoTriggerFill,
+  isLiquidation,
+  trackedFill,
+  fromOwnProtectionOrder,
+  lastFilledQuantity,
+  commissionAsset,
+  filledAt,
+  otherEntriesOnSide,
+  bookedAs = BOOKED_BY_THE_ALGORITHM,
+}: ExitFill): Promise<void> {
   if (isAlgoTriggerFill) {
     logger.info(
       { executionId: execution.id, orderId, exitReason: execution.exitReason },
@@ -369,7 +389,6 @@ export async function handleExitFill(
   if (!wallet) throw new Error(`Wallet not found: ${walletId}`);
 
   const apiClient = ctx.connections.get(walletId)?.apiClient;
-  const { trackedFill, fromOwnProtectionOrder, lastFilledQuantity, commissionAsset, filledAt, otherEntriesOnSide } = fill;
 
   const exitPrice = parseFloat(avgPrice || lastFilledPrice);
   const filledQuantity = parseFloat(executedQty);
@@ -394,7 +413,7 @@ export async function handleExitFill(
   const quantityShared = shares.reduce((sum, share) => sum + share.closedQuantity, 0);
   const reducedShares = await reduceEntries(exit, shares);
 
-  const exitReasons: ExitReasons = { bookedAs: fill.bookedAs ?? BOOKED_BY_THE_ALGORITHM, filledExecutionId: execution.id, isLiquidation, isAlgoTriggerFill, isStopOrder: isSLOrder };
+  const exitReasons: ExitReasons = { bookedAs, filledExecutionId: execution.id, isLiquidation, isAlgoTriggerFill, isStopOrder };
   const closedExits = await closeEntries(exit, shares, { exitPrice, reasons: exitReasons });
 
   if (closedExits.length > 0) {

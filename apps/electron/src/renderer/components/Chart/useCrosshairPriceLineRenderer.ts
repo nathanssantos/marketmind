@@ -67,7 +67,15 @@ export const useCrosshairPriceLineRenderer = ({
     ctx.restore();
 
     const priceText = formatChartPrice(manager.yToPrice(mouseY));
-    drawPriceTag(ctx, priceText, mouseY, chartWidth, colors.crosshair, CHART_CONFIG.CANVAS_PADDING_RIGHT, colors.background);
+    drawPriceTag({
+      ctx,
+      priceText,
+      y: mouseY,
+      x: chartWidth,
+      fillColor: colors.crosshair,
+      fixedWidth: CHART_CONFIG.CANVAS_PADDING_RIGHT,
+      textColor: colors.background,
+    });
   }, [enabled, manager, colors, lineWidth, lineStyle, rightMargin, mousePositionRef]);
 
   return { render };

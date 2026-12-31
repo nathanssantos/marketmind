@@ -106,8 +106,8 @@ const placeLeg = async ({ leg, level, price, position }: {
   try {
     const quantity = Math.abs(positionAmt);
     const order = leg === 'STOP_LOSS'
-      ? await autoTradingService.createStopLossOrder(wallet, symbol, quantity, triggerPrice, side, 'FUTURES')
-      : await autoTradingService.createTakeProfitOrder(wallet, symbol, quantity, triggerPrice, side, 'FUTURES');
+      ? await autoTradingService.createStopLossOrder({ wallet, symbol, quantity, stopLoss: triggerPrice, side, marketType: 'FUTURES' })
+      : await autoTradingService.createTakeProfitOrder({ wallet, symbol, quantity, takeProfit: triggerPrice, side, marketType: 'FUTURES' });
     logger.info({ executionId, symbol, leg, level }, '[PositionSync] Placed protection of the order that opened the position');
     return {
       placed: { algoId: order.isAlgoOrder ? order.algoId : null, orderId: order.isAlgoOrder ? null : order.orderId, isAlgo: order.isAlgoOrder },

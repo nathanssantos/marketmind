@@ -62,14 +62,15 @@ export const calculateBounds = (klines: Kline[], viewport: Viewport): Bounds => 
   };
 };
 
-export const priceToY = (
-  price: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-  paddingTop: number,
-  paddingBottom: number,
-  flipped = false,
-): number => {
+export interface PriceScale {
+  bounds: Bounds;
+  dimensions: Dimensions;
+  paddingTop: number;
+  paddingBottom: number;
+  flipped?: boolean;
+}
+
+export const priceToY = (price: number, { bounds, dimensions, paddingTop, paddingBottom, flipped = false }: PriceScale): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;
   const priceRange = maxPrice - minPrice;
@@ -83,14 +84,7 @@ export const priceToY = (
     : chartHeight - paddingBottom - ratio * availableHeight;
 };
 
-export const yToPrice = (
-  y: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-  paddingTop: number,
-  paddingBottom: number,
-  flipped = false,
-): number => {
+export const yToPrice = (y: number, { bounds, dimensions, paddingTop, paddingBottom, flipped = false }: PriceScale): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;
   const priceRange = maxPrice - minPrice;

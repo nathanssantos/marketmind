@@ -36,10 +36,24 @@ const renderBreakevenLine = (rc: RenderContext, position: GroupedPosition): void
   if (y < 0 || y > chartHeight) return;
 
   ctx.save();
-  drawHorizontalLine(ctx, y, chartWidth, breakevenLineColor, BREAKEVEN_LINE_WIDTH, BREAKEVEN_DASH_PATTERN);
+  drawHorizontalLine({ ctx, y, chartWidth, color: breakevenLineColor, lineWidth: BREAKEVEN_LINE_WIDTH, dash: BREAKEVEN_DASH_PATTERN });
   setStandardFont(ctx);
   const direction = directionOnScreen(position.netQuantity > 0, manager);
-  drawInfoTag(ctx, 'BE', y, breakevenLineColor, rc.infoTagBg, rc.infoTagText, false, null, null, false, 0, null, direction);
+  drawInfoTag({
+    ctx,
+    text: 'BE',
+    y,
+    borderColor: breakevenLineColor,
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon: null,
+    isLoading: false,
+    timestamp: 0,
+    inlineSlTp: null,
+    direction,
+  });
   ctx.restore();
   rc.priceTags.push({ priceText: formatChartPrice(price), y, fillColor: breakevenLineColor });
 };
@@ -57,11 +71,31 @@ const formatPnl = (pnl: number): string => {
 const drawResultBadges = (rc: RenderContext, position: GroupedPosition, startX: number, y: number): void => {
   const { avgPrice, netQuantity, leverage, totalPnL } = position;
   const percentOnMargin = resultPercentAt(rc.currentPrice, avgPrice, netQuantity > 0) * leverage;
-  const percentBadge = drawPercentBadge(rc.ctx, formatSignedPercent(percentOnMargin), startX, y, percentOnMargin >= 0);
-  drawPercentBadge(rc.ctx, formatPnl(totalPnL), startX + percentBadge.width + GAP_BETWEEN_BADGES, y, totalPnL >= 0);
+  const percentBadge = drawPercentBadge({
+    ctx: rc.ctx,
+    percentText: formatSignedPercent(percentOnMargin),
+    x: startX,
+    y,
+    isPositive: percentOnMargin >= 0,
+  });
+  drawPercentBadge({
+    ctx: rc.ctx,
+    percentText: formatPnl(totalPnL),
+    x: startX + percentBadge.width + GAP_BETWEEN_BADGES,
+    y,
+    isPositive: totalPnL >= 0,
+  });
 };
 
-const drawPositionTag = (rc: RenderContext, position: GroupedPosition, y: number, isHovered: boolean, flashAlpha: number): void => {
+interface PositionTag {
+  rc: RenderContext;
+  position: GroupedPosition;
+  y: number;
+  isHovered: boolean;
+  flashAlpha: number;
+}
+
+const drawPositionTag = ({ rc, position, y, isHovered, flashAlpha }: PositionTag): void => {
   const [firstOrder] = position.orders;
   if (!firstOrder) return;
   const { ctx } = rc;
@@ -71,22 +105,22 @@ const drawPositionTag = (rc: RenderContext, position: GroupedPosition, y: number
   const slButton = emptyBox();
   const tpButton = emptyBox();
 
-  const tagSize = drawInfoTag(
+  const tagSize = drawInfoTag({
     ctx,
-    positionLabel(position, isHovered),
+    text: positionLabel(position, isHovered),
     y,
-    positionLineColor(isLong),
-    rc.infoTagBg,
-    rc.infoTagText,
-    false,
-    null,
-    position.orders.some(({ isAutoTrade }) => isAutoTrade) ? 'bot' : null,
-    markIfLoading(rc, position.orderIds),
-    rc.now,
-    { showSl: true, showTp: true, slButtonRef: slButton, tpButtonRef: tpButton },
-    directionOnScreen(isLong, rc.manager),
-    actionsButton,
-  );
+    borderColor: positionLineColor(isLong),
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon: position.orders.some(({ isAutoTrade }) => isAutoTrade) ? 'bot' : null,
+    isLoading: markIfLoading(rc, position.orderIds),
+    timestamp: rc.now,
+    inlineSlTp: { showSl: true, showTp: true, slButtonRef: slButton, tpButtonRef: tpButton },
+    direction: directionOnScreen(isLong, rc.manager),
+    actionsButtonRef: actionsButton,
+  });
 
   if (!isHovered) {
     drawInfoTagFlash(ctx, tagSize, y, flashAlpha);
@@ -119,11 +153,11 @@ const renderPosition = (rc: RenderContext, position: GroupedPosition, isHovered:
 
   ctx.save();
   setStandardFont(ctx);
-  if (isHovered) drawPriceTag(ctx, priceText, y, chartWidth, fillColor, PRICE_TAG_WIDTH);
-  drawHorizontalLine(ctx, y, chartWidth, positionLineColor(isLong));
+  if (isHovered) drawPriceTag({ ctx, priceText, y, x: chartWidth, fillColor, fixedWidth: PRICE_TAG_WIDTH });
+  drawHorizontalLine({ ctx, y, chartWidth, color: positionLineColor(isLong) });
   if (rc.showBreakevenLines) renderBreakevenLine(rc, position);
   if (!isHovered) rc.priceTags.push({ priceText, y, fillColor, flashAlpha });
-  drawPositionTag(rc, position, y, isHovered, flashAlpha);
+  drawPositionTag({ rc, position, y, isHovered, flashAlpha });
   ctx.restore();
 };
 

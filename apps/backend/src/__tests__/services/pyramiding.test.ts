@@ -128,13 +128,13 @@ describe('PyramidingService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50000,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('No existing position');
@@ -171,13 +171,13 @@ describe('PyramidingService', () => {
         });
       }
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        55000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 55000,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('Maximum entries reached');
@@ -212,13 +212,13 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50100
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50100,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('not in sufficient profit');
@@ -252,14 +252,14 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50600,
-        { profitThreshold: 0.01, minDistance: 0.02 }
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50600,
+        config: { profitThreshold: 0.01, minDistance: 0.02 },
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('Too close to last entry');
@@ -293,13 +293,13 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        52000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 52000,
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.reason).toContain('eligible for pyramid entry');

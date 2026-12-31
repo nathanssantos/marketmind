@@ -13,7 +13,7 @@ export const renderRuler = ({ ctx, drawing, mapper, isSelected, colors, barsLabe
   const defaultColor = isPositive ? colors.bullish : colors.bearish;
 
   ctx.save();
-  applyDrawingStyle(ctx, drawing, isSelected, defaultColor);
+  applyDrawingStyle({ ctx, drawing, isSelected, defaultColor });
   ctx.setLineDash([...LINE_DASHES.RULER]);
   ctx.beginPath();
   ctx.moveTo(x1, y1);

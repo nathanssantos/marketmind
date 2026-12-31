@@ -57,15 +57,17 @@ const submitOCO = async (wallet: Wallet, { symbol, side, quantity, price, stopPr
 const STOP_LIMIT_BELOW = 0.995;
 const STOP_LIMIT_ABOVE = 1.005;
 
+interface ExitOcoToPlace {
+  wallet: Wallet;
+  symbol: string;
+  quantity: number;
+  stopLoss: number;
+  takeProfit: number;
+  side: PositionSide;
+}
+
 export class OCOOrderService {
-  async createExitOCO(
-    wallet: Wallet,
-    symbol: string,
-    quantity: number,
-    stopLoss: number,
-    takeProfit: number,
-    side: PositionSide
-  ): Promise<ExitOCOResult | null> {
+  async createExitOCO({ wallet, symbol, quantity, stopLoss, takeProfit, side }: ExitOcoToPlace): Promise<ExitOCOResult | null> {
     if (isPaperWallet(wallet)) {
       logger.warn({ symbol }, 'Paper wallet cannot place real OCO orders');
       return null;

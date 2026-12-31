@@ -1,5 +1,4 @@
 import type { Kline, TradingSetup } from '@marketmind/types';
-import type { PineStrategy } from '../../pine/types';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { wallets, type autoTradingConfig, type Wallet } from '../../../db/schema';
@@ -8,7 +7,7 @@ import { toStoredPrice } from '../../../utils/stored-decimals';
 import { isWalletActive } from '../../database/walletQueries';
 import { claimAutomaticEntry } from '../../trading/automatic-entry-claims';
 import type { WatcherLogBuffer } from '../watcher-batch-logger';
-import type { ActiveWatcher } from '../types';
+import type { ActiveWatcher, SetupToEnter } from '../types';
 import { type FilterValidatorDeps, FilterValidator } from '../validation/filter-validator';
 import {
   resolveConfig,
@@ -56,7 +55,13 @@ const readTakeProfit = async (request: TakeProfitRequest): Promise<{ takeProfit:
 const readFibonacciTarget = async ({ watcher, setup, tpConfig, cycleKlines, logBuffer }: TakeProfitRequest): Promise<{ takeProfit: number } | 'BLOCKED'> => {
   const { effectiveFibLevel, fibonacciSwingRange } = tpConfig;
   const { type: setupType, direction, entryPrice } = setup;
-  const target = await calculateFibonacciTakeProfit(cycleKlines, entryPrice, direction, effectiveFibLevel, watcher.interval, fibonacciSwingRange);
+  const target = await calculateFibonacciTakeProfit({
+    klines: cycleKlines,
+    direction,
+    fibonacciTargetLevel: effectiveFibLevel,
+    interval: watcher.interval,
+    swingRange: fibonacciSwingRange,
+  });
 
   if (target === null) {
     logBuffer.addValidationCheck({ name: 'Trend Structure', passed: false, reason: 'No clear trend (ranging market)' });
@@ -109,16 +114,23 @@ const openTrade = async (
   isLiveExecution: boolean,
 ): Promise<string | null> => {
   const { watcher, setup, effectiveTakeProfit, wallet, config, logBuffer } = trade;
-  const executionId = await createAndExecuteTrade(
-    watcher, setup, effectiveTakeProfit, wallet, config, dynamicSize,
-    isLiveExecution, logBuffer, sameDirectionPositions,
-    (tradeId, setupId) => executeLiveOrder({ ...trade, dynamicSize, executionId: tradeId, setupId }),
-    async () => {
+  const executionId = await createAndExecuteTrade({
+    watcher,
+    setup,
+    effectiveTakeProfit,
+    wallet,
+    config,
+    dynamicSize,
+    isLiveExecution,
+    logBuffer,
+    sameDirectionPositions,
+    executeLiveOrderFn: (tradeId, setupId) => executeLiveOrder({ ...trade, dynamicSize, executionId: tradeId, setupId }),
+    executePaperOrderFn: async () => {
       if (!(await isWalletActive(watcher.walletId))) return null;
       return executePaperOrder({ watcher, setup, wallet, quantity: dynamicSize.quantity, expectedEntryWithSlippage: priceWithSlippage(setup) });
     },
-    reachedFiboLevels
-  );
+    reachedFiboLevels,
+  });
   if (!executionId) {
     logBuffer.completeSetupValidation('blocked', 'No order was filled');
     return null;
@@ -146,28 +158,13 @@ export class OrderExecutor {
     this.filterValidator = new FilterValidator(deps);
   }
 
-  async validateSetupFilters(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    strategies: PineStrategy[],
-    cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<boolean> {
-    return validateSetupFiltersImpl(
-      this.deps, this.filterValidator, watcher, setup, strategies, cycleKlines, logBuffer
-    );
+  async validateSetupFilters(entry: SetupToEnter): Promise<boolean> {
+    return validateSetupFiltersImpl({ deps: this.deps, filterValidator: this.filterValidator, ...entry });
   }
 
-  async executeSetupSafe(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    strategies: PineStrategy[],
-    cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer,
-    choices: EntryChoices = {}
-  ): Promise<string | null> {
+  async executeSetupSafe({ watcher, setup, cycleKlines, logBuffer, choices }: SetupToEnter): Promise<string | null> {
     try {
-      return await this.executeSetup(watcher, setup, strategies, cycleKlines, logBuffer, choices);
+      return await this.executeSetup({ watcher, setup, cycleKlines, logBuffer, choices });
     } catch (error) {
       logBuffer.error('✗', 'Setup execution failed', {
         setup: setup.type,
@@ -177,14 +174,7 @@ export class OrderExecutor {
     }
   }
 
-  private async executeSetup(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    strategies: PineStrategy[],
-    cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer,
-    choices: EntryChoices
-  ): Promise<string | null> {
+  private async executeSetup({ watcher, setup, cycleKlines, logBuffer, choices }: SetupToEnter): Promise<string | null> {
     const executionLockKey = `${watcher.walletId}-${watcher.symbol}-${setup.type}`;
 
     if (this.executingSetups.has(executionLockKey)) {
@@ -199,20 +189,13 @@ export class OrderExecutor {
     this.executingSetups.add(executionLockKey);
 
     try {
-      return await this.executeSetupInternal(watcher, setup, strategies, cycleKlines, logBuffer, choices);
+      return await this.executeSetupInternal({ watcher, setup, cycleKlines, logBuffer, choices });
     } finally {
       this.executingSetups.delete(executionLockKey);
     }
   }
 
-  private async executeSetupInternal(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    strategies: PineStrategy[],
-    cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer,
-    choices: EntryChoices
-  ): Promise<string | null> {
+  private async executeSetupInternal({ watcher, setup, cycleKlines, logBuffer, choices }: SetupToEnter): Promise<string | null> {
     const { type, direction, entryPrice, stopLoss, takeProfit, confidence, riskRewardRatio } = setup;
     logBuffer.log('>', 'Attempting to execute setup', { type, direction, entryPrice });
     logBuffer.startSetupValidation({ type, direction, entryPrice, stopLoss, takeProfit, confidence, riskReward: riskRewardRatio });
@@ -248,10 +231,17 @@ export class OrderExecutor {
         }
       }
 
-      const checks = await validateExecutionChecks(
-        watcher, setup, config, cycleKlines, strategies, this.filterValidator,
-        this.deps.getWatcherStatus, parseFloat(wallet.currentBalance ?? '0'), logBuffer, storedConfig ?? config
-      );
+      const checks = await validateExecutionChecks({
+        watcher,
+        setup,
+        config,
+        cycleKlines,
+        filterValidator: this.filterValidator,
+        getWatcherStatus: this.deps.getWatcherStatus,
+        walletBalance: parseFloat(wallet.currentBalance ?? '0'),
+        logBuffer,
+        limits: storedConfig ?? config,
+      });
 
       if (!checks) return null;
 

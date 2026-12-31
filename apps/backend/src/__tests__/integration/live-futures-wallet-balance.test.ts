@@ -371,7 +371,7 @@ describe('live futures wallet balance after a position closes', () => {
       const ctx = createUserStreamContext(wallet);
       await handleAccountUpdate(ctx, wallet.id, accountUpdate(EXCHANGE_BALANCE_AFTER_FULL_CLOSE));
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');
@@ -385,7 +385,7 @@ describe('live futures wallet balance after a position closes', () => {
       const { wallet, executionId } = await createLiveWalletWithOpenLong();
       const ctx = createUserStreamContext(wallet);
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');
@@ -400,7 +400,7 @@ describe('live futures wallet balance after a position closes', () => {
       const { wallet, executionId } = await createLiveWalletWithOpenLong();
       const ctx = createUserStreamContext(wallet);
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');

@@ -69,7 +69,7 @@ const splitByAvailableKlines = async (symbols: string[], { interval, marketType,
   const eligible: string[] = [];
   const skipped: string[] = [];
   for (const symbol of symbols) {
-    const { hasSufficient } = await checkKlineAvailability(symbol, interval, marketType, true);
+    const { hasSufficient } = await checkKlineAvailability({ symbol, interval, marketType, silent: true });
     (hasSufficient ? eligible : skipped).push(symbol);
     if (eligible.length >= limit * 2) break;
   }

@@ -53,13 +53,21 @@ export const calculateProfitPercent = (
     : (entryPrice - currentPrice) / entryPrice;
 };
 
-export const calculateProgressiveFloor = (
-  entryPrice: number,
-  highestPrice: number | undefined,
-  lowestPrice: number | undefined,
-  isLong: boolean,
-  trailingDistancePercent: number = DEFAULT_TRAILING_DISTANCE_PERCENT
-): number | null => {
+interface ProfitFloorInputs {
+  entryPrice: number;
+  highestPrice: number | undefined;
+  lowestPrice: number | undefined;
+  isLong: boolean;
+  trailingDistancePercent?: number;
+}
+
+export const calculateProgressiveFloor = ({
+  entryPrice,
+  highestPrice,
+  lowestPrice,
+  isLong,
+  trailingDistancePercent = DEFAULT_TRAILING_DISTANCE_PERCENT,
+}: ProfitFloorInputs): number | null => {
   const extremePrice = isLong ? highestPrice : lowestPrice;
   if (extremePrice === undefined) return null;
 
@@ -70,25 +78,29 @@ export const calculateProgressiveFloor = (
   return entryPrice * (isLong ? 1 + floorProfit : 1 - floorProfit);
 };
 
-export const calculateATRTrailingStop = (
-  extremePrice: number,
-  atr: number,
-  isLong: boolean,
-  atrMultiplier: number
-): number => {
+interface AtrTrailingInputs {
+  extremePrice: number;
+  atr: number;
+  isLong: boolean;
+  atrMultiplier: number;
+}
+
+export const calculateATRTrailingStop = ({ extremePrice, atr, isLong, atrMultiplier }: AtrTrailingInputs): number => {
   const atrDistance = atr * atrMultiplier;
   return isLong
     ? extremePrice - atrDistance
     : extremePrice + atrDistance;
 };
 
-export const findBestSwingStop = (
-  swingPoints: { price: number; type: 'high' | 'low' }[],
-  currentPrice: number,
-  entryPrice: number,
-  isLong: boolean,
-  minDistancePercent: number
-): number | null => {
+interface SwingStopInputs {
+  swingPoints: { price: number; type: 'high' | 'low' }[];
+  currentPrice: number;
+  entryPrice: number;
+  isLong: boolean;
+  minDistancePercent: number;
+}
+
+export const findBestSwingStop = ({ swingPoints, currentPrice, entryPrice, isLong, minDistancePercent }: SwingStopInputs): number | null => {
   const recentPrices = swingPoints
     .filter(({ type }) => type === (isLong ? 'low' : 'high'))
     .slice(-RECENT_SWINGS)
@@ -155,8 +167,8 @@ const atrStopOf = (
   const extremePrice = isLong ? highestPrice : lowestPrice;
   if (!atr || atr < 0 || extremePrice === undefined) return null;
 
-  const atrStop = calculateATRTrailingStop(extremePrice, atr, isLong, atrMultiplier);
-  return shouldUpdateStopLoss(atrStop, currentStopLoss, isLong) ? atrStop : null;
+  const atrStop = calculateATRTrailingStop({ extremePrice, atr, isLong, atrMultiplier });
+  return shouldUpdateStopLoss({ newStopLoss: atrStop, currentStopLoss, isLong }) ? atrStop : null;
 };
 
 export const computeTrailingStopCore = (
@@ -171,15 +183,15 @@ export const computeTrailingStopCore = (
 
   const stops: { price: number | null; reason: TrailingStopReason }[] = [
     {
-      price: calculateProgressiveFloor(entryPrice, highestPrice, lowestPrice, isLong, trailingDistanceOf(config, isLong)),
+      price: calculateProgressiveFloor({ entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent: trailingDistanceOf(config, isLong) }),
       reason: 'progressive_trail',
     },
-    { price: findBestSwingStop(swingPoints, currentPrice, entryPrice, isLong, minTrailingDistancePercent), reason: 'swing_trail' },
+    { price: findBestSwingStop({ swingPoints, currentPrice, entryPrice, isLong, minDistancePercent: minTrailingDistancePercent }), reason: 'swing_trail' },
     { price: atrStopOf(input, config.atrMultiplier), reason: 'atr_trail' },
   ];
   const candidates = stops.flatMap(({ price, reason }): StopCandidate[] => price === null ? [] : [{ price, reason }]);
 
   const best = selectBestCandidate(candidates, isLong);
-  if (!best || !shouldUpdateStopLoss(best.price, currentStopLoss, isLong)) return null;
+  if (!best || !shouldUpdateStopLoss({ newStopLoss: best.price, currentStopLoss, isLong })) return null;
   return { newStopLoss: best.price, reason: best.reason };
 };

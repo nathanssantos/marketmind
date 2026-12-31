@@ -15,14 +15,16 @@ export interface FeeReconciliationResult {
   actualPnlPercent: number;
 }
 
-export const recalcPnl = (
-  entryPrice: number,
-  exitPrice: number,
-  quantity: number,
-  side: PositionSide,
-  fees: number,
-  accumulatedFunding: number,
-): { pnl: number; pnlPercent: number } => {
+interface PnlInputs {
+  entryPrice: number;
+  exitPrice: number;
+  quantity: number;
+  side: PositionSide;
+  fees: number;
+  accumulatedFunding: number;
+}
+
+export const recalcPnl = ({ entryPrice, exitPrice, quantity, side, fees, accumulatedFunding }: PnlInputs): { pnl: number; pnlPercent: number } => {
   const grossPnl = calculateGrossPnl(entryPrice, exitPrice, quantity, side);
   const pnl = roundToDecimals(grossPnl - fees + accumulatedFunding);
   const pnlPercentCalc = roundToDecimals(((exitPrice - entryPrice) / entryPrice) * 100, 4);
@@ -43,20 +45,31 @@ const readEntryFeeOnTheExchange = async (
   }
 };
 
-export const fetchActualFeesFromExchange = async (
-  wallet: Wallet,
-  execution: TradeExecution,
-  entryPrice: number,
-  exitPrice: number,
-  quantity: number,
-  accumulatedFunding: number,
-  actualEntryFeeFromRecord: number,
-  estimatedExitFee: number,
-): Promise<FeeReconciliationResult> => {
+interface FeeLookup {
+  wallet: Wallet;
+  execution: TradeExecution;
+  entryPrice: number;
+  exitPrice: number;
+  quantity: number;
+  accumulatedFunding: number;
+  actualEntryFeeFromRecord: number;
+  estimatedExitFee: number;
+}
+
+export const fetchActualFeesFromExchange = async ({
+  wallet,
+  execution,
+  entryPrice,
+  exitPrice,
+  quantity,
+  accumulatedFunding,
+  actualEntryFeeFromRecord,
+  estimatedExitFee,
+}: FeeLookup): Promise<FeeReconciliationResult> => {
   const { id: executionId, symbol, side } = execution;
   const resultWith = (exit: { price: number; entryFee: number; exitFee: number; totalFees?: number }): FeeReconciliationResult => {
     const actualFees = exit.totalFees ?? exit.entryFee + exit.exitFee;
-    const { pnl, pnlPercent } = recalcPnl(entryPrice, exit.price, quantity, side, actualFees, accumulatedFunding);
+    const { pnl, pnlPercent } = recalcPnl({ entryPrice, exitPrice: exit.price, quantity, side, fees: actualFees, accumulatedFunding });
     return {
       actualExitPrice: exit.price,
       actualEntryFee: exit.entryFee,
@@ -70,7 +83,7 @@ export const fetchActualFeesFromExchange = async (
   try {
     const client = getFuturesClient(wallet);
     const openedAt = execution.openedAt.getTime() || execution.createdAt.getTime();
-    const allFees = await client.getAllTradeFeesForPosition(symbol, side, openedAt);
+    const allFees = await client.getAllTradeFeesForPosition({ symbol, side, openedAt });
 
     if (allFees) {
       const keepsStoredEntryFee = allFees.isEntryFeePartial && actualEntryFeeFromRecord > 0;
@@ -122,7 +135,14 @@ export const fetchMissingEntryFee = async (
   const entryFeeOnTheExchange = await readEntryFeeOnTheExchange(() => getFuturesClient(wallet), execution);
   const actualEntryFee = entryFeeOnTheExchange ?? currentValues.actualEntryFee;
   const actualFees = actualEntryFee + actualExitFee;
-  const { pnl: actualPnl } = recalcPnl(entryPrice, actualExitPrice, quantity, execution.side, actualFees, accumulatedFunding);
+  const { pnl: actualPnl } = recalcPnl({
+    entryPrice,
+    exitPrice: actualExitPrice,
+    quantity,
+    side: execution.side,
+    fees: actualFees,
+    accumulatedFunding,
+  });
 
   if (entryFeeOnTheExchange !== null) {
     logger.info(

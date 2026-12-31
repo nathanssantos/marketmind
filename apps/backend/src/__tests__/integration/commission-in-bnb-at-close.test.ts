@@ -125,7 +125,16 @@ describe('fees paid in BNB when a trade closes', () => {
   it('are converted for a trade the price monitor closes', async () => {
     const { wallet, execution } = await recordTrade();
 
-    const synced = await fetchActualFeesFromExchange(wallet, execution, 50000, 51000, 0.1, 0, 0, 2);
+    const synced = await fetchActualFeesFromExchange({
+      wallet,
+      execution,
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0,
+      estimatedExitFee: 2,
+    });
     expect(synced.actualFees).toBeCloseTo(ENTRY_FEE_IN_USDT + EXIT_FEE_IN_USDT, DECIMALS);
 
     const missing = await fetchMissingEntryFee(wallet, execution, {
@@ -138,7 +147,16 @@ describe('fees paid in BNB when a trade closes', () => {
     bnbCosts(null);
     const { wallet, execution } = await recordTrade({ entryFee: '1.2', commissionAsset: 'USDT' });
 
-    const synced = await fetchActualFeesFromExchange(wallet, execution, 50000, 51000, 0.1, 0, ENTRY_FEE_IN_USDT, 2);
+    const synced = await fetchActualFeesFromExchange({
+      wallet,
+      execution,
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: ENTRY_FEE_IN_USDT,
+      estimatedExitFee: 2,
+    });
 
     expect(synced.actualEntryFee).toBe(ENTRY_FEE_IN_USDT);
   });

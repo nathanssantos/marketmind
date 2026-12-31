@@ -63,16 +63,18 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
   const addedQuantity = Math.min(quantityToProtect, restingQuantity);
   const completesTheEntry = existingOpen.entryOrderId === orderId;
 
-  const merged = await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition({
     walletId,
     symbol,
-    existingOpen.id,
-    Math.min(quantityToMerge, restingQuantity),
-    fillPrice,
-    pending.id,
-    'Pyramided via LIMIT order into existing position',
-    { announcedQuantity: completesTheEntry ? 0 : executedQuantity, trackedFill: fill.trackedFill, mayBeCountedAlready: fill.mayBeCountedAlready },
-  );
+    executionId: existingOpen.id,
+    addedQuantity: Math.min(quantityToMerge, restingQuantity),
+    addedPrice: fillPrice,
+    deleteExecId: pending.id,
+    logContext: 'Pyramided via LIMIT order into existing position',
+    announcedQuantity: completesTheEntry ? 0 : executedQuantity,
+    trackedFill: fill.trackedFill,
+    mayBeCountedAlready: fill.mayBeCountedAlready,
+  });
   if (!merged) return null;
   await applyTicketProtectionOfFilledAdd({
     ctx,

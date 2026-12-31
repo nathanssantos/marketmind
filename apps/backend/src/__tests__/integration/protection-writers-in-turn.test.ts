@@ -145,7 +145,7 @@ describe('changes of the stop and target of one live trade at the same time', ()
 
   const moveByHand = ({ field }: Leg, price: number) => caller.trading.updateTradeExecutionSLTP({ id: execution.id, [field]: price });
 
-  const trail = () => applyStopLossUpdate(execution, TRAILED_STOP, STOP.level);
+  const trail = () => applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: STOP.level });
 
   const close = async (asRead: TradeExecution) => {
     const { stopLossAlgoId, takeProfitAlgoId } = asRead;

@@ -24,6 +24,7 @@ import {
 import {
     evaluateDynamicPyramid,
     evaluateFibonacciPyramid,
+    type PyramidCheck,
 } from './pyramid-mode-evaluators';
 import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
@@ -65,14 +66,7 @@ export class PyramidingService {
     return { ...this.config };
   }
 
-  async evaluatePyramid(
-    userId: string,
-    walletId: string,
-    symbol: string,
-    direction: PositionSide,
-    currentPrice: number,
-    config?: Partial<PyramidConfig>
-  ): Promise<PyramidEvaluation> {
+  async evaluatePyramid({ userId, walletId, symbol, direction, currentPrice, config }: PyramidCheck): Promise<PyramidEvaluation> {
     const pyramidConfig = { ...this.config, ...config };
 
     const openExecutions = await db
@@ -341,14 +335,20 @@ export class PyramidingService {
 
     switch (pyramidConfig.mode) {
       case 'dynamic':
-        return evaluateDynamicPyramid(
-          (u, w, s, d, p, c) => this.evaluatePyramid(u, w, s, d, p, c),
-          userId, walletId, symbol, direction, currentPrice, klines, pyramidConfig
-        );
+        return evaluateDynamicPyramid({
+          evaluateStatic: (check) => this.evaluatePyramid(check),
+          userId,
+          walletId,
+          symbol,
+          direction,
+          currentPrice,
+          klines,
+          config: pyramidConfig,
+        });
       case 'fibonacci':
-        return evaluateFibonacciPyramid(userId, walletId, symbol, direction, currentPrice, stopLoss, pyramidConfig);
+        return evaluateFibonacciPyramid({ userId, walletId, symbol, direction, currentPrice, stopLoss, config: pyramidConfig });
       default:
-        return this.evaluatePyramid(userId, walletId, symbol, direction, currentPrice, pyramidConfig);
+        return this.evaluatePyramid({ userId, walletId, symbol, direction, currentPrice, config: pyramidConfig });
     }
   }
 

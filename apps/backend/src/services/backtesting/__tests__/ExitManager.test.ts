@@ -34,9 +34,15 @@ describe('ExitManager', () => {
     it('should detect stop loss hit for LONG position', () => {
       const manager = new ExitManager({});
 
-      const result = manager.checkStopLossAndTakeProfit(
-        'LONG', 50500, 48500, 50000, 49000, 49000, 52000
-      );
+      const result = manager.checkStopLossAndTakeProfit({
+        direction: 'LONG',
+        high: 50500,
+        low: 48500,
+        open: 50000,
+        close: 49000,
+        stopLoss: 49000,
+        takeProfit: 52000,
+      });
 
       expect(result.hit).toBe('SL');
       expect(result.price).toBe(49000);
@@ -45,9 +51,15 @@ describe('ExitManager', () => {
     it('should detect stop loss hit for SHORT position', () => {
       const manager = new ExitManager({});
 
-      const result = manager.checkStopLossAndTakeProfit(
-        'SHORT', 51500, 50000, 50500, 51000, 51000, 48000
-      );
+      const result = manager.checkStopLossAndTakeProfit({
+        direction: 'SHORT',
+        high: 51500,
+        low: 50000,
+        open: 50500,
+        close: 51000,
+        stopLoss: 51000,
+        takeProfit: 48000,
+      });
 
       expect(result.hit).toBe('SL');
       expect(result.price).toBe(51000);
@@ -56,9 +68,15 @@ describe('ExitManager', () => {
     it('should detect take profit hit for LONG position', () => {
       const manager = new ExitManager({});
 
-      const result = manager.checkStopLossAndTakeProfit(
-        'LONG', 52500, 50500, 50500, 52000, 49000, 52000
-      );
+      const result = manager.checkStopLossAndTakeProfit({
+        direction: 'LONG',
+        high: 52500,
+        low: 50500,
+        open: 50500,
+        close: 52000,
+        stopLoss: 49000,
+        takeProfit: 52000,
+      });
 
       expect(result.hit).toBe('TP');
       expect(result.price).toBe(52000);
@@ -67,9 +85,15 @@ describe('ExitManager', () => {
     it('should return null when neither SL nor TP hit', () => {
       const manager = new ExitManager({});
 
-      const result = manager.checkStopLossAndTakeProfit(
-        'LONG', 51000, 49500, 50000, 50500, 49000, 52000
-      );
+      const result = manager.checkStopLossAndTakeProfit({
+        direction: 'LONG',
+        high: 51000,
+        low: 49500,
+        open: 50000,
+        close: 50500,
+        stopLoss: 49000,
+        takeProfit: 52000,
+      });
 
       expect(result.hit).toBeNull();
     });
@@ -96,14 +120,7 @@ describe('ExitManager', () => {
         ...makeKlines(2, 50000),
       ];
 
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        49000,
-        52000,
-        undefined
-      );
+      const result = manager.findExit({ direction: 'LONG', klines, entryIndex: 0, stopLoss: 49000, takeProfit: 52000 });
 
       expect(result).not.toBeNull();
       expect(result!.exitReason).toBe('STOP_LOSS');
@@ -117,14 +134,7 @@ describe('ExitManager', () => {
         ...makeKlines(2, 50000),
       ];
 
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        49000,
-        52000,
-        undefined
-      );
+      const result = manager.findExit({ direction: 'LONG', klines, entryIndex: 0, stopLoss: 49000, takeProfit: 52000 });
 
       expect(result).not.toBeNull();
       expect(result!.exitReason).toBe('TAKE_PROFIT');
@@ -135,14 +145,7 @@ describe('ExitManager', () => {
       const klines = makeKlines(5, 50000);
       const exitSignals: (number | null)[] = [null, null, 1, null, null];
 
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        45000,
-        55000,
-        exitSignals
-      );
+      const result = manager.findExit({ direction: 'LONG', klines, entryIndex: 0, stopLoss: 45000, takeProfit: 55000, exitSignals });
 
       expect(result).not.toBeNull();
       expect(result!.exitReason).toBe('EXIT_CONDITION');
@@ -153,49 +156,18 @@ describe('ExitManager', () => {
       const klines = makeKlines(5, 50000);
       const exitSignals: (number | null)[] = [null, null, -1, null, null];
 
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        45000,
-        55000,
-        exitSignals
-      );
+      const result = manager.findExit({ direction: 'LONG', klines, entryIndex: 0, stopLoss: 45000, takeProfit: 55000, exitSignals });
 
       expect(result).not.toBeNull();
       expect(result!.exitReason).toBe('END_OF_PERIOD');
     });
 
-    it('should respect maxBarsInTrade', () => {
-      const manager = new ExitManager({});
-      const klines = makeKlines(10, 50000);
-
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        45000,
-        55000,
-        undefined,
-        3
-      );
-
-      expect(result).not.toBeNull();
-      expect(result!.exitReason).toBe('MAX_BARS');
-    });
 
     it('should return END_OF_PERIOD when no exit found', () => {
       const manager = new ExitManager({});
       const klines = makeKlines(5, 50000);
 
-      const result = manager.findExit(
-        { direction: 'LONG' },
-        klines,
-        0,
-        45000,
-        55000,
-        undefined
-      );
+      const result = manager.findExit({ direction: 'LONG', klines, entryIndex: 0, stopLoss: 45000, takeProfit: 55000 });
 
       expect(result).not.toBeNull();
       expect(result!.exitReason).toBe('END_OF_PERIOD');

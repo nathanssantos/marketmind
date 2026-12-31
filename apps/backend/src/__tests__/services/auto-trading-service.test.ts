@@ -273,7 +273,14 @@ describe('AutoTradingService', () => {
       mockCreateSLOrder.mockResolvedValue({ algoId: '42' });
       const wallet = createMockWallet();
 
-      const result = await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 49000, 'LONG', 'FUTURES');
+      const result = await service.createStopLossOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        stopLoss: 49000,
+        side: 'LONG',
+        marketType: 'FUTURES',
+      });
       expect(result).toEqual({ algoId: '42', isAlgoOrder: true });
       expect(mockCreateSLOrder).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -298,7 +305,14 @@ describe('AutoTradingService', () => {
 
       const wallet = createMockWallet();
 
-      const result = await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 49000, 'LONG', 'SPOT');
+      const result = await service.createStopLossOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        stopLoss: 49000,
+        side: 'LONG',
+        marketType: 'SPOT',
+      });
       expect(result.isAlgoOrder).toBe(false);
     });
 
@@ -311,7 +325,14 @@ describe('AutoTradingService', () => {
         order: { orderId: '301', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
-      await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 49000, 'LONG', 'SPOT');
+      await service.createStopLossOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        stopLoss: 49000,
+        side: 'LONG',
+        marketType: 'SPOT',
+      });
 
       const orderParams = executeSpy.mock.calls[0]![1];
       expect(orderParams.price).toBeLessThan(49000);
@@ -327,7 +348,14 @@ describe('AutoTradingService', () => {
         order: { orderId: '302', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
-      await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 51000, 'SHORT', 'SPOT');
+      await service.createStopLossOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        stopLoss: 51000,
+        side: 'SHORT',
+        marketType: 'SPOT',
+      });
 
       const orderParams = executeSpy.mock.calls[0]![1];
       expect(orderParams.price).toBeGreaterThan(51000);
@@ -340,7 +368,14 @@ describe('AutoTradingService', () => {
       mockCreateTPOrder.mockResolvedValue({ algoId: '55' });
       const wallet = createMockWallet();
 
-      const result = await service.createTakeProfitOrder(wallet as any, 'BTCUSDT', 0.01, 55000, 'LONG', 'FUTURES');
+      const result = await service.createTakeProfitOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        takeProfit: 55000,
+        side: 'LONG',
+        marketType: 'FUTURES',
+      });
       expect(result).toEqual({ algoId: '55', isAlgoOrder: true });
     });
 
@@ -353,7 +388,14 @@ describe('AutoTradingService', () => {
         order: { orderId: '400', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
-      const result = await service.createTakeProfitOrder(wallet as any, 'BTCUSDT', 0.01, 55000, 'LONG', 'SPOT');
+      const result = await service.createTakeProfitOrder({
+        wallet: wallet as any,
+        symbol: 'BTCUSDT',
+        quantity: 0.01,
+        takeProfit: 55000,
+        side: 'LONG',
+        marketType: 'SPOT',
+      });
       expect(result.isAlgoOrder).toBe(false);
       expect(result).toHaveProperty('orderId', '400');
 

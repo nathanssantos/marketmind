@@ -97,7 +97,7 @@ const openGrownPosition = async () => {
     takeProfitAlgoId: oldTarget.algoId,
   });
   const ctx = { getCachedWallet: async () => wallet } as unknown as UserStreamContext;
-  const resize = () => executeDebouncedSlTpUpdate(ctx, execution.id, wallet.id, SYMBOL);
+  const resize = () => executeDebouncedSlTpUpdate({ ctx, executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
   return { caller: createAuthenticatedCaller(user, session), execution, oldStop, oldTarget, resize };
 };
 
@@ -292,10 +292,14 @@ describe('resized protection orders whose ids could not be written to the execut
       const { execution, placed } = await resizeWithoutWritingTheIds();
       await acceptWritesToExecutions();
 
-      const firstMove = await applyStopLossUpdate(execution, Number(STOP_SET_BY_HAND), Number(STOP));
+      const firstMove = await applyStopLossUpdate({ execution, newStopLoss: Number(STOP_SET_BY_HAND), oldStopLoss: Number(STOP) });
       expect([firstMove, idsOnExchange(), await linkedIds(execution.id)]).toEqual([false, placed, placed]);
 
-      const nextMove = await applyStopLossUpdate(await readRow(execution.id), Number(STOP_SET_BY_HAND), Number(STOP));
+      const nextMove = await applyStopLossUpdate({
+        execution: await readRow(execution.id),
+        newStopLoss: Number(STOP_SET_BY_HAND),
+        oldStopLoss: Number(STOP),
+      });
       const afterTheMove = idsOnExchange();
       expect(nextMove).toBe(true);
       expect(afterTheMove.stop).not.toBe(placed.stop);
@@ -305,7 +309,7 @@ describe('resized protection orders whose ids could not be written to the execut
     it('hold a trailing move back, with no notice, while they still cannot be written', async () => {
       const { execution, placed } = await resizeWithoutWritingTheIds();
 
-      const moved = await applyStopLossUpdate(execution, Number(STOP_SET_BY_HAND), Number(STOP));
+      const moved = await applyStopLossUpdate({ execution, newStopLoss: Number(STOP_SET_BY_HAND), oldStopLoss: Number(STOP) });
 
       expect(moved).toBe(false);
       expect(idsOnExchange()).toEqual(placed);

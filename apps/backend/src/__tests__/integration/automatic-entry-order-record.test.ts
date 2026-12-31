@@ -149,7 +149,12 @@ describe('an automatic entry on a live wallet', () => {
     const setup = {
       type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit: takeProfit ?? undefined, confidence: 80, riskRewardRatio: 5,
     } as TradingSetup;
-    await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
+    await executor.executeSetupSafe({
+      watcher,
+      setup,
+      cycleKlines: [],
+      logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType),
+    });
   };
 
   const holdAutomaticPosition = async (): Promise<void> => {
@@ -182,7 +187,7 @@ describe('an automatic entry on a live wallet', () => {
   const report = (event: FuturesOrderUpdate): Promise<void> => handleOrderUpdate(stream, wallet.id, event);
 
   const runTheResizesAskedFor = async (): Promise<void> => {
-    for (const executionId of resizesAsked) await executeDebouncedSlTpUpdate(stream, executionId, wallet.id, SYMBOL);
+    for (const executionId of resizesAsked) await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet.id, symbol: SYMBOL });
   };
 
   const whenAnEntryIsAccepted = (action: () => Promise<void>): void => {

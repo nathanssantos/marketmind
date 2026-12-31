@@ -93,10 +93,10 @@ export const renderPaneMulti: GenericRenderer = ({ manager }, input) => {
   const barWidth = Math.max(1, klineWidth * HISTOGRAM_BAR_SHARE_OF_KLINE);
   const lineWidth = numberParam(input, 'lineWidth') ?? OSCILLATOR_CONFIG.LINE_WIDTH;
   for (const { values, isHistogram, color } of paneSeries) {
-    if (isHistogram) drawHistogramBars(ctx, values, visibleStart, visibleEnd, indexToX, valueToY, zeroY, positiveColor, negativeColor, barWidth);
-    else drawLineOnPanel(ctx, values, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth);
+    if (isHistogram) drawHistogramBars({ ctx, values, visibleStart, visibleEnd, indexToX, valueToY, zeroY, positiveColor, negativeColor, barWidth });
+    else drawLineOnPanel({ ctx, values, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth });
   }
 
   const taggedSeries = paneSeries.find(({ isHistogram }) => !isHistogram) ?? paneSeries[0];
-  if (taggedSeries) drawPanelValueTag(ctx, taggedSeries.values, visibleStart, visibleEnd, valueToY, chartWidth, taggedSeries.color);
+  if (taggedSeries) drawPanelValueTag({ ctx, values: taggedSeries.values, visibleStart, visibleEnd, valueToY, chartWidth, color: taggedSeries.color });
 };

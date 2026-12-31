@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import type { BacktestTradeSetup } from '../../src/services/backtesting/trailing-stop-backtest/types';
-import { fmt, formatEta, getIntervalMs, log, pct, splitByDirection, type DirectionMetrics } from './backtest-utils';
+import { fmt, formatEta, log, pct, splitByDirection, type DirectionMetrics } from './backtest-utils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -40,6 +40,7 @@ const { TrailingStopSimulator } = await import('../../src/services/backtesting/t
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
+const { getIntervalMs } = await import('../../src/utils/interval-ms.js');
 const { OUTPUT_DIR: RUNS_DIR } = await import('../../src/utils/runtime-dirs.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
@@ -377,15 +378,11 @@ const runBatchBacktest = async (
   }
 };
 
-const buildResultRow = (
-  stage: string,
-  configId: string,
-  config: ConfigOverrides,
-  symbol: string,
-  tf: string,
-  metrics: BacktestMetrics,
-  trades: BacktestTrade[]
-): BacktestResultRow => {
+interface RunToReport extends Pick<BacktestResultRow, 'stage' | 'configId' | 'symbol' | 'timeframe'>, Pick<RunOutcome, 'metrics' | 'trades'> {
+  config: ConfigOverrides;
+}
+
+const buildResultRow = ({ stage, configId, config, symbol, timeframe, metrics, trades }: RunToReport): BacktestResultRow => {
   const dirs = splitByDirection(trades);
   return {
     stage,
@@ -396,7 +393,7 @@ const buildResultRow = (
     rrLong: config.minRiskRewardRatioLong ?? PRODUCTION_BASE.minRiskRewardRatioLong,
     rrShort: config.minRiskRewardRatioShort ?? PRODUCTION_BASE.minRiskRewardRatioShort,
     symbol,
-    timeframe: tf,
+    timeframe,
     totalTrades: metrics.totalTrades,
     winRate: metrics.winRate,
     totalPnlPercent: metrics.totalPnlPercent,
@@ -525,7 +522,7 @@ const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> =
 
         if (!result) continue;
 
-        const row = buildResultRow('S1', cfg.name, fullConfig, symbol, tf, result.metrics, result.trades);
+        const row = buildResultRow({ stage: 'S1', configId: cfg.name, config: fullConfig, symbol, timeframe: tf, metrics: result.metrics, trades: result.trades });
         const stageRows = cfg.name === 'baseline' ? baselineResults : results;
         stageRows.push(row);
         symbolTrades += result.metrics.totalTrades;
@@ -688,7 +685,7 @@ const groupByEntryProgress = (configs: NamedOverrides[]): Map<number, NamedOverr
 
 const stage2RowOf = (combos: NamedOverrides[], { name, metrics, trades }: { name: string } & RunOutcome, { symbol, tf }: { symbol: string; tf: string }): BacktestResultRow => {
   const overrides = combos.find((combo) => combo.name === name)?.overrides;
-  return buildResultRow('S2', name, { ...PRODUCTION_BASE, ...overrides }, symbol, tf, metrics, trades);
+  return buildResultRow({ stage: 'S2', configId: name, config: { ...PRODUCTION_BASE, ...overrides }, symbol, timeframe: tf, metrics, trades });
 };
 
 const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Promise<BacktestResultRow[]> => {

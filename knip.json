@@ -12,6 +12,8 @@
     "apps/backend": {
       "entry": [
         "scripts/**/*.{ts,mjs}",
+        "!scripts/backtest/backtest-utils.ts",
+        "!scripts/utils/binance-script-guard.ts",
         "src/cli/*.ts",
         "src/**/*.test.ts"
       ],

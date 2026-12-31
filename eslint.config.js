@@ -17,6 +17,7 @@ const RENDERER = ['apps/electron/src/renderer/**/*.{ts,tsx}', 'packages/ui/src/*
 
 const COGNITIVE_COMPLEXITY_LIMIT = 15;
 const NESTING_LIMIT = 4;
+const PARAMETER_LIMIT = 5;
 const FILE_LINE_LIMIT = 500;
 
 const SELF_EXPLANATORY_NUMBERS = [-1, 0, 1, 2, 3, 4, 10, 100, 1000, 0.5];
@@ -79,6 +80,7 @@ export default tseslint.config(
       'prefer-arrow-callback': 'error',
       'prefer-template': 'error',
       'max-depth': ['error', NESTING_LIMIT],
+      'max-params': ['error', PARAMETER_LIMIT],
       'no-unused-vars': ['error', UNUSED_WITH_UNDERSCORE],
       'sonarjs/cognitive-complexity': ['error', COGNITIVE_COMPLEXITY_LIMIT],
       'sonarjs/deprecation': 'off',
@@ -178,6 +180,7 @@ export default tseslint.config(
     files: TESTS,
     rules: {
       'max-lines': 'off',
+      'max-params': 'off',
       'sonarjs/no-floating-point-equality': 'off',
       'sonarjs/no-hardcoded-ip': 'off',
       'sonarjs/no-hardcoded-passwords': 'off',

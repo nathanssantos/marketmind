@@ -151,7 +151,7 @@ describe('an open order on the exchange and the trade whose stop or target is em
   const runEveryScheduledResizeAtOnce = () => {
     const runs: Array<Promise<unknown>> = [];
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      runs.push(executeDebouncedSlTpUpdate(stream, executionId, walletId, symbol));
+      runs.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
     });
     return async (): Promise<number> => (await Promise.all(runs)).length;
   };

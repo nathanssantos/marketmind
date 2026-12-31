@@ -356,16 +356,37 @@ describe('RotationManager', () => {
       const [kept, other, byHand] = [watcherOf('ETHUSDT'), watcherOf('BTCUSDT'), watcherOf('ETHUSDT', { isManual: true })] as const;
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map([['a', kept], ['b', other], ['c', byHand]]));
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult({ keptForTheirTrade: ['ETHUSDT'] }), '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result: createRotationResult({ keptForTheirTrade: ['ETHUSDT'] }),
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
       expect([kept, other, byHand].map(({ takesNoEntries }) => takesNoEntries ?? false)).toEqual([true, false, false]);
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult(), '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result: createRotationResult(),
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
       expect(kept.takesNoEntries).toBe(false);
     });
 
     it('should stop watchers for removed symbols', async () => {
       const result = createRotationResult({ removed: ['BTCUSDT', 'ETHUSDT'] });
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(deps.stopWatcher).toHaveBeenCalledTimes(2);
       expect(deps.stopWatcher).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', '1h', 'FUTURES');
@@ -376,7 +397,14 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(deps.startWatcher).toHaveBeenCalledTimes(1);
       expect(deps.addToProcessingQueue).toHaveBeenCalledWith(['wallet-1-SOLUSDT-1h-FUTURES']);
@@ -388,7 +416,14 @@ describe('RotationManager', () => {
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(activeWatchers);
 
       const result = createRotationResult({ added: ['ETHUSDT'] });
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(deps.startWatcher).not.toHaveBeenCalled();
       expect(mockPrefetchKlines).not.toHaveBeenCalled();
@@ -398,7 +433,14 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT', 'AVAXUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(mockPrefetchKlines).toHaveBeenCalledTimes(2);
       expect(mockForceCheckSymbol).toHaveBeenCalledTimes(2);
@@ -409,7 +451,15 @@ describe('RotationManager', () => {
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
       const targetCandleClose = Date.now() + 60_000;
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES', targetCandleClose);
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+        targetCandleClose,
+      });
 
       const pending = manager.getRotationPendingWatcher('wallet-1-SOLUSDT-1h-FUTURES');
       expect(pending).toBeDefined();
@@ -420,7 +470,14 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       const pending = manager.getRotationPendingWatcher('wallet-1-SOLUSDT-1h-FUTURES');
       expect(pending).toBeUndefined();
@@ -430,7 +487,14 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(manager.isWatcherRecentlyRotated('wallet-1-SOLUSDT-1h-FUTURES')).toBe(true);
     });
@@ -439,7 +503,14 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT', 'AVAXUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      const addedIds = await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      const addedIds = await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(addedIds).toEqual(['wallet-1-SOLUSDT-1h-FUTURES', 'wallet-1-AVAXUSDT-1h-FUTURES']);
     });
@@ -448,7 +519,13 @@ describe('RotationManager', () => {
       const result = createRotationResult({ added: ['SOLUSDT'] });
       (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map());
 
-      const addedIds = await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1');
+      const addedIds = await manager.applyRotationWithQueue({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+      });
 
       expect(addedIds).toEqual(['wallet-1-SOLUSDT-1h-FUTURES']);
     });
@@ -459,7 +536,7 @@ describe('RotationManager', () => {
       setupChainedDbSelect([{ walletId: 'wallet-1', symbol: 'BTCUSDT', isManual: false }]);
       const result = createRotationResult({ removed: ['BTCUSDT'] });
 
-      await manager.applyRotation('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotation({ walletId: 'wallet-1', userId: 'user-1', result, interval: '1h', profileId: 'profile-1', marketType: 'FUTURES' });
       expect(deps.stopWatcher).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', '1h', 'FUTURES');
     });
 
@@ -467,7 +544,7 @@ describe('RotationManager', () => {
       setupChainedDbSelect([]);
       const result = createRotationResult({ removed: ['BTCUSDT'] });
 
-      await manager.applyRotation('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotation({ walletId: 'wallet-1', userId: 'user-1', result, interval: '1h', profileId: 'profile-1', marketType: 'FUTURES' });
       expect(deps.stopWatcher).not.toHaveBeenCalled();
     });
 
@@ -481,7 +558,14 @@ describe('RotationManager', () => {
       });
 
       const result = createRotationResult({ added: ['SOLUSDT'] });
-      const addedIds = await manager.applyRotation('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      const addedIds = await manager.applyRotation({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(deps.startWatcher).toHaveBeenCalledTimes(1);
       expect(addedIds).toEqual(['wallet-1-SOLUSDT-1h-FUTURES']);
@@ -496,7 +580,14 @@ describe('RotationManager', () => {
       });
 
       const result = createRotationResult({ added: ['SOLUSDT'] });
-      const addedIds = await manager.applyRotation('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      const addedIds = await manager.applyRotation({
+        walletId: 'wallet-1',
+        userId: 'user-1',
+        result,
+        interval: '1h',
+        profileId: 'profile-1',
+        marketType: 'FUTURES',
+      });
 
       expect(deps.startWatcher).not.toHaveBeenCalled();
       expect(addedIds).toEqual([]);
@@ -513,7 +604,7 @@ describe('RotationManager', () => {
       mockForceCheckSymbol.mockResolvedValue({ gapsFilled: 2, corruptedFixed: 1 });
 
       const result = createRotationResult({ added: ['SOLUSDT'] });
-      await manager.applyRotation('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
+      await manager.applyRotation({ walletId: 'wallet-1', userId: 'user-1', result, interval: '1h', profileId: 'profile-1', marketType: 'FUTURES' });
 
       expect(mockPrefetchKlines).toHaveBeenCalled();
       expect(mockForceCheckSymbol).toHaveBeenCalled();

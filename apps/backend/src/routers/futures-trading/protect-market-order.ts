@@ -28,7 +28,14 @@ type PlacedLeg = Awaited<ReturnType<typeof autoTradingService.createStopLossOrde
 const placeStopLoss = async ({ wallet, order: { symbol, side, quantity, stopLoss } }: MarketOrder): Promise<PlacedLeg | null> => {
   if (!stopLoss) return null;
   try {
-    return await autoTradingService.createStopLossOrder(wallet, symbol, parseFloat(quantity), parseFloat(stopLoss), toPositionSide(side), 'FUTURES');
+    return await autoTradingService.createStopLossOrder({
+      wallet,
+      symbol,
+      quantity: parseFloat(quantity),
+      stopLoss: parseFloat(stopLoss),
+      side: toPositionSide(side),
+      marketType: 'FUTURES',
+    });
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, '[createOrder] Failed to place MARKET SL order');
     return null;
@@ -38,7 +45,14 @@ const placeStopLoss = async ({ wallet, order: { symbol, side, quantity, stopLoss
 const placeTakeProfit = async ({ wallet, order: { symbol, side, quantity, takeProfit } }: MarketOrder): Promise<PlacedLeg | null> => {
   if (!takeProfit) return null;
   try {
-    return await autoTradingService.createTakeProfitOrder(wallet, symbol, parseFloat(quantity), parseFloat(takeProfit), toPositionSide(side), 'FUTURES');
+    return await autoTradingService.createTakeProfitOrder({
+      wallet,
+      symbol,
+      quantity: parseFloat(quantity),
+      takeProfit: parseFloat(takeProfit),
+      side: toPositionSide(side),
+      marketType: 'FUTURES',
+    });
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, '[createOrder] Failed to place MARKET TP order');
     return null;

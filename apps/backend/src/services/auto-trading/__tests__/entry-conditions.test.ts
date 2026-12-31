@@ -45,10 +45,13 @@ const validate = async (conditions: ConfluenceCondition[], attempt: Attempt = {}
   const getHtfKlines = vi.fn<FilterValidatorDeps['getHtfKlines']>(async () => higher);
   const result = await new FilterValidator({
     getBtcKlines: async () => [], getHtfKlines, getCachedFundingRate: async () => null,
-  }).validateFilters(
-    watcher(profileId), { type: 'test-setup', direction } as TradingSetup, config as FilterValidatorConfig, klines, [],
-    logBuffer as unknown as WatcherLogBuffer,
-  );
+  }).validateFilters({
+    watcher: watcher(profileId),
+    setup: { type: 'test-setup', direction } as TradingSetup,
+    config: config as FilterValidatorConfig,
+    cycleKlines: klines,
+    logBuffer: logBuffer as unknown as WatcherLogBuffer,
+  });
   return { result, logBuffer, getHtfKlines };
 };
 

@@ -108,9 +108,17 @@ describe('handleManualOrderFill', () => {
 
   it('should return early when no manual order found', async () => {
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
@@ -143,9 +151,17 @@ describe('handleManualOrderFill', () => {
     mockGetPosition.mockResolvedValueOnce({ leverage: '5', liquidationPrice: '42000' });
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).toHaveBeenCalled();
     expect(mockInvalidateExecutionCache).toHaveBeenCalledWith('BTCUSDT');
@@ -177,9 +193,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
     expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
@@ -202,9 +226,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
@@ -225,9 +257,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).toHaveBeenCalled();
     const insertValues = mockDbInsert.mock.results[0]?.value.values;
@@ -253,9 +293,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'SELL', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'SELL',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     const insertValues = mockDbInsert.mock.results[0]?.value.values;
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
@@ -283,9 +331,17 @@ describe('handleManualOrderFill', () => {
       getCachedWallet: vi.fn().mockResolvedValue(null),
     });
 
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });

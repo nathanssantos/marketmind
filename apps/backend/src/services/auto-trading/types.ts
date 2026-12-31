@@ -1,6 +1,7 @@
 import type { EntryChoices } from './execution/order-executor';
-import type { Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
+import type { Kline, MarketType, TradingSetup, VolumeFilterConfig } from '@marketmind/types';
 import type { AutoTradingConfig } from '../../db/schema';
+import type { WatcherLogBuffer } from './watcher-batch-logger';
 import type { RotationConfig } from './dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
 
@@ -75,23 +76,18 @@ export interface WatcherManagerDeps {
   clearCaches: () => void;
 }
 
+export interface SetupToEnter {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+  choices?: EntryChoices;
+}
+
 export interface SignalProcessorDeps {
   getActiveWatchers: () => Map<string, ActiveWatcher>;
-  executeSetupSafe: (
-    watcher: ActiveWatcher,
-    setup: unknown,
-    strategies: unknown[],
-    cycleKlines: Kline[],
-    logBuffer: unknown,
-    choices?: EntryChoices
-  ) => Promise<string | null>;
-  validateSetupFilters: (
-    watcher: ActiveWatcher,
-    setup: unknown,
-    strategies: unknown[],
-    cycleKlines: Kline[],
-    logBuffer: unknown
-  ) => Promise<boolean>;
+  executeSetupSafe: (entry: SetupToEnter) => Promise<string | null>;
+  validateSetupFilters: (entry: Omit<SetupToEnter, 'choices'>) => Promise<boolean>;
   isWatcherRecentlyRotated: (watcherId: string) => boolean;
   getRotationPendingWatcher: (watcherId: string) => RotationPendingWatcher | undefined;
   deleteRotationPendingWatcher: (watcherId: string) => void;
@@ -155,20 +151,21 @@ export interface FilterValidationResult {
   rejectionDetails?: Record<string, unknown>;
 }
 
+export interface WatcherStart {
+  walletId: string;
+  userId: string;
+  symbol: string;
+  interval: string;
+  profileId?: string;
+  skipDbPersist?: boolean;
+  marketType?: MarketType;
+  isManual?: boolean;
+  silent?: boolean;
+  targetCandleClose?: number;
+}
+
 export interface RotationManagerDeps {
-  startWatcher: (
-    walletId: string,
-    userId: string,
-    symbol: string,
-    interval: string,
-    profileId?: string,
-    skipDbPersist?: boolean,
-    marketType?: MarketType,
-    isManual?: boolean,
-    runImmediateCheck?: boolean,
-    silent?: boolean,
-    targetCandleClose?: number
-  ) => Promise<void>;
+  startWatcher: (start: WatcherStart) => Promise<void>;
   stopWatcher: (walletId: string, symbol: string, interval: string, marketType: MarketType) => Promise<void>;
   addToProcessingQueue: (watcherIds: string[]) => void;
   getActiveWatchers: () => Map<string, ActiveWatcher>;

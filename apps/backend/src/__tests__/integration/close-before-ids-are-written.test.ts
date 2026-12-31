@@ -119,7 +119,7 @@ describe('a close by a resized stop or target whose id is not written to the exe
     });
     api.leaveOnExchange(SIZE_AFTER_ADD);
     await refuseWritesToExecutions();
-    await executeDebouncedSlTpUpdate(stream, id, wallet.id, SYMBOL);
+    await executeDebouncedSlTpUpdate({ ctx: stream, executionId: id, walletId: wallet.id, symbol: SYMBOL });
     await acceptWritesToExecutions();
     const [fired] = exchange.openAlgoOrders(firedType);
     if (!fired) throw new Error(`No ${firedType} on the exchange after the resize`);

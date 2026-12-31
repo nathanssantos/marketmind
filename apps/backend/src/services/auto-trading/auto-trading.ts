@@ -40,6 +40,24 @@ const toOrderResult = (created: CreatedProtectionOrder): OrderResult =>
     ? { orderId: created.orderId, isAlgoOrder: false }
     : { algoId: created.algoId, isAlgoOrder: true };
 
+interface StopLossToPlace {
+  wallet: Wallet;
+  symbol: string;
+  quantity: number;
+  stopLoss: number;
+  side: PositionSide;
+  marketType?: MarketType;
+}
+
+interface TakeProfitToPlace {
+  wallet: Wallet;
+  symbol: string;
+  quantity: number;
+  takeProfit: number;
+  side: PositionSide;
+  marketType?: MarketType;
+}
+
 export class AutoTradingService {
   async executeBinanceOrder(
     wallet: Wallet,
@@ -49,14 +67,7 @@ export class AutoTradingService {
     return executeBinanceOrderImpl(wallet, orderParams, marketType);
   }
 
-  async createStopLossOrder(
-    wallet: Wallet,
-    symbol: string,
-    quantity: number,
-    stopLoss: number,
-    side: PositionSide,
-    marketType: MarketType = 'FUTURES'
-  ): Promise<OrderResult> {
+  async createStopLossOrder({ wallet, symbol, quantity, stopLoss, side, marketType = 'FUTURES' }: StopLossToPlace): Promise<OrderResult> {
     if (marketType === 'FUTURES') {
       const result = await createSLOrder({ wallet, symbol, side, quantity, triggerPrice: stopLoss, marketType });
       return toOrderResult(result);
@@ -77,14 +88,7 @@ export class AutoTradingService {
     return { orderId: result.orderId, isAlgoOrder: false };
   }
 
-  async createTakeProfitOrder(
-    wallet: Wallet,
-    symbol: string,
-    quantity: number,
-    takeProfit: number,
-    side: PositionSide,
-    marketType: MarketType = 'FUTURES'
-  ): Promise<OrderResult> {
+  async createTakeProfitOrder({ wallet, symbol, quantity, takeProfit, side, marketType = 'FUTURES' }: TakeProfitToPlace): Promise<OrderResult> {
     if (marketType === 'FUTURES') {
       const result = await createTPOrder({ wallet, symbol, side, quantity, triggerPrice: takeProfit, marketType });
       return toOrderResult(result);

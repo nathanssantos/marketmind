@@ -275,7 +275,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     vi.spyOn(api.apiClient, 'getAccountTrades').mockImplementation(async (request) =>
       (await accountTrades(request)).map((trade) => ({ ...trade, commissionAsset: 'BNB', time: FILL_TIME })));
 
-    await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FILL_TIME - ONE_HOUR_MS, 'STOP_LOSS');
+    await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FILL_TIME - ONE_HOUR_MS, exitReason: 'STOP_LOSS' });
 
     await expectAmounts({ entryFee: ENTRY_FEE, exitFee: EXIT_FEE, pnl: GROSS_PROFIT - ENTRY_FEE - EXIT_FEE });
     expect((await readTrade()).commissionAsset).toBe('USDT');

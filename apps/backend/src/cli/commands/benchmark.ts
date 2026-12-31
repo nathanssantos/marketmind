@@ -79,7 +79,14 @@ const runBenchmark = async (engine: BacktestEngine, spec: BenchmarkSpec, { start
   }
 };
 
-const printMeasure = (label: string, text: string, isExpected: boolean, expected: string): void => {
+interface PrintedMeasure {
+  label: string;
+  text: string;
+  isExpected: boolean;
+  expected: string;
+}
+
+const printMeasure = ({ label, text, isExpected, expected }: PrintedMeasure): void => {
   const color = isExpected ? chalk.green : chalk.yellow;
   console.log('  ', chalk.gray(`${label}:`), color(text), chalk.gray(`(expected ${expected})`));
 };
@@ -95,8 +102,18 @@ const printOutcome = (outcome: BenchmarkOutcome): void => {
   const { totalTrades, winRate, profitFactor } = outcome.metrics;
   const { expectedWinRate, expectedProfitFactor } = spec;
   console.log(`   ${chalk.gray('Trades:')} ${totalTrades}`);
-  printMeasure('Win Rate', `${winRate.toFixed(2)}%`, isWithin(winRate, expectedWinRate), `${expectedWinRate.min}-${expectedWinRate.max}%`);
-  printMeasure('Profit Factor', profitFactor.toFixed(2), isWithin(profitFactor, expectedProfitFactor), `${expectedProfitFactor.min}-${expectedProfitFactor.max}`);
+  printMeasure({
+    label: 'Win Rate',
+    text: `${winRate.toFixed(2)}%`,
+    isExpected: isWithin(winRate, expectedWinRate),
+    expected: `${expectedWinRate.min}-${expectedWinRate.max}%`,
+  });
+  printMeasure({
+    label: 'Profit Factor',
+    text: profitFactor.toFixed(2),
+    isExpected: isWithin(profitFactor, expectedProfitFactor),
+    expected: `${expectedProfitFactor.min}-${expectedProfitFactor.max}`,
+  });
   console.log(`   ${chalk.gray('Source:')} ${spec.source}`);
   console.log('');
 };

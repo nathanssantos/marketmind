@@ -87,7 +87,6 @@ const readEntrySettings = async ({ walletId, profileId, enabledStrategies }: Act
 interface SetupsToExecute {
   detectedSetups: TradingSetup[];
   watcher: ActiveWatcher;
-  enabledStrategies: PineStrategy[];
   closedKlines: Kline[];
   logBuffer: WatcherLogBuffer;
 }
@@ -158,15 +157,15 @@ export class SignalProcessor {
     const watcher = activeWatchers.get(suggestion.watcherId ?? '');
     if (!watcher) return { executionId: null, refusal: WATCHER_STOPPED };
 
-    const [strategies, closedKlines] = await Promise.all([
-      this.config.strategies.loadAllCached(),
-      liveStrategyHub.open(seriesOf(watcher), newestClosedOpenTime(watcher)),
-    ]);
-    const suggested = strategies.filter(({ metadata }) => metadata.id === suggestion.strategyId);
+    const closedKlines = await liveStrategyHub.open(seriesOf(watcher), newestClosedOpenTime(watcher));
     const logBuffer = new WatcherLogBuffer(suggestion.watcherId ?? '', watcher.symbol, watcher.interval, watcher.marketType, watcher.profileName);
-    const executionId = await this.deps.executeSetupSafe(
-      watcher, setupOfSuggestion(suggestion), suggested, closedKlines, logBuffer, positionSizePercent ? { positionSizePercent } : {}
-    );
+    const executionId = await this.deps.executeSetupSafe({
+      watcher,
+      setup: setupOfSuggestion(suggestion),
+      cycleKlines: closedKlines,
+      logBuffer,
+      choices: positionSizePercent ? { positionSizePercent } : {},
+    });
 
     const result = logBuffer.toResult('success', undefined, closedKlines.length);
     emitLogsToWebSocket([result], activeWatchers);
@@ -346,10 +345,15 @@ export class SignalProcessor {
       klines: closedKlines.length,
     });
 
-    const detectedSetups = await runSetupDetection(
-      closedKlines, enabledStrategies, effectiveConfig, directionMode, watcher, logBuffer,
-      evaluateLastCandle
-    );
+    const detectedSetups = await runSetupDetection({
+      closedKlines,
+      filteredStrategies: enabledStrategies,
+      effectiveConfig,
+      directionMode,
+      watcher,
+      logBuffer,
+      evaluateLastCandle,
+    });
 
     watcher.lastProcessedCandleOpenTime = lastCandle.openTime;
     this.recheckCounts.delete(watcherId);
@@ -363,21 +367,27 @@ export class SignalProcessor {
     if (detectedSetups.length === 0) {
       logBuffer.log('·', 'No setups found');
     } else if (effectiveConfig?.tradingMode === 'semi_assisted') {
-      await handleSemiAssistedSetups(
-        detectedSetups, watcher, watcherId, effectiveConfig,
-        enabledStrategies, closedKlines, lastCandle, this.deps, logBuffer
-      );
+      await handleSemiAssistedSetups({
+        detectedSetups,
+        watcher,
+        watcherId,
+        effectiveConfig,
+        closedKlines,
+        lastCandle,
+        deps: this.deps,
+        logBuffer,
+      });
     } else {
-      await this.executeSetups({ detectedSetups, watcher, enabledStrategies, closedKlines, logBuffer });
+      await this.executeSetups({ detectedSetups, watcher, closedKlines, logBuffer });
     }
 
     watcher.lastProcessedTime = Date.now();
     return logBuffer.toResult('success', undefined, closedKlines.length);
   }
 
-  private async executeSetups({ detectedSetups, watcher, enabledStrategies, closedKlines, logBuffer }: SetupsToExecute): Promise<void> {
+  private async executeSetups({ detectedSetups, watcher, closedKlines, logBuffer }: SetupsToExecute): Promise<void> {
     for (const setup of detectedSetups) {
-      const executed = await this.deps.executeSetupSafe(watcher, setup, enabledStrategies, closedKlines, logBuffer);
+      const executed = await this.deps.executeSetupSafe({ watcher, setup, cycleKlines: closedKlines, logBuffer });
       if (executed) logBuffer.incrementTrades();
     }
   }

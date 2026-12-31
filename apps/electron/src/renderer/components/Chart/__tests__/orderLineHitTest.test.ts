@@ -69,28 +69,28 @@ describe('getOrderAtPosition', () => {
   ];
 
   it('returns null when manager is null', () => {
-    expect(getOrderAtPosition(50, 10, null, true, hitboxes)).toBeNull();
+    expect(getOrderAtPosition({ x: 50, y: 10, manager: null, hasTradingEnabled: true, orderHitboxes: hitboxes })).toBeNull();
   });
 
   it('returns null when trading is disabled', () => {
     const manager = {} as never;
-    expect(getOrderAtPosition(50, 10, manager, false, hitboxes)).toBeNull();
+    expect(getOrderAtPosition({ x: 50, y: 10, manager, hasTradingEnabled: false, orderHitboxes: hitboxes })).toBeNull();
   });
 
   it('returns order when click is inside hitbox', () => {
     const manager = {} as never;
-    expect(getOrderAtPosition(50, 10, manager, true, hitboxes)).toBe(order);
+    expect(getOrderAtPosition({ x: 50, y: 10, manager, hasTradingEnabled: true, orderHitboxes: hitboxes })).toBe(order);
   });
 
   it('returns null when click is outside all hitboxes', () => {
     const manager = {} as never;
-    expect(getOrderAtPosition(200, 200, manager, true, hitboxes)).toBeNull();
+    expect(getOrderAtPosition({ x: 200, y: 200, manager, hasTradingEnabled: true, orderHitboxes: hitboxes })).toBeNull();
   });
 
   it('returns order at exact boundary', () => {
     const manager = {} as never;
-    expect(getOrderAtPosition(0, 0, manager, true, hitboxes)).toBe(order);
-    expect(getOrderAtPosition(100, 20, manager, true, hitboxes)).toBe(order);
+    expect(getOrderAtPosition({ x: 0, y: 0, manager, hasTradingEnabled: true, orderHitboxes: hitboxes })).toBe(order);
+    expect(getOrderAtPosition({ x: 100, y: 20, manager, hasTradingEnabled: true, orderHitboxes: hitboxes })).toBe(order);
   });
 });
 

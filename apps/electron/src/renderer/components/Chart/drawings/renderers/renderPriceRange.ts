@@ -37,7 +37,7 @@ export const renderPriceRange = ({ ctx, drawing, mapper, isSelected }: DrawingTo
 
   if (showsPart(drawing, 'border')) {
     const defaultColor = isLong ? TRADING_COLORS.PROFIT : TRADING_COLORS.LOSS;
-    applyDrawingStyle(ctx, drawing, isSelected, defaultColor);
+    applyDrawingStyle({ ctx, drawing, isSelected, defaultColor });
     ctx.strokeRect(left, top, width, height);
 
     ctx.setLineDash(PRICE_LINE_DASH);

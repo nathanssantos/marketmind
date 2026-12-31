@@ -135,14 +135,14 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
       'test-watcher-id', watcher.symbol, watcher.interval, watcher.marketType, undefined,
     );
 
-    const setups = await runSetupDetection(
+    const setups = await runSetupDetection({
       closedKlines,
-      strategies,
-      null,
-      'auto',
+      filteredStrategies: strategies,
+      effectiveConfig: null,
+      directionMode: 'auto',
       watcher,
       logBuffer,
-    );
+    });
 
     expect(Array.isArray(setups)).toBe(true);
   }, 60_000);
@@ -183,7 +183,14 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
       'test-watcher-id', watcher.symbol, watcher.interval, watcher.marketType, undefined,
     );
 
-    const run = () => runSetupDetection(closedKlines, strategies, null, 'auto', watcher, logBuffer);
+    const run = () => runSetupDetection({
+      closedKlines,
+      filteredStrategies: strategies,
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher,
+      logBuffer,
+    });
     await run();
     expect(fetchKlinesFromDbWithBackfill).toHaveBeenCalledTimes(1);
     await run();

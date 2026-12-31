@@ -38,6 +38,6 @@ export const renderPaneLine: GenericRenderer = ({ manager }, input) => {
 
   const color = PANE_LINE_COLORS[paneId] ?? textParam(input, 'color') ?? DEFAULT_LINE_COLOR;
   const lineWidth = numberParam(input, 'lineWidth') ?? OSCILLATOR_CONFIG.LINE_WIDTH;
-  drawLineOnPanel(ctx, series, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth);
-  drawPanelValueTag(ctx, series, visibleStart, visibleEnd, valueToY, chartWidth, color);
+  drawLineOnPanel({ ctx, values: series, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth });
+  drawPanelValueTag({ ctx, values: series, visibleStart, visibleEnd, valueToY, chartWidth, color });
 };

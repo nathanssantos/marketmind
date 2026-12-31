@@ -143,7 +143,7 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawRect draws a rectangle on canvas', () => {
         expect(() => {
-            drawRect(ctx, 100, 100, 200, 150, '#00ff00');
+            drawRect({ ctx, x: 100, y: 100, width: 200, height: 150, fillStyle: '#00ff00' });
         }).not.toThrow();
 
         expect(ctx.fillStyle).toBeDefined();
@@ -151,7 +151,7 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawLine draws a line on canvas', () => {
         expect(() => {
-            drawLine(ctx, 0, 0, 800, 600, '#ffffff', 2);
+            drawLine({ ctx, x1: 0, y1: 0, x2: 800, y2: 600, strokeStyle: '#ffffff', lineWidth: 2 });
         }).not.toThrow();
 
         expect(ctx.lineWidth).toBeGreaterThan(0);
@@ -159,7 +159,7 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawText renders text on canvas', () => {
         expect(() => {
-            drawText(ctx, 'Test Text', 400, 300, '#ffffff', '16px Arial', 'center');
+            drawText({ ctx, text: 'Test Text', x: 400, y: 300, fillStyle: '#ffffff', font: '16px Arial', textAlign: 'center' });
         }).not.toThrow();
 
         const metrics = ctx.measureText('Test Text');
@@ -173,9 +173,9 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
             ctx.rect(0, 0, 800, 600);
             ctx.clip();
 
-            drawRect(ctx, 50, 50, 100, 100, '#ff0000');
-            drawLine(ctx, 0, 300, 800, 300, '#ffffff', 1);
-            drawText(ctx, 'Chart Title', 400, 50, '#ffffff', '24px Arial', 'center');
+            drawRect({ ctx, x: 50, y: 50, width: 100, height: 100, fillStyle: '#ff0000' });
+            drawLine({ ctx, x1: 0, y1: 300, x2: 800, y2: 300, strokeStyle: '#ffffff', lineWidth: 1 });
+            drawText({ ctx, text: 'Chart Title', x: 400, y: 50, fillStyle: '#ffffff', font: '24px Arial', textAlign: 'center' });
 
             ctx.restore();
         }).not.toThrow();
@@ -211,7 +211,7 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
         const paddingTop = 40;
         const paddingBottom = 40;
 
-        const y = priceToY(41000, bounds, dimensions, paddingTop, paddingBottom);
+        const y = priceToY(41000, { bounds, dimensions, paddingTop, paddingBottom });
 
         expect(y).toBeGreaterThanOrEqual(0);
         expect(y).toBeLessThanOrEqual(dimensions.chartHeight);
@@ -225,8 +225,8 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
         const paddingBottom = 40;
 
         const originalPrice = 41000;
-        const y = priceToY(originalPrice, bounds, dimensions, paddingTop, paddingBottom);
-        const price = yToPrice(y, bounds, dimensions, paddingTop, paddingBottom);
+        const y = priceToY(originalPrice, { bounds, dimensions, paddingTop, paddingBottom });
+        const price = yToPrice(y, { bounds, dimensions, paddingTop, paddingBottom });
 
         expect(Math.abs(price - originalPrice)).toBeLessThan(10);
     });
@@ -240,8 +240,8 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
         const testPrices = [39000, 40000, 41000, 42000, 43000];
 
         testPrices.forEach(originalPrice => {
-            const y = priceToY(originalPrice, bounds, dimensions, paddingTop, paddingBottom);
-            const convertedPrice = yToPrice(y, bounds, dimensions, paddingTop, paddingBottom);
+            const y = priceToY(originalPrice, { bounds, dimensions, paddingTop, paddingBottom });
+            const convertedPrice = yToPrice(y, { bounds, dimensions, paddingTop, paddingBottom });
 
             expect(Math.abs(convertedPrice - originalPrice)).toBeLessThan(50);
         });

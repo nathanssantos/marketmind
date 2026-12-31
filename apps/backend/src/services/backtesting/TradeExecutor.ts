@@ -45,7 +45,7 @@ export interface TradeResult {
   pnlPercent: number;
   commission: number;
   netPnl: number;
-  exitReason: 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_CONDITION' | 'MAX_BARS' | 'END_OF_PERIOD' | 'MANUAL' | 'LIQUIDATION';
+  exitReason: 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_CONDITION' | 'END_OF_PERIOD' | 'MANUAL' | 'LIQUIDATION';
   status: 'CLOSED';
   entryOrderType?: string;
 }
@@ -65,6 +65,18 @@ const movedInFavor = (price: number, percent: number, direction: PositionSide): 
 
 const distancePercent = (price: number, level: number | undefined): string =>
   level ? (Math.abs((level - price) / price) * 100).toFixed(2) : 'N/A';
+
+interface ClosedTrade {
+  setup: TradingSetup;
+  actualEntryTime: number;
+  entryPrice: number;
+  exitTime: string;
+  exitPrice: number;
+  positionSize: number;
+  stopLoss: number | undefined;
+  takeProfit: number | undefined;
+  exitReason: TradeResult['exitReason'];
+}
 
 export class TradeExecutor {
   constructor(private readonly config: TradeExecutorConfig) {}
@@ -200,17 +212,17 @@ export class TradeExecutor {
     return false;
   }
 
-  createTrade(
-    setup: TradingSetup,
-    actualEntryTime: number,
-    entryPrice: number,
-    exitTime: string,
-    exitPrice: number,
-    positionSize: number,
-    stopLoss: number | undefined,
-    takeProfit: number | undefined,
-    exitReason: TradeResult['exitReason']
-  ): TradeResult {
+  createTrade({
+    setup,
+    actualEntryTime,
+    entryPrice,
+    exitTime,
+    exitPrice,
+    positionSize,
+    stopLoss,
+    takeProfit,
+    exitReason,
+  }: ClosedTrade): TradeResult {
     const priceDiff = setup.direction === 'LONG'
       ? exitPrice - entryPrice
       : entryPrice - exitPrice;

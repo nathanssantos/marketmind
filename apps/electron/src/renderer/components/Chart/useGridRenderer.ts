@@ -79,15 +79,15 @@ export const useGridRenderer = ({
     const totalHeight = chartHeight + manager.getTotalPanelHeight();
 
     if (enabled) {
-      drawGrid(
+      drawGrid({
         ctx,
         width,
-        totalHeight,
+        height: totalHeight,
         horizontalLines,
         verticalLines,
-        colors.grid,
-        gridLineWidth ?? CHART_CONFIG.GRID_LINE_WIDTH,
-      );
+        strokeStyle: colors.grid,
+        lineWidth: gridLineWidth ?? CHART_CONFIG.GRID_LINE_WIDTH,
+      });
     }
 
     ctx.save();

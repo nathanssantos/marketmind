@@ -48,14 +48,16 @@ const projectedHeightOf = (kline: Kline, scale: VolumeScale): number => {
   return Math.min(heightOf(getKlineVolume(kline) / (elapsed / duration), scale), scale.maxHeight);
 };
 
-const drawProjection = (
-  ctx: CanvasRenderingContext2D,
-  barLeft: number,
-  barWidth: number,
-  barTopY: number,
-  projectedTopY: number,
-  color: string,
-): void => {
+interface VolumeProjection {
+  ctx: CanvasRenderingContext2D;
+  barLeft: number;
+  barWidth: number;
+  barTopY: number;
+  projectedTopY: number;
+  color: string;
+}
+
+const drawProjection = ({ ctx, barLeft, barWidth, barTopY, projectedTopY, color }: VolumeProjection): void => {
   const leftX = barLeft + PROJECTION_INSET;
   const rightX = barLeft + barWidth - PROJECTION_INSET;
 
@@ -103,15 +105,22 @@ const drawVolumeBars = (
       ctx.save();
       ctx.shadowColor = color;
       ctx.shadowBlur = HOVER_SHADOW_BLUR;
-      drawRect(ctx, left, topY, klineWidth, height, translucent(color, HOVERED_VOLUME_OPACITY));
+      drawRect({ ctx, x: left, y: topY, width: klineWidth, height, fillStyle: translucent(color, HOVERED_VOLUME_OPACITY) });
       ctx.restore();
     } else {
-      drawRect(ctx, left, topY, klineWidth, height, isBullish ? bullishFill : bearishFill);
+      drawRect({ ctx, x: left, y: topY, width: klineWidth, height, fillStyle: isBullish ? bullishFill : bearishFill });
     }
 
     if (index !== lastKlineIndex) return;
     const projectedHeight = projectedHeightOf(kline, scale);
-    if (projectedHeight > height) drawProjection(ctx, left, klineWidth, topY, scale.baseY - projectedHeight, color);
+    if (projectedHeight > height) {drawProjection({
+      ctx,
+      barLeft: left,
+      barWidth: klineWidth,
+      barTopY: topY,
+      projectedTopY: scale.baseY - projectedHeight,
+      color,
+    });}
   });
 };
 

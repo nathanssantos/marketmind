@@ -77,6 +77,15 @@ const sideOf = ({ side, type }: { side?: string; type?: string }): string => sid
 
 const percent = (value: number): string => `${value.toFixed(2)}%`;
 
+interface OptimizationRun {
+  strategy: string;
+  symbol: string;
+  interval: string;
+  config: BacktestConfig;
+  results: OptimizationSummary['topResults'];
+  statistics: OptimizationSummary['statistics'];
+}
+
 export class ResultManager {
   constructor(private readonly baseDir = OUTPUT_DIR) {}
 
@@ -101,14 +110,7 @@ export class ResultManager {
     return this.write('validations', `${strategy}_${symbol}_${interval}`, saved);
   }
 
-  async saveOptimization(
-    strategy: string,
-    symbol: string,
-    interval: string,
-    config: BacktestConfig,
-    results: OptimizationSummary['topResults'],
-    statistics: OptimizationSummary['statistics'],
-  ): Promise<string> {
+  async saveOptimization({ strategy, symbol, interval, config, results, statistics }: OptimizationRun): Promise<string> {
     const summary: OptimizationSummary = {
       timestamp: new Date().toISOString(),
       type: 'optimization',

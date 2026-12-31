@@ -111,7 +111,19 @@ export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId
     return true;
   }
 
-  await handleExitFill(ctx, walletId, oldestEntry, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, false, false, false, isLiquidation, {
+  await handleExitFill({
+    ctx,
+    walletId,
+    execution: oldestEntry,
+    symbol,
+    orderId,
+    avgPrice,
+    lastFilledPrice,
+    executedQty,
+    commission,
+    isStopOrder: false,
+    isAlgoTriggerFill: false,
+    isLiquidation,
     trackedFill: fill.trackedFill,
     fromOwnProtectionOrder: false,
     lastFilledQuantity: fill.lastFilledQuantity,
@@ -123,17 +135,29 @@ export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId
   return true;
 };
 
-export async function handleManualOrderFill(
-  ctx: UserStreamContext,
-  walletId: string,
-  symbol: string,
-  orderSide: 'BUY' | 'SELL',
-  orderId: number,
-  avgPrice: string,
-  lastFilledPrice: string,
-  executedQty: string,
-  openExecutionCount: number,
-): Promise<void> {
+interface ManualOrderFill {
+  ctx: UserStreamContext;
+  walletId: string;
+  symbol: string;
+  orderSide: 'BUY' | 'SELL';
+  orderId: number;
+  avgPrice: string;
+  lastFilledPrice: string;
+  executedQty: string;
+  openExecutionCount: number;
+}
+
+export async function handleManualOrderFill({
+  ctx,
+  walletId,
+  symbol,
+  orderSide,
+  orderId,
+  avgPrice,
+  lastFilledPrice,
+  executedQty,
+  openExecutionCount,
+}: ManualOrderFill): Promise<void> {
   const [manualOrder] = await db
     .select()
     .from(orders)

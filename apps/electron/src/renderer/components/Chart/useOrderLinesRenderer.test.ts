@@ -76,7 +76,7 @@ describe('useOrderLinesRenderer', () => {
       result.current.renderOrderLines();
 
       expect(drawPriceTag).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(drawPriceTag).mock.calls[0]?.[1]).toBe('102.50');
+      expect(vi.mocked(drawPriceTag).mock.calls[0]?.[0].priceText).toBe('102.50');
     });
 
     it('should render when backend executions provided', () => {
@@ -169,7 +169,7 @@ describe('useOrderLinesRenderer', () => {
     };
 
     const drawnLabels = (): string[] => vi.mocked(mockCtx.fillText).mock.calls.map(([text]) => text);
-    const priceTagAt = (y: number): string | undefined => vi.mocked(drawPriceTag).mock.calls.find((call) => call[2] === y)?.[1];
+    const priceTagAt = (y: number): string | undefined => vi.mocked(drawPriceTag).mock.calls.find(([tag]) => tag.y === y)?.[0].priceText;
     const horizontalLineDrawnAt = (y: number): boolean =>
       vi.mocked(mockCtx.moveTo).mock.calls.some(([x, lineY]) => x === 0 && lineY === y) &&
       vi.mocked(mockCtx.lineTo).mock.calls.some(([x, lineY]) => x === CHART_WIDTH && lineY === y);

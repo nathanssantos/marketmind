@@ -188,14 +188,14 @@ const optimize = async (options: OptimizeOptions, logger: BacktestLogger): Promi
   printBest(best);
   console.log('');
 
-  await saveWithSpinner('optimization results', () => new ResultManager().saveOptimization(
+  await saveWithSpinner('optimization results', () => new ResultManager().saveOptimization({
     strategy,
-    baseConfig.symbol,
-    baseConfig.interval,
-    baseConfig,
-    topResults,
-    statistics ?? { average: NO_AVERAGE },
-  ));
+    symbol: baseConfig.symbol,
+    interval: baseConfig.interval,
+    config: baseConfig,
+    results: topResults,
+    statistics: statistics ?? { average: NO_AVERAGE },
+  }));
 };
 
 export const optimizeCommand = async (options: OptimizeOptions): Promise<void> => {

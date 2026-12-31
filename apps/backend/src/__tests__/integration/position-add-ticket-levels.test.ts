@@ -141,7 +141,7 @@ describe('an add to an open live futures position with SL/TP from the ticket and
     if (updates.length === 0) return 0;
     await new Promise<void>((resolve) => {
       const scheduler = createProtectionResizeScheduler(async (executionId, walletId, symbol, legPrices) => {
-        const outcome = await executeDebouncedSlTpUpdate(stream, executionId, walletId, symbol, legPrices);
+        const outcome = await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol, legPrices });
         resolve();
         return outcome;
       });
@@ -348,8 +348,8 @@ describe('an add to an open live futures position with SL/TP from the ticket and
 
     const createSchedulerThatLasts = () => {
       let runEnded: () => void = () => {};
-      const scheduler = createProtectionResizeScheduler(async (...resize) => {
-        const outcome = await executeDebouncedSlTpUpdate(stream, ...resize);
+      const scheduler = createProtectionResizeScheduler(async (executionId, walletId, symbol, legPrices, legs) => {
+        const outcome = await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol, legPrices, legs });
         runEnded();
         return outcome;
       });

@@ -181,10 +181,26 @@ export interface PositionSyncOptions {
   protectionResize?: ProtectionResize;
 }
 
-export interface PositionMergeOptions {
+export interface PositionMerge {
+  walletId: string;
+  symbol: string;
+  executionId: string;
+  addedQuantity: number;
+  addedPrice: number;
+  deleteExecId?: string;
+  logContext?: string;
   announcedQuantity?: number;
   trackedFill?: TrackedFill;
   mayBeCountedAlready?: boolean;
+}
+
+export interface AlgoFillCheck {
+  walletId: string;
+  executionId: string;
+  symbol: string;
+  side: PositionSide;
+  openedAt: number;
+  exitReason: string;
 }
 
 export interface UserStreamContext {
@@ -192,11 +208,11 @@ export interface UserStreamContext {
   getCachedWallet(walletId: string): Promise<Wallet | null>;
   invalidateWalletCache(walletId: string): void;
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
-  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<boolean>;
+  mergeIntoExistingPosition(merge: PositionMerge): Promise<boolean>;
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
   scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;
   closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void>;
-  verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void>;
+  verifyAlgoFillProcessed(check: AlgoFillCheck): Promise<void>;
   recentAlgoEntrySymbols: Map<string, number>;
 }

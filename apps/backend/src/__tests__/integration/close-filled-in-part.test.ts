@@ -158,7 +158,7 @@ describe('a manual close of a live futures position that fills in part', () => {
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((id, walletId, symbol) => {
-      resizesDue.push(() => executeDebouncedSlTpUpdate(stream, id, walletId, symbol));
+      resizesDue.push(() => executeDebouncedSlTpUpdate({ ctx: stream, executionId: id, walletId, symbol }));
     });
 
     const caller = createAuthenticatedCaller(user, session);

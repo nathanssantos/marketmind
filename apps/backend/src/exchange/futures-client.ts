@@ -135,6 +135,15 @@ export interface CommissionRate {
   takerCommissionRate: number;
 }
 
+export interface PositionFeesLookup {
+  symbol: string;
+  side: PositionSide;
+  openedAt: number;
+  closedAt?: number;
+  entryOrderId?: string | null;
+  exitOrderId?: string | null;
+}
+
 export interface IExchangeFuturesClient {
   getAccountInfo(): Promise<FuturesAccount>;
   getPositions(): Promise<FuturesPosition[]>;
@@ -169,14 +178,7 @@ export interface IExchangeFuturesClient {
     side: PositionSide,
     openedAt: number
   ): Promise<ClosingTradeResult | null>;
-  getAllTradeFeesForPosition(
-    symbol: string,
-    side: PositionSide,
-    openedAt: number,
-    closedAt?: number,
-    entryOrderId?: string | null,
-    exitOrderId?: string | null,
-  ): Promise<AllTradeFeesResult | null>;
+  getAllTradeFeesForPosition(lookup: PositionFeesLookup): Promise<AllTradeFeesResult | null>;
   getOrderEntryFee(symbol: string, orderId: string): Promise<OrderEntryFeeResult | null>;
 
   getLeverageBrackets(symbol: string): Promise<LeverageBracket[]>;

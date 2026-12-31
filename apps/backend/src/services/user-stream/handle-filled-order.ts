@@ -43,7 +43,6 @@ interface AttributedFill extends OrderReport {
 
 interface FilledLeg {
   isStop: boolean;
-  isTarget: boolean;
   isAlgoTrigger: boolean;
 }
 
@@ -129,7 +128,17 @@ const settleFillWithoutOpenEntry = async ({ ctx, walletId, event, trackedFill }:
 
   if (await handleIntendedEntryFill({ ctx, walletId, symbol: order.s, clientOrderId: order.c })) return;
 
-  await handleManualOrderFill(ctx, walletId, order.s, order.S, order.i, order.ap, order.L, order.z, 0);
+  await handleManualOrderFill({
+    ctx,
+    walletId,
+    symbol: order.s,
+    orderSide: order.S,
+    orderId: order.i,
+    avgPrice: order.ap,
+    lastFilledPrice: order.L,
+    executedQty: order.z,
+    openExecutionCount: 0,
+  });
 };
 
 const legNamedByTheOrder = (
@@ -139,7 +148,7 @@ const legNamedByTheOrder = (
   const isStop = isReportedOrder(execution.stopLossOrderId) || isReportedOrder(execution.stopLossAlgoId);
   const isTarget = isReportedOrder(execution.takeProfitOrderId) || isReportedOrder(execution.takeProfitAlgoId);
   const isAlgoTrigger = order.st === ALGO_ORDER_FILL && !isStop && !isTarget && !!execution.exitReason;
-  return isStop || isTarget || isAlgoTrigger ? { isStop, isTarget, isAlgoTrigger } : null;
+  return isStop || isTarget || isAlgoTrigger ? { isStop, isAlgoTrigger } : null;
 };
 
 const legDetectedByRealizedProfit = ({ event, execution }: AttributedFill): FilledLeg | null => {
@@ -155,7 +164,7 @@ const legDetectedByRealizedProfit = ({ event, execution }: AttributedFill): Fill
     { executionId: execution.id, symbol: order.s, orderId: order.i, realizedProfit, exitPrice, entryPrice, detectedExitReason },
     '[FuturesUserStream] ! Detected closing order via realizedProfit fallback - ALGO_UPDATE may have been missed'
   );
-  return { isStop: detectedExitReason === 'STOP_LOSS', isTarget: detectedExitReason === 'TAKE_PROFIT', isAlgoTrigger: false };
+  return { isStop: detectedExitReason === 'STOP_LOSS', isAlgoTrigger: false };
 };
 
 const correctPriceOfTrackedEntry = async (fill: AttributedFill): Promise<void> => {
@@ -204,16 +213,15 @@ const addFillToOpenEntry = async (fill: AttributedFill): Promise<void> => {
   }
 
   await ctx.withPyramidLock(walletId, order.s, async () => {
-    await ctx.mergeIntoExistingPosition(
+    await ctx.mergeIntoExistingPosition({
       walletId,
-      order.s,
-      execution.id,
-      parseFloat(order.z || '0'),
-      averagePriceOf(event),
-      undefined,
-      'Pyramided into existing position',
-      { trackedFill },
-    );
+      symbol: order.s,
+      executionId: execution.id,
+      addedQuantity: parseFloat(order.z || '0'),
+      addedPrice: averagePriceOf(event),
+      logContext: 'Pyramided into existing position',
+      trackedFill,
+    });
   });
   await addFeeOfFilledOrder(feeLookupOf(fill), execution.id, nothingCounted(order.s));
 };
@@ -282,17 +290,25 @@ export const settleFilledOrder = async (report: OrderReport): Promise<'EXIT_BOOK
     return 'NOT_AN_EXIT';
   }
 
-  await handleExitFill(
-    ctx, walletId, execution, order.s, order.i, order.ap, order.L, order.z, order.n,
-    leg.isStop, leg.isTarget, leg.isAlgoTrigger, order.o === LIQUIDATION_ORDER,
-    {
-      trackedFill,
-      fromOwnProtectionOrder: filledOwnProtectionOrder,
-      lastFilledQuantity: parseFloat(order.l),
-      commissionAsset: order.N,
-      filledAt: order.T,
-      otherEntriesOnSide: openEntries.filter((entry) => entry.id !== execution.id && entry.side === execution.side),
-    },
-  );
+  await handleExitFill({
+    ctx,
+    walletId,
+    execution,
+    symbol: order.s,
+    orderId: order.i,
+    avgPrice: order.ap,
+    lastFilledPrice: order.L,
+    executedQty: order.z,
+    commission: order.n,
+    isStopOrder: leg.isStop,
+    isAlgoTriggerFill: leg.isAlgoTrigger,
+    isLiquidation: order.o === LIQUIDATION_ORDER,
+    trackedFill,
+    fromOwnProtectionOrder: filledOwnProtectionOrder,
+    lastFilledQuantity: parseFloat(order.l),
+    commissionAsset: order.N,
+    filledAt: order.T,
+    otherEntriesOnSide: openEntries.filter((entry) => entry.id !== execution.id && entry.side === execution.side),
+  });
   return 'EXIT_BOOKED';
 };

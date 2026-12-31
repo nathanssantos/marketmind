@@ -121,29 +121,26 @@ describe('protection orders on the exchange after an exit fill on a futures entr
   let resizeOfBothLegs: MockInstance;
 
   const exitFill = async (entry: TradeExecution, fill: ExitFill): Promise<void> => {
-    await handleExitFill(
-      stream,
-      entry.walletId,
-      entry,
-      SYMBOL,
-      EXIT_ORDER_ID,
-      fill.price,
-      fill.price,
-      fill.quantity,
-      EXIT_FEE,
-      fill.attributedTo === 'stopLoss',
-      fill.attributedTo === 'takeProfit',
-      fill.attributedTo === 'algoTrigger',
-      fill.isLiquidation ?? false,
-      {
-        fromOwnProtectionOrder: [entry.stopLossOrderId, entry.stopLossAlgoId, entry.takeProfitOrderId, entry.takeProfitAlgoId].includes(String(EXIT_ORDER_ID)),
-        lastFilledQuantity: parseFloat(fill.quantity),
-        commissionAsset: 'USDT',
-        filledAt: Date.now(),
-        otherEntriesOnSide: await otherOpenEntriesOf(entry),
-        ...(fill.reportedSizeLeft === undefined ? {} : { trackedFill: reportedFillOf(fill.quantity, fill.reportedSizeLeft) }),
-      },
-    );
+    await handleExitFill({
+      ctx: stream,
+      walletId: entry.walletId,
+      execution: entry,
+      symbol: SYMBOL,
+      orderId: EXIT_ORDER_ID,
+      avgPrice: fill.price,
+      lastFilledPrice: fill.price,
+      executedQty: fill.quantity,
+      commission: EXIT_FEE,
+      isStopOrder: fill.attributedTo === 'stopLoss',
+      isAlgoTriggerFill: fill.attributedTo === 'algoTrigger',
+      isLiquidation: fill.isLiquidation ?? false,
+      fromOwnProtectionOrder: [entry.stopLossOrderId, entry.stopLossAlgoId, entry.takeProfitOrderId, entry.takeProfitAlgoId].includes(String(EXIT_ORDER_ID)),
+      lastFilledQuantity: parseFloat(fill.quantity),
+      commissionAsset: 'USDT',
+      filledAt: Date.now(),
+      otherEntriesOnSide: await otherOpenEntriesOf(entry),
+      ...(fill.reportedSizeLeft === undefined ? {} : { trackedFill: reportedFillOf(fill.quantity, fill.reportedSizeLeft) }),
+    });
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
     await Promise.all(vi.mocked(cancelStoredProtectionOrders).mock.results.map((result): unknown => result.value));
   };
