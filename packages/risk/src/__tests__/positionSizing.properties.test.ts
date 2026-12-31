@@ -1,9 +1,6 @@
 import * as fc from 'fast-check';
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { roundQuantity, calculatePositionSize } from '../positionSizing';
-
-
-
 
 describe('Property-Based Testing: Position Sizing', () => {
 
@@ -12,7 +9,7 @@ describe('Property-Based Testing: Position Sizing', () => {
       fc.assert(
         fc.property(fc.double({ min: 0.00001, max: 1000000, noNaN: true }), (qty) => {
           const result = roundQuantity(qty);
-          return result <= qty + 0.000001;
+          expect(result).toBeLessThanOrEqual(qty + 0.000001);
         }),
         { numRuns: 100 }
       );
@@ -22,7 +19,7 @@ describe('Property-Based Testing: Position Sizing', () => {
       fc.assert(
         fc.property(fc.double({ min: 0.00001, max: 1000000, noNaN: true }), (qty) => {
           const result = roundQuantity(qty);
-          return result >= 0;
+          expect(result).toBeGreaterThanOrEqual(0);
         }),
         { numRuns: 100 }
       );
@@ -35,9 +32,8 @@ describe('Property-Based Testing: Position Sizing', () => {
           const resultStr = result.toString();
           const decimals = resultStr.includes('.') ? resultStr.split('.')[1]?.length ?? 0 : 0;
 
-          if (qty < 1) return decimals <= 5;
-          if (qty < 10) return decimals <= 3;
-          return decimals <= 2;
+          const allowedForSmall = qty < 1 ? 5 : 3;
+          expect(decimals).toBeLessThanOrEqual(qty < 10 ? allowedForSmall : 2);
         }),
         { numRuns: 100 }
       );
@@ -53,7 +49,7 @@ describe('Property-Based Testing: Position Sizing', () => {
           fc.double({ min: 0.1, max: 100, noNaN: true }),
           (equity, entryPrice, exposurePercent) => {
             const result = calculatePositionSize(equity, entryPrice, exposurePercent);
-            return result.positionValue <= equity * (exposurePercent / 100) + 0.01;
+            expect(result.positionValue).toBeLessThanOrEqual(equity * (exposurePercent / 100) + 0.01);
           }
         ),
         { numRuns: 100 }
@@ -69,7 +65,7 @@ describe('Property-Based Testing: Position Sizing', () => {
           (equity, entryPrice, exposurePercent) => {
             const result = calculatePositionSize(equity, entryPrice, exposurePercent);
             const expectedPositionValue = (equity * exposurePercent) / 100;
-            return Math.abs(result.positionValue - expectedPositionValue) < 0.01;
+            expect(Math.abs(result.positionValue - expectedPositionValue)).toBeLessThan(0.01);
           }
         ),
         { numRuns: 100 }
@@ -85,7 +81,7 @@ describe('Property-Based Testing: Position Sizing', () => {
           (equity, entryPrice, exposurePercent) => {
             const result = calculatePositionSize(equity, entryPrice, exposurePercent);
             const expectedQuantity = result.positionValue / entryPrice;
-            return Math.abs(result.quantity - roundQuantity(expectedQuantity)) < 0.00001;
+            expect(Math.abs(result.quantity - roundQuantity(expectedQuantity))).toBeLessThan(0.00001);
           }
         ),
         { numRuns: 100 }
@@ -101,7 +97,7 @@ describe('Property-Based Testing: Position Sizing', () => {
           (equity, entryPrice, exposurePercent) => {
             const result1 = calculatePositionSize(equity, entryPrice, exposurePercent);
             const result2 = calculatePositionSize(equity, entryPrice, exposurePercent * 2);
-            return Math.abs(result2.positionValue / result1.positionValue - 2) < 0.001;
+            expect(Math.abs(result2.positionValue / result1.positionValue - 2)).toBeLessThan(0.001);
           }
         ),
         { numRuns: 100 }

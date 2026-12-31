@@ -64,25 +64,11 @@ describe('deserializeDrawingData', () => {
     }
   });
 
-  it('deserializes ruler drawing', () => {
+  it.each(['ruler', 'rectangle', 'area'] as const)('deserializes %s drawing', (type) => {
     const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('ruler', data, baseProps);
+    const result = deserializeDrawingData(type, data, baseProps);
     expect(result).not.toBeNull();
-    expect(result!.type).toBe('ruler');
-  });
-
-  it('deserializes rectangle drawing', () => {
-    const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('rectangle', data, baseProps);
-    expect(result).not.toBeNull();
-    expect(result!.type).toBe('rectangle');
-  });
-
-  it('deserializes area drawing', () => {
-    const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('area', data, baseProps);
-    expect(result).not.toBeNull();
-    expect(result!.type).toBe('area');
+    expect(result!.type).toBe(type);
   });
 
   it('deserializes pencil drawing', () => {

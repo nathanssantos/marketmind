@@ -7,12 +7,8 @@ import type { CoordinateMapper, LineDrawing } from '../types';
 interface MapperKline { openTime: number }
 
 const BAR_PX = 10;
-const ORIGIN_X = 5; // indexToCenterX is `i * BAR_PX + ORIGIN_X` so bar `i` sits at `i*10 + 5`
+const ORIGIN_X = 5;
 
-// Mapper that mimics the real CanvasManager: viewport is anchored to
-// array index (not absolute time), so when klines shift the same on-screen
-// position corresponds to a different array index. Drawings anchored by
-// `*Time` must re-resolve to the new index, otherwise they drift.
 const mapperFor = (klines: MapperKline[]): CoordinateMapper => {
   const timeToIdx = (t: number): number => {
     for (let i = 0; i < klines.length; i++) if (klines[i]!.openTime === t) return i;
@@ -44,11 +40,9 @@ const baseDrawing = {
 
 describe('resolveDrawingIndex (per-frame anchor resolver)', () => {
   it('prefers time-resolved index over the stored index when both are present', () => {
-    // Saved when array started at T0. Stored index=5 reflected T0+5*step.
     const T0 = 1_700_000_000_000;
     const storedTime = T0 + 5 * 60_000;
 
-    // Reloaded array starts at T0 - 3 bars. The same `time` now lives at index 8.
     const klines = klinesFrom(T0 - 3 * 60_000, 50);
     const mapper = mapperFor(klines);
 
@@ -56,7 +50,6 @@ describe('resolveDrawingIndex (per-frame anchor resolver)', () => {
   });
 
   it('falls back to stored index when the stored time is not in the loaded klines', () => {
-    // Drawing made on an old bar that hasn't paginated in yet.
     const T0 = 1_700_000_000_000;
     const klines = klinesFrom(T0, 10);
     const mapper = mapperFor(klines);
@@ -78,11 +71,6 @@ describe('resolveDrawingIndex (per-frame anchor resolver)', () => {
 });
 
 describe('hit-testing follows the time-resolved position after array shift', () => {
-  // Reproduces the "drawing shifts a bit when I switch tabs / reload" bug:
-  // a line saved against array [k0..k49] but rehydrated against [k-3..k46]
-  // (older bars prepended). With time-anchoring the line stays at its
-  // original timestamp, so the click target moves WITH the rendered line
-  // instead of staying glued to the stale stored index.
   const T0 = 1_700_000_000_000;
   const startTime = T0 + 5 * 60_000;
   const endTime = T0 + 15 * 60_000;
@@ -91,7 +79,7 @@ describe('hit-testing follows the time-resolved position after array shift', () 
     ...baseDrawing,
     id: 'line-1',
     type: 'line',
-    startIndex: 5, startPrice: 500, // saved values
+    startIndex: 5, startPrice: 500,
     endIndex: 15, endPrice: 700,
     startTime, endTime,
   };
@@ -99,7 +87,6 @@ describe('hit-testing follows the time-resolved position after array shift', () 
   it('original window: hit-test lands on the stored-index position', () => {
     const klines = klinesFrom(T0, 50);
     const mapper = mapperFor(klines);
-    // Bar 5 sits at x = 5*10 + 5 = 55. Click directly on it.
     const result = hitTestDrawing(55, 1000 - 500, line, mapper, false);
     expect(result?.drawingId).toBe('line-1');
   });
@@ -107,9 +94,6 @@ describe('hit-testing follows the time-resolved position after array shift', () 
   it('after pagination prepends 3 bars: hit-test follows time, not index', () => {
     const klines = klinesFrom(T0 - 3 * 60_000, 53);
     const mapper = mapperFor(klines);
-    // The line's startTime now lives at index 8, so the on-screen X is
-    // 8*10 + 5 = 85. The stored startIndex (5) would put it at x=55 —
-    // clicking there must NOT hit the line; clicking at 85 must.
     expect(hitTestDrawing(55, 1000 - 500, line, mapper, false)).toBeNull();
     expect(hitTestDrawing(85, 1000 - 500, line, mapper, false)?.drawingId).toBe('line-1');
   });

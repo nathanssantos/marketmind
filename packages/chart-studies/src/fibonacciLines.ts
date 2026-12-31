@@ -14,7 +14,9 @@ export interface FibonacciLine {
 
 export const GOLDEN_ZONE_START = 0.382;
 export const GOLDEN_ZONE_END = 0.35;
-const HIDDEN_LEVELS: ReadonlySet<number> = new Set([0.886, 1.382]);
+const DEEPEST_RETRACEMENT = 0.886;
+const FIRST_EXTENSION = 1.382;
+const HIDDEN_LEVELS: ReadonlySet<number> = new Set([DEEPEST_RETRACEMENT, FIRST_EXTENSION]);
 
 export const fibonacciPriceAt = ({ lowPrice, highPrice, direction }: FibonacciLeg, level: number): number => {
   const reach = (highPrice - lowPrice) * level;

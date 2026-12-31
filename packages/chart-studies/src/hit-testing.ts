@@ -110,9 +110,11 @@ const nearestWithin = (distances: number[], threshold: number = HIT_THRESHOLD): 
 const lineDistance = ({ x, y }: ScreenPoint, from: ScreenPoint, to: ScreenPoint, extent: LineExtent): number =>
   pointToLineDistance(x, y, from.x, from.y, to.x, to.y, extent);
 
-const rectBorderDistance = ({ x, y }: ScreenPoint, from: ScreenPoint, to: ScreenPoint): number => {
-  const corners = [from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }];
-  return Math.min(...corners.map((corner, i) => lineDistance({ x, y }, corner, corners[(i + 1) % corners.length]!, 'segment')));
+const rectBorderDistance = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint): number => {
+  const besideFrom = { x: to.x, y: from.y };
+  const besideTo = { x: from.x, y: to.y };
+  const sides: [ScreenPoint, ScreenPoint][] = [[from, besideFrom], [besideFrom, to], [to, besideTo], [besideTo, from]];
+  return Math.min(...sides.map(([start, end]) => lineDistance(point, start, end, 'segment')));
 };
 
 const ellipseHitDistances = (point: ScreenPoint, from: ScreenPoint, to: ScreenPoint): { isInside: boolean; border: number } => {

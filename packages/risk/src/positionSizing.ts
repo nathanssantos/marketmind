@@ -1,8 +1,14 @@
 
+const DECIMALS_BELOW = [
+  { quantity: 1, decimals: 5 },
+  { quantity: 10, decimals: 3 },
+];
+const LARGE_QUANTITY_DECIMALS = 2;
+
 export const roundQuantity = (quantity: number): number => {
-  if (quantity < 1) return Math.floor(quantity * 100000) / 100000;
-  if (quantity < 10) return Math.floor(quantity * 1000) / 1000;
-  return Math.floor(quantity * 100) / 100;
+  const decimals = DECIMALS_BELOW.find((band) => quantity < band.quantity)?.decimals ?? LARGE_QUANTITY_DECIMALS;
+  const factor = 10 ** decimals;
+  return Math.floor(quantity * factor) / factor;
 };
 
 export const calculatePositionSize = (

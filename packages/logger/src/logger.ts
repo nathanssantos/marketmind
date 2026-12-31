@@ -1,11 +1,13 @@
 import pino from 'pino';
-import { colorize } from './formatters/colors';
+import { colorize, type ColorName } from './formatters/colors';
+
+type LogMethod = (message: string, data?: Record<string, unknown>) => void;
 
 export interface Logger {
-  info(message: string, data?: Record<string, unknown>): void;
-  warn(message: string, data?: Record<string, unknown>): void;
-  error(message: string, data?: Record<string, unknown>): void;
-  debug(message: string, data?: Record<string, unknown>): void;
+  info: LogMethod;
+  warn: LogMethod;
+  error: LogMethod;
+  debug: LogMethod;
 }
 
 export interface LoggerOptions {
@@ -15,108 +17,57 @@ export interface LoggerOptions {
   pinoInstance?: pino.Logger;
 }
 
-const isProduction = process.env['NODE_ENV'] === 'production';
-const logLevel = process.env['LOG_LEVEL'] ?? 'info';
+type Level = keyof Logger;
+
+const PRETTY_TRANSPORT = {
+  target: 'pino-pretty',
+  options: { colorize: true, translateTime: 'HH:MM:ss', ignore: 'pid,hostname', singleLine: true },
+} as const;
+
+const CONSOLE_STYLE: Record<Level, { method: 'log' | 'warn' | 'error'; color: ColorName }> = {
+  info: { method: 'log', color: 'cyan' },
+  warn: { method: 'warn', color: 'yellow' },
+  error: { method: 'error', color: 'red' },
+  debug: { method: 'log', color: 'magenta' },
+};
 
 let sharedPinoInstance: pino.Logger | null = null;
 
 const getSharedPino = (): pino.Logger => {
-  if (!sharedPinoInstance) {
-    sharedPinoInstance = pino({
-      level: logLevel,
-      transport: isProduction
-        ? undefined
-        : {
-            target: 'pino-pretty',
-            options: {
-              colorize: true,
-              translateTime: 'HH:MM:ss',
-              ignore: 'pid,hostname',
-              singleLine: true,
-            },
-          },
-      formatters: {
-        level: (label) => ({ level: label }),
-      },
-    });
-  }
+  sharedPinoInstance ??= pino({
+    level: process.env['LOG_LEVEL'] ?? 'info',
+    transport: process.env['NODE_ENV'] === 'production' ? undefined : PRETTY_TRANSPORT,
+    formatters: { level: (label) => ({ level: label }) },
+  });
   return sharedPinoInstance;
 };
 
-const createPinoLogger = (prefix: string, pinoInstance?: pino.Logger): Logger => {
-  const pLog = pinoInstance ?? getSharedPino();
-
-  return {
-    info(message: string, data?: Record<string, unknown>): void {
-      if (data) {
-        pLog.info(data, `[${prefix}] ${message}`);
-      } else {
-        pLog.info(`[${prefix}] ${message}`);
-      }
-    },
-    warn(message: string, data?: Record<string, unknown>): void {
-      if (data) {
-        pLog.warn(data, `[${prefix}] ${message}`);
-      } else {
-        pLog.warn(`[${prefix}] ${message}`);
-      }
-    },
-    error(message: string, data?: Record<string, unknown>): void {
-      if (data) {
-        pLog.error(data, `[${prefix}] ${message}`);
-      } else {
-        pLog.error(`[${prefix}] ${message}`);
-      }
-    },
-    debug(message: string, data?: Record<string, unknown>): void {
-      if (data) {
-        pLog.debug(data, `[${prefix}] ${message}`);
-      } else {
-        pLog.debug(`[${prefix}] ${message}`);
-      }
-    },
-  };
-};
-
-const getTimestamp = (): string => {
-  const now = new Date();
-  return now.toLocaleTimeString('en-US', { hour12: false });
-};
-
-const createConsoleLogger = (prefix: string): Logger => ({
-  info(message: string, data?: Record<string, unknown>): void {
-    const dataStr = data ? ` ${JSON.stringify(data)}` : '';
-    console.log(`${colorize(getTimestamp(), 'gray')} ${colorize(`[${prefix}]`, 'cyan')} ${message}${dataStr}`);
-  },
-  warn(message: string, data?: Record<string, unknown>): void {
-    const dataStr = data ? ` ${JSON.stringify(data)}` : '';
-    console.warn(`${colorize(getTimestamp(), 'gray')} ${colorize(`[${prefix}]`, 'yellow')} ${message}${dataStr}`);
-  },
-  error(message: string, data?: Record<string, unknown>): void {
-    const dataStr = data ? ` ${JSON.stringify(data)}` : '';
-    console.error(`${colorize(getTimestamp(), 'gray')} ${colorize(`[${prefix}]`, 'red')} ${message}${dataStr}`);
-  },
-  debug(message: string, data?: Record<string, unknown>): void {
-    const dataStr = data ? ` ${JSON.stringify(data)}` : '';
-    console.log(`${colorize(getTimestamp(), 'gray')} ${colorize(`[${prefix}]`, 'magenta')} ${message}${dataStr}`);
-  },
+const loggerOf = (methodFor: (level: Level) => LogMethod): Logger => ({
+  info: methodFor('info'),
+  warn: methodFor('warn'),
+  error: methodFor('error'),
+  debug: methodFor('debug'),
 });
 
-const createSilentLogger = (): Logger => ({
-  info(): void {},
-  warn(): void {},
-  error(): void {},
-  debug(): void {},
-});
+const createPinoLogger = (prefix: string, pinoInstance: pino.Logger = getSharedPino()): Logger =>
+  loggerOf((level) => (message, data) => {
+    const line = `[${prefix}] ${message}`;
+    if (data) pinoInstance[level](data, line);
+    else pinoInstance[level](line);
+  });
 
-export const createLogger = (prefix: string, options: LoggerOptions = {}): Logger => {
-  const { silent = false, adapter = 'pino', pinoInstance } = options;
+const createConsoleLogger = (prefix: string): Logger =>
+  loggerOf((level) => (message, data) => {
+    const { method, color } = CONSOLE_STYLE[level];
+    const time = colorize(new Date().toLocaleTimeString('en-US', { hour12: false }), 'gray');
+    const tag = colorize(`[${prefix}]`, color);
+    const details = data ? ` ${JSON.stringify(data)}` : '';
+    console[method](`${time} ${tag} ${message}${details}`);
+  });
 
-  if (silent) return createSilentLogger();
+const SILENT_LOGGER = loggerOf(() => () => undefined);
 
-  if (adapter === 'console') return createConsoleLogger(prefix);
-
-  return createPinoLogger(prefix, pinoInstance);
+export const createLogger = (prefix: string, { silent = false, adapter = 'pino', pinoInstance }: LoggerOptions = {}): Logger => {
+  if (silent) return SILENT_LOGGER;
+  return adapter === 'console' ? createConsoleLogger(prefix) : createPinoLogger(prefix, pinoInstance);
 };
-
-
