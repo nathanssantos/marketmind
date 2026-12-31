@@ -7,24 +7,7 @@ import { binanceApiCache, binanceRateLimiter } from '../binance/binance-api-cach
 import { KlineValidator, compareOHLC } from './kline-validator';
 import { logger } from '../../logging/logger';
 import type { KlineUpdate } from '../binance/binance-kline-stream';
-
-// custom-symbol-service imports ReconnectionGuard + persistKline from this
-// file (see CustomSymbolService.persistClosedBucket), so we can't import it
-// at module-eval time without breaking the ESM circular-import diagnostic.
-// Resolve it lazily on first use — same pattern as binance-price-stream.
-let _getCustomSymbolService: (() => { isCustomSymbolSync: (s: string) => boolean } | null) | null = null;
-let _customSymbolImportPromise: Promise<void> | null = null;
-const ensureCustomSymbolImport = (): Promise<void> => {
-  if (_customSymbolImportPromise) return _customSymbolImportPromise;
-  _customSymbolImportPromise = import('../custom-symbols/custom-symbol-service').then((mod) => {
-    _getCustomSymbolService = mod.getCustomSymbolService;
-  });
-  return _customSymbolImportPromise;
-};
-const isCustomSymbol = (symbol: string): boolean => {
-  if (!_getCustomSymbolService) return false;
-  return _getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
-};
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 
 export class ReconnectionGuard {
   private isInGracePeriod = false;
@@ -177,8 +160,6 @@ export const persistKline = async (
 
     const openTime = new Date(update.openTime);
     const interval = update.interval as Interval;
-
-    await ensureCustomSymbolImport();
 
     const existing = await db.query.klines.findFirst({
       where: and(

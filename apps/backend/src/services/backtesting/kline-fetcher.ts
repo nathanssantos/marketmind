@@ -51,7 +51,7 @@ export const fetchKlinesFromDbWithBackfill = async (
   if (dbKlines.length < minRequired) {
     const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
     const customSymbolService = getCustomSymbolService();
-    const isCustom = customSymbolService?.isCustomSymbolSync(symbol) ?? false;
+    const isCustom = customSymbolService?.isCustomSymbol(symbol) ?? false;
     const isIB = exchange === 'INTERACTIVE_BROKERS';
 
     if (isCustom) {

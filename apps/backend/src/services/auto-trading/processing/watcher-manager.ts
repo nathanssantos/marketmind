@@ -25,50 +25,14 @@ import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer'
 
 const isInterval = (interval: string): interval is TimeInterval => interval in INTERVAL_MS;
 
-export interface WalletPauseInfo {
-  pausedAt: Date;
-  reason: string;
-}
-
 export class WatcherManager {
   private activeWatchers = new Map<string, ActiveWatcher>();
   private configCache = new Map<string, { data: typeof autoTradingConfig.$inferSelect; timestamp: number }>();
   private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
-  private pausedWallets = new Map<string, WalletPauseInfo>();
   private warmUps: Promise<void> = Promise.resolve();
   private readonly wokenByStream = new WeakSet<KlineStreamSubscriber>();
 
   constructor(private deps: WatcherManagerDeps) {}
-
-  pauseWatchersForWallet(walletId: string, reason: string): void {
-    if (this.pausedWallets.has(walletId)) {
-      log('~ Wallet already paused', { walletId });
-      return;
-    }
-    this.pausedWallets.set(walletId, { pausedAt: new Date(), reason });
-    log('~ Watchers paused for wallet', { walletId, reason });
-  }
-
-  resumeWatchersForWallet(walletId: string): void {
-    const pauseInfo = this.pausedWallets.get(walletId);
-    if (!pauseInfo) return;
-
-    this.pausedWallets.delete(walletId);
-    const pausedDuration = Date.now() - pauseInfo.pausedAt.getTime();
-    log('✓ Watchers resumed for wallet', { walletId, wasReason: pauseInfo.reason, pausedDurationMs: pausedDuration });
-  }
-
-  isWalletPaused(walletId: string): boolean {
-    return this.pausedWallets.has(walletId);
-  }
-
-  getPausedWalletInfo(walletId: string): WalletPauseInfo | undefined {
-    return this.pausedWallets.get(walletId);
-  }
-
-  getPausedWallets(): Map<string, WalletPauseInfo> {
-    return new Map(this.pausedWallets);
-  }
 
   getActiveWatchersMap(): Map<string, ActiveWatcher> {
     return this.activeWatchers;

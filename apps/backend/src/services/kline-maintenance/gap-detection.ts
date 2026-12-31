@@ -5,7 +5,7 @@ import { db } from '../../db';
 import { klines, pairMaintenanceLog } from '../../db/schema';
 import { hasCandleClosed } from '../../utils/candle-close';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance/binance-historical';
-import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { logger, serializeError } from '../../logging/logger';
 import type { ActivePair, GapInfo } from './types';
 
@@ -15,7 +15,7 @@ export const detectGaps = async (pair: ActivePair): Promise<GapInfo[]> => {
   // Custom symbols don't have Binance gaps to detect — their klines come
   // from CustomSymbolService.backfillKlines, computed from constituents.
   // Short-circuit before any DB work.
-  if (getCustomSymbolService()?.isCustomSymbolSync(pair.symbol)) return [];
+  if (isCustomSymbol(pair.symbol)) return [];
 
   const now = Date.now();
   const intervalMs = getIntervalMilliseconds(pair.interval);
@@ -126,7 +126,7 @@ export const fillGap = async (gap: GapInfo, silent = false): Promise<number> => 
   // are and returns 400 Bad Request. The active-pairs collector already
   // filters them out; this is the second-layer guard in case any other
   // call path reaches here.
-  if (getCustomSymbolService()?.isCustomSymbolSync(gap.symbol)) {
+  if (isCustomSymbol(gap.symbol)) {
     if (!silent) {
       logger.debug({ symbol: gap.symbol, interval: gap.interval, marketType: gap.marketType },
         '[gap-fill] Skipped — custom symbol uses CustomSymbolService backfill');

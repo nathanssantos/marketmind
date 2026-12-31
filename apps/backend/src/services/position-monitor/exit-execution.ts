@@ -21,7 +21,6 @@ import { recordExitOrder } from '../trading/exit-order-record';
 import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { isLiveBinanceFuturesWallet, isLiveBinanceSpotWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallets/wallet-snapshot';
 import { getWebSocketService } from '../websocket';
-import { autoTradingScheduler } from '../auto-trading/auto-trading-scheduler';
 import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../wallets/commission-in-quote-asset';
 import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
@@ -391,11 +390,6 @@ export const executeExit = async (
     }
 
     await strategyPerformanceService.updatePerformance(execution.id);
-
-    if (autoTradingScheduler.isWalletPaused(execution.walletId)) {
-      autoTradingScheduler.resumeWatchersForWallet(execution.walletId);
-      logger.info({ walletId: execution.walletId }, '[PositionMonitor] Resumed watchers after position exit');
-    }
   } catch (error) {
     logger.error({
       executionId: execution.id,

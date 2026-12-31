@@ -238,9 +238,6 @@ const createDeps = (): SignalProcessorDeps => ({
   incrementBarsForOpenTrades: vi.fn().mockResolvedValue(undefined),
   checkAllRotationsOnce: vi.fn().mockResolvedValue([]),
   getConfigCacheStats: vi.fn().mockReturnValue({ size: 0, hits: 0, misses: 0, preloads: 0, hitRate: 0 }),
-  isWalletPaused: vi.fn().mockReturnValue(false),
-  pauseWatchersForWallet: vi.fn(),
-  resumeWatchersForWallet: vi.fn(),
 });
 
 const createConfig = (): SignalProcessorConfig => ({
@@ -448,7 +445,7 @@ describe('SignalProcessor', () => {
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
       vi.mocked(deps.isWatcherRecentlyRotated).mockReturnValue(true);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
 
@@ -492,7 +489,7 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValueOnce({
         watcherId: 'wallet-1-BTCUSDT-1h-FUTURES',
@@ -524,7 +521,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
 
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.5', leverage: 1 }]);
 
@@ -556,7 +552,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
 
       (processor as any).walletEconomyMode.set('wallet-1', true);
 
@@ -594,7 +589,6 @@ describe('SignalProcessor', () => {
     });
 
     it.each([
-      { when: 'the wallet is paused', arrange: () => vi.mocked(deps.isWalletPaused).mockReturnValue(true) },
       { when: 'there is no capital left', arrange: () => mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0', leverage: 1 }]) },
     ])('still closes the trades their strategy left when $when', async ({ arrange }) => {
       const watcher = createWatcher();
@@ -666,7 +660,6 @@ describe('SignalProcessor', () => {
 
     it('does not count leverage as capital', async () => {
       vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', createWatcher()]]));
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.5' }]).mockResolvedValueOnce([{ leverage: 10 }]);
 
       await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
@@ -680,7 +673,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
 
       mockDbSelectLimit.mockResolvedValueOnce([undefined]);
 
@@ -713,7 +705,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: balance, leverage }]);
       return watcher;
     };
@@ -845,7 +836,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
       mockDbFindMany.mockResolvedValueOnce(klineRows);
       mockLoadAll.mockResolvedValueOnce([]);
@@ -924,7 +914,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -968,7 +957,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -1015,7 +1003,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -1360,7 +1347,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -1533,7 +1519,7 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('watcher-1', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: 'watcher-1',
@@ -1569,7 +1555,7 @@ describe('SignalProcessor', () => {
       watcherMap.set('new-watcher-1', createWatcher({ symbol: 'ETHUSDT' }));
       watcherMap.set('new-watcher-2', createWatcher({ symbol: 'SOLUSDT' }));
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: '',
@@ -1600,7 +1586,7 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('watcher-1', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: 'watcher-1',
@@ -1632,7 +1618,7 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('watcher-1', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: 'watcher-1',
@@ -1698,7 +1684,7 @@ describe('SignalProcessor', () => {
       watcherMap.set('watcher-1', watcher);
       watcherMap.set('watcher-2', createWatcher({ symbol: 'ETHUSDT' }));
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: 'watcher-1',
@@ -1734,7 +1720,7 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('watcher-1', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '0', leverage: 1 }]);
 
       mockToResult.mockReturnValue({
         watcherId: 'watcher-1',
@@ -1883,7 +1869,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -1934,7 +1919,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -1978,7 +1962,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -2075,7 +2058,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();
@@ -2200,7 +2182,6 @@ describe('SignalProcessor', () => {
       const watcherMap = new Map<string, ActiveWatcher>();
       watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
       vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
       mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '1000', leverage: 1 }]);
 
       const now = Date.now();

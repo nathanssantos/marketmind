@@ -43,14 +43,8 @@ vi.mock('../../services/binance/binance-futures-data', () => ({
   })),
 }));
 
-const mockCustomSymbolBridge = {
-  isCustomSymbolSync: vi.fn((symbol: string) => symbol.toUpperCase() === 'POLITIFI'),
-  getComponentSymbols: vi.fn(() => []),
-};
-
-vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
-  getCustomSymbolService: vi.fn(() => mockCustomSymbolBridge),
-  startCustomSymbolService: vi.fn(),
+vi.mock('../../services/custom-symbols/custom-symbol-registry', () => ({
+  isCustomSymbol: (symbol: string | undefined) => symbol?.toUpperCase() === 'POLITIFI',
 }));
 
 describe('Futures Trading Router', () => {

@@ -5,10 +5,7 @@ import { klines } from '../../db/schema';
 import { withRetryFetch } from '../binance/retry';
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
-import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
-
-const isCustomSymbol = (symbol: string): boolean =>
-  getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 
 const fetchCustomSymbolDailyCandle = async (symbol: string): Promise<DailyCandle | null> => {
   const todayOpen = new Date(currentDailyOpenTime());

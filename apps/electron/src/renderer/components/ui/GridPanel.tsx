@@ -1,5 +1,5 @@
 import { Box, Flex, HStack } from '@chakra-ui/react';
-import { IconButton } from '@renderer/components/ui';
+import { IconButton } from '@marketmind/ui';
 import { GridEditOverlay } from './GridEditOverlay';
 import { TooltipWrapper } from './Tooltip';
 import { memo, useCallback, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';

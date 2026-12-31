@@ -285,11 +285,6 @@ export class SignalProcessor {
       return logBuffer.toResult('skipped', 'Already processed');
     }
 
-    if (this.deps.isWalletPaused(watcher.walletId)) {
-      logBuffer.log('~', 'Wallet paused (no free capital)');
-      return logBuffer.toResult('skipped', 'Wallet paused - no free capital');
-    }
-
     const [[walletRow], [baseConfig]] = await Promise.all([
       db.select({ currentBalance: wallets.currentBalance })
         .from(wallets).where(eq(wallets.id, watcher.walletId)).limit(1),

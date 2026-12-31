@@ -156,106 +156,6 @@ describe('WatcherManager', () => {
     vi.useRealTimers();
   });
 
-  describe('pauseWatchersForWallet', () => {
-    it('should add wallet to paused set', () => {
-      manager.pauseWatchersForWallet('w1', 'max drawdown');
-
-      expect(manager.isWalletPaused('w1')).toBe(true);
-    });
-
-    it('should store pause reason and timestamp', () => {
-      const before = new Date();
-      manager.pauseWatchersForWallet('w1', 'margin call');
-
-      const info = manager.getPausedWalletInfo('w1');
-      expect(info).toBeDefined();
-      expect(info!.reason).toBe('margin call');
-      expect(info!.pausedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
-    });
-
-    it('should be a no-op if wallet is already paused', () => {
-      manager.pauseWatchersForWallet('w1', 'first reason');
-      manager.pauseWatchersForWallet('w1', 'second reason');
-
-      const info = manager.getPausedWalletInfo('w1');
-      expect(info!.reason).toBe('first reason');
-    });
-
-    it('should allow pausing multiple wallets independently', () => {
-      manager.pauseWatchersForWallet('w1', 'reason-a');
-      manager.pauseWatchersForWallet('w2', 'reason-b');
-
-      expect(manager.isWalletPaused('w1')).toBe(true);
-      expect(manager.isWalletPaused('w2')).toBe(true);
-      expect(manager.getPausedWallets().size).toBe(2);
-    });
-  });
-
-  describe('resumeWatchersForWallet', () => {
-    it('should remove wallet from paused set', () => {
-      manager.pauseWatchersForWallet('w1', 'reason');
-      manager.resumeWatchersForWallet('w1');
-
-      expect(manager.isWalletPaused('w1')).toBe(false);
-    });
-
-    it('should be a no-op if wallet is not paused', () => {
-      manager.resumeWatchersForWallet('w1');
-      expect(manager.isWalletPaused('w1')).toBe(false);
-    });
-
-    it('should not affect other paused wallets', () => {
-      manager.pauseWatchersForWallet('w1', 'reason-a');
-      manager.pauseWatchersForWallet('w2', 'reason-b');
-
-      manager.resumeWatchersForWallet('w1');
-
-      expect(manager.isWalletPaused('w1')).toBe(false);
-      expect(manager.isWalletPaused('w2')).toBe(true);
-    });
-
-    it('should allow re-pausing after resume', () => {
-      manager.pauseWatchersForWallet('w1', 'first');
-      manager.resumeWatchersForWallet('w1');
-      manager.pauseWatchersForWallet('w1', 'second');
-
-      const info = manager.getPausedWalletInfo('w1');
-      expect(info!.reason).toBe('second');
-    });
-  });
-
-  describe('isWalletPaused', () => {
-    it('should return false for unknown wallet', () => {
-      expect(manager.isWalletPaused('nonexistent')).toBe(false);
-    });
-
-    it('should return true for paused wallet', () => {
-      manager.pauseWatchersForWallet('w1', 'reason');
-      expect(manager.isWalletPaused('w1')).toBe(true);
-    });
-
-    it('should return false after resume', () => {
-      manager.pauseWatchersForWallet('w1', 'reason');
-      manager.resumeWatchersForWallet('w1');
-      expect(manager.isWalletPaused('w1')).toBe(false);
-    });
-  });
-
-  describe('getPausedWallets', () => {
-    it('should return empty map when nothing is paused', () => {
-      expect(manager.getPausedWallets().size).toBe(0);
-    });
-
-    it('should return a copy of the paused wallets map', () => {
-      manager.pauseWatchersForWallet('w1', 'reason');
-
-      const copy = manager.getPausedWallets();
-      copy.delete('w1');
-
-      expect(manager.isWalletPaused('w1')).toBe(true);
-    });
-  });
-
   describe('getActiveWatchersMap', () => {
     it('should return the internal map reference', () => {
       const map = manager.getActiveWatchersMap();
@@ -1250,19 +1150,6 @@ describe('WatcherManager', () => {
       expect(stats.hitRate).toBe(0.7);
       expect(stats.hits).toBe(7);
       expect(stats.misses).toBe(3);
-    });
-  });
-
-  describe('getPausedWalletInfo', () => {
-    it('should return undefined for unknown wallet', () => {
-      expect(manager.getPausedWalletInfo('nonexistent')).toBeUndefined();
-    });
-
-    it('should return pause info for paused wallet', () => {
-      manager.pauseWatchersForWallet('w1', 'test reason');
-      const info = manager.getPausedWalletInfo('w1');
-      expect(info).toBeDefined();
-      expect(info!.reason).toBe('test reason');
     });
   });
 });

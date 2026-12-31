@@ -1,6 +1,6 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
-import { Switch } from '@renderer/components/ui';
+import { Switch } from '@marketmind/ui';
 
 /**
  * Shared building blocks for header-trigger popovers (Timeframe,

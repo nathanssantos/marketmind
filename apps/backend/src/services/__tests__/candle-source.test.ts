@@ -7,7 +7,6 @@ const { findMany, fetchCandles, binanceNow } = vi.hoisted(() => ({ findMany: vi.
 vi.mock('../../db', () => ({ db: { query: { klines: { findMany } } } }));
 vi.mock('../binance/binance-historical', () => ({ fetchFuturesKlinesFromAPI: fetchCandles, fetchHistoricalKlinesFromAPI: fetchCandles }));
 vi.mock('../binance/binance-time-sync', () => ({ binanceNow }));
-vi.mock('../custom-symbols/custom-symbol-service', () => ({ getCustomSymbolService: () => null }));
 
 import { readClosedCandles } from '../klines/candle-source';
 import { newestClosedOpenTimeOf } from '../klines/newest-closed-candle';

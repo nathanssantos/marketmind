@@ -21,13 +21,11 @@ import {
     formatBatchResults,
     formatDetailedLogs,
     formatMaintenanceResults,
-    formatPendingOrdersCheckResults,
-    formatPositionSyncResults,
-    formatReconnectionValidationResults,
     formatRotationNoChanges,
     formatRotationResults,
-    header,
 } from './watcher-batch-formatters';
+import { header } from './watcher-log-pieces';
+import { formatPendingOrdersCheckResults, formatPositionSyncResults, formatReconnectionValidationResults } from './sync-result-formatters';
 
 export {
   MaintenanceLogBuffer,

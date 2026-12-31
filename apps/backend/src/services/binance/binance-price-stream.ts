@@ -9,40 +9,8 @@ import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
 import { silentWsLogger } from './binance-client';
 import { logger } from '../../logging/logger';
-import { positionMonitorService } from '../position-monitor';
+import { customSymbolComponents, isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { getWebSocketService } from '../websocket';
-
-/**
- * Custom symbols (basket/synthetic — POLITIFI, MAGNIFICENT7, etc.) are NOT
- * listed on Binance, so subscribing to them on the public aggTrade stream
- * causes the connection to be closed by the exchange. The custom-symbol
- * service emits its own synthesized aggTrades, so the price-stream layer
- * must filter them out of every subscription path. Imported lazily — same
- * pattern as `websocket.ts:35` — because custom-symbol-service imports
- * back into the websocket layer and we'd otherwise hit a circular dep at
- * module-eval time.
- */
-interface CustomSymbolBridge {
-  isCustomSymbolSync: (s: string) => boolean;
-  getComponentSymbols: () => { symbol: string; marketType: 'SPOT' | 'FUTURES' }[];
-}
-let _getCustomSymbolService: (() => CustomSymbolBridge | null) | null = null;
-let _customSymbolImportPromise: Promise<void> | null = null;
-const ensureCustomSymbolImport = (): Promise<void> => {
-  if (_customSymbolImportPromise) return _customSymbolImportPromise;
-  _customSymbolImportPromise = import('../custom-symbols/custom-symbol-service').then((mod) => {
-    _getCustomSymbolService = mod.getCustomSymbolService;
-  });
-  return _customSymbolImportPromise;
-};
-const isCustomSymbol = (symbol: string): boolean => {
-  if (!_getCustomSymbolService) return false;
-  return _getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
-};
-const getCustomComponentSymbols = (): { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] => {
-  if (!_getCustomSymbolService) return [];
-  return _getCustomSymbolService()?.getComponentSymbols() ?? [];
-};
 
 export interface PriceUpdate {
   symbol: string;
@@ -123,7 +91,14 @@ const EXECUTION_CACHE_TTL_MS = 10_000;
 const pauseAfter = (requestCount: number): number =>
   Math.min(SUBSCRIPTION_RECONCILE_INTERVAL_MS * 2 ** (requestCount - 1), LONGEST_PAUSE_BETWEEN_REQUESTS_MS);
 
+export interface PositionPriceMonitor {
+  updatePrice: (update: { symbol: string; marketType: MarketType; price: number }) => Promise<void>;
+  groupExecutionsByPosition: (executions: TradeExecution[]) => Map<string, TradeExecution[]>;
+  checkPositionGroupByPrice: (executions: TradeExecution[], currentPrice: number) => Promise<void>;
+}
+
 export class BinancePriceStreamService {
+  private positionMonitor: PositionPriceMonitor | null = null;
   private client: PriceStreamClient | null = null;
   private subscriptions = new Map<string, PriceSubscription>();
   private requestStates = new Map<string, StreamRequestState>();
@@ -140,12 +115,17 @@ export class BinancePriceStreamService {
   private priceObservers: ((update: PriceUpdate) => void)[] = [];
   private tradeTickObservers: TradeTickHandler[] = [];
 
-  start(): void {
+  watchPositionsWith(positionMonitor: PositionPriceMonitor): void {
+    this.positionMonitor = positionMonitor;
+  }
+
+  start(positionMonitor: PositionPriceMonitor): void {
     if (this.client) {
       logger.warn('Binance price stream already running');
       return;
     }
 
+    this.watchPositionsWith(positionMonitor);
     logger.trace('Starting Binance price stream service');
 
     this.client = new PriceStreamClient(
@@ -331,7 +311,8 @@ export class BinancePriceStreamService {
       }
 
       const { marketType } = update;
-      if (!marketType) return;
+      const { positionMonitor } = this;
+      if (!marketType || !positionMonitor) return;
 
       const now = Date.now();
       const checkedMarket = subscriptionKey({ symbol: update.symbol, marketType });
@@ -341,17 +322,17 @@ export class BinancePriceStreamService {
       }
       this.lastPositionCheck.set(checkedMarket, now);
 
-      void positionMonitorService.updatePrice({ symbol: update.symbol, marketType, price: update.price });
+      void positionMonitor.updatePrice({ symbol: update.symbol, marketType, price: update.price });
 
       const openExecutions = await this.getOpenExecutionsForSymbol(update.symbol);
       const executionsOnTickMarket = openExecutions.filter((execution) => marketTypeOfExecution(execution) === marketType);
       if (executionsOnTickMarket.length === 0) return;
 
-      const groups = positionMonitorService.groupExecutionsByPosition(executionsOnTickMarket);
+      const groups = positionMonitor.groupExecutionsByPosition(executionsOnTickMarket);
 
       for (const [groupKey, groupExecutions] of groups) {
         try {
-          await positionMonitorService.checkPositionGroupByPrice(groupExecutions, update.price);
+          await positionMonitor.checkPositionGroupByPrice(groupExecutions, update.price);
         } catch (error) {
           logger.error({
             groupKey,
@@ -458,7 +439,6 @@ export class BinancePriceStreamService {
   }
 
   private async neededSubscriptions(): Promise<Map<string, PriceSubscription>> {
-    await ensureCustomSymbolImport();
     const openExecutions = await db
       .select()
       .from(tradeExecutions)
@@ -473,7 +453,7 @@ export class BinancePriceStreamService {
     const listedOnBinance = [...positions, ...watchedByRenderer].filter(({ symbol }) => !isCustomSymbol(symbol));
 
     return new Map(
-      [...listedOnBinance, ...getCustomComponentSymbols()]
+      [...listedOnBinance, ...customSymbolComponents()]
         .map((subscription) => [subscriptionKey(subscription), subscription]),
     );
   }

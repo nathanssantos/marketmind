@@ -2,13 +2,10 @@ import type { Interval, MarketType } from '@marketmind/types';
 import { z } from 'zod';
 import { TIME_MS } from '../../constants';
 import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
-import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { logger } from '../../logging/logger';
 import { KeyedCache } from '../../utils/cache';
-
-const isCustomSymbol = (symbol: string): boolean =>
-  getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
 
 export const intervalSchema = z.enum([
   '1s', '1m', '3m', '5m', '15m', '30m',

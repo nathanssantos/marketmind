@@ -17,10 +17,11 @@ import {
   mapDbComponentToState,
   mapDbSymbolToState,
 } from './custom-symbol-helpers';
-import type { PriceUpdate } from '../binance/binance-price-stream';
+import { binancePriceStreamService, type PriceUpdate } from '../binance/binance-price-stream';
 import { logger } from '../../logging/logger';
 import { smartBackfillKlines } from '../binance/binance-historical';
 import { getWebSocketService } from '../websocket';
+import { registerCustomSymbols, type CustomSymbolComponentStream } from './custom-symbol-registry';
 import { ReconnectionGuard, persistKline } from '../klines/kline-stream-persistence';
 
 const COMPONENT_BACKFILL_TARGET = 5_000;
@@ -65,17 +66,17 @@ export class CustomSymbolService {
     await this.loadFromDb();
     await this.initializeBasePrices();
     await this.rebalanceIfNeeded();
-    await this.subscribeToComponentStreams();
+    this.subscribeToComponentStreams();
     void this.backfillAllActiveSymbols();
     logger.trace({ symbolCount: this.definitions.size }, 'Custom symbol service started');
   }
 
-  isCustomSymbolSync(symbol: string): boolean {
+  isCustomSymbol(symbol: string): boolean {
     return this.customSymbolSet.has(symbol.toUpperCase());
   }
 
-  getComponentSymbols(): { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] {
-    const out: { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] = [];
+  getComponentSymbols(): CustomSymbolComponentStream[] {
+    const out: CustomSymbolComponentStream[] = [];
     for (const state of this.definitions.values()) {
       for (const component of state.components) {
         out.push({ symbol: component.symbol.toLowerCase(), marketType: component.marketType });
@@ -116,7 +117,6 @@ export class CustomSymbolService {
   }
 
   private async reconcilePriceStream(): Promise<void> {
-    const { binancePriceStreamService } = await import('../binance/binance-price-stream');
     await binancePriceStreamService.reconcileSubscriptions();
   }
 
@@ -225,11 +225,9 @@ export class CustomSymbolService {
     }
   }
 
-  private async subscribeToComponentStreams(): Promise<void> {
+  private subscribeToComponentStreams(): void {
     if (this.priceObserverRegistered) return;
     this.priceObserverRegistered = true;
-
-    const { binancePriceStreamService } = await import('../binance/binance-price-stream');
 
     binancePriceStreamService.onPriceUpdate((update) => this.onComponentPriceUpdate(update));
 
@@ -631,6 +629,7 @@ export const getCustomSymbolService = (): CustomSymbolService | null => instance
 
 export const startCustomSymbolService = async (): Promise<CustomSymbolService> => {
   instance = new CustomSymbolService();
+  registerCustomSymbols(instance);
   await instance.start();
   return instance;
 };

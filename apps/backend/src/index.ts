@@ -16,6 +16,7 @@ import { BACKEND_HEALTH_SERVICE, readBackendRuntime, removeBackendRuntime, write
 import { BACKEND_RUNTIME_FILE } from './utils/runtime-dirs';
 import { logger } from './logging/logger';
 import { initializeWebSocket } from './services/websocket';
+import { ROOM_HANDLERS } from './services/websocket-rooms';
 import { createContext, setWebSocketService } from './trpc/context';
 import { appRouter } from './trpc/router';
 
@@ -184,18 +185,20 @@ const start = async (): Promise<void> => {
     if (port !== preferredPort) fastify.log.warn(`> Port ${preferredPort} is in use by another process; listening on ${port} instead`);
     if (!env.MM_EMBEDDED) writeBackendRuntime(BACKEND_RUNTIME_FILE, port);
 
-    const websocketService = initializeWebSocket(fastify.server);
+    const websocketService = initializeWebSocket(fastify.server, ROOM_HANDLERS);
     setWebSocketService(websocketService);
 
     const [
       { binancePriceStreamService },
       { binanceKlineStreamService, binanceFuturesKlineStreamService },
+      { positionMonitorService },
     ] = await Promise.all([
       import('./services/binance/binance-price-stream'),
       import('./services/binance/binance-kline-stream'),
+      import('./services/position-monitor'),
     ]);
 
-    binancePriceStreamService.start();
+    binancePriceStreamService.start(positionMonitorService);
     binanceKlineStreamService.start();
     binanceFuturesKlineStreamService.start();
 
@@ -216,12 +219,10 @@ const start = async (): Promise<void> => {
       await startBinanceTimeSync();
 
       const [
-        { positionMonitorService },
         { binanceUserStreamService },
         { binanceFuturesUserStreamService },
         { positionSyncService },
       ] = await Promise.all([
-        import('./services/position-monitor'),
         import('./services/binance/binance-user-stream'),
         import('./services/binance/binance-futures-user-stream'),
         import('./services/position-sync/position-sync'),

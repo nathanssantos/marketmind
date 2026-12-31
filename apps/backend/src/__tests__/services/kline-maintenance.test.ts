@@ -72,10 +72,10 @@ vi.mock('../../services/binance/binance-kline-stream', () => ({
   },
 }));
 
-const mockIsCustomSymbolSync = vi.fn().mockReturnValue(false);
+const mockIsCustomSymbol = vi.fn().mockReturnValue(false);
 
-vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
-  getCustomSymbolService: () => ({ isCustomSymbolSync: mockIsCustomSymbolSync }),
+vi.mock('../../services/custom-symbols/custom-symbol-registry', () => ({
+  isCustomSymbol: mockIsCustomSymbol,
 }));
 
 const mockIsKlineCorrupted = vi.fn();
@@ -229,7 +229,7 @@ const setupDefaultMocks = () => {
   mockIsKlineStaleCorrupted.mockReturnValue(null);
   mockIsKlineSpikeCorrupted.mockReturnValue(null);
   mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
-  mockIsCustomSymbolSync.mockReturnValue(false);
+  mockIsCustomSymbol.mockReturnValue(false);
 
   mockDbInsert.mockReturnValue({
     values: vi.fn().mockReturnValue({
@@ -1470,7 +1470,7 @@ describe('KlineMaintenance', () => {
 
   describe('detectGaps - branch coverage', () => {
     it('short-circuits on custom symbols without hitting DB', async () => {
-      mockIsCustomSymbolSync.mockReturnValue(true);
+      mockIsCustomSymbol.mockReturnValue(true);
       mockFetchHistoricalKlinesFromAPI.mockResolvedValue([]);
 
       const callsBeforeRun = mockDbQueryKlinesFindMany.mock.calls.length;
@@ -1481,7 +1481,7 @@ describe('KlineMaintenance', () => {
       expect(mockFetchHistoricalKlinesFromAPI).not.toHaveBeenCalled();
       expect(result.gapsFilled).toBe(0);
 
-      mockIsCustomSymbolSync.mockReturnValue(false);
+      mockIsCustomSymbol.mockReturnValue(false);
     });
 
     it('should use SPOT start time for SPOT market type', async () => {
@@ -2247,11 +2247,11 @@ describe('KlineMaintenance', () => {
     afterEach(() => {
       // Reset to default behavior (no custom symbols) so other tests
       // aren't affected by suite-level state.
-      mockIsCustomSymbolSync.mockReturnValue(false);
+      mockIsCustomSymbol.mockReturnValue(false);
     });
 
     it('skips custom-symbol watchers from the active-pairs list', async () => {
-      mockIsCustomSymbolSync.mockImplementation((s: string) => s === 'POLITIFI');
+      mockIsCustomSymbol.mockImplementation((s: string) => s === 'POLITIFI');
       mockDbQueryActiveWatchersFindMany.mockResolvedValue([
         { symbol: 'POLITIFI', interval: '1h', marketType: 'SPOT' },
         { symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' },
@@ -2274,7 +2274,7 @@ describe('KlineMaintenance', () => {
     });
 
     it('skips custom symbols from kline-stream subscriptions', async () => {
-      mockIsCustomSymbolSync.mockImplementation((s: string) => s === 'POLITIFI');
+      mockIsCustomSymbol.mockImplementation((s: string) => s === 'POLITIFI');
       mockDbQueryActiveWatchersFindMany.mockResolvedValue([]);
       mockSpotGetActiveSubscriptions.mockReturnValue([{ symbol: 'POLITIFI', interval: '1h' }]);
       mockFuturesGetActiveSubscriptions.mockReturnValue([{ symbol: 'POLITIFI', interval: '1h' }]);

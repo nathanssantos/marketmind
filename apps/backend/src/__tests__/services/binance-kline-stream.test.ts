@@ -47,7 +47,7 @@ vi.mock('../../services/klines/kline-stream-persistence', async (importOriginal)
       return true;
     }
   }
-  return { ...actual, ReconnectionGuard: ReconnectionGuardStub };
+  return { ...actual, ReconnectionGuard: ReconnectionGuardStub, persistKline: vi.fn().mockResolvedValue(undefined) };
 });
 
 vi.mock('../../db', () => ({

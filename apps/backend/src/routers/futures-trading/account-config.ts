@@ -11,13 +11,10 @@ import {
   setLeverage,
   setMarginType,
 } from '../../services/binance/binance-futures-client';
-import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
 import { assertFuturesWallet } from '../../utils/trading-validation';
-
-const isCustomSymbol = (symbol: string | undefined): boolean =>
-  symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
 
 export const accountConfigRouter = router({
   setLeverage: protectedProcedure

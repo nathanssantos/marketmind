@@ -71,7 +71,7 @@ class SocketBus {
     });
     this.socket.on('disconnect', () => this.handleConnectionLost());
     this.socket.on('connect_error', () => this.handleConnectionLost());
-    exposeSocketForE2E(this.socket);
+    exposeSocketForE2E(this.socket, this);
     return this.socket;
   }
 
@@ -97,7 +97,7 @@ class SocketBus {
       socket.disconnect();
       this.installedDispatchers.clear();
       useConnectionStore.getState().setWsConnected(false);
-      exposeSocketForE2E(null);
+      exposeSocketForE2E(null, this);
     }
   }
 

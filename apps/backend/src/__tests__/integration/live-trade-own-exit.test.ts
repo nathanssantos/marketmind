@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const { exchange, submitOrder } = vi.hoisted(() => ({
@@ -40,7 +41,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', () => ({
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionMonitorService } from '../../services/position-monitor';
 
@@ -64,14 +65,8 @@ const UPPER_LEG = { price: '52000', crossedPrice: 53_000 };
 
 const legOf = (side: Side, field: Field) => ((side === 'LONG') === (field === 'stopLoss') ? LOWER_LEG : UPPER_LEG);
 
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
-
 const tick = async (price: number): Promise<void> => {
-  priceStream.lastPositionCheck.clear();
-  await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+  await deliverFuturesTick({ symbol: SYMBOL, price });
 };
 
 const openTrades = (): Promise<TradeExecution[]> =>

@@ -7,6 +7,7 @@ import { logger } from '../../logging/logger';
 import type { FuturesAccountUpdate, FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../helpers/test-fixtures';
 
@@ -29,7 +30,7 @@ vi.mock('../../services/websocket', async (importOriginal) => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
@@ -53,11 +54,6 @@ const EXCHANGE_DOWN = new Error('Network timeout');
 const HAND_PLACED = 'web_by_hand';
 
 type TradeValues = typeof tradeExecutions.$inferInsert;
-
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
 
 const anHourAgo = (): Date => new Date(Date.now() - ONE_HOUR_MS);
 const now = (): Date => new Date();
@@ -378,8 +374,7 @@ describe('a live trade seen through a reading that is no longer true', () => {
     let other: TradeExecution;
 
     const tick = async (): Promise<void> => {
-      priceStream.lastPositionCheck.clear();
-      await priceStream.processPriceUpdate({ symbol: SYMBOL, price: PRICE_BELOW_THE_STOP, timestamp: Date.now(), marketType: 'FUTURES' });
+      await deliverFuturesTick({ symbol: SYMBOL, price: PRICE_BELOW_THE_STOP });
     };
 
     const poll = async (): Promise<void> => {

@@ -8,6 +8,7 @@ import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
 import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { ibKlineStreamService } from '../../services/klines/ib-kline-stream-service';
 import { initializeWebSocket, type WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/socket-io-test-client';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
@@ -61,7 +62,7 @@ let port: number;
 beforeAll(async () => {
   await setupTestDatabase();
   const httpServer = createServer();
-  service = initializeWebSocket(httpServer);
+  service = initializeWebSocket(httpServer, ROOM_HANDLERS);
   await new Promise<void>((resolve) => httpServer.listen(ANY_FREE_PORT, LOOPBACK_HOST, resolve));
   port = (httpServer.address() as AddressInfo).port;
 });

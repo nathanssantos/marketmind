@@ -1,8 +1,9 @@
 import { Box } from '@chakra-ui/react';
-import { IconButton, TooltipWrapper } from '@renderer/components/ui';
+import { IconButton } from '@marketmind/ui';
 import { memo, type MouseEvent as ReactMouseEvent, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuTrash2 } from 'react-icons/lu';
+import { TooltipWrapper } from './Tooltip';
 
 interface GridEditOverlayProps {
   /** Panel id passed back to onClose so the caller can identify which panel was closed. */

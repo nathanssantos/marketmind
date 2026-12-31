@@ -45,7 +45,7 @@ export const prefetchKlines = async (options: PrefetchOptions): Promise<Prefetch
 
   const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
   const customSymbolService = getCustomSymbolService();
-  if (customSymbolService?.isCustomSymbolSync(symbol)) {
+  if (customSymbolService?.isCustomSymbol(symbol)) {
     await customSymbolService.ensureKlinesBackfilled(symbol, interval as Interval, marketType, targetCount);
     return { success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true };
   }

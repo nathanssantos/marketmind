@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../helpers/test-fixtures';
 
 const { emitRiskAlert, emitPositionUpdate, logInfo, submitOrder } = vi.hoisted(() => ({
@@ -31,7 +32,7 @@ vi.mock('../../logging/logger', () => ({
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
@@ -51,10 +52,6 @@ const STOP_HELD = { stopLoss: '49000.00000000', stopLossAlgoId: String(STOP_ID) 
 const TARGET_HELD = { takeProfit: '52000.00000000', takeProfitAlgoId: String(TARGET_ID) };
 const STOP_GONE = { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null };
 const TARGET_GONE = { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null };
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
 const NO_NOTICE_NEEDED = expect.stringContaining('needs no notice');
 const ctx = { connections: new Map() } as unknown as UserStreamContext;
 
@@ -143,8 +140,7 @@ describe('notices of an order the exchange refused', () => {
   };
 
   const tick = async (price: number): Promise<void> => {
-    priceStream.lastPositionCheck.clear();
-    await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+    await deliverFuturesTick({ symbol: SYMBOL, price });
   };
 
   const poll = async (price: number): Promise<void> => {

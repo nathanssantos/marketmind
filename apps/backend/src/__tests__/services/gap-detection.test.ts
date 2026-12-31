@@ -15,10 +15,6 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
-  getCustomSymbolService: () => null,
-}));
-
 vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/binance/binance-historical')>()),
   fetchHistoricalKlinesFromAPI: vi.fn(),

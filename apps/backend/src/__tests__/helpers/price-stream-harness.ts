@@ -89,7 +89,7 @@ export const createPriceStreamHarness = (): PriceStreamHarness => {
     vi.spyOn(WebsocketClient.prototype as unknown as SdkClient, 'connectToWsUrl').mockImplementation(openFakeSocket);
     const listeners = vi.spyOn(WebsocketClient.prototype, 'on');
     const reconciled = vi.spyOn(stream, 'reconcileSubscriptions');
-    stream.start();
+    stream.start(positionMonitorService);
     sdkClients.set(stream, listeners.mock.contexts.at(-1) as unknown as SdkClient);
     await reconciled.mock.results[0]?.value;
     return stream;

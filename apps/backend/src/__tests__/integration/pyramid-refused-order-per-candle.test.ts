@@ -109,9 +109,6 @@ describe('an automatic add the exchange refuses', () => {
         finishedCycles += 1;
         return { size: 0, hits: 0, misses: 0, preloads: 0, hitRate: 0 };
       },
-      isWalletPaused: () => false,
-      pauseWatchersForWallet: () => {},
-      resumeWatchersForWallet: () => {},
     } as SignalProcessorDeps, { strategies: { loadAllCached: () => Promise.resolve([]) } });
   });
 

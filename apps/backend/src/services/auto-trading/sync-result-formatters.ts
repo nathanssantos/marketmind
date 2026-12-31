@@ -5,30 +5,7 @@ import {
     type ReconnectionValidationResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult } from '@marketmind/logger';
-import { dimHeader, header } from './watcher-batch-formatters';
-
-const ICONS = {
-  SUCCESS: '✓',
-  ERROR: '✗',
-  WARNING: '!',
-  PENDING: '~',
-  SKIP: '~',
-  ACTION: '>',
-  INFO: '·',
-} as const;
-
-const DIRECTION = {
-  LONG: 'LONG',
-  SHORT: 'SHORT',
-} as const;
-
-const joinParts = (parts: string[]): string => parts.filter(Boolean).join(colorize(' · ', 'dim'));
-
-const dirDisplay = (direction: string): string => {
-  const icon = direction === DIRECTION.LONG ? '▲' : '▼';
-  const color: ColorName = direction === DIRECTION.LONG ? 'green' : 'red';
-  return colorize(`${icon}${direction}`, color);
-};
+import { DIRECTION, ICONS, dimHeader, dirDisplay, header, joinParts } from './watcher-log-pieces';
 
 const pnlDisplay = (value: number, suffix = ''): string => {
   if (value > 0) return colorize(`+${value.toFixed(2)}${suffix}`, 'green');

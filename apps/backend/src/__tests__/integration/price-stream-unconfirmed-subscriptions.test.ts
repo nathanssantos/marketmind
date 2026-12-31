@@ -1,3 +1,4 @@
+import { positionMonitorService } from '../../services/position-monitor';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import type { MarketType } from '@marketmind/types';
@@ -155,7 +156,7 @@ describe('a price stream that the exchange does not confirm', () => {
 
   const startWith = async (answer: Answer): Promise<void> => {
     exchange.answerWith(answer);
-    stream.start();
+    stream.start(positionMonitorService);
     await exchangeToHaveReceived(1);
     if (answer !== 'NOTHING') await answersToHaveArrived(1);
   };
@@ -245,7 +246,7 @@ describe('a price stream that the exchange does not confirm', () => {
     const position = await openPosition();
     exchange.hold();
     exchange.answerWith('REFUSE');
-    stream.start();
+    stream.start(positionMonitorService);
     await exchangeToHaveReceived(1);
 
     await closePosition(position);
@@ -262,7 +263,7 @@ describe('a price stream that the exchange does not confirm', () => {
   it.each(['REFUSE', 'NOTHING'] as const)('follows the last request, answered with %s, when an earlier one is accepted late', async (lastAnswer) => {
     const first = await openPosition();
     exchange.hold();
-    stream.start();
+    stream.start(positionMonitorService);
     await exchangeToHaveReceived(1);
     await closePosition(first);
     await stream.reconcileSubscriptions();
@@ -297,7 +298,7 @@ describe('a price stream that the exchange does not confirm', () => {
   it('is left to the SDK while the connection itself is refused', async () => {
     await openPosition();
     exchange.refuseConnections(true);
-    stream.start();
+    stream.start(positionMonitorService);
     await until(() => exchange.connectionsRefused() > 0);
     await reconcileAfter(LONGEST_PAUSE_MS);
 

@@ -12,6 +12,7 @@ import { sessions, type User } from '../../db/schema';
 import { authRouter } from '../../routers/auth';
 import * as auth from '../../services/account/auth';
 import type { WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { initializeWebSocket } from '../../services/websocket';
 import { router } from '../../trpc';
 import { createContext } from '../../trpc/context';
@@ -61,7 +62,7 @@ describe('the session behind a socket', () => {
   beforeAll(async () => {
     await setupTestDatabase();
     server = createServer();
-    service = initializeWebSocket(server);
+    service = initializeWebSocket(server, ROOM_HANDLERS);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
   });

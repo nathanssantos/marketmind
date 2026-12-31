@@ -64,7 +64,7 @@ describe('WebSocket Service', () => {
 
   describe('wallet updates', () => {
     const emitWalletUpdateTo = (walletId: string, payload: object) => {
-      const service = new WebSocketService(createServer());
+      const service = new WebSocketService(createServer(), []);
       const emit = vi.fn();
       const to = vi.spyOn(service.getIO(), 'to').mockReturnValue({ emit } as never);
       service.emitWalletUpdate(walletId, payload);

@@ -133,13 +133,6 @@ vi.mock('../../services/user-stream/orders-after-close', () => ({
   cancelStoredProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../services/auto-trading/auto-trading-scheduler', () => ({
-  autoTradingScheduler: {
-    isWalletPaused: vi.fn().mockReturnValue(false),
-    resumeWatchersForWallet: vi.fn(),
-  },
-}));
-
 vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: {
     invalidateExecutionCache: vi.fn(),
@@ -150,7 +143,6 @@ import { PositionMonitorService } from '../../services/position-monitor';
 import { priceCache } from '../../services/market-data/price-cache';
 import { getWebSocketService } from '../../services/websocket';
 import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
-import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { encryptApiKey } from '../../services/account/encryption';
 import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
@@ -958,38 +950,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
           urgency: 'normal',
         })
       );
-    });
-
-    it('should resume auto-trading watchers after exit if wallet is paused', async () => {
-      vi.mocked(autoTradingScheduler.isWalletPaused).mockReturnValueOnce(true);
-
-      const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
-
-      const execution = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-      });
-
-      await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-      expect(autoTradingScheduler.resumeWatchersForWallet).toHaveBeenCalledWith(wallet.id);
-    });
-
-    it('should not resume watchers if wallet is not paused', async () => {
-      vi.mocked(autoTradingScheduler.isWalletPaused).mockReturnValueOnce(false);
-
-      const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
-
-      const execution = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-      });
-
-      await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-      expect(autoTradingScheduler.resumeWatchersForWallet).not.toHaveBeenCalled();
     });
 
     it('should cancel protection orders for live wallet after exit', async () => {

@@ -8,14 +8,11 @@ import {
   getOpenAlgoOrders,
   isPaperWallet,
 } from '../../services/binance/binance-futures-client';
-import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
 import { walletQueries } from '../../services/database/walletQueries';
 import { WORKING_ORDER_STATUSES } from '../../services/spot/spot-trade-row';
 import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
-
-const isCustomSymbol = (symbol: string | undefined): boolean =>
-  symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
 
 const marketOfOpenOrders = (wallet: Wallet): MarketType => (isLiveBinanceSpotWallet(wallet) ? 'SPOT' : 'FUTURES');
 const statusesOfOpenOrders = (wallet: Wallet): string[] => (isLiveBinanceSpotWallet(wallet) ? WORKING_ORDER_STATUSES : ['NEW']);

@@ -84,9 +84,6 @@ export class AutoTradingScheduler {
           this.incrementBarsForOpenTrades(symbol, interval, currentPrice),
         checkAllRotationsOnce: () => this.rotationManager.checkAllRotationsOnce(),
         getConfigCacheStats: () => this.watcherManager.getConfigCacheStats(),
-        isWalletPaused: (walletId) => this.watcherManager.isWalletPaused(walletId),
-        pauseWatchersForWallet: (walletId, reason) => this.watcherManager.pauseWatchersForWallet(walletId, reason),
-        resumeWatchersForWallet: (walletId) => this.watcherManager.resumeWatchersForWallet(walletId),
       },
       { strategies: createStrategyLibrary() }
     );
@@ -94,26 +91,6 @@ export class AutoTradingScheduler {
 
   openSuggestedTrade(request: SuggestedTradeRequest): Promise<SuggestedTradeOutcome> {
     return this.signalProcessor.openSuggestedTrade(request);
-  }
-
-  pauseWatchersForWallet(walletId: string, reason: string): void {
-    this.watcherManager.pauseWatchersForWallet(walletId, reason);
-  }
-
-  resumeWatchersForWallet(walletId: string): void {
-    this.watcherManager.resumeWatchersForWallet(walletId);
-  }
-
-  isWalletPaused(walletId: string): boolean {
-    return this.watcherManager.isWalletPaused(walletId);
-  }
-
-  getPausedWalletInfo(walletId: string) {
-    return this.watcherManager.getPausedWalletInfo(walletId);
-  }
-
-  getPausedWallets() {
-    return this.watcherManager.getPausedWallets();
   }
 
   getConfigCacheStats() {

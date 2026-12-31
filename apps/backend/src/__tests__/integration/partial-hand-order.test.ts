@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { tradeExecutions, type TradeExecution, type User, type Wallet } from '../../db/schema';
 import type { FuturesAccountUpdate, FuturesAlgoOrderUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createFakeFuturesStreamApi, type OrderIssuer } from '../helpers/fake-futures-stream-api';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -54,7 +55,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 }));
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { logger } from '../../logging/logger';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionMonitorService } from '../../services/position-monitor';
@@ -81,11 +82,6 @@ const OLD_PRICES = { stopLoss: '47000', takeProfit: '55000' } as const;
 const CLOSING_SIDE = { LONG: 'SELL', SHORT: 'BUY' } as const;
 
 const EMPTY = { algoId: null, price: null };
-
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
 
 const oppositeOf = (field: Field): Field => (field === 'stopLoss' ? 'takeProfit' : 'stopLoss');
 
@@ -301,8 +297,7 @@ describe('a stop or target placed by hand for less than the trade', () => {
     });
 
     const checkAtPrice = async (price: number): Promise<void> => {
-      priceStream.lastPositionCheck.clear();
-      await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+      await deliverFuturesTick({ symbol: SYMBOL, price });
       vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(price);
       await positionMonitorService.checkPosition(await onlyTrade()).catch(() => undefined);
     };

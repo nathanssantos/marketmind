@@ -9,7 +9,7 @@ import {
   outputMaintenanceResults,
   type CorruptionFixEntry,
 } from '../auto-trading/watcher-batch-logger';
-import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { getActivePairsWithSubscriptions } from './active-pairs';
 import { detectAndFixCorruptedKlines, detectAndFixMisalignedKlines } from './corruption-detection';
 import { detectGaps, fillGap } from './gap-detection';
@@ -250,7 +250,7 @@ class KlineMaintenance {
     // CustomSymbolService and never need the Binance gap/corruption
     // pipeline. Mirror the guard already in detectGaps/fillGap so the
     // misalignment + corruption passes don't run either.
-    if (getCustomSymbolService()?.isCustomSymbolSync(symbol)) {
+    if (isCustomSymbol(symbol)) {
       logger.debug({ symbol, interval, marketType },
         '[KlineMaintenance] forceCheckSymbol skipped — custom symbol uses CustomSymbolService backfill');
       return { gapsFilled: 0, corruptedFixed: 0 };

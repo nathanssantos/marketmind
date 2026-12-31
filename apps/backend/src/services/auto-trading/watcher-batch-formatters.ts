@@ -8,16 +8,7 @@ import {
     type ValidationCheck,
     type WatcherResult,
 } from '@marketmind/logger';
-
-const ICONS = {
-  SUCCESS: '✓',
-  ERROR: '✗',
-  WARNING: '!',
-  PENDING: '~',
-  SKIP: '~',
-  ACTION: '>',
-  INFO: '·',
-} as const;
+import { DIRECTION, ICONS, dirDisplay, header, joinParts } from './watcher-log-pieces';
 
 const STATUS = {
   SUCCESS: 'success',
@@ -28,28 +19,6 @@ const STATUS = {
   FAILED: 'failed',
   EXECUTED: 'executed',
 } as const;
-
-const DIRECTION = {
-  LONG: 'LONG',
-  SHORT: 'SHORT',
-} as const;
-
-const fmtTime = (date: Date): string =>
-  date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-export const header = (title: string, time: Date, durationMs: number): string =>
-  colorize(`--- ${title.toLowerCase()}`, 'cyan') + colorize(` · ${fmtTime(time)} · ${durationMs}ms ---`, 'dim');
-
-export const dimHeader = (title: string, time: Date, durationMs: number): string =>
-  colorize(`--- ${title.toLowerCase()}`, 'dim') + colorize(` · ${fmtTime(time)} · ${durationMs}ms ---`, 'dim');
-
-const joinParts = (parts: string[]): string => parts.filter(Boolean).join(colorize(' · ', 'dim'));
-
-const dirDisplay = (direction: string): string => {
-  const icon = direction === DIRECTION.LONG ? '▲' : '▼';
-  const color: ColorName = direction === DIRECTION.LONG ? 'green' : 'red';
-  return colorize(`${icon}${direction}`, color);
-};
 
 const formatValidationCheck = (check: ValidationCheck): string => {
   const icon = check.passed ? colorize(ICONS.SUCCESS, 'green') : colorize(ICONS.ERROR, 'red');
@@ -396,9 +365,3 @@ export const formatRotationNoChanges = (result: RotationResult): string => {
   lines.push('');
   return lines.join('\n');
 };
-
-export {
-    formatPendingOrdersCheckResults,
-    formatPositionSyncResults,
-    formatReconnectionValidationResults,
-} from './watcher-batch-formatters-extra';

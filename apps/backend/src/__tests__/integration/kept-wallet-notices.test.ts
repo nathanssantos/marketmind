@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { WebSocket } from 'ws';
 import { tradeExecutions } from '../../db/schema';
 import { WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
@@ -59,7 +60,7 @@ describe('notices raised while no window listens to the wallet', () => {
     cookie = `session=${session.id}`;
     windows = [];
     server = createServer();
-    service = new WebSocketService(server);
+    service = new WebSocketService(server, ROOM_HANDLERS);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
   });

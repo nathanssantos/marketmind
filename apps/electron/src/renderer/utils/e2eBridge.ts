@@ -1,3 +1,4 @@
+import type { ServerToClientEvents } from '@marketmind/types';
 import { IS_E2E_BYPASS_AUTH } from '@shared/constants';
 import type { Socket } from 'socket.io-client';
 import { useBacktestDialogStore } from '../store/backtestDialogStore';
@@ -11,7 +12,6 @@ import { usePreferencesStore } from '../store/preferencesStore';
 import { usePriceStore } from '../store/priceStore';
 import { useScreenerStore } from '../store/screenerStore';
 import { useUIStore } from '../store/uiStore';
-import { socketBus } from '../services/socketBus';
 import type { CanvasManager } from './canvas/CanvasManager';
 
 interface SocketTestBridge {
@@ -99,7 +99,12 @@ export const exposeColorModeForE2E = (setter: (mode: 'light' | 'dark') => void):
   window.__setColorMode = setter;
 };
 
-export const exposeSocketForE2E = (socket: Socket | null): void => {
+interface SocketSubscriptions {
+  getBusListenerCount: (event: keyof ServerToClientEvents) => number;
+  getActiveRoomCount: () => number;
+}
+
+export const exposeSocketForE2E = (socket: Socket | null, subscriptions: SocketSubscriptions): void => {
   if (!IS_E2E_BYPASS_AUTH) return;
   if (typeof window === 'undefined') return;
   window.__socket = socket;
@@ -117,8 +122,8 @@ export const exposeSocketForE2E = (socket: Socket | null): void => {
       },
       getListenerCount: (event: string): number => socket.listeners(event).length,
       getBusListenerCount: (event: string): number =>
-        socketBus.getBusListenerCount(event as Parameters<typeof socketBus.getBusListenerCount>[0]),
-      getActiveRoomCount: (): number => socketBus.getActiveRoomCount(),
+        subscriptions.getBusListenerCount(event as keyof ServerToClientEvents),
+      getActiveRoomCount: (): number => subscriptions.getActiveRoomCount(),
       listEvents: (): string[] => {
         const anySocket = socket as unknown as { _callbacks?: Record<string, unknown> };
         const callbacks = anySocket._callbacks ?? {};

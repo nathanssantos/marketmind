@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/socket-io-test-client';
 import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 
 const { mockOn, mockCloseAll, mockUnsubscribe } = vi.hoisted(() => ({
   mockOn: vi.fn(),
@@ -209,7 +210,7 @@ describe('kline stream holders over the websocket', () => {
     binanceKlineStreamService.start();
     binanceFuturesKlineStreamService.start();
     const httpServer = createServer();
-    service = new WebSocketService(httpServer);
+    service = new WebSocketService(httpServer, ROOM_HANDLERS);
     await new Promise<void>((resolve) => httpServer.listen(ANY_FREE_PORT, LOOPBACK_HOST, resolve));
     port = (httpServer.address() as AddressInfo).port;
   });

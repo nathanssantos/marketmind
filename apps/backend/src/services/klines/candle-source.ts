@@ -6,7 +6,7 @@ import { serializeError } from '../../utils/errors';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import type { CandleSeriesKey } from './candle-series-key';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI } from '../binance/binance-historical';
-import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { logger } from '../../logging/logger';
 
 const fetchKlinesOf: Record<MarketType, typeof fetchFuturesKlinesFromAPI> = {
@@ -29,7 +29,7 @@ export const fetchCandlesBetween = async (
   { symbol, interval, marketType }: CandleSeriesKey,
   { from, to }: { from: number; to: number },
 ): Promise<Kline[]> => {
-  if (getCustomSymbolService()?.isCustomSymbolSync(symbol)) return [];
+  if (isCustomSymbol(symbol)) return [];
   return fetchKlinesOf[marketType](symbol, interval as Interval, new Date(from), new Date(to));
 };
 

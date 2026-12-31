@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const { exchange, submitOrder } = vi.hoisted(() => ({
@@ -40,7 +41,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', () => ({
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
@@ -55,11 +56,6 @@ const TARGET_ID = '700002';
 const OTHER_ID = '700003';
 const ORDER_NOT_FOUND = Object.assign(new Error('Order does not exist.'), { code: -2013 });
 
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
-
 const LEGS = {
   stopLoss: { price: '49000.00000000', algoColumn: 'stopLossAlgoId', orderColumn: 'stopLossOrderId', id: STOP_ID, crossedPrice: 48_000 },
   takeProfit: { price: '52000.00000000', algoColumn: 'takeProfitAlgoId', orderColumn: 'takeProfitOrderId', id: TARGET_ID, crossedPrice: 53_000 },
@@ -73,8 +69,7 @@ const openAlgoOrder = (algoId: string, type: string, triggerPrice: string) => ({
 });
 
 const tick = async (price: number): Promise<void> => {
-  priceStream.lastPositionCheck.clear();
-  await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+  await deliverFuturesTick({ symbol: SYMBOL, price });
 };
 
 const poll = async (price: number): Promise<void> => {

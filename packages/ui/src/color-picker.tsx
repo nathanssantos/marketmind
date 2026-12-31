@@ -1,8 +1,8 @@
 import { Box, chakra, Grid, HStack, Input as ChakraInput, VStack } from '@chakra-ui/react';
 import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { Popover } from './popover';
 
 const ChakraButton = chakra('button');
-import { Popover } from '@marketmind/ui';
 
 export const DEFAULT_COLOR_PRESETS = [
   '#ffffff',

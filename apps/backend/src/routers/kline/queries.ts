@@ -6,12 +6,10 @@ import { db } from '../../db';
 import { customSymbols, klines } from '../../db/schema';
 import { symbolSearch } from '../../exchange/interactive-brokers/symbol-search';
 import { aggregateYearlyKlines } from '../../services/binance/binance-historical';
-import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
 import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { logger } from '../../logging/logger';
 
-const isCustomSymbol = (symbol: string): boolean =>
-  getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
 import { demoOrProtectedProcedure, protectedProcedure } from '../../trpc';
 import {
   assetClassSchema,
