@@ -1,4 +1,3 @@
-import { computeTotalExposure, computeTotalMargin } from '@renderer/components/Trading/portfolioPositionMath';
 import type { PortfolioPosition } from '@renderer/components/Trading/portfolioTypes';
 import { type PortfolioFilterOption, type PortfolioSortOption } from '@renderer/store/uiStore';
 import { useMemo } from 'react';
@@ -46,44 +45,9 @@ export const sortPositions = (
   });
 };
 
-export interface PortfolioStats {
-  totalPnL: number;
-  totalPnLPercent: number;
-  profitableCount: number;
-  losingCount: number;
-  totalExposure: number;
-}
-
-export const calculateStats = (positions: PortfolioPosition[]): PortfolioStats => {
-  const totalPnL = positions.reduce((sum, pos) => sum + pos.pnl, 0);
-  const totalMargin = computeTotalMargin(positions);
-  const totalPnLPercent = totalMargin > 0 ? (totalPnL / totalMargin) * 100 : 0;
-  const profitableCount = positions.filter((p) => p.pnl > 0).length;
-  const losingCount = positions.filter((p) => p.pnl < 0).length;
-
-  return {
-    totalPnL,
-    totalPnLPercent,
-    profitableCount,
-    losingCount,
-    totalExposure: computeTotalExposure(positions),
-  };
-};
-
 export const usePortfolioFilters = (
   positions: PortfolioPosition[],
   filterOption: PortfolioFilterOption,
   sortBy: PortfolioSortOption
-): { positions: PortfolioPosition[]; stats: PortfolioStats } => {
-  const filteredAndSorted = useMemo(() => {
-    const filtered = filterPositions(positions, filterOption);
-    return sortPositions(filtered, sortBy);
-  }, [positions, filterOption, sortBy]);
-
-  const stats = useMemo(() => calculateStats(filteredAndSorted), [filteredAndSorted]);
-
-  return {
-    positions: filteredAndSorted,
-    stats,
-  };
-};
+): PortfolioPosition[] =>
+  useMemo(() => sortPositions(filterPositions(positions, filterOption), sortBy), [positions, filterOption, sortBy]);

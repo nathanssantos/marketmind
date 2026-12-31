@@ -23,7 +23,7 @@ interface PortfolioSummaryProps {
 
 const signOf = (value: number): string => (value >= 0 ? '+' : '');
 const resultColor = (value: number): string => (value >= 0 ? 'trading.profit' : 'trading.loss');
-const percentOf = (part: number, whole: number): number => (part / whole) * 100;
+const percentOf = (part: number, whole: number): number => (whole > 0 ? (part / whole) * 100 : 0);
 
 const Divider = (): ReactElement => <Box h="1px" w="100%" bg="fg.muted" opacity={0.2} />;
 
@@ -70,7 +70,7 @@ const PortfolioSummaryComponent = ({
   const { t } = useTranslation();
 
   const netPnL = totalPnL - totalFees + totalFunding;
-  const netPnLPercent = totalMargin > 0 ? percentOf(netPnL, totalMargin) : 0;
+  const netPnLPercent = percentOf(netPnL, totalMargin);
   const netColor = resultColor(netPnL);
 
   return (
@@ -97,13 +97,13 @@ const PortfolioSummaryComponent = ({
       <Divider />
       <ValueRow label={t('trading.portfolio.pnlVsBalance')}>
         <Text fontWeight="medium" color={netColor}>
-          {signOf(netPnL)}{effectiveCapital > 0 ? percentOf(netPnL, effectiveCapital).toFixed(2) : '0.00'}%
+          {signOf(netPnL)}{percentOf(netPnL, effectiveCapital).toFixed(2)}%
         </Text>
       </ValueRow>
       <Divider />
       <ValueRow label={t('trading.portfolio.tradeFees')} usdtValue={-totalFees}>
         <Text color="fg.muted">
-          -{currency} {formatAmount(totalFees)} ({walletBalance > 0 ? percentOf(totalFees, walletBalance).toFixed(2) : '0.00'}%)
+          -{currency} {formatAmount(totalFees)} ({percentOf(totalFees, walletBalance).toFixed(2)}%)
         </Text>
       </ValueRow>
 

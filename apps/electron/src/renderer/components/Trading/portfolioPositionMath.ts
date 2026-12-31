@@ -146,6 +146,8 @@ export const computeTotalExposure = (positions: PortfolioPosition[]): number =>
 export const computeTotalMargin = (positions: PortfolioPosition[]): number =>
   sumOf(positions, (pos) => (pos.avgPrice * pos.quantity) / (pos.leverage || 1));
 
+export const computeTotalPnl = (positions: PortfolioPosition[]): number => sumOf(positions, ({ pnl }) => pnl);
+
 export const hasLeveragedPosition = (positions: PortfolioPosition[]): boolean =>
   positions.some((pos) => pos.leverage > 1);
 

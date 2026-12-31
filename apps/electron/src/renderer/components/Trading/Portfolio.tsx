@@ -63,7 +63,7 @@ const PortfolioComponent = () => {
   const {
     activeWallet,
     positions,
-    stats,
+    totalPnL,
     todayPnl,
     effectiveCapital,
     stopProtectedPnl,
@@ -108,7 +108,7 @@ const PortfolioComponent = () => {
           <Box h="1px" w="100%" bg="fg.muted" opacity={0.2} flexShrink={0} />
           <PortfolioSummary
             positionsCount={positions.length}
-            totalPnL={stats.totalPnL}
+            totalPnL={totalPnL}
             totalExposure={totalExposure}
             totalMargin={totalMargin}
             totalFees={totalFees}

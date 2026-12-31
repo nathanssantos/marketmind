@@ -1,7 +1,7 @@
 import { OPEN_EXECUTIONS_QUERY_INPUT } from '@renderer/hooks/useSymbolOpenPosition';
 import { useOpenPositionPrices } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { usePortfolioFilters, type PortfolioStats } from '@renderer/hooks/usePortfolioFilters';
+import { usePortfolioFilters } from '@renderer/hooks/usePortfolioFilters';
 import { trpc } from '@renderer/utils/trpc';
 import { walletAmountsOf, type WalletAmounts } from '@renderer/utils/walletAmounts';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
@@ -20,6 +20,7 @@ import {
   computeTotalFees,
   computeTotalFunding,
   computeTotalMargin,
+  computeTotalPnl,
   computeTpProjectedProfit,
   hasLeveragedPosition,
   type StopProtectedPnl,
@@ -36,6 +37,7 @@ export interface PortfolioWallet extends WalletAmounts {
 }
 
 interface PortfolioTotals {
+  totalPnL: number;
   stopProtectedPnl: StopProtectedPnl;
   tpProjectedProfit: TpProjectedProfit;
   totalExposure: number;
@@ -58,7 +60,6 @@ export interface PortfolioData extends PortfolioListOptions, PortfolioTotals {
   activeWallet: PortfolioWallet | undefined;
   positions: PortfolioPosition[];
   filteredPositions: PortfolioPosition[];
-  stats: PortfolioStats;
   todayPnl: TodayPnl | undefined;
   effectiveCapital: number;
 }
@@ -87,10 +88,11 @@ export const usePortfolioData = (): PortfolioData => {
     setViewMode: s.setPortfolioViewMode,
   })));
 
-  const { positions: filteredPositions, stats } = usePortfolioFilters(positions, listOptions.filterOption, listOptions.sortBy);
+  const filteredPositions = usePortfolioFilters(positions, listOptions.filterOption, listOptions.sortBy);
 
   const takerRate = getFeeRateForVipLevel(storedWallet?.marketType ?? 'FUTURES', PUBLISHED_VIP_LEVEL, 'TAKER');
   const totals = useMemo((): PortfolioTotals => ({
+    totalPnL: computeTotalPnl(positions),
     stopProtectedPnl: computeStopProtectedPnl(positions, takerRate),
     tpProjectedProfit: computeTpProjectedProfit(positions, takerRate),
     totalExposure: computeTotalExposure(positions),
@@ -120,7 +122,6 @@ export const usePortfolioData = (): PortfolioData => {
     activeWallet,
     positions,
     filteredPositions,
-    stats,
     todayPnl,
     effectiveCapital: computeEffectiveCapital(activeWallet),
   };
