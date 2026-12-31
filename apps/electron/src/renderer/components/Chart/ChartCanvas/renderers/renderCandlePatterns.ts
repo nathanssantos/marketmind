@@ -7,6 +7,7 @@ const GLYPH_SIZE = 8;
 const GLYPH_GAP = 4;
 const GLYPH_OFFSET = 12;
 const NEUTRAL_OFFSET = 6;
+const CIRCLE_LINE_WIDTH = 1.5;
 
 const colorForSentiment = (sentiment: PatternHit['sentiment'], colors: ChartThemeColors): string => {
   if (sentiment === 'bullish') return colors.bullish;
@@ -45,7 +46,7 @@ const drawCircle = (
   color: string,
 ): void => {
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = CIRCLE_LINE_WIDTH;
   ctx.beginPath();
   ctx.arc(x, y, size / 2, 0, Math.PI * 2);
   ctx.stroke();
@@ -57,6 +58,37 @@ export interface PatternHitDraw {
   y: number;
 }
 
+const groupByCandle = (hits: readonly PatternHit[]): Map<number, PatternHit[]> => {
+  const byIndex = new Map<number, PatternHit[]>();
+  for (const hit of hits) {
+    const group = byIndex.get(hit.index);
+    if (group) group.push(hit);
+    else byIndex.set(hit.index, [hit]);
+  }
+  return byIndex;
+};
+
+const countSameSentimentBefore = (group: PatternHit[], position: number): number => {
+  const sentiment = group[position]?.sentiment;
+  let count = 0;
+  for (let index = 0; index < position; index++) {
+    if (group[index]?.sentiment === sentiment) count += 1;
+  }
+  return count;
+};
+
+const glyphYOf = (sentiment: PatternHit['sentiment'], highY: number, lowY: number, isFlipped: boolean, stackOffset: number): number => {
+  if (sentiment === 'neutral') return (isFlipped ? lowY : highY) - NEUTRAL_OFFSET - stackOffset;
+  const candleEdgeY = sentiment === 'bullish' ? lowY : highY;
+  const isBelowCandle = (sentiment === 'bullish') !== isFlipped;
+  return isBelowCandle ? candleEdgeY + GLYPH_OFFSET + stackOffset : candleEdgeY - GLYPH_OFFSET - stackOffset;
+};
+
+const drawGlyph = (ctx: CanvasRenderingContext2D, sentiment: PatternHit['sentiment'], x: number, y: number, isFlipped: boolean, color: string): void => {
+  if (sentiment === 'neutral') drawCircle(ctx, x, y, GLYPH_SIZE, color);
+  else drawTriangle(ctx, x, y, (sentiment === 'bullish') === isFlipped ? 'down' : 'up', GLYPH_SIZE, color);
+};
+
 export const renderCandlePatterns = (
   ctx: CanvasRenderingContext2D,
   manager: CanvasManager,
@@ -66,52 +98,24 @@ export const renderCandlePatterns = (
   draws?: PatternHitDraw[],
 ): void => {
   if (draws) draws.length = 0;
-  if (hits.length === 0) return;
-  const dims = manager.getDimensions();
-  if (!dims) return;
+  const dimensions = manager.getDimensions();
+  if (hits.length === 0 || !dimensions) return;
 
-  const byIndex = new Map<number, PatternHit[]>();
-  for (const hit of hits) {
-    const list = byIndex.get(hit.index);
-    if (list) list.push(hit);
-    else byIndex.set(hit.index, [hit]);
-  }
-
-  const flipped = manager.isFlipped();
-
-  for (const [index, group] of byIndex) {
+  const isFlipped = manager.isFlipped();
+  for (const [index, group] of groupByCandle(hits)) {
     const kline = klines[index];
-    if (!kline) continue;
     const x = manager.indexToCenterX(index);
-    if (x < 0 || x > dims.chartWidth) continue;
+    if (!kline || x < 0 || x > dimensions.chartWidth) continue;
 
-    const yHigh = manager.priceToY(Number(kline.high));
-    const yLow = manager.priceToY(Number(kline.low));
-
-    let bullishOffset = 0;
-    let bearishOffset = 0;
-    let neutralOffset = 0;
-    for (const hit of group) {
-      const color = colorForSentiment(hit.sentiment, colors);
-      let glyphY: number;
-      if (hit.sentiment === 'bullish') {
-        glyphY = flipped
-          ? yLow - GLYPH_OFFSET - bullishOffset
-          : yLow + GLYPH_OFFSET + bullishOffset;
-        drawTriangle(ctx, x, glyphY, flipped ? 'down' : 'up', GLYPH_SIZE, color);
-        bullishOffset += GLYPH_SIZE + GLYPH_GAP;
-      } else if (hit.sentiment === 'bearish') {
-        glyphY = flipped
-          ? yHigh + GLYPH_OFFSET + bearishOffset
-          : yHigh - GLYPH_OFFSET - bearishOffset;
-        drawTriangle(ctx, x, glyphY, flipped ? 'up' : 'down', GLYPH_SIZE, color);
-        bearishOffset += GLYPH_SIZE + GLYPH_GAP;
-      } else {
-        glyphY = (flipped ? yLow : yHigh) - NEUTRAL_OFFSET - neutralOffset;
-        drawCircle(ctx, x, glyphY, GLYPH_SIZE, color);
-        neutralOffset += GLYPH_SIZE + GLYPH_GAP;
-      }
-      draws?.push({ hit, x, y: glyphY });
+    const highY = manager.priceToY(Number(kline.high));
+    const lowY = manager.priceToY(Number(kline.low));
+    for (let position = 0; position < group.length; position++) {
+      const hit = group[position];
+      if (!hit) continue;
+      const stackOffset = countSameSentimentBefore(group, position) * (GLYPH_SIZE + GLYPH_GAP);
+      const y = glyphYOf(hit.sentiment, highY, lowY, isFlipped, stackOffset);
+      drawGlyph(ctx, hit.sentiment, x, y, isFlipped, colorForSentiment(hit.sentiment, colors));
+      draws?.push({ hit, x, y });
     }
   }
 };
@@ -122,11 +126,9 @@ export const findPatternHitAtPosition = <TDraw extends { x: number; y: number }>
   y: number,
   tolerance = 10,
 ): TDraw | null => {
-  for (let i = draws.length - 1; i >= 0; i--) {
-    const d = draws[i]!;
-    const dx = d.x - x;
-    const dy = d.y - y;
-    if (dx * dx + dy * dy <= tolerance * tolerance) return d;
+  for (let index = draws.length - 1; index >= 0; index--) {
+    const draw = draws[index];
+    if (draw && (draw.x - x) ** 2 + (draw.y - y) ** 2 <= tolerance ** 2) return draw;
   }
   return null;
 };

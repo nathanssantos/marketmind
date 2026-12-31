@@ -124,8 +124,6 @@ describe('renderOverlayLine — right-axis price tag', () => {
     const queued = drainPriceTagBuffer(manager);
     expect(queued).toHaveLength(1);
     expect(queued[0]!.fillColor).toBe(RED);
-    // ctx2d is referenced to keep the canvas alive; pixel sampling is no
-    // longer needed because the tag is queued, not drawn directly here.
     expect(ctx2d).toBeDefined();
   });
 });

@@ -1,255 +1,102 @@
-import type { Kline, MarketEvent } from '@marketmind/types';
-import { getSessionById } from '@shared/constants/marketSessions';
-import { getKlineHigh, getKlineLow } from '@marketmind/types';
-import { findKlineIndexByTime } from '../../klineIndexByTime';
-import { buildSessionWindows } from './sessionWindows';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { dashPattern } from '../../dashPattern';
+import { averageKlineIntervalMs } from '../../klineInterval';
 import { drawZoneArea } from './drawZoneArea';
+import { firstIntervalMinutes, orbZonesOf, type MergedORBZone } from './orbZones';
+import { saveAndClipToPriceArea } from './priceArea';
 import type { GenericRenderer } from './types';
-import { getInstanceParam } from './types';
+import { numberParam } from './types';
 
 const ORB_FILL_ALPHA = 0.08;
 const ORB_LINE_ALPHA = 0.6;
 const ORB_MID_ALPHA = 0.3;
-const ORB_LINE_DASH: number[] = [6, 3];
-const ORB_MID_DASH: number[] = [2, 4];
+const ORB_LINE_DASH = dashPattern({ dash: 6, gap: 3 });
+const ORB_MID_DASH = dashPattern({ dash: 2, gap: 4 });
 const ORB_LABEL_FONT = '9px sans-serif';
+const LABEL_GAP_X = 3;
+const LABEL_GAP_Y = 2;
 const DEFAULT_ORB_PERIOD_MINUTES = 15;
-const ORB_PRICE_MERGE_RATIO = 0.0005;
+const COARSEST_INTERVAL_MINUTES = 15;
 
-const ORB_PALETTE = [
-  '#3B82F6',
-  '#6366F1',
-  '#8B5CF6',
-  '#A855F7',
-  '#06B6D4',
-  '#0EA5E9',
-  '#F59E0B',
-  '#EC4899',
-] as const;
+interface ZoneLabel extends Pick<MergedORBZone, 'names' | 'color'> {
+  x: number;
+  y: number;
+}
 
-const hashSessionId = (sessionId: string): number => {
-  let hash = 0;
-  for (let i = 0; i < sessionId.length; i += 1) hash = (hash * 31 + sessionId.charCodeAt(i)) >>> 0;
-  return hash;
+const drawZone = (ctx: CanvasRenderingContext2D, manager: CanvasManager, zone: MergedORBZone, intervalMs: number): ZoneLabel | null => {
+  const dimensions = manager.getDimensions();
+  if (!dimensions) return null;
+  const { chartWidth, chartHeight } = dimensions;
+  const { color, names } = zone;
+
+  const openingRangeEndX = manager.timestampToX(zone.orbEndTimestamp, intervalMs);
+  const sessionEndX = manager.timestampToX(zone.sessionCloseTimestamp, intervalMs);
+  const left = Math.max(0, Math.min(openingRangeEndX, sessionEndX));
+  const right = Math.min(chartWidth, Math.max(openingRangeEndX, sessionEndX));
+  if (right <= left) return null;
+
+  const highY = manager.priceToY(zone.high);
+  const lowY = manager.priceToY(zone.low);
+  const midY = manager.priceToY(zone.mid);
+  const topY = Math.min(highY, lowY);
+  if (topY > chartHeight || Math.max(highY, lowY) < 0) return null;
+
+  drawZoneArea(ctx, {
+    left,
+    right,
+    topY: highY,
+    bottomY: lowY,
+    fillColor: color,
+    fillAlpha: ORB_FILL_ALPHA,
+    borderColor: color,
+    borderAlpha: ORB_LINE_ALPHA,
+    borderDash: ORB_LINE_DASH,
+  });
+
+  ctx.globalAlpha = ORB_MID_ALPHA;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.setLineDash(ORB_MID_DASH);
+  ctx.beginPath();
+  ctx.moveTo(left, midY);
+  ctx.lineTo(right, midY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  return { x: left + LABEL_GAP_X, y: topY - LABEL_GAP_Y, names, color };
 };
 
-export const orbColorForSession = (sessionId: string): string =>
-  ORB_PALETTE[hashSessionId(sessionId) % ORB_PALETTE.length]!;
-
-export interface ORBZone {
-  sessionId: string;
-  high: number;
-  low: number;
-  mid: number;
-  orbEndTimestamp: number;
-  sessionCloseTimestamp: number;
-  color: string;
-  shortName: string;
-}
-
-export interface MergedORBZone {
-  high: number;
-  low: number;
-  mid: number;
-  orbEndTimestamp: number;
-  sessionCloseTimestamp: number;
-  color: string;
-  names: string[];
-}
-
-const pricesMatch = (a: number, b: number): boolean =>
-  Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * ORB_PRICE_MERGE_RATIO;
-
-const windowsOverlap = (a: MergedORBZone, b: ORBZone): boolean =>
-  a.orbEndTimestamp <= b.sessionCloseTimestamp && b.orbEndTimestamp <= a.sessionCloseTimestamp;
-
-export const mergeORBZones = (zones: ORBZone[]): MergedORBZone[] => {
-  const merged: MergedORBZone[] = [];
-
-  for (const zone of zones) {
-    const target = merged.find(
-      (m) => pricesMatch(m.high, zone.high) && pricesMatch(m.low, zone.low) && windowsOverlap(m, zone),
-    );
-
-    if (!target) {
-      merged.push({
-        high: zone.high,
-        low: zone.low,
-        mid: zone.mid,
-        orbEndTimestamp: zone.orbEndTimestamp,
-        sessionCloseTimestamp: zone.sessionCloseTimestamp,
-        color: zone.color,
-        names: [zone.shortName],
-      });
-      continue;
-    }
-
-    target.orbEndTimestamp = Math.min(target.orbEndTimestamp, zone.orbEndTimestamp);
-    target.sessionCloseTimestamp = Math.max(target.sessionCloseTimestamp, zone.sessionCloseTimestamp);
-    if (!target.names.includes(zone.shortName)) target.names.push(zone.shortName);
+const drawLabels = (ctx: CanvasRenderingContext2D, labels: ZoneLabel[]): void => {
+  ctx.globalAlpha = ORB_LINE_ALPHA;
+  ctx.font = ORB_LABEL_FONT;
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left';
+  for (const { x, y, names, color } of labels) {
+    ctx.fillStyle = color;
+    ctx.fillText(`ORB ${names.join(' / ')}`, x, y);
   }
-
-  return merged;
 };
 
-const getIntervalMinutes = (klines: Kline[]): number => {
-  if (klines.length < 2) return 0;
-  const first = klines[0]!;
-  const second = klines[1]!;
-  const firstTime = typeof first.openTime === 'number' ? first.openTime : new Date(first.openTime).getTime();
-  const secondTime = typeof second.openTime === 'number' ? second.openTime : new Date(second.openTime).getTime();
-  return (secondTime - firstTime) / 60_000;
-};
-
-const buildORBZones = (events: MarketEvent[], klines: Kline[], orbPeriodMinutes: number): ORBZone[] => {
-  const windows = buildSessionWindows(events);
-  const intervalMinutes = getIntervalMinutes(klines);
-  if (intervalMinutes <= 0) return [];
-
-  const effectivePeriod = Math.max(orbPeriodMinutes, intervalMinutes);
-  const orbPeriodMs = effectivePeriod * 60_000;
-  const zones: ORBZone[] = [];
-
-  for (const win of windows) {
-    const orbEndTs = win.openTimestamp + orbPeriodMs;
-    let high = -Infinity;
-    let low = Infinity;
-    let found = false;
-
-    for (let index = findKlineIndexByTime(klines, win.openTimestamp); index < klines.length; index += 1) {
-      const kline = klines[index]!;
-      if (kline.openTime < win.openTimestamp) continue;
-      if (kline.openTime >= orbEndTs) break;
-      high = Math.max(high, getKlineHigh(kline));
-      low = Math.min(low, getKlineLow(kline));
-      found = true;
-    }
-
-    if (!found) continue;
-
-    const session = getSessionById(win.sessionId);
-    const shortName = session?.shortName ?? win.sessionId;
-    zones.push({
-      sessionId: win.sessionId,
-      high,
-      low,
-      mid: (high + low) / 2,
-      orbEndTimestamp: orbEndTs,
-      sessionCloseTimestamp: win.closeTimestamp,
-      color: orbColorForSession(win.sessionId),
-      shortName,
-    });
-  }
-
-  return zones;
-};
-
-interface KnownZones {
-  events: MarketEvent[];
-  orbPeriodMinutes: number;
-  zones: MergedORBZone[];
-}
-
-const zonesByKlines = new WeakMap<Kline[], KnownZones>();
-
-const orbZonesOf = (events: MarketEvent[], klines: Kline[], orbPeriodMinutes: number): MergedORBZone[] => {
-  const known = zonesByKlines.get(klines);
-  if (known?.events === events && known.orbPeriodMinutes === orbPeriodMinutes) return known.zones;
-  const zones = mergeORBZones(buildORBZones(events, klines, orbPeriodMinutes));
-  zonesByKlines.set(klines, { events, orbPeriodMinutes, zones });
-  return zones;
-};
-
-export const renderORB: GenericRenderer = (ctx, input) => {
-  const { manager, external } = ctx;
+export const renderORB: GenericRenderer = ({ manager, external }, input) => {
   const events = external?.marketEvents;
   if (!events || events.length === 0) return;
 
   const klines = manager.getKlines();
-  if (!klines || klines.length < 2) return;
+  const intervalMinutes = firstIntervalMinutes(klines);
+  if (intervalMinutes <= 0 || intervalMinutes >= COARSEST_INTERVAL_MINUTES) return;
 
-  const intervalMinutes = getIntervalMinutes(klines);
-  if (intervalMinutes <= 0 || intervalMinutes >= 15) return;
-
-  const orbPeriodMinutes =
-    (getInstanceParam<number>(input.instance, input.definition, 'orbPeriodMinutes') ??
-      DEFAULT_ORB_PERIOD_MINUTES);
-
-  const zones = orbZonesOf(events, klines, orbPeriodMinutes);
-  if (zones.length === 0) return;
-
+  const zones = orbZonesOf(events, klines, numberParam(input, 'orbPeriodMinutes') ?? DEFAULT_ORB_PERIOD_MINUTES);
   const dimensions = manager.getDimensions();
   const canvasCtx = manager.getContext();
-  if (!canvasCtx || !dimensions) return;
+  const intervalMs = averageKlineIntervalMs(klines);
+  if (zones.length === 0 || !canvasCtx || !dimensions || intervalMs === null) return;
 
-  const firstKline = klines[0]!;
-  const lastKline = klines[klines.length - 1]!;
-  const firstTime = typeof firstKline.openTime === 'number' ? firstKline.openTime : new Date(firstKline.openTime).getTime();
-  const lastTime = typeof lastKline.openTime === 'number' ? lastKline.openTime : new Date(lastKline.openTime).getTime();
-  const intervalMs = (lastTime - firstTime) / (klines.length - 1);
-
-  const { chartWidth, chartHeight } = dimensions;
-
-  canvasCtx.save();
-  canvasCtx.beginPath();
-  canvasCtx.rect(0, 0, chartWidth, chartHeight);
-  canvasCtx.clip();
-
-  const labels: { x: number; y: number; names: string[]; color: string }[] = [];
-
+  saveAndClipToPriceArea(canvasCtx, dimensions);
+  const labels: ZoneLabel[] = [];
   for (const zone of zones) {
-    const orbStartX = manager.timestampToX(zone.orbEndTimestamp, intervalMs);
-    const sessionEndX = manager.timestampToX(zone.sessionCloseTimestamp, intervalMs);
-
-    const leftX = Math.min(orbStartX, sessionEndX);
-    const rightX = Math.max(orbStartX, sessionEndX);
-    if (rightX < 0 || leftX > chartWidth) continue;
-
-    const clampedLeft = Math.max(0, leftX);
-    const clampedRight = Math.min(chartWidth, rightX);
-    if (clampedRight - clampedLeft <= 0) continue;
-
-    const highY = manager.priceToY(zone.high);
-    const lowY = manager.priceToY(zone.low);
-    const midY = manager.priceToY(zone.mid);
-    if (highY > chartHeight && lowY > chartHeight) continue;
-    if (highY < 0 && lowY < 0) continue;
-
-    const topY = Math.min(highY, lowY);
-
-    drawZoneArea(canvasCtx, {
-      left: clampedLeft,
-      right: clampedRight,
-      topY: highY,
-      bottomY: lowY,
-      fillColor: zone.color,
-      fillAlpha: ORB_FILL_ALPHA,
-      borderColor: zone.color,
-      borderAlpha: ORB_LINE_ALPHA,
-      borderDash: ORB_LINE_DASH,
-    });
-
-    canvasCtx.globalAlpha = ORB_MID_ALPHA;
-    canvasCtx.strokeStyle = zone.color;
-    canvasCtx.lineWidth = 1;
-    canvasCtx.setLineDash(ORB_MID_DASH);
-    canvasCtx.beginPath();
-    canvasCtx.moveTo(clampedLeft, midY);
-    canvasCtx.lineTo(clampedRight, midY);
-    canvasCtx.stroke();
-    canvasCtx.setLineDash([]);
-
-    labels.push({ x: clampedLeft + 3, y: topY - 2, names: zone.names, color: zone.color });
+    const label = drawZone(canvasCtx, manager, zone, intervalMs);
+    if (label) labels.push(label);
   }
-
-  canvasCtx.globalAlpha = ORB_LINE_ALPHA;
-  canvasCtx.font = ORB_LABEL_FONT;
-  canvasCtx.textBaseline = 'bottom';
-  canvasCtx.textAlign = 'left';
-  for (const label of labels) {
-    canvasCtx.fillStyle = label.color;
-    canvasCtx.fillText(`ORB ${label.names.join(' / ')}`, label.x, label.y);
-  }
-
+  drawLabels(canvasCtx, labels);
   canvasCtx.restore();
 };

@@ -1,7 +1,8 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { MARKET_SESSIONS } from '@shared/constants/marketSessions';
 import { describe, expect, it, vi } from 'vitest';
-import { mergeORBZones, orbColorForSession, renderORB, type ORBZone } from './renderORB';
+import { mergeORBZones, type ORBZone } from './orbZones';
+import { renderORB } from './renderORB';
 import type { GenericRendererCtx, GenericRendererInput } from './types';
 
 const makeZone = (overrides: Partial<ORBZone>): ORBZone => ({
@@ -35,7 +36,6 @@ describe('mergeORBZones', () => {
       makeZone({ sessionId: 'asx', shortName: 'ASX', color: '#EF4444' }),
     ]);
 
-    // One color drives both the fill and the label in the renderer.
     expect(merged[0]!.color).toBe('#3B82F6');
   });
 

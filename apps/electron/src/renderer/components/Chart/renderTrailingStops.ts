@@ -1,5 +1,6 @@
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS } from '@shared/constants';
+import { dashPattern } from './dashPattern';
 import { drawInfoTag, newLeadingButton } from './infoTag';
 import { directionOnScreen, drawHorizontalLine, setStandardFont } from './orderLineDrawing';
 import type { TrailingStopLine } from './orderLineTypes';
@@ -8,7 +9,7 @@ import { formatSignedPercent } from './signedPercent';
 import { layOutTrailingStopTags } from './trailingStopTags';
 
 const LINE_WIDTH = 1.5;
-const LINE_DASH = [6, 4];
+const LINE_DASH = dashPattern({ dash: 6, gap: 4 });
 const PERCENT_DECIMALS = 1;
 
 const trailingStopLabel = ({ entryPrice, activationPrice }: TrailingStopLine): string => {

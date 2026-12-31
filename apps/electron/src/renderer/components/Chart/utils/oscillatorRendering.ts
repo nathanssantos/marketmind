@@ -1,6 +1,7 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { CHART_CONFIG, PANEL_COLORS, OSCILLATOR_CONFIG, LINE_WIDTHS } from '@shared/constants';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
+import { lastValidValue, type ValueSeries } from '../seriesValues';
 
 interface OscillatorPanelConfig {
   ctx: CanvasRenderingContext2D;
@@ -12,7 +13,6 @@ interface OscillatorPanelConfig {
 interface ZoneLevelConfig {
   y: number;
 }
-
 
 export const drawPanelBackground = ({
   ctx,
@@ -71,7 +71,7 @@ export const drawOscillatorBand = ({
 
 export const drawLineOnPanel = (
   ctx: CanvasRenderingContext2D,
-  values: (number | null | undefined)[],
+  values: ValueSeries,
   visibleStart: number,
   visibleEnd: number,
   indexToX: (i: number) => number,
@@ -103,7 +103,7 @@ export const drawLineOnPanel = (
 
 export const drawHistogramBars = (
   ctx: CanvasRenderingContext2D,
-  values: (number | null | undefined)[],
+  values: ValueSeries,
   visibleStart: number,
   visibleEnd: number,
   indexToX: (i: number) => number,
@@ -139,7 +139,7 @@ export interface VisibleRange {
 }
 
 const calculateVisibleRange = (
-  data: (number | null | undefined)[],
+  data: ValueSeries,
   startIndex: number,
   endIndex: number,
 ): VisibleRange => {
@@ -158,10 +158,10 @@ const calculateVisibleRange = (
   return { min, max, hasData };
 };
 
-const seriesIdMap = new WeakMap<(number | null | undefined)[], number>();
+const seriesIdMap = new WeakMap<ValueSeries, number>();
 let nextSeriesId = 1;
 
-const getSeriesId = (series: (number | null | undefined)[]): number => {
+const getSeriesId = (series: ValueSeries): number => {
   let id = seriesIdMap.get(series);
   if (id === undefined) {
     id = nextSeriesId++;
@@ -172,7 +172,7 @@ const getSeriesId = (series: (number | null | undefined)[]): number => {
 
 export const getCachedVisibleRange = (
   manager: CanvasManager,
-  series: (number | null | undefined)[],
+  series: ValueSeries,
   startIndex: number,
   endIndex: number,
 ): VisibleRange => {
@@ -216,41 +216,34 @@ export const createDynamicValueToY = (
 
 const PANEL_TAG_WIDTH = CHART_CONFIG.CANVAS_PADDING_RIGHT;
 
-const getLastValidValue = (
-  values: (number | null | undefined)[],
-  visibleStart: number,
-  visibleEnd: number,
-): number | null => {
-  for (let i = visibleEnd - 1; i >= visibleStart; i--) {
-    const v = values[i];
-    if (v !== null && v !== undefined && !isNaN(v)) return v;
-  }
-  return null;
-};
+const BILLION = 1_000_000_000;
+const MILLION = 1_000_000;
+const THOUSAND = 1_000;
+const SMALLEST_IN_THOUSANDS = 10_000;
+const DECIMALS_BELOW_ONE = 4;
 
 const formatPanelValue = (value: number): string => {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
-  if (abs >= 100) return value.toFixed(1);
-  if (abs >= 1) return value.toFixed(2);
-  return value.toFixed(4);
+  const size = Math.abs(value);
+  if (size >= BILLION) return `${(value / BILLION).toFixed(1)}B`;
+  if (size >= MILLION) return `${(value / MILLION).toFixed(1)}M`;
+  if (size >= SMALLEST_IN_THOUSANDS) return `${(value / THOUSAND).toFixed(1)}K`;
+  if (size >= 100) return value.toFixed(1);
+  if (size >= 1) return value.toFixed(2);
+  return value.toFixed(DECIMALS_BELOW_ONE);
 };
 
 export const drawPanelValueTag = (
   ctx: CanvasRenderingContext2D,
-  values: (number | null | undefined)[],
+  values: ValueSeries,
   visibleStart: number,
   visibleEnd: number,
   valueToY: (v: number) => number,
   chartWidth: number,
   color: string,
-  formatFn: (v: number) => string = formatPanelValue,
 ): void => {
-  const lastValue = getLastValidValue(values, visibleStart, visibleEnd);
+  const lastValue = lastValidValue(values, visibleStart, visibleEnd);
   if (lastValue === null) return;
 
   const y = valueToY(lastValue);
-  drawPriceTag(ctx, formatFn(lastValue), y, chartWidth, color, PANEL_TAG_WIDTH);
+  drawPriceTag(ctx, formatPanelValue(lastValue), y, chartWidth, color, PANEL_TAG_WIDTH);
 };
