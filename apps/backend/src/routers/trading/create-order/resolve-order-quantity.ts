@@ -1,5 +1,6 @@
 import type { Wallet } from '../../../db/schema';
 import { logger } from '../../../logging/logger';
+import { filledOr } from '../../../services/binance/filled-or';
 import { quantityHeldAt } from '../../../services/spot/place-spot-order';
 import { calculateQtyFromPercent } from '../../../services/trading/order-quantity';
 import { isLiveBinanceSpotWallet } from '../../../services/wallets/wallet-snapshot';
@@ -8,7 +9,7 @@ import { badRequest } from '../../../utils/trpc-errors';
 import type { OrderWithQuantity, RequestedOrder } from './create-order-input';
 
 const referencePriceOf = ({ referencePrice, price, stopPrice }: RequestedOrder): number =>
-  referencePrice ?? parseFloat(price || stopPrice || '0');
+  referencePrice ?? parseFloat(filledOr(price, filledOr(stopPrice, '0')));
 
 const quantityFromPercent = async (wallet: Wallet, request: RequestedOrder, percent: number): Promise<string> => {
   const { symbol, side, marketType } = request;

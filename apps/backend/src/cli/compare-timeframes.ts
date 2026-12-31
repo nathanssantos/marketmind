@@ -163,9 +163,10 @@ async function runTimeframeComparison() {
 
   console.log('─'.repeat(70));
 
-  const bestByPnl = sortedResults[0]!;
-  const bestByWinRate = sortedByWinRate[0]!;
-  const bestByDrawdown = sortedByDrawdown[0]!;
+  const [bestByPnl] = sortedResults;
+  const [bestByWinRate] = sortedByWinRate;
+  const [bestByDrawdown] = sortedByDrawdown;
+  if (!bestByPnl || !bestByWinRate || !bestByDrawdown) return;
 
   console.log(`\n${  '═'.repeat(120)}`);
   console.log('> FINAL SUMMARY');

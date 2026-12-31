@@ -52,7 +52,8 @@ export const layoutRouter = router({
     if (!layout) return null;
 
     try {
-      return JSON.parse(layout.data);
+      const saved: unknown = JSON.parse(layout.data);
+      return saved;
     } catch {
       return null;
     }

@@ -9,6 +9,7 @@ import {
   formatCurrency,
   formatPercent,
   calculateDirectionalMetrics,
+  cliArgument,
 } from './shared-backtest-config';
 
 interface FilterCombination {
@@ -67,20 +68,23 @@ const FILTER_COMBINATIONS: FilterCombination[] = [
   { name: 'All Basic Filters', filters: { useTrendFilter: true, useMtfFilter: true, useMarketRegimeFilter: true, useVolumeFilter: true, useMomentumTimingFilter: true, volumeFilterConfig: VOLUME_FILTER_CONFIG }},
 ];
 
-const parseCliArgs = () => {
-  const symbolArg = process.argv.find(arg => arg.startsWith('--symbol='));
-  const startDateArg = process.argv.find(arg => arg.startsWith('--start='));
-  const endDateArg = process.argv.find(arg => arg.startsWith('--end='));
-  const timeframesArg = process.argv.find(arg => arg.startsWith('--timeframes='));
-  const validateOnly = process.argv.includes('--validate-only');
+const parseCliArgs = () => ({
+  symbol: cliArgument('symbol') ?? 'BTCUSDT',
+  startDate: cliArgument('start') ?? '2025-01-01',
+  endDate: cliArgument('end') ?? '2026-01-01',
+  timeframes: cliArgument('timeframes')?.split(',') ?? TIMEFRAMES,
+  validateOnly: process.argv.includes('--validate-only'),
+});
 
-  return {
-    symbol: symbolArg ? symbolArg.split('=')[1]! : 'BTCUSDT',
-    startDate: startDateArg ? startDateArg.split('=')[1]! : '2025-01-01',
-    endDate: endDateArg ? endDateArg.split('=')[1]! : '2026-01-01',
-    timeframes: timeframesArg ? timeframesArg.split('=')[1]!.split(',') : TIMEFRAMES,
-    validateOnly,
-  };
+const summaryOfFilters = (filteredStats: Record<string, number>): string =>
+  Object.entries(filteredStats)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name}=${count}`)
+    .join(', ');
+
+const betterDirection = ({ longPnl, shortPnl }: { longPnl: number; shortPnl: number }): string => {
+  if (longPnl === shortPnl) return 'EQUAL';
+  return longPnl > shortPnl ? 'LONG' : 'SHORT';
 };
 
 const createBaseConfig = (): Omit<MultiWatcherBacktestConfig, 'watchers' | 'startDate' | 'endDate'> => ({
@@ -192,15 +196,8 @@ async function runOptimization() {
         console.log(`   ✓ P&L: $${formatCurrency(result.metrics.totalPnl)} | WR: ${formatPercent(result.metrics.winRate)} | Trades: ${result.metrics.totalTrades}`);
         console.log(`     LONG: $${formatCurrency(longMetrics.pnl)} | SHORT: $${formatCurrency(shortMetrics.pnl)}`);
 
-        if (Object.keys(filteredStats).length > 0) {
-          const filterSummary = Object.entries(filteredStats)
-            .filter(([, count]) => count > 0)
-            .map(([name, count]) => `${name}=${count}`)
-            .join(', ');
-          if (filterSummary) {
-            console.log(`     Filtered: ${filterSummary}`);
-          }
-        }
+        const filterSummary = summaryOfFilters(filteredStats);
+        if (filterSummary) console.log(`     Filtered: ${filterSummary}`);
       } catch (error) {
         console.error(`   ✗ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
@@ -286,8 +283,7 @@ function printResults(results: OptimizationResult[]) {
     const nameStr = r.filterComboName.slice(0, 30).padEnd(30);
     const longStr = `$${formatCurrency(r.longPnl)}`.padStart(12);
     const shortStr = `$${formatCurrency(r.shortPnl)}`.padStart(12);
-    const better = r.longPnl > r.shortPnl ? 'LONG' : r.shortPnl > r.longPnl ? 'SHORT' : 'EQUAL';
-    console.log(`  ${nameStr}  ${longStr}   ${shortStr}   ${better}`);
+    console.log(`  ${nameStr}  ${longStr}   ${shortStr}   ${betterDirection(r)}`);
   }
 
   console.log('─'.repeat(90));

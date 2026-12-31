@@ -92,8 +92,7 @@ const generateAllPairCombinations = (): TestConfig[] => {
     filters: ['Fib'],
   });
 
-  for (let i = 0; i < FILTER_KEYS.length; i++) {
-    const key1 = FILTER_KEYS[i]!;
+  for (const [i, key1] of FILTER_KEYS.entries()) {
     const name1 = FILTER_NAMES[key1];
 
     configs.push({
@@ -108,8 +107,7 @@ const generateAllPairCombinations = (): TestConfig[] => {
       filters: [name1, 'Fib'],
     });
 
-    for (let j = i + 1; j < FILTER_KEYS.length; j++) {
-      const key2 = FILTER_KEYS[j]!;
+    for (const key2 of FILTER_KEYS.slice(i + 1)) {
       const name2 = FILTER_NAMES[key2];
 
       configs.push({
@@ -200,8 +198,7 @@ async function runOptimization() {
   const results: TestResult[] = [];
   const startTime = Date.now();
 
-  for (let i = 0; i < configs.length; i++) {
-    const testConfig = configs[i]!;
+  for (const [i, testConfig] of configs.entries()) {
     printProgress(i, configs.length, startTime);
 
     const engine = new MultiWatcherBacktestEngine({
@@ -256,8 +253,13 @@ async function runOptimization() {
   process.exit(0);
 }
 
+const PLACE_MARKERS = ['>', '#2', '#2', '#3', '#3'];
+
+const markerOfPlace = (index: number): string => PLACE_MARKERS[index] ?? '  ';
+
 function printResults(results: TestResult[]) {
-  const baseline = results.find(r => r.name === 'Baseline (no filters)')!;
+  const baseline = results.find(r => r.name === 'Baseline (no filters)');
+  if (!baseline) throw new Error('The run without filters is missing, so there is nothing to compare with');
 
   console.log('═'.repeat(140));
   console.log('> ALL PAIR COMBINATIONS SORTED BY P&L');
@@ -268,8 +270,7 @@ function printResults(results: TestResult[]) {
 
   const sortedResults = [...results].sort((a, b) => b.pnl - a.pnl);
 
-  for (let i = 0; i < sortedResults.length; i++) {
-    const r = sortedResults[i]!;
+  for (const [i, r] of sortedResults.entries()) {
     const rank = `#${i + 1}`.padEnd(5);
     const nameStr = r.name.substring(0, 45).padEnd(45);
     const pnlStr = `$${formatCurrency(r.pnl)}`.padStart(12);
@@ -283,9 +284,8 @@ function printResults(results: TestResult[]) {
     const diffPnl = r.pnl - baseline.pnl;
     const diffStr = `${diffPnl >= 0 ? '+' : ''}$${formatCurrency(diffPnl)}`.padStart(10);
 
-    const marker = i === 0 ? '>' : i < 3 ? '#2' : i < 5 ? '#3' : '  ';
 
-    console.log(`${marker}${rank}${nameStr} ${pnlStr} ${pnlPctStr} ${tradesStr} ${wrStr} ${pfStr} ${ddStr} ${longPnlStr} ${shortPnlStr} ${diffStr}`);
+    console.log(`${markerOfPlace(i)}${rank}${nameStr} ${pnlStr} ${pnlPctStr} ${tradesStr} ${wrStr} ${pfStr} ${ddStr} ${longPnlStr} ${shortPnlStr} ${diffStr}`);
   }
 
   console.log('─'.repeat(140));
@@ -309,7 +309,7 @@ function printResults(results: TestResult[]) {
     console.log(`   vs Baseline: ${trendAdxFibResult.pnl - baseline.pnl >= 0 ? '+' : ''}$${formatCurrency(trendAdxFibResult.pnl - baseline.pnl)}`);
   }
 
-  const best = sortedResults[0]!;
+  const best = sortedResults[0] ?? baseline;
   console.log(`\n${  '═'.repeat(80)}`);
   console.log('> BEST COMBINATION');
   console.log(`${'═'.repeat(80)  }\n`);
@@ -322,8 +322,7 @@ function printResults(results: TestResult[]) {
 
   const top10 = sortedResults.slice(0, 10);
   console.log('\n> TOP 10 COMBINATIONS:');
-  for (let i = 0; i < top10.length; i++) {
-    const r = top10[i]!;
+  for (const [i, r] of top10.entries()) {
     console.log(`   ${i + 1}. ${r.name}: $${formatCurrency(r.pnl)} (${formatPercent(r.winRate)} WR)`);
   }
 }

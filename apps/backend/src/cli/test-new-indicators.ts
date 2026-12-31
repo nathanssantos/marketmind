@@ -96,7 +96,7 @@ const main = async () => {
   console.log('> Testing New Indicators\n');
   console.log('='.repeat(50));
 
-  testAdxFilter();
+  await testAdxFilter();
   await testAltcoinSeasonIndex();
 
   console.log(`\n${  '='.repeat(50)}`);

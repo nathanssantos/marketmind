@@ -1,366 +1,102 @@
-import type { MarketType } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { getMarkPrice, getSymbolPriceTicker } = vi.hoisted(() => ({ getMarkPrice: vi.fn(), getSymbolPriceTicker: vi.fn() }));
+
 vi.mock('../../services/binance/binance-client', () => ({
-  createBinanceClientForPrices: vi.fn(() => ({
-    getSymbolPriceTicker: vi.fn(),
-  })),
-  createBinanceFuturesClientForPrices: vi.fn(() => ({
-    getMarkPrice: vi.fn(),
-  })),
+  createBinanceClientForPrices: () => ({ getSymbolPriceTicker }),
+  createBinanceFuturesClientForPrices: () => ({ getMarkPrice }),
 }));
 
-interface PriceCacheEntry {
-  price: number;
-  timestamp: number;
-}
+vi.mock('../../services/binance/binance-api-cache', () => ({ guardBinanceCall: <T>(call: () => Promise<T>) => call() }));
 
-interface SymbolKey {
-  symbol: string;
-  marketType: MarketType;
-}
+import { priceCache } from '../../services/market-data/price-cache';
 
-const DEFAULT_MAX_AGE_MS = 3000;
+const NOW = Date.UTC(2026, 11, 31, 12);
+const MAX_AGE_MS = 3_000;
+const BTC_FUTURES = { symbol: 'BTCUSDT', marketType: 'FUTURES' } as const;
+const BTC_SPOT = { symbol: 'BTCUSDT', marketType: 'SPOT' } as const;
+const ETH_FUTURES = { symbol: 'ETHUSDT', marketType: 'FUTURES' } as const;
 
-class TestableInMemoryPriceCache {
-  private prices: Map<string, PriceCacheEntry> = new Map();
-  private readonly maxAgeMs: number;
-  private _hits = 0;
-  private _misses = 0;
-
-  constructor(maxAgeMs: number = DEFAULT_MAX_AGE_MS) {
-    this.maxAgeMs = maxAgeMs;
-  }
-
-  private getCacheKey(symbol: string, marketType: MarketType): string {
-    return `${symbol}-${marketType}`;
-  }
-
-  updateFromWebSocket(symbol: string, marketType: MarketType, price: number): void {
-    const key = this.getCacheKey(symbol, marketType);
-    this.prices.set(key, { price, timestamp: Date.now() });
-  }
-
-  getPrice(symbol: string, marketType: MarketType): number | null {
-    const key = this.getCacheKey(symbol, marketType);
-    const entry = this.prices.get(key);
-    if (!entry || Date.now() - entry.timestamp > this.maxAgeMs) {
-      this._misses++;
-      return null;
-    }
-    this._hits++;
-    return entry.price;
-  }
-
-  clear(): void {
-    this.prices.clear();
-    this._hits = 0;
-    this._misses = 0;
-  }
-
-  get hits(): number {
-    return this._hits;
-  }
-
-  get misses(): number {
-    return this._misses;
-  }
-
-  get size(): number {
-    return this.prices.size;
-  }
-
-  getStats(): { size: number; hits: number; misses: number; hitRate: number } {
-    const total = this._hits + this._misses;
-    return {
-      size: this.prices.size,
-      hits: this._hits,
-      misses: this._misses,
-      hitRate: total > 0 ? this._hits / total : 0,
-    };
-  }
-}
-
-describe('InMemoryPriceCache', () => {
-  let cache: TestableInMemoryPriceCache;
-
+describe('price cache', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
-    cache = new TestableInMemoryPriceCache();
+    vi.useFakeTimers({ now: NOW });
+    getMarkPrice.mockReset();
+    getSymbolPriceTicker.mockReset();
+    priceCache.clear();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.clearAllMocks();
   });
 
-  describe('updateFromWebSocket', () => {
-    it('should store price for SPOT market', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-    });
+  it('keeps the price of each market apart', () => {
+    priceCache.updateFromWebSocket('BTCUSDT', 'FUTURES', 100);
+    priceCache.updateFromWebSocket('BTCUSDT', 'SPOT', 99);
 
-    it('should store price for FUTURES market', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'FUTURES', 42100);
-      expect(cache.getPrice('BTCUSDT', 'FUTURES')).toBe(42100);
-    });
-
-    it('should store different prices for same symbol in different markets', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('BTCUSDT', 'FUTURES', 42100);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-      expect(cache.getPrice('BTCUSDT', 'FUTURES')).toBe(42100);
-    });
-
-    it('should update existing price', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 43000);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(43000);
-    });
-
-    it('should store multiple symbols', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('ETHUSDT', 'SPOT', 2500);
-      cache.updateFromWebSocket('SOLUSDT', 'FUTURES', 100);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-      expect(cache.getPrice('ETHUSDT', 'SPOT')).toBe(2500);
-      expect(cache.getPrice('SOLUSDT', 'FUTURES')).toBe(100);
-      expect(cache.size).toBe(3);
-    });
+    expect(priceCache.getPrice('BTCUSDT', 'FUTURES')).toBe(100);
+    expect(priceCache.getPrice('BTCUSDT', 'SPOT')).toBe(99);
   });
 
-  describe('getPrice', () => {
-    it('should return null for non-existent symbol', () => {
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBeNull();
-    });
+  it('forgets a price older than its maximum age', () => {
+    priceCache.updateFromWebSocket('BTCUSDT', 'FUTURES', 100);
 
-    it('should return cached price within TTL', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
+    vi.setSystemTime(NOW + MAX_AGE_MS);
+    expect(priceCache.getPrice('BTCUSDT', 'FUTURES')).toBe(100);
 
-      vi.advanceTimersByTime(2000);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-    });
-
-    it('should return null after TTL expires', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      vi.advanceTimersByTime(3001);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBeNull();
-    });
-
-    it('should return price exactly at TTL boundary', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      vi.advanceTimersByTime(3000);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-    });
-
-    it('should refresh TTL on update', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      vi.advanceTimersByTime(2500);
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 43000);
-
-      vi.advanceTimersByTime(2500);
-
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(43000);
-    });
+    vi.setSystemTime(NOW + MAX_AGE_MS + 1);
+    expect(priceCache.getPrice('BTCUSDT', 'FUTURES')).toBeNull();
   });
 
-  describe('cache metrics', () => {
-    it('should track hits correctly', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
+  it('asks the exchange once and answers from memory while the price is fresh', async () => {
+    getMarkPrice.mockResolvedValue({ markPrice: '101.5' });
 
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('BTCUSDT', 'SPOT');
+    expect(await priceCache.fetchPrice('BTCUSDT', 'FUTURES')).toBe(101.5);
+    expect(await priceCache.fetchPrice('BTCUSDT', 'FUTURES')).toBe(101.5);
 
-      expect(cache.hits).toBe(3);
-      expect(cache.misses).toBe(0);
-    });
-
-    it('should track misses correctly', () => {
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('ETHUSDT', 'SPOT');
-
-      expect(cache.hits).toBe(0);
-      expect(cache.misses).toBe(2);
-    });
-
-    it('should track both hits and misses', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('ETHUSDT', 'SPOT');
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('SOLUSDT', 'FUTURES');
-
-      const stats = cache.getStats();
-      expect(stats.hits).toBe(2);
-      expect(stats.misses).toBe(2);
-      expect(stats.hitRate).toBe(0.5);
-    });
-
-    it('should reset metrics on clear', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('ETHUSDT', 'SPOT');
-
-      cache.clear();
-
-      expect(cache.hits).toBe(0);
-      expect(cache.misses).toBe(0);
-      expect(cache.size).toBe(0);
-    });
-
-    it('should track miss when TTL expires', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      cache.getPrice('BTCUSDT', 'SPOT');
-
-      vi.advanceTimersByTime(3001);
-
-      cache.getPrice('BTCUSDT', 'SPOT');
-
-      expect(cache.hits).toBe(1);
-      expect(cache.misses).toBe(1);
-    });
+    expect(getMarkPrice).toHaveBeenCalledTimes(1);
   });
 
-  describe('clear', () => {
-    it('should remove all entries', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('ETHUSDT', 'SPOT', 2500);
-      cache.updateFromWebSocket('SOLUSDT', 'FUTURES', 100);
+  it('reads the spot price from the spot ticker', async () => {
+    getSymbolPriceTicker.mockResolvedValue({ symbol: 'BTCUSDT', price: '99.5' });
 
-      cache.clear();
-
-      expect(cache.size).toBe(0);
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBeNull();
-      expect(cache.getPrice('ETHUSDT', 'SPOT')).toBeNull();
-      expect(cache.getPrice('SOLUSDT', 'FUTURES')).toBeNull();
-    });
+    expect(await priceCache.fetchPrice('BTCUSDT', 'SPOT')).toBe(99.5);
+    expect(getMarkPrice).not.toHaveBeenCalled();
   });
 
-  describe('custom TTL', () => {
-    it('should respect custom TTL', () => {
-      const shortTtlCache = new TestableInMemoryPriceCache(1000);
-      shortTtlCache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
+  it.each(['0', '-1', 'not a number'])('answers no price, and stores none, when the exchange sends %s', async (markPrice) => {
+    getMarkPrice.mockResolvedValue({ markPrice });
 
-      vi.advanceTimersByTime(1001);
-
-      expect(shortTtlCache.getPrice('BTCUSDT', 'SPOT')).toBeNull();
-    });
-
-    it('should work with longer TTL', () => {
-      const longTtlCache = new TestableInMemoryPriceCache(10000);
-      longTtlCache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-
-      vi.advanceTimersByTime(9000);
-
-      expect(longTtlCache.getPrice('BTCUSDT', 'SPOT')).toBe(42000);
-    });
+    expect(await priceCache.fetchPrice('BTCUSDT', 'FUTURES')).toBeNull();
+    expect(priceCache.getPrice('BTCUSDT', 'FUTURES')).toBeNull();
   });
 
-  describe('getStats', () => {
-    it('should return correct stats', () => {
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('ETHUSDT', 'SPOT', 2500);
+  it('answers no price when the exchange refuses', async () => {
+    getMarkPrice.mockRejectedValue(new Error('refused'));
 
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('BTCUSDT', 'SPOT');
-      cache.getPrice('SOLUSDT', 'FUTURES');
-
-      const stats = cache.getStats();
-      expect(stats.size).toBe(2);
-      expect(stats.hits).toBe(2);
-      expect(stats.misses).toBe(1);
-      expect(stats.hitRate).toBeCloseTo(0.667, 2);
-    });
-
-    it('should return 0 hit rate when no requests', () => {
-      const stats = cache.getStats();
-      expect(stats.hitRate).toBe(0);
-    });
-  });
-});
-
-describe('InMemoryPriceCache Integration', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+    expect(await priceCache.fetchPrice('BTCUSDT', 'FUTURES')).toBeNull();
   });
 
-  describe('batchFetch simulation', () => {
-    it('should use cached values and fetch only missing ones', async () => {
-      const cache = new TestableInMemoryPriceCache();
-      vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
+  it('fetches a whole market once for the prices it lacks', async () => {
+    priceCache.updateFromWebSocket('BTCUSDT', 'FUTURES', 100);
+    getMarkPrice.mockResolvedValue([
+      { symbol: 'BTCUSDT', markPrice: '777' },
+      { symbol: 'ETHUSDT', markPrice: '10' },
+    ]);
+    getSymbolPriceTicker.mockResolvedValue([{ symbol: 'BTCUSDT', price: '99' }]);
 
-      cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000);
-      cache.updateFromWebSocket('ETHUSDT', 'SPOT', 2500);
+    const prices = await priceCache.batchFetch([BTC_FUTURES, ETH_FUTURES, BTC_SPOT]);
 
-      const symbolsToFetch: SymbolKey[] = [
-        { symbol: 'BTCUSDT', marketType: 'SPOT' },
-        { symbol: 'ETHUSDT', marketType: 'SPOT' },
-        { symbol: 'SOLUSDT', marketType: 'SPOT' },
-        { symbol: 'BTCUSDT', marketType: 'FUTURES' },
-      ];
-
-      const result = new Map<string, number>();
-      const toFetch: SymbolKey[] = [];
-
-      for (const s of symbolsToFetch) {
-        const cached = cache.getPrice(s.symbol, s.marketType);
-        if (cached !== null) {
-          result.set(`${s.symbol}-${s.marketType}`, cached);
-        } else {
-          toFetch.push(s);
-        }
-      }
-
-      expect(result.size).toBe(2);
-      expect(result.get('BTCUSDT-SPOT')).toBe(42000);
-      expect(result.get('ETHUSDT-SPOT')).toBe(2500);
-
-      expect(toFetch).toHaveLength(2);
-      expect(toFetch).toContainEqual({ symbol: 'SOLUSDT', marketType: 'SPOT' });
-      expect(toFetch).toContainEqual({ symbol: 'BTCUSDT', marketType: 'FUTURES' });
-    });
+    expect(Object.fromEntries(prices)).toEqual({ 'BTCUSDT-FUTURES': 100, 'ETHUSDT-FUTURES': 10, 'BTCUSDT-SPOT': 99 });
+    expect(getMarkPrice).toHaveBeenCalledTimes(1);
+    expect(getMarkPrice).toHaveBeenCalledWith();
   });
 
-  describe('WebSocket update integration', () => {
-    it('should handle rapid WebSocket updates', () => {
-      const cache = new TestableInMemoryPriceCache();
-      vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
+  it('asks for each price on its own when the whole market is refused', async () => {
+    getMarkPrice.mockRejectedValueOnce(new Error('refused')).mockResolvedValue({ markPrice: '10' });
 
-      for (let i = 0; i < 100; i++) {
-        cache.updateFromWebSocket('BTCUSDT', 'SPOT', 42000 + i);
-      }
+    const prices = await priceCache.batchFetch([ETH_FUTURES]);
 
-      expect(cache.getPrice('BTCUSDT', 'SPOT')).toBe(42099);
-      expect(cache.size).toBe(1);
-    });
-
-    it('should handle multiple symbols from WebSocket', () => {
-      const cache = new TestableInMemoryPriceCache();
-      vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
-
-      const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'DOTUSDT'];
-      const marketTypes: Array<MarketType> = ['SPOT', 'FUTURES'];
-
-      for (const symbol of symbols) {
-        for (const marketType of marketTypes) {
-          cache.updateFromWebSocket(symbol, marketType, Math.random() * 1000);
-        }
-      }
-
-      expect(cache.size).toBe(10);
-    });
+    expect(prices.get('ETHUSDT-FUTURES')).toBe(10);
+    expect(getMarkPrice).toHaveBeenLastCalledWith({ symbol: 'ETHUSDT' });
   });
 });

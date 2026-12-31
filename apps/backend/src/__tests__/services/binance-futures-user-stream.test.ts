@@ -14,7 +14,7 @@ import {
 } from '../helpers/binance-mock';
 
 const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient } = vi.hoisted(() => {
-  let mockWsClient: MockWebSocketClient | undefined;
+  const created: { client?: MockWebSocketClient } = {};
 
   interface MockWebSocketClient {
     on: ReturnType<typeof vi.fn>;
@@ -42,14 +42,14 @@ const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient 
       });
       this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
-      mockWsClient = this;
+      created.client = this;
     }
   }
 
   return {
     MockWebsocketClient,
-    getMockWsClient: () => mockWsClient,
-    setMockWsClient: (client: MockWebSocketClient | undefined) => { mockWsClient = client; },
+    getMockWsClient: () => created.client,
+    setMockWsClient: (client: MockWebSocketClient | undefined) => { created.client = client; },
   };
 });
 

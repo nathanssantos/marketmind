@@ -1,7 +1,7 @@
 import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { writeFileSync, writeSync } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,6 +26,7 @@ const { BacktestEngine } = await import('../../src/services/backtesting/Backtest
 const { MultiWatcherBacktestEngine } = await import('../../src/services/backtesting/MultiWatcherBacktestEngine.js');
 const { fetchKlinesFromDbWithBackfill } = await import('../../src/services/backtesting/kline-fetcher.js');
 const { BACKTEST_ENGINE } = await import('../../src/constants/index.js');
+const { ensureDir, OUTPUT_DIR } = await import('../../src/utils/runtime-dirs.js');
 
 const STRATEGY_ID = 'connors-rsi2-original';
 const SYMBOL = 'BTCUSDT';
@@ -33,7 +34,7 @@ const TIMEFRAME = '1h';
 const INTERVAL_MS_FOR_TF = 3600000;
 const START_DATE = '2025-11-15';
 const END_DATE = '2026-05-15';
-const OUTPUT_PATH = '/tmp/validate-pipeline-cli.json';
+const OUTPUT_PATH = join(ensureDir(OUTPUT_DIR), 'validate-pipeline-cli.json');
 
 log('━'.repeat(72));
 log('Phase 0a — Pipeline smoke test');

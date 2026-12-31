@@ -109,7 +109,6 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `sync-positions.ts` | Sync DB positions with exchange state |
-| `fix-sync.ts` | Fix ghost positions, stale orders, balance (`--fix` flag) |
 | `fix-missing-tp.ts` | Recreate missing TP algo orders |
 | `align-protection-orders.ts` | Realign SL/TP orders with DB state (`--dry-run`) |
 
@@ -124,7 +123,6 @@ Position sync, order management, and exchange operations.
 
 ```bash
 pnpm tsx scripts/trading/sync-diagnostic.ts
-pnpm tsx scripts/trading/fix-sync.ts --fix
 node scripts/trading/check-positions.mjs
 ```
 

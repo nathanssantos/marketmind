@@ -1,5 +1,7 @@
 import { BacktestEngine } from '../services/backtesting/BacktestEngine';
 
+const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
+
 interface BenchmarkResult {
   strategy: string;
   winRate: number;
@@ -43,9 +45,9 @@ async function runBenchmark(
     const engine = new BacktestEngine();
     const result = await engine.run({
       symbol,
-      interval: interval,
-      startDate: startDate.toISOString().split('T')[0]!,
-      endDate: endDate.toISOString().split('T')[0]!,
+      interval,
+      startDate: startDate.toISOString().slice(0, ISO_DATE_LENGTH),
+      endDate: endDate.toISOString().slice(0, ISO_DATE_LENGTH),
       initialCapital: 1000,
       setupTypes: [strategy],
     });

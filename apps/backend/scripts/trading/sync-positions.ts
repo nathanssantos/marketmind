@@ -406,10 +406,9 @@ async function applyFixes(
 
       const entryPrice = parseFloat(exec.entryPrice);
       const exitPriceNum = ghost.closingTrade?.price || 0;
+      const direction = exec.side === 'LONG' ? 1 : -1;
       const pnlPercent = entryPrice > 0 && exitPriceNum > 0
-        ? exec.side === 'LONG'
-          ? String(((exitPriceNum - entryPrice) / entryPrice) * 100)
-          : String(((entryPrice - exitPriceNum) / entryPrice) * 100)
+        ? String(((exitPriceNum - entryPrice) / entryPrice) * 100 * direction)
         : null;
 
       try {

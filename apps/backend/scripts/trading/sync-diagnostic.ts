@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import { and, eq } from 'drizzle-orm';
+import type { SymbolFilters } from '../../src/services/auto-trading/min-notional-filter';
+import { getMinNotionalFilterService } from '../../src/services/auto-trading/min-notional-filter';
 import { db } from '../../src/db';
-import { orders, tradeExecutions, wallets } from '../../src/db/schema';
+import { orders, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../src/db/schema';
 import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
@@ -10,7 +12,6 @@ import {
   getOpenOrders,
   getPositions,
 } from '../../src/services/binance/binance-futures-client';
-import { getMinNotionalFilterService } from '../../src/services/auto-trading/min-notional-filter';
 import {
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
@@ -20,388 +21,265 @@ import {
   OPEN_ORDER_ROW_STATUS,
   protectionPriceMatchesExchange,
 } from '../../src/services/order-sync/order-sync-matching';
-import { guardedCall, checkBan } from '../utils/binance-script-guard';
+import { checkBan, guardedCall } from '../utils/binance-script-guard';
 
-async function syncDiagnostic() {
-  console.log(`\n${  '='.repeat(70)}`);
-  console.log('  BINANCE FUTURES SYNC DIAGNOSTIC');
-  console.log('='.repeat(70));
+type ExchangePosition = Awaited<ReturnType<typeof getPositions>>[number];
+type RegularOrder = Awaited<ReturnType<typeof getOpenOrders>>[number];
+type AlgoOrder = Awaited<ReturnType<typeof getOpenAlgoOrders>>[number];
+type FiltersBySymbol = Map<string, SymbolFilters>;
+
+interface AccountSnapshot {
+  wallet: Wallet;
+  positions: ExchangePosition[];
+  regularOrders: RegularOrder[];
+  algoOrders: AlgoOrder[];
+  openTrades: TradeExecution[];
+  pendingTrades: TradeExecution[];
+}
+
+interface ProtectionLeg {
+  name: 'SL' | 'TP';
+  price: string | null;
+  algoId: string | null;
+  orderId: string | null;
+}
+
+const LINE_LENGTH = 70;
+const DOUBLE_LINE = '='.repeat(LINE_LENGTH);
+const THIN_LINE = '-'.repeat(LINE_LENGTH);
+const POSITION_ROW = '  %-12s  %-6s  %-15s  %-15s  %-10s';
+const QUANTITY_TOLERANCE = 0.00001;
+const BALANCE_TOLERANCE_USDT = 1;
+const SHORT_ID_LENGTH = 8;
+const NO_VALUE = '-';
+
+const printSection = (title: string): void => {
+  console.log(`\n${DOUBLE_LINE}`);
+  console.log(`  ${title}`);
+  console.log(DOUBLE_LINE);
+};
+
+const printIssues = (issues: string[], { whenNone, title }: { whenNone: string; title: string }): void => {
+  if (issues.length === 0) {
+    console.log(`\n  ${whenNone}`);
+    return;
+  }
+  console.log(`\n  ${title}`);
+  for (const issue of issues) console.log(`    ! ${issue}`);
+};
+
+const tradesWithStatus = (walletId: string, status: 'open' | 'pending'): Promise<TradeExecution[]> =>
+  db
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, status), eq(tradeExecutions.marketType, 'FUTURES')));
+
+const signedSideOf = (quantity: number): string => {
+  if (quantity === 0) return NO_VALUE;
+  return quantity > 0 ? 'LONG' : 'SHORT';
+};
+
+const comparePosition = (symbol: string, exchange?: ExchangePosition, local?: TradeExecution): { status: string; issues: string[] } => {
+  const exchangeQuantity = parseFloat(exchange?.positionAmt ?? '0');
+  const exchangeSize = Math.abs(exchangeQuantity);
+  const exchangeSide = signedSideOf(exchangeQuantity);
+
+  if (!local) return { status: 'ONLY BINANCE', issues: [`${symbol}: position on Binance (${exchangeSide} ${exchangeSize}) but NOT in DB`] };
+  const localQuantity = parseFloat(local.quantity);
+  if (!exchange) return { status: 'ONLY DB', issues: [`${symbol}: position in DB (${local.side} ${localQuantity}) but NOT on Binance`] };
+
+  const issues = [
+    ...(Math.abs(exchangeSize - localQuantity) < QUANTITY_TOLERANCE ? [] : [`${symbol}: qty differs (binance=${exchangeSize}, db=${localQuantity})`]),
+    ...(exchangeSide === local.side ? [] : [`${symbol}: side differs (binance=${exchangeSide}, db=${local.side})`]),
+  ];
+  return { status: issues.length === 0 ? 'OK' : 'MISMATCH', issues };
+};
+
+const sizeAndPrice = (quantity: string, price: string): string => `${Math.abs(parseFloat(quantity))} @ ${parseFloat(price).toFixed(4)}`;
+
+const reportPositions = ({ positions, openTrades, pendingTrades }: AccountSnapshot): void => {
+  printSection('1. POSITIONS COMPARISON');
+  console.log(`\n  Binance: ${positions.length} open position(s)`);
+  console.log(`  DB Open: ${openTrades.length} position(s)`);
+  console.log(`  DB Pending: ${pendingTrades.length} order(s)`);
+
+  const exchangeBySymbol = new Map(positions.map((position) => [position.symbol, position]));
+  const localBySymbol = new Map(openTrades.map((trade) => [trade.symbol, trade]));
+  const symbols = [...new Set([...exchangeBySymbol.keys(), ...localBySymbol.keys()])].sort();
+  if (symbols.length === 0) return;
+
+  console.log(`\n${POSITION_ROW}`, 'SYMBOL', 'SIDE', 'BINANCE QTY', 'DB QTY', 'STATUS');
+  const issues = symbols.flatMap((symbol) => {
+    const exchange = exchangeBySymbol.get(symbol);
+    const local = localBySymbol.get(symbol);
+    const comparison = comparePosition(symbol, exchange, local);
+    console.log(
+      POSITION_ROW,
+      symbol,
+      exchange ? signedSideOf(parseFloat(exchange.positionAmt)) : local?.side,
+      exchange ? sizeAndPrice(exchange.positionAmt, exchange.entryPrice) : NO_VALUE,
+      local ? sizeAndPrice(local.quantity, local.entryPrice) : NO_VALUE,
+      comparison.status,
+    );
+    return comparison.issues;
+  });
+  printIssues(issues, { whenNone: 'All positions are in sync.', title: 'ISSUES FOUND:' });
+};
+
+const describeRegularOrder = ({ orderId, symbol, side, type, origQty, price, stopPrice, status }: RegularOrder): string =>
+  `[${orderId}] ${symbol} ${side} ${type} qty=${origQty} price=${parseFloat(price) > 0 ? price : stopPrice} status=${status}`;
+
+const describeAlgoOrder = ({ algoId, symbol, side, type, quantity, triggerPrice }: AlgoOrder): string =>
+  `[algo:${algoId}] ${symbol} ${side} ${type} qty=${quantity} trigger=${triggerPrice ?? NO_VALUE}`;
+
+const reportOrders = <Order>(orderList: Order[], kind: string, describe: (order: Order) => string, isKnown: (order: Order) => boolean): void => {
+  console.log(`\n  ${orderList.length} ${kind} order(s) on Binance`);
+  for (const order of orderList) console.log(`    ${describe(order)}`);
+
+  const orphans = orderList.filter((order) => !isKnown(order)).map(describe);
+  printIssues(orphans, { whenNone: `Every ${kind} order is known to the app.`, title: `ORPHAN ORDERS (on Binance but not in DB): ${orphans.length}` });
+};
+
+const reportRegularOrders = ({ regularOrders, openTrades, pendingTrades }: AccountSnapshot): void => {
+  printSection('2. REGULAR OPEN ORDERS (LIMIT, STOP, etc.)');
+  const knownIds = new Set([
+    ...pendingTrades.map(({ entryOrderId }) => entryOrderId),
+    ...openTrades.flatMap(({ entryOrderId, exitOrderId, stopLossOrderId, takeProfitOrderId }) => [entryOrderId, exitOrderId, stopLossOrderId, takeProfitOrderId]),
+  ]);
+  reportOrders(regularOrders, 'regular', describeRegularOrder, ({ orderId }) => knownIds.has(orderId));
+};
+
+const reportAlgoOrders = async ({ wallet, algoOrders, openTrades, pendingTrades, positions }: AccountSnapshot): Promise<void> => {
+  printSection('3. ALGO ORDERS (STOP_MARKET, TAKE_PROFIT_MARKET)');
+  const openOrderRows = await db
+    .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+    .from(orders)
+    .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
+  const appOwnAlgoOrders = {
+    protectionAlgoOrderIds: collectProtectionAlgoOrderIds(openTrades),
+    pendingEntryOrderIds: collectPendingEntryOrderIds(pendingTrades),
+    ticketOrderIds: collectTicketOrderIds(openOrderRows),
+    symbolsWithPosition: new Set(positions.filter(({ positionAmt }) => parseFloat(positionAmt) !== 0).map(({ symbol }) => symbol)),
+  };
+  reportOrders(algoOrders, 'algo', describeAlgoOrder, (order) => isAppOwnAlgoOrder(order, appOwnAlgoOrders));
+};
+
+const issuesOfLeg = (symbol: string, { name, price, algoId, orderId }: ProtectionLeg, algoOrders: AlgoOrder[], tickSize: number | undefined): string[] => {
+  if (!algoId) return price && !orderId ? [`${symbol} has ${name}=${price} in DB but no order ID (local-only ${name})`] : [];
+
+  const placed = algoOrders.find((order) => order.symbol === symbol && order.algoId === algoId);
+  if (!placed) return [`${symbol} ${name} algo:${algoId} in DB but NOT on Binance (may have been filled/cancelled)`];
+
+  const storedPrice = parseFloat(price ?? '0');
+  const exchangeTriggerPrice = parseFloat(placed.triggerPrice ?? '0');
+  return protectionPriceMatchesExchange({ storedPrice, exchangeTriggerPrice, tickSize })
+    ? []
+    : [`${symbol} ${name} price mismatch: DB=${storedPrice}, Binance=${exchangeTriggerPrice}`];
+};
+
+const reportProtection = ({ openTrades, algoOrders }: AccountSnapshot, filtersBySymbol: FiltersBySymbol): void => {
+  printSection('4. DB PROTECTION ORDERS vs BINANCE');
+  const issues = openTrades.flatMap((trade) => {
+    const { symbol, stopLoss, stopLossAlgoId, stopLossOrderId, takeProfit, takeProfitAlgoId, takeProfitOrderId } = trade;
+    const legs: ProtectionLeg[] = [
+      { name: 'SL', price: stopLoss, algoId: stopLossAlgoId, orderId: stopLossOrderId },
+      { name: 'TP', price: takeProfit, algoId: takeProfitAlgoId, orderId: takeProfitOrderId },
+    ];
+    const tickSize = filtersBySymbol.get(symbol)?.tickSize;
+    return [
+      ...legs.flatMap((leg) => issuesOfLeg(symbol, leg, algoOrders, tickSize)),
+      ...(stopLoss ?? takeProfit ? [] : [`${symbol} has NO protection orders at all`]),
+    ];
+  });
+  printIssues(issues, { whenNone: 'All protection orders match.', title: `${issues.length} issue(s) found:` });
+};
+
+const describeExpiry = (expiresAt: Date | null): string => {
+  if (!expiresAt) return 'never';
+  return `${expiresAt.toISOString()}${expiresAt < new Date() ? ' (EXPIRED)' : ''}`;
+};
+
+const reportPendingEntries = ({ pendingTrades, regularOrders, algoOrders }: AccountSnapshot): void => {
+  printSection('5. PENDING ORDERS IN DB');
+  console.log(`\n  ${pendingTrades.length} pending order(s)`);
+  for (const { id, symbol, side, limitEntryPrice, expiresAt, entryOrderId } of pendingTrades) {
+    console.log(`    [${id.slice(0, SHORT_ID_LENGTH)}] ${symbol} ${side} limit=${limitEntryPrice ?? NO_VALUE} expires=${describeExpiry(expiresAt)}`);
+    if (!entryOrderId) continue;
+
+    const placed = findPendingEntryOnExchange({ entryOrderId, regularOrders, algoOrders });
+    console.log(placed
+      ? `      Entry order ${entryOrderId} found on Binance as ${placed.source} order: ${placed.status}`
+      : `      ! Entry order ${entryOrderId} NOT found on Binance`);
+  }
+};
+
+const reportBalance = (wallet: Wallet, exchangeBalance: string): void => {
+  printSection('6. BALANCE COMPARISON');
+  const stored = parseFloat(wallet.currentBalance ?? '0');
+  const onExchange = parseFloat(exchangeBalance);
+  const difference = Math.abs(stored - onExchange);
+  console.log(`\n  DB Balance:      ${stored.toFixed(4)} USDT`);
+  console.log(`  Binance Balance: ${onExchange.toFixed(4)} USDT`);
+  console.log(`  Difference:      ${difference.toFixed(4)} USDT`);
+  console.log(difference > BALANCE_TOLERANCE_USDT ? '  ! Balance is out of sync (diff > $1)' : '  Balance looks OK.');
+};
+
+const diagnoseWallet = async (wallet: Wallet, filtersBySymbol: FiltersBySymbol): Promise<void> => {
+  const client = createBinanceFuturesClient(wallet);
+  checkBan();
+  const positions = await guardedCall(() => getPositions(client));
+  const regularOrders = await guardedCall(() => getOpenOrders(client));
+  const algoOrders = await guardedCall(() => getOpenAlgoOrders(client));
+  const account = await guardedCall(() => getAccountInfo(client));
+  const openTrades = await tradesWithStatus(wallet.id, 'open');
+  const pendingTrades = await tradesWithStatus(wallet.id, 'pending');
+  const snapshot: AccountSnapshot = { wallet, positions, regularOrders, algoOrders, openTrades, pendingTrades };
+
+  console.log(`\nBinance Wallet Balance: ${account.totalWalletBalance} USDT`);
+  console.log(`Binance Available: ${account.availableBalance} USDT`);
+  console.log(`Binance Unrealized PnL: ${account.totalUnrealizedProfit} USDT`);
+
+  reportPositions(snapshot);
+  reportRegularOrders(snapshot);
+  await reportAlgoOrders(snapshot);
+  reportProtection(snapshot, filtersBySymbol);
+  reportPendingEntries(snapshot);
+  reportBalance(wallet, account.totalWalletBalance);
+};
+
+const main = async (): Promise<void> => {
+  printSection('BINANCE FUTURES SYNC DIAGNOSTIC');
   console.log(`  Time: ${new Date().toISOString()}\n`);
 
-  const allWallets = await db.select().from(wallets);
-  const futuresWallets = allWallets.filter(
-    (w) => w.marketType === 'FUTURES' && w.apiKeyEncrypted && w.apiSecretEncrypted
+  const futuresWallets = (await db.select().from(wallets)).filter(
+    (wallet) => wallet.marketType === 'FUTURES' && wallet.apiKeyEncrypted && wallet.apiSecretEncrypted && getWalletType(wallet) !== 'paper',
   );
-
   if (futuresWallets.length === 0) {
-    console.log('No FUTURES wallets with API keys found.');
+    console.log('No live or testnet FUTURES wallets with API keys found.');
     return;
   }
 
-  const futuresSymbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-  if (futuresSymbolFilters.size === 0) {
+  const filtersBySymbol = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+  if (filtersBySymbol.size === 0) {
     console.log('! Symbol tick sizes unavailable: SL/TP prices are compared exactly, not per tick.\n');
   }
 
   for (const wallet of futuresWallets) {
-    const walletType = getWalletType(wallet);
-    if (walletType === 'paper') {
-      console.log(`Skipping paper wallet: ${wallet.name}`);
-      continue;
-    }
-
-    console.log('-'.repeat(70));
-    console.log(`WALLET: ${wallet.name} (${wallet.id}) [${walletType}]`);
-    console.log(`DB Balance: ${wallet.currentBalance || '0'} USDT`);
-    console.log('-'.repeat(70));
-
+    console.log(THIN_LINE);
+    console.log(`WALLET: ${wallet.name} (${wallet.id}) [${getWalletType(wallet)}]`);
+    console.log(THIN_LINE);
     try {
-      const client = createBinanceFuturesClient(wallet);
-
-      checkBan();
-      const exchangePositions = await guardedCall(() => getPositions(client));
-      const exchangeOrders = await guardedCall(() => getOpenOrders(client));
-      const exchangeAlgoOrders = await guardedCall(() => getOpenAlgoOrders(client));
-      const accountInfo = await guardedCall(() => getAccountInfo(client));
-      const dbOpenPositions = await db
-        .select()
-        .from(tradeExecutions)
-        .where(
-          and(
-            eq(tradeExecutions.walletId, wallet.id),
-            eq(tradeExecutions.status, 'open'),
-            eq(tradeExecutions.marketType, 'FUTURES')
-          )
-        );
-      const dbPendingPositions = await db
-        .select()
-        .from(tradeExecutions)
-        .where(
-          and(
-            eq(tradeExecutions.walletId, wallet.id),
-            eq(tradeExecutions.status, 'pending'),
-            eq(tradeExecutions.marketType, 'FUTURES')
-          )
-        );
-
-      console.log(`\nBinance Wallet Balance: ${accountInfo.totalWalletBalance} USDT`);
-      console.log(`Binance Available: ${accountInfo.availableBalance} USDT`);
-      console.log(`Binance Unrealized PnL: ${accountInfo.totalUnrealizedProfit} USDT`);
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  1. POSITIONS COMPARISON');
-      console.log('='.repeat(70));
-
-      console.log(`\n  Binance: ${exchangePositions.length} open position(s)`);
-      console.log(`  DB Open: ${dbOpenPositions.length} position(s)`);
-      console.log(`  DB Pending: ${dbPendingPositions.length} order(s)`);
-
-      const exchangeBySymbol = new Map(exchangePositions.map((p) => [p.symbol, p]));
-      const dbBySymbol = new Map(dbOpenPositions.map((p) => [p.symbol, p]));
-
-      const allSymbols = new Set([...exchangeBySymbol.keys(), ...dbBySymbol.keys()]);
-
-      if (allSymbols.size > 0) {
-        console.log('\n  %-12s  %-6s  %-15s  %-15s  %-10s', 'SYMBOL', 'SIDE', 'BINANCE QTY', 'DB QTY', 'STATUS');
-        console.log(`  ${  '-'.repeat(65)}`);
-      }
-
-      const positionIssues: string[] = [];
-
-      for (const symbol of [...allSymbols].sort()) {
-        const exchange = exchangeBySymbol.get(symbol);
-        const local = dbBySymbol.get(symbol);
-
-        const exchangeQty = exchange ? parseFloat(exchange.positionAmt) : 0;
-        const exchangeSide = exchangeQty > 0 ? 'LONG' : exchangeQty < 0 ? 'SHORT' : '-';
-        const dbQty = local ? parseFloat(local.quantity) : 0;
-        const dbSide = local?.side || '-';
-
-        let status = '';
-        if (exchange && local) {
-          const qtyMatch = Math.abs(Math.abs(exchangeQty) - dbQty) < 0.00001;
-          const sideMatch = exchangeSide === dbSide;
-          if (qtyMatch && sideMatch) {
-            status = 'OK';
-          } else {
-            status = 'MISMATCH';
-            if (!qtyMatch) positionIssues.push(`${symbol}: qty differs (binance=${Math.abs(exchangeQty)}, db=${dbQty})`);
-            if (!sideMatch) positionIssues.push(`${symbol}: side differs (binance=${exchangeSide}, db=${dbSide})`);
-          }
-        } else if (exchange && !local) {
-          status = 'ONLY BINANCE';
-          positionIssues.push(`${symbol}: position on Binance (${exchangeSide} ${Math.abs(exchangeQty)}) but NOT in DB`);
-        } else if (!exchange && local) {
-          status = 'ONLY DB';
-          positionIssues.push(`${symbol}: position in DB (${dbSide} ${dbQty}) but NOT on Binance`);
-        }
-
-        console.log(
-          '  %-12s  %-6s  %-15s  %-15s  %-10s',
-          symbol,
-          exchange ? exchangeSide : dbSide,
-          exchange ? `${Math.abs(exchangeQty)} @ ${parseFloat(exchange.entryPrice).toFixed(4)}` : '-',
-          local ? `${dbQty} @ ${parseFloat(local.entryPrice).toFixed(4)}` : '-',
-          status
-        );
-      }
-
-      if (positionIssues.length === 0 && allSymbols.size > 0) {
-        console.log('\n  All positions are in sync.');
-      } else if (positionIssues.length > 0) {
-        console.log('\n  ISSUES FOUND:');
-        for (const issue of positionIssues) {
-          console.log(`    ! ${issue}`);
-        }
-      }
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  2. REGULAR OPEN ORDERS (LIMIT, STOP, etc.)');
-      console.log('='.repeat(70));
-
-      if (exchangeOrders.length === 0) {
-        console.log('\n  No regular open orders on Binance.');
-      } else {
-        console.log(`\n  ${exchangeOrders.length} regular order(s) on Binance:\n`);
-        for (const order of exchangeOrders) {
-          const price = parseFloat(order.price) > 0 ? order.price : order.stopPrice;
-          console.log(
-            '    [%d] %s %s %s qty=%s price=%s status=%s',
-            order.orderId,
-            order.symbol,
-            order.side,
-            order.type,
-            order.origQty,
-            price,
-            order.status
-          );
-        }
-      }
-
-      const dbEntryOrderIds = new Set(
-        [...dbOpenPositions, ...dbPendingPositions]
-          .filter((p) => p.entryOrderId)
-          .map((p) => p.entryOrderId!)
-      );
-      const dbExitOrderIds = new Set(
-        dbOpenPositions.filter((p) => p.exitOrderId).map((p) => p.exitOrderId!)
-      );
-      const dbSLOrderIds = new Set(
-        dbOpenPositions.filter((p) => p.stopLossOrderId).map((p) => p.stopLossOrderId!)
-      );
-      const dbTPOrderIds = new Set(
-        dbOpenPositions.filter((p) => p.takeProfitOrderId).map((p) => p.takeProfitOrderId!)
-      );
-      const allDbOrderIds = new Set([...dbEntryOrderIds, ...dbExitOrderIds, ...dbSLOrderIds, ...dbTPOrderIds]);
-
-      const orphanRegularOrders = exchangeOrders.filter((o) => !allDbOrderIds.has(o.orderId));
-      if (orphanRegularOrders.length > 0) {
-        console.log(`\n  ORPHAN ORDERS (on Binance but not in DB): ${orphanRegularOrders.length}`);
-        for (const order of orphanRegularOrders) {
-          console.log(
-            '    ! [%d] %s %s %s qty=%s',
-            order.orderId,
-            order.symbol,
-            order.side,
-            order.type,
-            order.origQty
-          );
-        }
-      }
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  3. ALGO ORDERS (STOP_MARKET, TAKE_PROFIT_MARKET)');
-      console.log('='.repeat(70));
-
-      if (exchangeAlgoOrders.length === 0) {
-        console.log('\n  No algo orders on Binance.');
-      } else {
-        console.log(`\n  ${exchangeAlgoOrders.length} algo order(s) on Binance:\n`);
-        for (const order of exchangeAlgoOrders) {
-          console.log(
-            '    [algo:%d] %s %s %s qty=%s trigger=%s',
-            order.algoId,
-            order.symbol,
-            order.side,
-            order.type,
-            order.quantity,
-            order.triggerPrice || '-'
-          );
-        }
-      }
-
-      const walletOpenOrderRows = await db
-        .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
-        .from(orders)
-        .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
-      const appOwnAlgoOrders = {
-        protectionAlgoOrderIds: collectProtectionAlgoOrderIds(dbOpenPositions),
-        pendingEntryOrderIds: collectPendingEntryOrderIds(dbPendingPositions),
-        ticketOrderIds: collectTicketOrderIds(walletOpenOrderRows),
-        symbolsWithPosition: new Set(exchangePositions.filter((p) => parseFloat(p.positionAmt) !== 0).map((p) => p.symbol)),
-      };
-
-      const orphanAlgoOrders = exchangeAlgoOrders.filter((o) => !isAppOwnAlgoOrder(o, appOwnAlgoOrders));
-      if (orphanAlgoOrders.length > 0) {
-        console.log(`\n  ORPHAN ALGO ORDERS (on Binance but not in DB): ${orphanAlgoOrders.length}`);
-        for (const order of orphanAlgoOrders) {
-          console.log(
-            '    ! [algo:%d] %s %s %s trigger=%s',
-            order.algoId,
-            order.symbol,
-            order.side,
-            order.type,
-            order.triggerPrice || '-'
-          );
-        }
-      }
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  4. DB PROTECTION ORDERS vs BINANCE');
-      console.log('='.repeat(70));
-
-      const protectionIssues: string[] = [];
-
-      for (const pos of dbOpenPositions) {
-        const symbolAlgoOrders = exchangeAlgoOrders.filter((o) => o.symbol === pos.symbol);
-
-        if (pos.stopLossAlgoId) {
-          const found = symbolAlgoOrders.find((o) => o.algoId === pos.stopLossAlgoId);
-          if (!found) {
-            protectionIssues.push(
-              `${pos.symbol} SL algo:${pos.stopLossAlgoId} in DB but NOT on Binance (may have been filled/cancelled)`
-            );
-          } else {
-            const dbSL = pos.stopLoss ? parseFloat(pos.stopLoss) : 0;
-            const exchSL = parseFloat(found.triggerPrice || '0');
-            const tickSize = futuresSymbolFilters.get(pos.symbol)?.tickSize;
-            if (!protectionPriceMatchesExchange({ storedPrice: dbSL, exchangeTriggerPrice: exchSL, tickSize })) {
-              protectionIssues.push(
-                `${pos.symbol} SL price mismatch: DB=${dbSL}, Binance=${exchSL}`
-              );
-            }
-          }
-        }
-
-        if (pos.takeProfitAlgoId) {
-          const found = symbolAlgoOrders.find((o) => o.algoId === pos.takeProfitAlgoId);
-          if (!found) {
-            protectionIssues.push(
-              `${pos.symbol} TP algo:${pos.takeProfitAlgoId} in DB but NOT on Binance (may have been filled/cancelled)`
-            );
-          } else {
-            const dbTP = pos.takeProfit ? parseFloat(pos.takeProfit) : 0;
-            const exchTP = parseFloat(found.triggerPrice || '0');
-            const tickSize = futuresSymbolFilters.get(pos.symbol)?.tickSize;
-            if (!protectionPriceMatchesExchange({ storedPrice: dbTP, exchangeTriggerPrice: exchTP, tickSize })) {
-              protectionIssues.push(
-                `${pos.symbol} TP price mismatch: DB=${dbTP}, Binance=${exchTP}`
-              );
-            }
-          }
-        }
-
-        if (pos.stopLoss && !pos.stopLossAlgoId && !pos.stopLossOrderId) {
-          protectionIssues.push(
-            `${pos.symbol} has SL=${pos.stopLoss} in DB but no order ID (local-only SL)`
-          );
-        }
-
-        if (pos.takeProfit && !pos.takeProfitAlgoId && !pos.takeProfitOrderId) {
-          protectionIssues.push(
-            `${pos.symbol} has TP=${pos.takeProfit} in DB but no order ID (local-only TP)`
-          );
-        }
-
-        if (!pos.stopLoss && !pos.takeProfit) {
-          protectionIssues.push(`${pos.symbol} has NO protection orders at all`);
-        }
-      }
-
-      if (protectionIssues.length === 0) {
-        console.log('\n  All protection orders match.');
-      } else {
-        console.log(`\n  ${protectionIssues.length} issue(s) found:\n`);
-        for (const issue of protectionIssues) {
-          console.log(`    ! ${issue}`);
-        }
-      }
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  5. PENDING ORDERS IN DB');
-      console.log('='.repeat(70));
-
-      if (dbPendingPositions.length === 0) {
-        console.log('\n  No pending orders in DB.');
-      } else {
-        console.log(`\n  ${dbPendingPositions.length} pending order(s):\n`);
-        for (const pos of dbPendingPositions) {
-          const isExpired = pos.expiresAt && pos.expiresAt < new Date();
-          console.log(
-            '    [%s] %s %s limit=%s expires=%s %s',
-            pos.id.slice(0, 8),
-            pos.symbol,
-            pos.side,
-            pos.limitEntryPrice || '-',
-            pos.expiresAt?.toISOString() || 'never',
-            isExpired ? '(EXPIRED)' : ''
-          );
-
-          if (pos.entryOrderId) {
-            const entryOnExchange = findPendingEntryOnExchange({
-              entryOrderId: pos.entryOrderId,
-              regularOrders: exchangeOrders,
-              algoOrders: exchangeAlgoOrders,
-            });
-            if (!entryOnExchange) {
-              console.log(
-                '      ! Entry order %s NOT found on Binance',
-                pos.entryOrderId
-              );
-            } else {
-              console.log(
-                '      Entry order %s found on Binance as %s order: %s',
-                pos.entryOrderId,
-                entryOnExchange.source,
-                entryOnExchange.status
-              );
-            }
-          }
-        }
-      }
-
-      console.log(`\n${  '='.repeat(70)}`);
-      console.log('  6. BALANCE COMPARISON');
-      console.log('='.repeat(70));
-
-      const dbBalance = parseFloat(wallet.currentBalance || '0');
-      const binanceBalance = parseFloat(accountInfo.totalWalletBalance);
-      const balanceDiff = Math.abs(dbBalance - binanceBalance);
-
-      console.log(`\n  DB Balance:      ${dbBalance.toFixed(4)} USDT`);
-      console.log(`  Binance Balance: ${binanceBalance.toFixed(4)} USDT`);
-      console.log(`  Difference:      ${balanceDiff.toFixed(4)} USDT`);
-
-      if (balanceDiff > 1) {
-        console.log('  ! Balance is out of sync (diff > $1)');
-      } else {
-        console.log('  Balance looks OK.');
-      }
-
+      await diagnoseWallet(wallet, filtersBySymbol);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      console.log(`\n  ERROR connecting to Binance: ${msg}`);
+      console.log(`\n  ERROR reading the account: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  printSection('DIAGNOSTIC COMPLETE');
+};
 
-  console.log(`\n${  '='.repeat(70)}`);
-  console.log('  DIAGNOSTIC COMPLETE');
-  console.log(`${'='.repeat(70)  }\n`);
-}
-
-syncDiagnostic()
+main()
   .then(() => process.exit(0))
-  .catch((err) => {
-    console.error('Fatal error:', err);
+  .catch((error: unknown) => {
+    console.error('Fatal error:', error);
     process.exit(1);
   });
