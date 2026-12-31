@@ -5,7 +5,6 @@ import type { CanvasManager } from '../../utils/canvas/CanvasManager';
 import { useKlineRenderer } from './useKlineRenderer';
 
 vi.mock('../../utils/canvas/drawingUtils', () => ({
-  drawCandleLabel: vi.fn(),
 }));
 
 const createMockCtx = (): CanvasRenderingContext2D => ({
@@ -53,7 +52,6 @@ describe('useKlineRenderer', () => {
         height: 600,
         chartWidth: 728,
         chartHeight: 575,
-        volumeHeight: 0,
       })),
       getViewport: vi.fn(() => ({
         start: 0,

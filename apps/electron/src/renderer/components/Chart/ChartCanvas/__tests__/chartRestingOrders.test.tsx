@@ -40,7 +40,6 @@ import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 
@@ -109,7 +108,7 @@ const useChart = (marketType: 'FUTURES' | 'SPOT' = 'FUTURES') => {
     symbol: SYMBOL,
     marketType,
     manager,
-    backendExecutions: data.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: data.backendExecutions,
     latestKlinesPriceRef: useRef(100),
     setOrderToClose: () => undefined,
   });
@@ -361,7 +360,9 @@ describe('the chart of a live spot wallet', () => {
   });
 
   it('draws no order of the spot account on a futures chart', async () => {
-    await openChart(backend, { marketType: 'FUTURES', lines: [] });
+    const { chart } = await openChart(backend, { marketType: 'FUTURES', lines: [] });
+
+    expect(chart.current.allExecutions).toEqual([]);
   });
 
   it('sells a share of the coins held, even with no free balance', async () => {

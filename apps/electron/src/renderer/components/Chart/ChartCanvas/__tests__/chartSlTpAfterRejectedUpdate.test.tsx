@@ -53,7 +53,6 @@ import i18n from 'i18next';
 import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useOrderLinesRenderer } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
@@ -149,7 +148,7 @@ const createCanvasManager = (): CanvasManager => {
   };
   return {
     getContext: () => context,
-    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575, volumeHeight: 0 }),
+    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575 }),
     getViewport: () => ({ start: 0, end: 5, klineWidth: 100 }),
     priceToY: (price: number) => 300 - (price - ENTRY_PRICE) * 5,
     getKlines: () => [{ openTime: 1000, closeTime: 2000, open: '100', high: '105', low: '95', close: '102', volume: '1000' }],
@@ -168,7 +167,7 @@ const useChartSlTpLines = (manager: CanvasManager) => {
     marketType: 'FUTURES',
     manager,
     backendWalletId: tradingData.backendWalletId,
-    backendExecutions: tradingData.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: tradingData.backendExecutions,
     allExecutions: tradingData.allExecutions,
     setOptimisticExecutions: tradingData.setOptimisticExecutions,
     orderLoadingMapRef: tradingData.orderLoadingMapRef,
@@ -182,17 +181,15 @@ const useChartSlTpLines = (manager: CanvasManager) => {
     latestKlinesPriceRef: useRef(ENTRY_PRICE),
     setOrderToClose: () => undefined,
   });
-  const { renderOrderLines } = useOrderLinesRenderer(
+  const { renderOrderLines } = useOrderLinesRenderer({
     manager,
-    tradingData.hasTradingEnabled,
-    useRef<string | null>(null),
-    tradingData.allExecutions,
-    undefined,
-    true,
-    tradingData.orderLoadingMapRef,
-    tradingData.orderFlashMapRef,
-    tradingData.trailingStopLines,
-  );
+    hasTradingEnabled: tradingData.hasTradingEnabled,
+    hoveredOrderIdRef: useRef<string | null>(null),
+    executions: tradingData.allExecutions,
+    orderLoadingMapRef: tradingData.orderLoadingMapRef,
+    orderFlashMapRef: tradingData.orderFlashMapRef,
+    trailingStopLines: tradingData.trailingStopLines,
+  });
   return { handleUpdateOrder, updateTsConfig, renderOrderLines };
 };
 

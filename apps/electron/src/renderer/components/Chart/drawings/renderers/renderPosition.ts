@@ -1,5 +1,7 @@
 import type { CoordinateMapper, LongPositionDrawing, ShortPositionDrawing } from '@marketmind/chart-studies';
-import { resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { resolveDrawingIndex } from '@marketmind/chart-studies';
+import { formatSignedPercent, resultPercentAt } from '../../signedPercent';
+import { formatDrawingPrice } from './drawingPriceFormat';
 
 const ENTRY_COLOR = '#2196F3';
 const PROFIT_COLOR = 'rgba(34, 197, 94, 0.15)';
@@ -7,7 +9,13 @@ const LOSS_COLOR = 'rgba(239, 68, 68, 0.15)';
 const PROFIT_LINE_COLOR = '#22c55e';
 const LOSS_LINE_COLOR = '#ef4444';
 const WARNING_COLOR = '#f59e0b';
-const LABEL_FONT = '11px monospace';
+const PROFIT_BADGE_COLOR = 'rgba(34, 197, 94, 0.9)';
+const LOSS_BADGE_COLOR = 'rgba(239, 68, 68, 0.9)';
+const BADGE_TEXT_COLOR = '#ffffff';
+const RISK_TEXT_COLOR = '#cbd5e0';
+const LABEL_DECIMALS_BELOW_ONE = 6;
+const LABEL_FONT_SIZE = 11;
+const LABEL_FONT = `${LABEL_FONT_SIZE}px monospace`;
 const BADGE_FONT = '10px monospace';
 const BADGE_HEIGHT = 16;
 const BADGE_PADDING = 4;
@@ -17,9 +25,6 @@ const LABEL_MARGIN_RIGHT = 8;
 const LABEL_PILL_PAD_X = 5;
 const LABEL_PILL_PAD_Y = 2;
 const LABEL_PILL_BG = 'rgba(0, 0, 0, 0.55)';
-// 11px font + 2px pad-y each side = ~15px pill. Stack the pill ABOVE the
-// line (entry/SL/TP) so the dashed price line doesn't cut through text.
-// Center of pill sits 11px above the line.
 const LABEL_LINE_OFFSET = 11;
 const TICKET_BTN_SIZE = 18;
 const TICKET_BTN_GAP = 6;
@@ -30,15 +35,9 @@ const RR_BLOCK_PAD_X = 6;
 const RR_BLOCK_PAD_Y = 4;
 const RR_BLOCK_RADIUS = 3;
 const RR_BLOCK_BG = 'rgba(0, 0, 0, 0.55)';
+const SELECTION_ALPHA = 0.3;
+const SELECTION_LINE_WIDTH = 2;
 
-/**
- * Rect of the "→" Ticket button a click handler outside the renderer
- * (`useChartInteraction`) can hit-test against. Populated by side-effect
- * during `renderPosition`. The renderer doesn't own the hit-test
- * pipeline — see `useDrawingsRenderer`'s `ticketButtonsRef` for the
- * canvas-level array that aggregates one entry per long/short
- * projection drawing.
- */
 export interface TicketButtonRef {
   x: number;
   y: number;
@@ -46,46 +45,21 @@ export interface TicketButtonRef {
   height: number;
 }
 
-/**
- * Live risk readout for the drawing's Risk-% label. `null` when sizing
- * info (active wallet balance, sizePercent, leverage) isn't available
- * yet — the renderer skips the Risk line entirely in that case. The
- * warning icon is drawn when `exposurePercent > warningThresholdPct`
- * (default 2% — configurable in Settings → Chart → Risk warning %).
- */
 export interface PositionRiskContext {
   exposurePercent: number;
   warningThresholdPct: number;
 }
 
-/**
- * % change from entry to target, **signed by directional P&L** (not by raw
- * price delta). For a LONG the price-delta sign already matches P&L;
- * for a SHORT the sign flips — selling at entry and buying back at a
- * LOWER price is profit, so the badge should show `+` even though
- * `target < entry`. The previous implementation reported raw price-delta
- * percent, which showed `-` on the SHORT TP (a profit) and `+` on the
- * SHORT SL (a loss) — exactly inverted from the trader's mental model
- * and from how the colored region is tinted.
- */
-const formatPercent = (entry: number, target: number, isLong: boolean): string => {
-  const rawPct = ((target - entry) / entry) * 100;
-  const pnlPct = isLong ? rawPct : -rawPct;
-  return `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`;
-};
+type PositionDrawing = LongPositionDrawing | ShortPositionDrawing;
 
-const formatRR = (entry: number, sl: number, tp: number): string => {
-  const risk = Math.abs(entry - sl);
+const formatRewardToRisk = (entry: number, stopLoss: number, takeProfit: number): string => {
+  const risk = Math.abs(entry - stopLoss);
   if (risk === 0) return 'R:R --';
-  const reward = Math.abs(tp - entry);
+  const reward = Math.abs(takeProfit - entry);
   return `R:R 1:${(reward / risk).toFixed(2)}`;
 };
 
-const formatPrice = (price: number): string => {
-  if (price >= 1000) return price.toFixed(2);
-  if (price >= 1) return price.toFixed(4);
-  return price.toFixed(6);
-};
+const formatLabelPrice = (price: number): string => formatDrawingPrice(price, LABEL_DECIMALS_BELOW_ONE);
 
 const drawPillLabel = (
   ctx: CanvasRenderingContext2D,
@@ -94,12 +68,11 @@ const drawPillLabel = (
   centerY: number,
   textColor: string,
 ): void => {
-  const metrics = ctx.measureText(text);
-  const w = metrics.width + LABEL_PILL_PAD_X * 2;
-  const h = 11 + LABEL_PILL_PAD_Y * 2;
+  const width = ctx.measureText(text).width + LABEL_PILL_PAD_X * 2;
+  const height = LABEL_FONT_SIZE + LABEL_PILL_PAD_Y * 2;
   ctx.fillStyle = LABEL_PILL_BG;
   ctx.beginPath();
-  ctx.roundRect(rightX - w, centerY - h / 2, w, h, BADGE_RADIUS);
+  ctx.roundRect(rightX - width, centerY - height / 2, width, height, BADGE_RADIUS);
   ctx.fill();
   ctx.fillStyle = textColor;
   ctx.textAlign = 'right';
@@ -107,14 +80,121 @@ const drawPillLabel = (
   ctx.fillText(text, rightX - LABEL_PILL_PAD_X, centerY);
 };
 
+const drawPercentBadge = (ctx: CanvasRenderingContext2D, text: string, rightX: number, centerY: number, bgColor: string): void => {
+  const width = ctx.measureText(text).width + BADGE_PADDING * 2;
+  ctx.fillStyle = bgColor;
+  ctx.beginPath();
+  ctx.roundRect(rightX - width, centerY - BADGE_HEIGHT / 2, width, BADGE_HEIGHT, BADGE_RADIUS);
+  ctx.fill();
+  ctx.fillStyle = BADGE_TEXT_COLOR;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, rightX - BADGE_PADDING, centerY);
+};
+
+const fillBetween = (ctx: CanvasRenderingContext2D, startX: number, endX: number, y1: number, y2: number, color: string): void => {
+  const top = Math.min(y1, y2);
+  ctx.fillStyle = color;
+  ctx.fillRect(startX, top, endX - startX, Math.max(y1, y2) - top);
+};
+
+const strokePriceLine = (ctx: CanvasRenderingContext2D, startX: number, endX: number, y: number, color: string): void => {
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(startX, y);
+  ctx.lineTo(endX, y);
+  ctx.stroke();
+};
+
+const drawTicketButton = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  entryY: number,
+  color: string,
+  ticketButtonRef: TicketButtonRef | undefined,
+): void => {
+  const y = entryY - LABEL_LINE_OFFSET - TICKET_BTN_SIZE / 2;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, TICKET_BTN_SIZE, TICKET_BTN_SIZE, TICKET_BTN_RADIUS);
+  ctx.fill();
+  ctx.font = TICKET_BTN_FONT;
+  ctx.fillStyle = BADGE_TEXT_COLOR;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('→', x + TICKET_BTN_SIZE / 2, y + TICKET_BTN_SIZE / 2);
+  if (!ticketButtonRef) return;
+  ticketButtonRef.x = x;
+  ticketButtonRef.y = y;
+  ticketButtonRef.width = TICKET_BTN_SIZE;
+  ticketButtonRef.height = TICKET_BTN_SIZE;
+};
+
+const drawRewardToRiskBlock = (
+  ctx: CanvasRenderingContext2D,
+  rewardToRiskText: string,
+  risk: PositionRiskContext | null,
+  rightX: number,
+  centerY: number,
+  color: string,
+): void => {
+  const exceedsWarning = risk !== null && risk.exposurePercent > risk.warningThresholdPct;
+  const warningMark = exceedsWarning ? '⚠ ' : '';
+  const riskText = risk ? `${warningMark}Risk: ${risk.exposurePercent.toFixed(2)}%` : null;
+
+  ctx.font = BADGE_FONT;
+  const rewardToRiskWidth = ctx.measureText(rewardToRiskText).width;
+  const riskWidth = riskText === null ? 0 : ctx.measureText(riskText).width;
+  const lineCount = riskText === null ? 1 : 2;
+  const width = Math.max(rewardToRiskWidth, riskWidth) + RR_BLOCK_PAD_X * 2;
+  const height = RR_BLOCK_LINE_HEIGHT * lineCount + RR_BLOCK_PAD_Y * 2;
+  const x = rightX - width;
+  const y = centerY - height / 2;
+
+  ctx.fillStyle = RR_BLOCK_BG;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, RR_BLOCK_RADIUS);
+  ctx.fill();
+
+  const textX = x + width - RR_BLOCK_PAD_X;
+  const firstLineY = y + RR_BLOCK_PAD_Y + RR_BLOCK_LINE_HEIGHT / 2;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.fillText(rewardToRiskText, textX, firstLineY);
+
+  if (riskText === null) return;
+  ctx.fillStyle = exceedsWarning ? WARNING_COLOR : RISK_TEXT_COLOR;
+  ctx.fillText(riskText, textX, firstLineY + RR_BLOCK_LINE_HEIGHT);
+};
+
+const drawSelectionOutline = (
+  ctx: CanvasRenderingContext2D,
+  startX: number,
+  endX: number,
+  top: number,
+  bottom: number,
+  color: string,
+): void => {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = SELECTION_LINE_WIDTH;
+  ctx.setLineDash([]);
+  ctx.globalAlpha = SELECTION_ALPHA;
+  ctx.strokeRect(startX, top, endX - startX, bottom - top);
+  ctx.globalAlpha = 1;
+};
+
+const isProfitAt = (price: number, { type, entryPrice }: PositionDrawing): boolean =>
+  type === 'longPosition' ? price > entryPrice : price < entryPrice;
+
 export const renderPosition = (
   ctx: CanvasRenderingContext2D,
-  drawing: LongPositionDrawing | ShortPositionDrawing,
+  drawing: PositionDrawing,
   mapper: CoordinateMapper,
   isSelected: boolean,
   chartWidth: number,
   ticketButtonRef?: TicketButtonRef,
-  risk?: PositionRiskContext | null,
+  risk: PositionRiskContext | null = null,
 ): void => {
   const isLong = drawing.type === 'longPosition';
   const { entryPrice, stopLossPrice, takeProfitPrice, entryIndex, entryTime } = drawing;
@@ -125,169 +205,41 @@ export const renderPosition = (
   const tpY = mapper.priceToY(takeProfitPrice);
   const startX = mapper.indexToCenterX(resolveDrawingIndex(entryIndex, entryTime, mapper));
 
-  const isSlProfit = isLong ? stopLossPrice > entryPrice : stopLossPrice < entryPrice;
-  const isTpProfit = isLong ? takeProfitPrice > entryPrice : takeProfitPrice < entryPrice;
+  const isSlProfit = isProfitAt(stopLossPrice, drawing);
+  const isTpProfit = isProfitAt(takeProfitPrice, drawing);
 
   ctx.save();
 
-  // Tinted regions for the SL and TP halves.
-  const slFill = isSlProfit ? PROFIT_COLOR : LOSS_COLOR;
-  const tpFill = isTpProfit ? PROFIT_COLOR : LOSS_COLOR;
-  const slMinY = Math.min(entryY, slY);
-  const slMaxY = Math.max(entryY, slY);
-  ctx.fillStyle = slFill;
-  ctx.fillRect(startX, slMinY, chartWidth - startX, slMaxY - slMinY);
-  const tpMinY = Math.min(entryY, tpY);
-  const tpMaxY = Math.max(entryY, tpY);
-  ctx.fillStyle = tpFill;
-  ctx.fillRect(startX, tpMinY, chartWidth - startX, tpMaxY - tpMinY);
+  fillBetween(ctx, startX, chartWidth, entryY, slY, isSlProfit ? PROFIT_COLOR : LOSS_COLOR);
+  fillBetween(ctx, startX, chartWidth, entryY, tpY, isTpProfit ? PROFIT_COLOR : LOSS_COLOR);
 
-  // Three dashed horizontal price lines.
-  const lineWidth = drawing.lineWidth ?? 1;
   ctx.setLineDash(LINE_DASH);
-  ctx.lineWidth = lineWidth;
-
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(startX, entryY);
-  ctx.lineTo(chartWidth, entryY);
-  ctx.stroke();
-
-  ctx.strokeStyle = LOSS_LINE_COLOR;
-  ctx.beginPath();
-  ctx.moveTo(startX, slY);
-  ctx.lineTo(chartWidth, slY);
-  ctx.stroke();
-
-  ctx.strokeStyle = PROFIT_LINE_COLOR;
-  ctx.beginPath();
-  ctx.moveTo(startX, tpY);
-  ctx.lineTo(chartWidth, tpY);
-  ctx.stroke();
-
+  ctx.lineWidth = drawing.lineWidth ?? 1;
+  strokePriceLine(ctx, startX, chartWidth, entryY, color);
+  strokePriceLine(ctx, startX, chartWidth, slY, LOSS_LINE_COLOR);
+  strokePriceLine(ctx, startX, chartWidth, tpY, PROFIT_LINE_COLOR);
   ctx.setLineDash([]);
 
-  // Right-aligned price labels sit in dark pills ABOVE each line (instead
-  // of straddling them, the v1.22.7 behaviour that produced the readability
-  // bug the user reported — every label was crossed by its own line).
-  //
-  // Layout near the entry line, anchored to `labelX`:
-  //   [SHORT 79189.01]  [→]
-  //                   ^ TICKET_BTN_GAP
-  // The ticket button sits to the RIGHT of the entry pill (closer to the
-  // axis), with the pill anchored to its left.
-  ctx.font = LABEL_FONT;
   const labelX = chartWidth - LABEL_MARGIN_RIGHT;
-  const dirLabel = isLong ? 'LONG' : 'SHORT';
-  const entryText = `${dirLabel} ${formatPrice(entryPrice)}`;
-  const slText = `SL ${formatPrice(stopLossPrice)}`;
-  const tpText = `TP ${formatPrice(takeProfitPrice)}`;
+  const ticketButtonX = labelX - TICKET_BTN_SIZE;
+  const entryText = `${isLong ? 'LONG' : 'SHORT'} ${formatLabelPrice(entryPrice)}`;
+  ctx.font = LABEL_FONT;
+  drawPillLabel(ctx, `SL ${formatLabelPrice(stopLossPrice)}`, labelX, slY - LABEL_LINE_OFFSET, LOSS_LINE_COLOR);
+  drawPillLabel(ctx, entryText, ticketButtonX - TICKET_BTN_GAP, entryY - LABEL_LINE_OFFSET, color);
+  drawPillLabel(ctx, `TP ${formatLabelPrice(takeProfitPrice)}`, labelX, tpY - LABEL_LINE_OFFSET, PROFIT_LINE_COLOR);
 
-  // Entry pill's right edge is offset LEFT to leave room for the ticket
-  // button to its right. SL and TP pills use the full right margin.
-  const entryPillRightX = labelX - TICKET_BTN_SIZE - TICKET_BTN_GAP;
-  drawPillLabel(ctx, slText, labelX, slY - LABEL_LINE_OFFSET, LOSS_LINE_COLOR);
-  drawPillLabel(ctx, entryText, entryPillRightX, entryY - LABEL_LINE_OFFSET, color);
-  drawPillLabel(ctx, tpText, labelX, tpY - LABEL_LINE_OFFSET, PROFIT_LINE_COLOR);
-
-  // Percent badges anchored BELOW each line (where the price-tag column on
-  // the right edge would otherwise overlap them).
+  const slPercentText = formatSignedPercent(resultPercentAt(stopLossPrice, entryPrice, isLong));
+  const tpPercentText = formatSignedPercent(resultPercentAt(takeProfitPrice, entryPrice, isLong));
   ctx.font = BADGE_FONT;
-  const slPctText = formatPercent(entryPrice, stopLossPrice, isLong);
-  const tpPctText = formatPercent(entryPrice, takeProfitPrice, isLong);
+  drawPercentBadge(ctx, slPercentText, labelX, slY + LABEL_LINE_OFFSET, isSlProfit ? PROFIT_BADGE_COLOR : LOSS_BADGE_COLOR);
+  drawPercentBadge(ctx, tpPercentText, labelX, tpY + LABEL_LINE_OFFSET, isTpProfit ? PROFIT_BADGE_COLOR : LOSS_BADGE_COLOR);
 
-  const drawBadge = (text: string, rightX: number, centerY: number, bgColor: string): void => {
-    const w = ctx.measureText(text).width + BADGE_PADDING * 2;
-    ctx.fillStyle = bgColor;
-    ctx.beginPath();
-    ctx.roundRect(rightX - w, centerY - BADGE_HEIGHT / 2, w, BADGE_HEIGHT, BADGE_RADIUS);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, rightX - BADGE_PADDING, centerY);
-  };
+  drawTicketButton(ctx, ticketButtonX, entryY, color, ticketButtonRef);
 
-  const slBadgeColor = isSlProfit ? 'rgba(34, 197, 94, 0.9)' : 'rgba(239, 68, 68, 0.9)';
-  const tpBadgeColor = isTpProfit ? 'rgba(34, 197, 94, 0.9)' : 'rgba(239, 68, 68, 0.9)';
-  // Sit the % badge BELOW the price pill (each pill is roughly 15px tall,
-  // centered on `y - LABEL_LINE_OFFSET`, so the badge below the line at
-  // `y + LABEL_LINE_OFFSET` puts it symmetric on the other side).
-  drawBadge(slPctText, labelX, slY + LABEL_LINE_OFFSET, slBadgeColor);
-  drawBadge(tpPctText, labelX, tpY + LABEL_LINE_OFFSET, tpBadgeColor);
+  const rewardToRiskText = formatRewardToRisk(entryPrice, stopLossPrice, takeProfitPrice);
+  drawRewardToRiskBlock(ctx, rewardToRiskText, risk, labelX, (entryY + tpY) / 2, color);
 
-  // Ticket button: icon-only "→" anchored to the RIGHT of the entry pill.
-  // Slot reserved by the pill's `entryPillRightX` offset above.
-  const ticketBtnX = labelX - TICKET_BTN_SIZE;
-  const ticketBtnY = entryY - LABEL_LINE_OFFSET - TICKET_BTN_SIZE / 2;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(ticketBtnX, ticketBtnY, TICKET_BTN_SIZE, TICKET_BTN_SIZE, TICKET_BTN_RADIUS);
-  ctx.fill();
-  ctx.font = TICKET_BTN_FONT;
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('→', ticketBtnX + TICKET_BTN_SIZE / 2, ticketBtnY + TICKET_BTN_SIZE / 2);
-  if (ticketButtonRef) {
-    ticketButtonRef.x = ticketBtnX;
-    ticketButtonRef.y = ticketBtnY;
-    ticketButtonRef.width = TICKET_BTN_SIZE;
-    ticketButtonRef.height = TICKET_BTN_SIZE;
-  }
-
-  // R:R + Risk% block, anchored in the TP half of the projection (the
-  // "what you'll make" zone). Previously a bare line of text that
-  // overlapped the chart's price grid — now in a dark pill, with the
-  // risk-as-%-of-balance and an optional warning icon stacked below.
-  ctx.font = BADGE_FONT;
-  ctx.textBaseline = 'alphabetic';
-  const rrText = formatRR(entryPrice, stopLossPrice, takeProfitPrice);
-  const showRisk = risk !== null && risk !== undefined && Number.isFinite(risk.exposurePercent);
-  const riskText = showRisk ? `Risk: ${risk.exposurePercent.toFixed(2)}%` : '';
-  const exceedsWarning = showRisk && risk.exposurePercent > risk.warningThresholdPct;
-  const riskTextWithIcon = exceedsWarning ? `⚠ ${riskText}` : riskText;
-
-  const rrWidth = ctx.measureText(rrText).width;
-  const riskWidth = riskTextWithIcon ? ctx.measureText(riskTextWithIcon).width : 0;
-  const innerWidth = Math.max(rrWidth, riskWidth);
-  const blockHeight = showRisk
-    ? RR_BLOCK_LINE_HEIGHT * 2 + RR_BLOCK_PAD_Y * 2
-    : RR_BLOCK_LINE_HEIGHT + RR_BLOCK_PAD_Y * 2;
-  const blockWidth = innerWidth + RR_BLOCK_PAD_X * 2;
-  const rrMidY = (entryY + tpY) / 2;
-  const blockY = rrMidY - blockHeight / 2;
-  const blockX = labelX - blockWidth;
-
-  ctx.fillStyle = RR_BLOCK_BG;
-  ctx.beginPath();
-  ctx.roundRect(blockX, blockY, blockWidth, blockHeight, RR_BLOCK_RADIUS);
-  ctx.fill();
-
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = color;
-  const rrTextY = showRisk
-    ? blockY + RR_BLOCK_PAD_Y + RR_BLOCK_LINE_HEIGHT / 2
-    : blockY + blockHeight / 2;
-  ctx.fillText(rrText, blockX + blockWidth - RR_BLOCK_PAD_X, rrTextY);
-
-  if (showRisk) {
-    ctx.fillStyle = exceedsWarning ? WARNING_COLOR : '#cbd5e0';
-    const riskTextY = blockY + RR_BLOCK_PAD_Y + RR_BLOCK_LINE_HEIGHT + RR_BLOCK_LINE_HEIGHT / 2;
-    ctx.fillText(riskTextWithIcon, blockX + blockWidth - RR_BLOCK_PAD_X, riskTextY);
-  }
-
-  if (isSelected) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 0.3;
-    const allMinY = Math.min(entryY, slY, tpY);
-    const allMaxY = Math.max(entryY, slY, tpY);
-    ctx.strokeRect(startX, allMinY, chartWidth - startX, allMaxY - allMinY);
-    ctx.globalAlpha = 1;
-  }
+  if (isSelected) drawSelectionOutline(ctx, startX, chartWidth, Math.min(entryY, slY, tpY), Math.max(entryY, slY, tpY), color);
 
   ctx.restore();
 };

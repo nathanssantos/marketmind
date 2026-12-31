@@ -5,7 +5,6 @@ import {
   calculateBounds,
   clampViewport,
   priceToY,
-  volumeToHeight,
   yToPrice,
   type Bounds,
   type Dimensions,
@@ -31,7 +30,6 @@ describe('coordinateSystem', () => {
     width: 1000,
     height: 800,
     chartHeight: 640,
-    volumeHeight: 160,
     chartWidth: 1000,
   };
 
@@ -131,35 +129,6 @@ describe('coordinateSystem', () => {
 
         expect(recoveredPrice).toBeCloseTo(originalPrice, 2);
       });
-    });
-  });
-
-  describe('volumeToHeight', () => {
-    const bounds: Bounds = {
-      minPrice: 100,
-      maxPrice: 200,
-      minVolume: 1000,
-      maxVolume: 2000,
-    };
-
-    it('should convert volume to height correctly', () => {
-      const height = volumeToHeight(1500, bounds, mockDimensions);
-      const expectedHeight = (1500 / 2000) * mockDimensions.volumeHeight;
-
-      expect(height).toBe(expectedHeight);
-    });
-
-    it('should handle volume at max', () => {
-      const height = volumeToHeight(2000, bounds, mockDimensions);
-
-      expect(height).toBe(mockDimensions.volumeHeight);
-    });
-
-    it('should handle zero max volume', () => {
-      const zeroBounds: Bounds = { ...bounds, maxVolume: 0 };
-      const height = volumeToHeight(1500, zeroBounds, mockDimensions);
-
-      expect(height).toBe(0);
     });
   });
 

@@ -1,5 +1,5 @@
 import type { CoordinateMapper, HighlighterDrawing, PencilDrawing } from '@marketmind/chart-studies';
-import { resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { resolveDrawingIndex } from '@marketmind/chart-studies';
 
 export const strokeFreehandPath = (
   ctx: CanvasRenderingContext2D,
@@ -19,8 +19,9 @@ export const strokeFreehandPath = (
   ctx.beginPath();
   ctx.moveTo(first.x, first.y);
   for (let i = 1; i < path.length - 1; i++) {
-    const current = path[i]!;
-    const next = path[i + 1]!;
+    const current = path[i];
+    const next = path[i + 1];
+    if (!current || !next) continue;
     ctx.quadraticCurveTo(current.x, current.y, (current.x + next.x) / 2, (current.y + next.y) / 2);
   }
   ctx.lineTo(last.x, last.y);

@@ -1,4 +1,4 @@
-import type { Kline, Viewport } from '@marketmind/types';
+import { INTERVAL_MS, type Kline, type Viewport } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { drawLine, drawText } from '@renderer/utils/canvas/drawingUtils';
 import {
@@ -7,6 +7,7 @@ import {
   type TimeLabelPriority,
 } from '@renderer/utils/formatters';
 import { CHART_CONFIG } from '@shared/constants';
+import { averageKlineIntervalMs } from '../klineInterval';
 
 interface TimeMark {
   timestamp: number;
@@ -32,17 +33,8 @@ export interface TimeScaleRendererOptions {
   minLabelGap?: number;
 }
 
-const getIntervalMs = (klines: Kline[]): number => {
-  if (klines.length < 2) return 4 * 60 * 60 * 1000;
-
-  const first = klines[0]!;
-  const last = klines[klines.length - 1]!;
-
-  const firstTime = typeof first.openTime === 'number' ? first.openTime : new Date(first.openTime).getTime();
-  const lastTime = typeof last.openTime === 'number' ? last.openTime : new Date(last.openTime).getTime();
-
-  return (lastTime - firstTime) / (klines.length - 1);
-};
+const INTERVAL_WITH_ONE_KLINE_MS = INTERVAL_MS['4h'];
+const TICK_LENGTH = 5;
 
 const priorityByKline = new WeakMap<Kline, TimeLabelPriority>();
 
@@ -59,15 +51,16 @@ const marksByPriority = (klines: Kline[], viewport: Viewport, manager: CanvasMan
   const firstVisible = Math.max(0, Math.floor(viewport.start));
   const visibleEnd = Math.ceil(viewport.end);
   const lastIndex = klines.length - 1;
-  const lastOpenTime = klines[lastIndex]!.openTime;
-  const intervalMs = getIntervalMs(klines);
+  const lastOpenTime = klines[lastIndex]?.openTime ?? 0;
+  const intervalMs = averageKlineIntervalMs(klines) ?? INTERVAL_WITH_ONE_KLINE_MS;
   let previousTimestamp: number | null = null;
 
   for (let index = firstVisible; index < visibleEnd; index += 1) {
     const kline = klines[index];
+    const previousKline = index > firstVisible ? klines[index - 1] : undefined;
     const timestamp = kline ? kline.openTime : lastOpenTime + (index - lastIndex) * intervalMs;
-    const priority = kline && index > firstVisible
-      ? priorityOf(kline, klines[index - 1]!)
+    const priority = kline && previousKline
+      ? priorityOf(kline, previousKline)
       : getTimeLabelPriority(timestamp, previousTimestamp);
     marks[priority].push({ timestamp, x: manager.indexToCenterX(index) });
     previousTimestamp = timestamp;
@@ -81,7 +74,7 @@ const firstRangeEndingAfter = (ranges: OccupiedRange[], x: number): number => {
   let high = ranges.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (ranges[middle]!.right < x) low = middle + 1;
+    if ((ranges[middle]?.right ?? Infinity) < x) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -117,7 +110,9 @@ const labelsThatFit = (
   return labels;
 };
 
-export const createTimeScaleRenderer = (options: TimeScaleRendererOptions) => {
+type TimeScaleRenderer = (ctx: CanvasRenderingContext2D, manager: CanvasManager, height: number, chartWidth: number) => void;
+
+export const createTimeScaleRenderer = (options: TimeScaleRendererOptions): TimeScaleRenderer => {
   const {
     labelColor,
     axisLineColor,
@@ -127,12 +122,7 @@ export const createTimeScaleRenderer = (options: TimeScaleRendererOptions) => {
 
   const widthByText = new Map<string, number>();
 
-  return (
-    ctx: CanvasRenderingContext2D,
-    manager: CanvasManager,
-    height: number,
-    chartWidth: number,
-  ): void => {
+  return (ctx, manager, height, chartWidth) => {
     const klines = manager.getKlines();
     const viewport = manager.getViewport();
 
@@ -163,7 +153,7 @@ export const createTimeScaleRenderer = (options: TimeScaleRendererOptions) => {
         'top',
       );
 
-      drawLine(ctx, label.x, timeAxisY, label.x, timeAxisY + 5, axisLineColor, 1);
+      drawLine(ctx, label.x, timeAxisY, label.x, timeAxisY + TICK_LENGTH, axisLineColor, 1);
     });
   };
 };

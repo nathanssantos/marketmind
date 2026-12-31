@@ -180,9 +180,6 @@ describe('getClickedPositionActions', () => {
 
 describe('getClickedOrderId — position regression', () => {
   it('does NOT match position close buttons (positions moved to actionsButtons)', () => {
-    // Regression for the kebab refactor: when the kebab replaces the X on
-    // positions, the position id must NOT come back from getClickedOrderId
-    // anymore — only order ids do.
     expect(getClickedOrderId(10, 105, [], [], [])).toBeNull();
   });
 });

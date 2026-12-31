@@ -44,7 +44,6 @@ vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn()
 import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 
@@ -112,7 +111,7 @@ const useChart = (symbol: string) => {
     symbol,
     marketType: 'FUTURES',
     manager,
-    backendExecutions: data.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: data.backendExecutions,
     latestKlinesPriceRef: useRef(MARKET_PRICE),
     setOrderToClose: () => undefined,
   });

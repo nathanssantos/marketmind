@@ -16,7 +16,8 @@ function buildLUT(stops: LUTStop[]): string[] {
     const t = i / 255;
     const segIdx = Math.min(segCount - 1, (t * segCount) | 0);
     const segT = t * segCount - segIdx;
-    const s = stops[segIdx]!;
+    const s = stops[segIdx];
+    if (!s) continue;
     const r = lerp(s.r[0], s.r[1], segT) | 0;
     const g = lerp(s.g[0], s.g[1], segT) | 0;
     const b = lerp(s.b[0], s.b[1], segT) | 0;

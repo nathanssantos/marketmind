@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChartCloseDialog } from './ChartCloseDialog';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
 vi.mock('react-i18next', () => ({

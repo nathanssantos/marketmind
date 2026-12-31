@@ -16,7 +16,6 @@ interface ChartPanelContentProps {
 function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPanelContentProps) {
   const {
     allKlines: paginatedKlines,
-    isLoadingMore,
     hasMore,
     loadOlderKlines,
     isInitialLoading,
@@ -68,7 +67,6 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
       chartType={panelConfig.chartType}
       timeframe={panelConfig.timeframe}
       onNearLeftEdge={hasMore ? onNearLeftEdge : undefined}
-      isLoadingMore={isLoadingMore}
       panelId={panelConfig.id}
     />
   );

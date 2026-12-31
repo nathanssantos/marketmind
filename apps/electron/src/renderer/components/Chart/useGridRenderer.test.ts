@@ -60,7 +60,6 @@ describe('useGridRenderer', () => {
         height: 600,
         chartWidth: 728,
         chartHeight: 575,
-        volumeHeight: 0,
       })),
       getBounds: vi.fn(() => ({
         minPrice: 90,

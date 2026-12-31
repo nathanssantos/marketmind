@@ -5,6 +5,8 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuPencil } from 'react-icons/lu';
 
+const OFFSET_FROM_CLICK_PX = 8;
+
 const SENTIMENT_COLORS: Record<PatternHit['sentiment'], { bg: string; label: string }> = {
   bullish: { bg: 'trading.profit', label: 'patterns.sentiment.bullish' },
   bearish: { bg: 'trading.loss', label: 'patterns.sentiment.bearish' },
@@ -19,24 +21,15 @@ const CATEGORY_LABEL_KEY: Record<string, string> = {
 };
 
 export interface PatternInfoPopoverProps {
-  /** Anchor coordinates relative to the page viewport (e.clientX/clientY at click). */
   anchor: { x: number; y: number };
   hit: PatternHit;
   category?: string;
   description?: string;
-  /** Bar timestamp (ms epoch) — formatted for the header. */
   barTime?: number;
   onClose: () => void;
-  /** When present, shows an "Edit pattern" button that calls back. */
   onEdit?: () => void;
 }
 
-/**
- * Floating info card anchored at a click point on the chart. Used by the
- * pattern-glyph click handler in ChartCanvas. Closes on outside-click or
- * Escape. M2 will add an "Edit pattern" footer button that opens the
- * PatternConfigDialog.
- */
 export const PatternInfoPopover = ({
   anchor,
   hit,
@@ -70,8 +63,8 @@ export const PatternInfoPopover = ({
   return (
     <Box
       position="fixed"
-      top={`${anchor.y + 8}px`}
-      left={`${anchor.x + 8}px`}
+      top={`${anchor.y + OFFSET_FROM_CLICK_PX}px`}
+      left={`${anchor.x + OFFSET_FROM_CLICK_PX}px`}
       zIndex="popover"
       ref={cardRef}
     >

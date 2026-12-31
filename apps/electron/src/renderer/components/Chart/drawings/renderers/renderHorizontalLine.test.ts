@@ -22,9 +22,6 @@ const mapper: CoordinateMapper = {
   getKlineTime: () => undefined,
 };
 
-// Mapper that always returns an in-bounds y. Used for tests focused on
-// price formatting / color / etc where the y-clamp logic isn't the
-// subject — keeps the test from short-circuiting via `y < 0 || y > h`.
 const alwaysInBoundsMapper: CoordinateMapper = {
   priceToY: () => 500,
   yToPrice: () => 500,
@@ -68,7 +65,7 @@ describe('renderHorizontalLine', () => {
   it('strokes a line from left edge (0) to chartWidth at priceToY(price)', () => {
     const ctx = makeMockCtx();
     renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
-    expect(ctx.moveTo).toHaveBeenCalledWith(0, 750); // y = 1000-250 = 750
+    expect(ctx.moveTo).toHaveBeenCalledWith(0, 750);
     expect(ctx.lineTo).toHaveBeenCalledWith(800, 750);
     expect(ctx.stroke).toHaveBeenCalled();
   });
@@ -93,20 +90,18 @@ describe('renderHorizontalLineTag', () => {
     expect(drawPriceTag).toHaveBeenCalledTimes(1);
     const args = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
     expect(args[1]).toBe('250.0000');
-    expect(args[2]).toBe(750); // y = priceToY(250) = 1000-250
-    expect(args[3]).toBe(800); // x = chartWidth (tag overlays price scale)
+    expect(args[2]).toBe(750);
+    expect(args[3]).toBe(800);
   });
 
   it('skips rendering when the line is above the chart bounds', () => {
     const ctx = makeMockCtx();
-    // priceToY(1500) = 1000-1500 = -500 < 0
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, { ...baseDrawing, price: 1500 }, mapper, 800, 600);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
 
   it('skips rendering when the line is below the chart bounds', () => {
     const ctx = makeMockCtx();
-    // priceToY(0) = 1000 > 600 (chartHeight)
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, { ...baseDrawing, price: 0 }, mapper, 800, 600);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });

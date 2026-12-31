@@ -1,6 +1,7 @@
 import type { AreaDrawing, CoordinateMapper } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
-import { hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { FILL_OPACITY } from '@shared/constants';
 import { MEASUREMENT_BACKGROUND, MEASUREMENT_FONT, MEASUREMENT_PADDING, measurementLabelOf } from './measurement';

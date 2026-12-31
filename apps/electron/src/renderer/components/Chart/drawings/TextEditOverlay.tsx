@@ -5,6 +5,8 @@ import { INDICATOR_COLORS } from '@shared/constants';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+const MIN_HEIGHT_IN_FONT_SIZES = 1.5;
+
 interface TextEditOverlayProps {
   manager: CanvasManager | null;
   symbol: string;
@@ -21,7 +23,7 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
 
   const selectedDrawing = useMemo(() => drawings?.find(d => d.id === selectedDrawingId) ?? null, [drawings, selectedDrawingId]);
   const isTextDrawing = selectedDrawing?.type === 'text';
-  const textDrawing = isTextDrawing ? (selectedDrawing) : null;
+  const textDrawing = isTextDrawing ? selectedDrawing : null;
 
   useEffect(() => {
     if (textDrawing?.text === '' && textDrawing.id !== editingId) {
@@ -89,7 +91,7 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
         left: `${x}px`,
         top: `${y - textDrawing.text.split('\n').length * textDrawing.fontSize * TEXT_LINE_HEIGHT}px`,
         minWidth: '120px',
-        minHeight: `${textDrawing.fontSize * 1.5}px`,
+        minHeight: `${textDrawing.fontSize * MIN_HEIGHT_IN_FONT_SIZES}px`,
         font: `${textDrawing.fontWeight} ${textDrawing.fontSize}px sans-serif`,
         color: textDrawing.color ?? INDICATOR_COLORS.LABEL_TEXT,
         background: 'rgba(0, 0, 0, 0.6)',

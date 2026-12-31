@@ -104,7 +104,7 @@ describe('renderFVG — real browser', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
     ctx2d = canvas.getContext('2d')!;
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
   });
@@ -140,7 +140,6 @@ describe('renderFVG — real browser', () => {
   });
 
   test('paints a bullish FVG rectangle in the gap region using bullish color', () => {
-    // k1[i=3].high = 100, k3[i=5].low = 120 → bullish gap low=100, high=120 at index 4
     const klines: Kline[] = [
       makeKline(0, 100, 101, 99, 100),
       makeKline(1, 100, 101, 99, 100),
@@ -176,7 +175,6 @@ describe('renderFVG — real browser', () => {
   });
 
   test('paints a bearish FVG rectangle using bearish color', () => {
-    // k1[i=3].low = 120, k3[i=5].high = 100 → bearish gap low=100, high=120 at index 4
     const klines: Kline[] = [
       makeKline(0, 125, 126, 124, 125),
       makeKline(1, 125, 126, 124, 125),
@@ -204,7 +202,6 @@ describe('renderFVG — real browser', () => {
   });
 
   test('skips a filled gap', () => {
-    // Bullish gap at index 4 (low=100, high=120), then kline[9].low drops to 95 filling it
     const klines: Kline[] = [
       makeKline(0, 100, 101, 99, 100),
       makeKline(1, 100, 101, 99, 100),
@@ -241,8 +238,6 @@ describe('renderFVG — real browser', () => {
     renderFVG(makeCtx(manager), {} as never);
 
     const dims = manager.getDimensions()!;
-    // FVG now matches ORB: the zone reaches the price scale instead of
-    // stopping CHART_RIGHT_MARGIN px short.
     const nearScale = sampleCell(ctx2d, dims.chartWidth - 5, gapMidY);
     expect(nearScale.a, 'fill should reach the right edge of the chart').toBeGreaterThan(0);
   });
@@ -252,7 +247,6 @@ describe('renderFVG — real browser', () => {
     for (let i = 0; i < 200; i += 1) {
       klines.push(makeKline(i, 100, 101, 99, 100));
     }
-    // Inject a bullish gap at index ~190 (far ahead of viewport end=100+50)
     klines[188] = makeKline(188, 100, 100, 99, 100);
     klines[189] = makeKline(189, 110, 111, 109, 110);
     klines[190] = makeKline(190, 120, 121, 120, 121);
@@ -307,7 +301,6 @@ describe('renderFVG — real browser', () => {
       makeKline(9, 121, 122, 120, 121),
     ];
     manager.setKlines(klines);
-    // Pan so the gap starts off-screen to the left — renderer clamps startX to 0
     manager.setViewport({
       start: 7,
       end: 10,
@@ -321,7 +314,6 @@ describe('renderFVG — real browser', () => {
 
     renderFVG(makeCtx(manager), {} as never);
 
-    // Left edge pixel should be painted because startX was clamped to 0
     const gapMidY = (manager.priceToY(120) + manager.priceToY(100)) / 2;
     const leftEdge = sampleCell(ctx2d, 2, gapMidY);
     expect(leftEdge.a, 'gap extended to left edge after clamping').toBeGreaterThan(0);

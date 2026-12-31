@@ -3,7 +3,7 @@ import { ConfirmationDialog } from '@renderer/components/ui';
 import { getKlineClose } from '@marketmind/types';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { ClosingTradeSummary } from '../../Trading/ClosingTradeSummary';
 import { entriesClosedTogether, type ClosingWallet } from '../../Trading/entriesClosedTogether';

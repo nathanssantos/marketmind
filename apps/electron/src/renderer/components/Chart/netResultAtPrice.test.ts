@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { mapExecutionToOrder } from './ChartCanvas/chartOrderHelpers';
+import { mapExecutionToOrder } from './executionToOrder';
 import type { BackendExecution } from './orderLineTypes';
-import { formatSignedPercent, netPercentAtPrice } from './netResultAtPrice';
+import { netPercentAtPrice } from './netResultAtPrice';
+import { formatSignedPercent } from './signedPercent';
 
 const ENTRY_PRICE = 49258.45714286;
 

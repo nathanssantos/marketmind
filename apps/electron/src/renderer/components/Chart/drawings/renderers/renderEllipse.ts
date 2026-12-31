@@ -1,6 +1,7 @@
 import type { EllipseDrawing, CoordinateMapper } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
-import { applyDrawingStyle, hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import { FILL_OPACITY } from '@shared/constants';
 
 export const renderEllipse = (

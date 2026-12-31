@@ -1,9 +1,7 @@
-import type { MarketType, Order, PositionSide } from '@marketmind/types';
+import type { MarketType, PositionSide } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { roundTradingPrice } from '@marketmind/utils';
-import type { MutableRefObject } from 'react';
-import { costsOfExecution } from '../netResultAtPrice';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { RefObject } from 'react';
 import type { EntryAnswer, UnconfirmedEntry } from './unconfirmedEntries';
 
 export interface OptimisticEntryParams {
@@ -14,7 +12,7 @@ export interface OptimisticEntryParams {
   getOrderQuantity: (price: number) => string;
   rowIdsBefore: ReadonlySet<string>;
   setOptimisticExecutions: React.Dispatch<React.SetStateAction<UnconfirmedEntry[]>>;
-  orderLoadingMapRef: MutableRefObject<Map<string, number>>;
+  orderLoadingMapRef: RefObject<Map<string, number>>;
   manager: CanvasManager | null;
 }
 
@@ -103,35 +101,3 @@ export const submitEntryOrder = async ({
     marketType,
   });
 };
-
-export const mapExecutionToOrder = (exec: BackendExecution, backendWalletId: string): Order => ({
-  id: exec.id,
-  symbol: exec.symbol,
-  orderId: '0',
-  orderListId: '-1',
-  clientOrderId: exec.id,
-  price: exec.entryPrice,
-  origQty: exec.quantity,
-  executedQty: exec.status === 'pending' ? '0' : exec.quantity,
-  cummulativeQuoteQty: '0',
-  status: exec.status === 'pending' ? 'NEW' as const : 'FILLED' as const,
-  timeInForce: 'GTC' as const,
-  type: (exec.entryOrderType ?? (exec.status === 'pending' ? 'LIMIT' : 'MARKET')) as Order['type'],
-  side: exec.side === 'LONG' ? 'BUY' : 'SELL',
-  time: Date.now(),
-  updateTime: Date.now(),
-  isWorking: true,
-  origQuoteOrderQty: '0',
-  entryPrice: parseFloat(exec.entryPrice),
-  quantity: parseFloat(exec.quantity),
-  orderDirection: exec.side === 'LONG' ? 'long' : 'short',
-  stopLoss: exec.stopLoss ? parseFloat(exec.stopLoss) : undefined,
-  takeProfit: exec.takeProfit ? parseFloat(exec.takeProfit) : undefined,
-  isAutoTrade: !!exec.setupType,
-  walletId: backendWalletId,
-  setupType: exec.setupType ?? undefined,
-  isPendingLimitOrder: exec.status === 'pending',
-  leverage: exec.leverage ?? 1,
-  ...costsOfExecution(exec),
-} as Order);
-

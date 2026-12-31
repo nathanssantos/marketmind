@@ -20,23 +20,6 @@ const baseKline = (i: number, o: number, h: number, l: number, c: number): Kline
   takerBuyQuoteVolume: '0',
 });
 
-/**
- * Build 50 klines with a known swing:
- *   - baseline price 150
- *   - index 10 reaches high 200 (swing high)
- *   - index 40 reaches low 100 (swing low)
- *
- * highestIndex (10) < lowestIndex (40) → direction = 'down'
- * range = 100, so for direction 'down': price = swingLow + range * level
- *   0     → 100
- *   0.236 → 123.6
- *   0.382 → 138.2
- *   0.5   → 150
- *   0.618 → 161.8
- *   0.786 → 178.6
- *   0.886 → 188.6  (HIDDEN — not drawn)
- *   1     → 200
- */
 const buildSwingKlines = (): Kline[] => {
   const klines: Kline[] = [];
   for (let i = 0; i < FIBONACCI_LOOKBACK; i += 1) {
@@ -129,7 +112,7 @@ describe('renderFibonacci — real browser', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
     ctx2d = canvas.getContext('2d')!;
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
   });
@@ -162,7 +145,6 @@ describe('renderFibonacci — real browser', () => {
 
   test('draws all six non-hidden retracement levels', () => {
     manager.setKlines(buildSwingKlines());
-    // Prices per build comment. 0.886 is hidden.
     const prices = [100, 123.6, 138.2, 150, 161.8, 178.6, 200];
 
     renderFibonacci({ manager, colors: chartColors() }, {} as never);
@@ -180,9 +162,6 @@ describe('renderFibonacci — real browser', () => {
 
     renderFibonacci({ manager, colors: chartColors() }, {} as never);
 
-    // Sample far left (x=10..50) of chart area at the hidden Y row. Adjacent
-    // level lines (0.786 → y 178.6, 1.0 → y 200) are several dozen pixels away,
-    // so anti-aliasing from those should not reach this row.
     const row = sampleRow(ctx2d, yHidden, 40, 10);
     expect(row.a, '0.886 (hidden) level should not be painted').toBe(0);
   });
@@ -195,7 +174,6 @@ describe('renderFibonacci — real browser', () => {
 
     const row = sampleRow(ctx2d, y50, 200);
     expect(row.a, 'default fibonacci color has alpha ~0.35').toBeGreaterThan(0);
-    // Default color is rgba(128, 128, 128, 0.35) — roughly neutral gray.
     expect(Math.abs(row.r - row.g)).toBeLessThan(40);
     expect(Math.abs(row.g - row.b)).toBeLessThan(40);
   });
@@ -205,10 +183,9 @@ describe('renderFibonacci — real browser', () => {
     renderFibonacci({ manager, colors: chartColors() }, {} as never);
 
     const dims = manager.getDimensions()!;
-    const effectiveWidth = dims.chartWidth - 72; // CHART_RIGHT_MARGIN
+    const effectiveWidth = dims.chartWidth - 72;
     const y50 = Math.round(manager.priceToY(150));
 
-    // Label is right-aligned at effectiveWidth - 4, so sample just to the left.
     const labelSwatch = ctx2d.getImageData(
       Math.max(0, effectiveWidth - 50),
       Math.max(0, y50 - 6),
@@ -227,11 +204,10 @@ describe('renderFibonacci — real browser', () => {
     for (let i = 0; i < FIBONACCI_LOOKBACK; i += 1) {
       klines.push(baseKline(i, 150, 151, 149, 150));
     }
-    klines[10] = baseKline(10, 150, 151, 100, 150); // swing low at index 10
-    klines[40] = baseKline(40, 150, 200, 149, 150); // swing high at index 40
+    klines[10] = baseKline(10, 150, 151, 100, 150);
+    klines[40] = baseKline(40, 150, 200, 149, 150);
     manager.setKlines(klines);
 
-    // direction='up': price = swingHigh - range*level → 0 hits 200, 1 hits 100.
     const yTop = Math.round(manager.priceToY(200));
     const yBot = Math.round(manager.priceToY(100));
 
@@ -250,7 +226,6 @@ describe('renderFibonacci — real browser', () => {
 
     renderFibonacci({ manager, colors: chartColors() }, {} as never);
 
-    // chartWidth - 40 is well inside the right margin (margin is 72).
     const rightStrip = ctx2d.getImageData(
       dims.chartWidth - 40,
       y50,
@@ -261,8 +236,6 @@ describe('renderFibonacci — real browser', () => {
     for (let i = 3; i < rightStrip.length; i += 4) {
       if (rightStrip[i]! > 0) painted += 1;
     }
-    // Label glyphs may intrude slightly from the right, but the center of the
-    // margin strip should have gaps.
     expect(painted).toBeLessThan(30);
   });
 });

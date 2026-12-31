@@ -26,37 +26,46 @@ const withProfile = (walletConfig: WalletTrailingConfig, profile: ProfileTrailin
 const beforeTrailingStarted = (symbolConfig: SymbolTrailingConfig | null | undefined): SymbolTrailingConfig | null | undefined =>
   symbolConfig ? { ...symbolConfig, manualTrailingActivatedLong: false, manualTrailingActivatedShort: false } : symbolConfig;
 
+const trailingStopLineOf = (
+  execution: BackendExecution,
+  symbolConfig: SymbolTrailingConfig | null | undefined,
+  walletConfig: WalletTrailingConfig | null | undefined,
+): TrailingStopLine | null => {
+  if (execution.status !== 'open' || !executionTrails({ execution, symbolConfig, walletConfig })) return null;
+
+  const { side, setupType, takeProfit, fibonacciProjection } = execution;
+  const entryPrice = parseFloat(execution.entryPrice);
+  const activationPrice = resolveTrailingActivationPrice({
+    execution: {
+      setupType,
+      side,
+      entryPrice,
+      takeProfit: takeProfit ? parseFloat(takeProfit) : null,
+      fibonacciProjection: fibonacciProjection ?? null,
+    },
+    symbolConfig: beforeTrailingStarted(symbolConfig),
+    walletConfig,
+  });
+  return { side, entryPrice, activationPrice };
+};
+
+const isSameLevel = (line: TrailingStopLine, other: TrailingStopLine): boolean =>
+  line.side === other.side && line.activationPrice === other.activationPrice;
+
 export const resolveTrailingStopLines = ({ executions, symbolConfig, walletConfig: ownWalletConfig, profiles = [] }: ResolveTrailingStopLinesParams): TrailingStopLine[] => {
-  const linesAtALevel: TrailingStopLine[] = [];
-  const linesWithoutALevel: TrailingStopLine[] = [];
-  const areConfigsLoaded = symbolConfig !== undefined && ownWalletConfig !== undefined;
-  const configBeforeStart = beforeTrailingStarted(symbolConfig);
+  const lines: TrailingStopLine[] = [];
 
   for (const execution of executions) {
-    if (execution.status !== 'open') continue;
     const profile = profiles.find(({ id }) => id === execution.profileId);
     const walletConfig = ownWalletConfig && profile ? withProfile(ownWalletConfig, profile) : ownWalletConfig;
-    if (!executionTrails({ execution, symbolConfig, walletConfig })) continue;
-
-    const entryPrice = parseFloat(execution.entryPrice);
-    const activationPrice = resolveTrailingActivationPrice({
-      execution: {
-        setupType: execution.setupType,
-        side: execution.side,
-        entryPrice,
-        takeProfit: execution.takeProfit ? parseFloat(execution.takeProfit) : null,
-        fibonacciProjection: execution.fibonacciProjection ?? null,
-      },
-      symbolConfig: configBeforeStart,
-      walletConfig,
-    });
-
-    const lines = activationPrice === null ? linesWithoutALevel : linesAtALevel;
-    if (lines.some(line => line.side === execution.side && line.activationPrice === activationPrice)) continue;
-
-    lines.push({ side: execution.side, entryPrice, activationPrice });
+    const line = trailingStopLineOf(execution, symbolConfig, walletConfig);
+    if (line && !lines.some((other) => isSameLevel(line, other))) lines.push(line);
   }
 
+  const linesAtALevel = lines.filter(({ activationPrice }) => activationPrice !== null);
+  const areConfigsLoaded = symbolConfig !== undefined && ownWalletConfig !== undefined;
   if (!areConfigsLoaded) return linesAtALevel;
-  return [...linesAtALevel, ...linesWithoutALevel.filter(({ side }) => !linesAtALevel.some(line => line.side === side))];
+
+  const sidesAtALevel = new Set(linesAtALevel.map(({ side }) => side));
+  return [...linesAtALevel, ...lines.filter(({ side, activationPrice }) => activationPrice === null && !sidesAtALevel.has(side))];
 };

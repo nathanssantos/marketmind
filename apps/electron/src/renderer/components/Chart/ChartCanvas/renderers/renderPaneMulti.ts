@@ -1,119 +1,102 @@
-import { CHART_CONFIG, OSCILLATOR_CONFIG } from '@shared/constants';
 import { getEffectiveOscillatorThresholds } from '@marketmind/trading-core';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { OSCILLATOR_CONFIG } from '@shared/constants';
+import type { ValueSeries } from '../../seriesValues';
 import {
-  getCachedVisibleRange,
-  createDynamicValueToY,
-  createNormalizedValueToY,
   drawHistogramBars,
   drawLineOnPanel,
-  drawPanelValueTag,
   drawOscillatorBand,
+  drawPanelValueTag,
   drawZoneLines,
+  getCachedVisibleRange,
 } from '../../utils/oscillatorRendering';
-import { getOscillatorSetup } from '../../hooks/useOscillatorSetup';
-import type { GenericRenderer, IndicatorValueSeries } from './types';
-import { getInstanceParam } from './types';
+import { getOscillatorSetup, valueToYBetween, valueToYOfFixedRange, type OscillatorSetup } from '../../utils/oscillatorSetup';
 import { PANE_SERIES_COLORS } from './paneColors';
+import type { GenericRenderer, GenericRendererInput } from './types';
+import { numberParam, paneIdOf, textParam } from './types';
 
 const DEFAULT_LINE_COLOR = '#2196f3';
 const DEFAULT_HIST_POSITIVE = 'rgba(38, 166, 154, 0.7)';
 const DEFAULT_HIST_NEGATIVE = 'rgba(239, 83, 80, 0.7)';
 const FALLBACK_PALETTE = ['#2196f3', '#ff9800', '#ffd54f', '#9c27b0', '#26a69a'];
+const HISTOGRAM_BAR_SHARE_OF_KLINE = 0.7;
 
 const HISTOGRAM_OUTPUT_KEYS = new Set(['histogram', 'hist']);
 
-export const renderPaneMulti: GenericRenderer = (ctx, input) => {
-  const paneId = input.definition.render.paneId ?? input.definition.type;
-  const setup = getOscillatorSetup(ctx.manager, true, paneId);
-  if (!setup) return;
+interface PaneSeries {
+  values: ValueSeries;
+  isHistogram: boolean;
+  color: string;
+}
 
-  const { ctx: canvasCtx, chartWidth, panelTop, panelHeight, visibleStart, visibleEnd, indexToX, klineWidth } = setup;
-  const outputs = input.definition.outputs;
-  if (outputs.length === 0) return;
+interface ValueRange {
+  min: number;
+  max: number;
+}
 
-  const seriesEntries: { key: string; values: IndicatorValueSeries; isHistogram: boolean }[] = [];
-  for (const out of outputs) {
-    const series = input.values[out.key];
-    if (!series) continue;
-    seriesEntries.push({ key: out.key, values: series, isHistogram: HISTOGRAM_OUTPUT_KEYS.has(out.key) });
+const paneSeriesOf = (input: GenericRendererInput, paneId: string): PaneSeries[] => {
+  const outputColors = PANE_SERIES_COLORS[paneId]?.outputs;
+  const userColor = textParam(input, 'color');
+  const paneSeries: PaneSeries[] = [];
+  for (const { key } of input.definition.outputs) {
+    const values = input.values[key];
+    if (!values) continue;
+    const position = paneSeries.length;
+    const firstSeriesColor = position === 0 ? userColor : undefined;
+    const paletteColor = FALLBACK_PALETTE[position % FALLBACK_PALETTE.length] ?? DEFAULT_LINE_COLOR;
+    paneSeries.push({
+      values,
+      isHistogram: HISTOGRAM_OUTPUT_KEYS.has(key),
+      color: outputColors?.[key] ?? firstSeriesColor ?? paletteColor,
+    });
   }
-  if (seriesEntries.length === 0) return;
+  return paneSeries;
+};
 
-  const valueRange = input.definition.valueRange;
-  let minValue = Infinity;
-  let maxValue = -Infinity;
-
-  if (valueRange) {
-    minValue = valueRange.min;
-    maxValue = valueRange.max;
-  } else {
-    for (const { values } of seriesEntries) {
-      const range = getCachedVisibleRange(ctx.manager, values, visibleStart, visibleEnd);
-      if (!range.hasData) continue;
-      if (range.min < minValue) minValue = range.min;
-      if (range.max > maxValue) maxValue = range.max;
-    }
-    if (!Number.isFinite(minValue) || !Number.isFinite(maxValue)) return;
-    if (minValue === maxValue) {
-      minValue -= 1;
-      maxValue += 1;
-    }
+const visibleRangeOf = (manager: CanvasManager, { visibleStart, visibleEnd }: OscillatorSetup, paneSeries: PaneSeries[]): ValueRange | null => {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const { values } of paneSeries) {
+    const range = getCachedVisibleRange(manager, values, visibleStart, visibleEnd);
+    if (range.min < min) min = range.min;
+    if (range.max > max) max = range.max;
   }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
+  return min === max ? { min: min - 1, max: max + 1 } : { min, max };
+};
 
-  const flipped = ctx.manager.isFlipped();
-  const valueToY = valueRange?.min === 0 && valueRange.max === 100
-    ? createNormalizedValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, flipped)
-    : createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, minValue, maxValue, flipped);
+export const renderPaneMulti: GenericRenderer = ({ manager }, input) => {
+  const { definition, instance } = input;
+  const paneId = paneIdOf(definition);
+  const setup = getOscillatorSetup(manager, paneId);
+  const paneSeries = paneSeriesOf(input, paneId);
+  if (!setup || paneSeries.length === 0) return;
 
-  const userColor = getInstanceParam<string>(input.instance, input.definition, 'color');
-  const lineWidth = (getInstanceParam<number>(input.instance, input.definition, 'lineWidth') ?? OSCILLATOR_CONFIG.LINE_WIDTH);
+  const { valueRange } = definition;
+  const range = valueRange ?? visibleRangeOf(manager, setup, paneSeries);
+  if (!range) return;
+
+  const { ctx, chartWidth, panelTop, panelHeight, visibleStart, visibleEnd, indexToX, klineWidth } = setup;
+  const valueToY = valueRange ? valueToYOfFixedRange(setup, valueRange) : valueToYBetween(setup, range.min, range.max);
   const paneColors = PANE_SERIES_COLORS[paneId];
 
-  const resolveColor = (outputKey: string, idx: number): string => {
-    const mapped = paneColors?.outputs[outputKey];
-    if (mapped) return mapped;
-    if (idx === 0 && userColor) return userColor;
-    return FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length] ?? DEFAULT_LINE_COLOR;
-  };
-
-  const { oversold, overbought } = getEffectiveOscillatorThresholds(input.definition, input.instance.params);
+  const { oversold, overbought } = getEffectiveOscillatorThresholds(definition, instance.params);
   if (typeof oversold === 'number' && typeof overbought === 'number' && valueRange) {
-    drawOscillatorBand({ ctx: canvasCtx, chartWidth, valueToY, oversold, overbought });
+    drawOscillatorBand({ ctx, chartWidth, valueToY, oversold, overbought });
   }
 
-  const zeroY = minValue <= 0 && maxValue >= 0 ? valueToY(0) : panelTop + panelHeight;
-  if (paneColors?.zeroLine && minValue < 0 && maxValue > 0) {
-    drawZoneLines({ ctx: canvasCtx, chartWidth, levels: [{ y: zeroY }] });
+  const zeroY = range.min <= 0 && range.max >= 0 ? valueToY(0) : panelTop + panelHeight;
+  if (paneColors?.zeroLine && range.min < 0 && range.max > 0) drawZoneLines({ ctx, chartWidth, levels: [{ y: zeroY }] });
+
+  const positiveColor = paneColors?.histogramPositive ?? DEFAULT_HIST_POSITIVE;
+  const negativeColor = paneColors?.histogramNegative ?? DEFAULT_HIST_NEGATIVE;
+  const barWidth = Math.max(1, klineWidth * HISTOGRAM_BAR_SHARE_OF_KLINE);
+  const lineWidth = numberParam(input, 'lineWidth') ?? OSCILLATOR_CONFIG.LINE_WIDTH;
+  for (const { values, isHistogram, color } of paneSeries) {
+    if (isHistogram) drawHistogramBars(ctx, values, visibleStart, visibleEnd, indexToX, valueToY, zeroY, positiveColor, negativeColor, barWidth);
+    else drawLineOnPanel(ctx, values, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth);
   }
 
-  const histPositive = paneColors?.histogramPositive ?? DEFAULT_HIST_POSITIVE;
-  const histNegative = paneColors?.histogramNegative ?? DEFAULT_HIST_NEGATIVE;
-
-  let lineIdx = 0;
-  for (const { key, values, isHistogram } of seriesEntries) {
-    const seriesColor = resolveColor(key, lineIdx);
-    if (isHistogram) {
-      drawHistogramBars(
-        canvasCtx,
-        values,
-        visibleStart,
-        visibleEnd,
-        indexToX,
-        valueToY,
-        zeroY,
-        histPositive,
-        histNegative,
-        Math.max(1, klineWidth * 0.7),
-      );
-    } else {
-      drawLineOnPanel(canvasCtx, values, visibleStart, visibleEnd, indexToX, valueToY, seriesColor, lineWidth);
-    }
-    lineIdx++;
-  }
-
-  const tagSeries = seriesEntries.find((e) => !e.isHistogram) ?? seriesEntries[0];
-  if (tagSeries) {
-    const tagColor = resolveColor(tagSeries.key, seriesEntries.indexOf(tagSeries));
-    drawPanelValueTag(canvasCtx, tagSeries.values, visibleStart, visibleEnd, valueToY, chartWidth, tagColor);
-  }
+  const taggedSeries = paneSeries.find(({ isHistogram }) => !isHistogram) ?? paneSeries[0];
+  if (taggedSeries) drawPanelValueTag(ctx, taggedSeries.values, visibleStart, visibleEnd, valueToY, chartWidth, taggedSeries.color);
 };

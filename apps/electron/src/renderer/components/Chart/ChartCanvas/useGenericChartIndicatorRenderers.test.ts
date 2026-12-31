@@ -198,29 +198,6 @@ describe('useGenericChartIndicatorRenderers', () => {
     expect(calls.every((c) => c.kind.startsWith('overlay-'))).toBe(true);
   });
 
-  it('renderInstance dispatches a single instance by id', async () => {
-    const renderers = await import('./renderers');
-    const calls = (renderers as unknown as { __calls: Array<{ kind: string; instanceId: string }> }).__calls;
-    calls.length = 0;
-
-    setInstances([
-      makeInstance({ id: 'a', catalogType: 'sma' }),
-      makeInstance({ id: 'b', catalogType: 'ema' }),
-    ]);
-    const { result } = renderHook(() =>
-      useGenericChartIndicatorRenderers({
-        manager: mockManager(),
-        colors,
-        outputsRef: outputsRef([
-          ['a', { value: [] }],
-          ['b', { value: [] }],
-        ]),
-      }),
-    );
-    result.current.renderInstance('b');
-    expect(calls).toEqual([{ kind: 'overlay-line', instanceId: 'b' }]);
-  });
-
   it('orders by zIndex', async () => {
     const renderers = await import('./renderers');
     const calls = (renderers as unknown as { __calls: Array<{ kind: string; instanceId: string }> }).__calls;

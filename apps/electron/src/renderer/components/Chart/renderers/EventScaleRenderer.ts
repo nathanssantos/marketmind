@@ -1,7 +1,8 @@
-import type { MarketEvent } from '@marketmind/types';
+import { TIME_MS, type MarketEvent } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getEventIconManager } from '@renderer/services/calendar';
 import { CHART_CONFIG } from '@shared/constants';
+import { averageKlineIntervalMs } from '../klineInterval';
 
 export interface EventScaleRendererOptions {
   backgroundColor: string;
@@ -40,21 +41,7 @@ export const createEventScaleRenderer = (options: EventScaleRendererOptions): Ev
     const klines = manager.getKlines();
     if (klines.length === 0) return;
 
-    const firstKline = klines[0];
-    const lastKline = klines[klines.length - 1];
-
-    if (!firstKline || !lastKline) return;
-
-    const firstKlineTime = typeof firstKline.openTime === 'number'
-      ? firstKline.openTime
-      : new Date(firstKline.openTime).getTime();
-    const lastKlineTime = typeof lastKline.openTime === 'number'
-      ? lastKline.openTime
-      : new Date(lastKline.openTime).getTime();
-
-    const intervalMs = klines.length > 1
-      ? (lastKlineTime - firstKlineTime) / (klines.length - 1)
-      : 60000;
+    const intervalMs = averageKlineIntervalMs(klines) ?? TIME_MS.MINUTE;
 
     ctx.save();
 

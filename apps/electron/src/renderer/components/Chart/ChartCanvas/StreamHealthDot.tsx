@@ -8,7 +8,7 @@ const HIDE_DEBOUNCE_MS = 3_000;
 const DOT_SIZE_PX = 8;
 
 interface StreamHealthDotProps {
-  status: StreamHealthStatus;
+  readonly status: StreamHealthStatus;
 }
 
 function StreamHealthDotComponent({ status }: StreamHealthDotProps) {

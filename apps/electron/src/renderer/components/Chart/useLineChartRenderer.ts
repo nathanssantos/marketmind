@@ -4,6 +4,9 @@ import { CHART_CONFIG, INDICATOR_LINE_WIDTHS } from '@shared/constants/chartConf
 import { getKlineClose } from '@marketmind/types';
 import { useCallback } from 'react';
 
+const OFFSCREEN_TOLERANCE_PX = 10;
+const AREA_ALPHA_HEX = '22';
+
 export interface UseLineChartRendererProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
@@ -26,15 +29,15 @@ export const useLineChartRenderer = ({
 
     const ctx = manager.getContext();
     const dimensions = manager.getDimensions();
-    const viewport = manager.getViewport();
 
     if (!ctx || !dimensions) return;
 
     const visibleKlines = manager.getVisibleKlines();
-    const { chartWidth, chartHeight } = dimensions;
-    const effectiveWidth = chartWidth - (rightMargin ?? CHART_CONFIG.CHART_RIGHT_MARGIN);
-
     if (visibleKlines.length === 0) return;
+
+    const { chartWidth, chartHeight } = dimensions;
+    const lastVisibleX = chartWidth - (rightMargin ?? CHART_CONFIG.CHART_RIGHT_MARGIN) + OFFSCREEN_TOLERANCE_PX;
+    const firstIndex = Math.floor(manager.getViewport().start);
 
     ctx.save();
 
@@ -46,36 +49,24 @@ export const useLineChartRenderer = ({
     ctx.beginPath();
 
     visibleKlines.forEach((kline, index) => {
-      const actualIndex = Math.floor(viewport.start) + index;
-      const x = manager.indexToX(actualIndex);
+      const x = manager.indexToX(firstIndex + index);
       const y = manager.priceToY(getKlineClose(kline));
+      if (x < -OFFSCREEN_TOLERANCE_PX || x > lastVisibleX) return;
 
-      if (x < -10 || x > effectiveWidth + 10) return;
-
-      if (index === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     });
 
     ctx.stroke();
 
-    if (visibleKlines.length > 0) {
-      const firstIndex = Math.floor(viewport.start);
-      const lastIndex = firstIndex + visibleKlines.length - 1;
-      const firstX = manager.indexToX(firstIndex);
-      const lastX = manager.indexToX(lastIndex);
-
-      ctx.fillStyle = `${colors.lineDefault}22`;
-      ctx.lineTo(lastX, chartHeight);
-      ctx.lineTo(firstX, chartHeight);
-      ctx.closePath();
-      ctx.fill();
-    }
+    ctx.fillStyle = `${colors.lineDefault}${AREA_ALPHA_HEX}`;
+    ctx.lineTo(manager.indexToX(firstIndex + visibleKlines.length - 1), chartHeight);
+    ctx.lineTo(manager.indexToX(firstIndex), chartHeight);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
-  }, [manager, colors, enabled, rightMargin, manager?.getKlines()]);
+  }, [manager, colors, enabled, rightMargin]);
 
   return { render };
 };

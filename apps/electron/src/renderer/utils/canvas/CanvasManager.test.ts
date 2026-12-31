@@ -1,8 +1,8 @@
- 
 import { CHART_CONFIG } from '@shared/constants';
 import type { Kline, Viewport } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasManager } from './CanvasManager';
+import { clearCanvas } from './drawingUtils';
 
 vi.mock('./drawingUtils', () => ({
   clearCanvas: vi.fn(),
@@ -216,23 +216,10 @@ describe('CanvasManager', () => {
       expect(typeof price).toBe('number');
     });
 
-    it('should convert volume to height', () => {
-      const height = manager.volumeToHeight(1000);
-      
-      expect(typeof height).toBe('number');
-      expect(height).toBeGreaterThanOrEqual(0);
-    });
-
     it('should convert index to x coordinate', () => {
       const x = manager.indexToX(50);
       
       expect(typeof x).toBe('number');
-    });
-
-    it('should convert x to index', () => {
-      const index = manager.xToIndex(400);
-      
-      expect(typeof index).toBe('number');
     });
 
     it('should handle coordinate conversion with no dimensions', () => {
@@ -240,9 +227,7 @@ describe('CanvasManager', () => {
       
       expect(emptyManager.priceToY(100)).toBe(0);
       expect(emptyManager.yToPrice(100)).toBe(0);
-      expect(emptyManager.volumeToHeight(1000)).toBe(0);
       expect(typeof emptyManager.indexToX(50)).toBe('number');
-      expect(typeof emptyManager.xToIndex(400)).toBe('number');
     });
   });
 
@@ -397,31 +382,12 @@ describe('CanvasManager', () => {
 
   });
 
-  describe('kline at position', () => {
-    beforeEach(() => {
-      manager.setKlines(mockKlines);
-    });
-
-    it('should get kline at x position', () => {
-      const kline = manager.getKlineAtX(400);
-      
-      expect(kline).toBeDefined();
-    });
-
-    it('should return null for invalid position', () => {
-      const kline = manager.getKlineAtX(10000);
-      
-      expect(kline).toBeNull();
-    });
-  });
-
   describe('clear and resize', () => {
     it('should clear canvas', () => {
       manager.clear();
-      
-      expect(true).toBe(true);
-    });
 
+      expect(clearCanvas).toHaveBeenCalledWith(manager.getContext(), 800, 600);
+    });
   });
 
   describe('render callback', () => {
@@ -434,18 +400,6 @@ describe('CanvasManager', () => {
       manager.zoom(1);
       
       expect(callback).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getPadding', () => {
-    it('should return padding value', () => {
-      expect(manager.getPadding()).toBe(40);
-    });
-
-    it('should use custom padding', () => {
-      const customManager = new CanvasManager(canvas, viewport, 50);
-      
-      expect(customManager.getPadding()).toBe(50);
     });
   });
 
@@ -556,7 +510,7 @@ describe('CanvasManager', () => {
       manager.setPanelHeight('rsi', 100);
       const panels = manager.getActivePanels();
 
-      expect(panels.length).toBe(2);
+      expect(panels).toHaveLength(2);
       expect(panels[0]!.order).toBeLessThanOrEqual(panels[1]!.order);
     });
 
@@ -582,26 +536,6 @@ describe('CanvasManager', () => {
       const info = manager.getPanelInfo('rsi');
 
       expect(info).toBeNull();
-    });
-
-    it('should use convenience methods for RSI panel', () => {
-      manager.setRSIPanelHeight(120);
-
-      expect(manager.getRSIPanelHeight()).toBe(120);
-    });
-
-    it('should use convenience methods for stochastic panel', () => {
-      manager.setStochasticPanelHeight(90);
-
-      expect(manager.getStochasticPanelHeight()).toBe(90);
-    });
-  });
-
-  describe('right margin', () => {
-    it('should set right margin', () => {
-      manager.setRightMargin(50);
-
-      expect(manager.isDirty()).toBe(true);
     });
   });
 

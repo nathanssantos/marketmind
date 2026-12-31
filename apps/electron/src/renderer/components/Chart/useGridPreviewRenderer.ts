@@ -5,12 +5,18 @@ import { GRID_ORDER_CONFIG } from '@shared/constants/chartConfig';
 import { useCallback } from 'react';
 import { roundTradingPrice } from '@marketmind/utils';
 
+const LABEL_LEFT = 2;
+const SUMMARY_FONT = '11px monospace';
+const SUMMARY_PADDING_X = 8;
+const SUMMARY_HEIGHT = 20;
+const SUMMARY_ALPHA = 0.9;
+
 interface UseGridPreviewRendererProps {
   manager: CanvasManager | null;
   getPreviewPrices: () => number[];
 }
 
-export const useGridPreviewRenderer = ({ manager, getPreviewPrices }: UseGridPreviewRendererProps) => {
+export const useGridPreviewRenderer = ({ manager, getPreviewPrices }: UseGridPreviewRendererProps): { renderGridPreview: () => void } => {
   const renderGridPreview = useCallback((): void => {
     if (!manager) return;
 
@@ -61,21 +67,21 @@ export const useGridPreviewRenderer = ({ manager, getPreviewPrices }: UseGridPre
       const totalWidth = textWidth + GRID_ORDER_CONFIG.LABEL_PADDING * 2;
 
       ctx.fillStyle = labelColor;
-      ctx.fillRect(2, y - GRID_ORDER_CONFIG.LABEL_HEIGHT / 2, totalWidth, GRID_ORDER_CONFIG.LABEL_HEIGHT);
+      ctx.fillRect(LABEL_LEFT, y - GRID_ORDER_CONFIG.LABEL_HEIGHT / 2, totalWidth, GRID_ORDER_CONFIG.LABEL_HEIGHT);
 
       ctx.fillStyle = ORDER_LINE_COLORS.TEXT_WHITE;
-      ctx.fillText(label, 2 + GRID_ORDER_CONFIG.LABEL_PADDING, y);
+      ctx.fillText(label, LABEL_LEFT + GRID_ORDER_CONFIG.LABEL_PADDING, y);
     }
 
-    ctx.font = '11px monospace';
+    ctx.font = SUMMARY_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const centerY = (topY + bottomY) / 2;
     const summaryLabel = `${prices.length} ${isBuy ? 'BUY' : 'SELL'}`;
-    const summaryWidth = ctx.measureText(summaryLabel).width + 16;
+    const summaryWidth = ctx.measureText(summaryLabel).width + SUMMARY_PADDING_X * 2;
     ctx.fillStyle = labelColor;
-    ctx.globalAlpha = 0.9;
-    ctx.fillRect(dimensions.chartWidth / 2 - summaryWidth / 2, centerY - 10, summaryWidth, 20);
+    ctx.globalAlpha = SUMMARY_ALPHA;
+    ctx.fillRect(dimensions.chartWidth / 2 - summaryWidth / 2, centerY - SUMMARY_HEIGHT / 2, summaryWidth, SUMMARY_HEIGHT);
     ctx.globalAlpha = 1;
     ctx.fillStyle = ORDER_LINE_COLORS.TEXT_WHITE;
     ctx.fillText(summaryLabel, dimensions.chartWidth / 2, centerY);
