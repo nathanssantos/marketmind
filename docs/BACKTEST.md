@@ -56,6 +56,8 @@ Position size and fees come from the config in `BacktestEngine`: `positionSizePe
 | `rank-strategies-with-filters.ts` | Same, × 6 filter presets | Filter ablation |
 | `run-optimization.ts` | 3-stage param sweep (Fib levels → filters → trailing stop) | After picking a strategy |
 
+The code they share is in `scripts/backtest/shared/`, `ranking/` and `optimization/` (see `apps/backend/scripts/README.md`).
+
 Run any of them with:
 ```bash
 pnpm --filter @marketmind/backend exec tsx scripts/backtest/<script>.ts
