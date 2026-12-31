@@ -80,23 +80,6 @@ class Ticker24hrCache {
     return result;
   }
 
-  async getAllTickers(marketType: MarketType): Promise<Map<string, Ticker24hr>> {
-    const now = Date.now();
-
-    const oldestEntry = [...this.cache.values()].reduce(
-      (oldest, entry) => (entry.timestamp < oldest ? entry.timestamp : oldest),
-      now
-    );
-
-    if (this.cache.size > 0 && now - oldestEntry < TICKER_CACHE_TTL) {
-      return new Map([...this.cache.entries()].map(([k, v]) => [k, v.data]));
-    }
-
-    await this.fetchAllTickers(marketType);
-
-    return new Map([...this.cache.entries()].map(([k, v]) => [k, v.data]));
-  }
-
   private async fetchTickers(symbols: string[], marketType: MarketType): Promise<void> {
     if (this.pendingFetch) {
       await this.pendingFetch;
@@ -130,41 +113,9 @@ class Ticker24hrCache {
     }
   }
 
-  private async fetchAllTickers(marketType: MarketType): Promise<void> {
-    try {
-      const response = await withRetryFetch(TICKER_URLS[marketType]);
-
-      if (!response.ok) {
-        logger.warn({ status: response.status }, 'Failed to fetch all 24hr tickers');
-        return;
-      }
-
-      const data = await response.json() as RawTicker[];
-      this.store(data.filter((ticker) => ticker.symbol.endsWith('USDT')));
-    } catch (error) {
-      logger.error({ error }, 'Error fetching all 24hr tickers');
-    }
-  }
-
   private store(tickers: RawTicker[]): void {
     const timestamp = Date.now();
     for (const ticker of tickers) this.cache.set(ticker.symbol, { data: readTicker(ticker), timestamp });
-  }
-
-  clear(): void {
-    this.cache.clear();
-  }
-
-  getCacheStats(): { size: number; oldestAge: number | null } {
-    if (this.cache.size === 0) return { size: 0, oldestAge: null };
-
-    const now = Date.now();
-    const oldest = [...this.cache.values()].reduce(
-      (min, entry) => Math.min(min, entry.timestamp),
-      now
-    );
-
-    return { size: this.cache.size, oldestAge: now - oldest };
   }
 }
 

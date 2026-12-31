@@ -2,7 +2,7 @@ import { calculateDynamicExposure, roundQuantity } from '@marketmind/risk';
 import type { Kline, MarketType, PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import type { AutoTradingConfig, TradeExecution } from '../../db/schema';
+import type { AutoTradingConfig } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
@@ -16,7 +16,6 @@ import {
     calculateWeightedAvgPrice,
     countEntries,
     DEFAULT_PYRAMIDING_CONFIG,
-    getExposureSummary,
     logPyramidDecision,
     newestEntry,
     type PyramidConfig,
@@ -314,14 +313,6 @@ export class PyramidingService {
       sizePercent,
       reason: `Pyramid entry #${countEntries(openExecutions) + 1}: ${sizePercent.toFixed(1)}% (profit: ${(profitPercent * 100).toFixed(2)}%)`,
     };
-  }
-
-  getExposureSummary(
-    executions: TradeExecution[],
-    currentPrice: number,
-    walletBalance: number
-  ): ReturnType<typeof getExposureSummary> {
-    return getExposureSummary(executions, currentPrice, walletBalance);
   }
 
   async evaluatePyramidByMode({

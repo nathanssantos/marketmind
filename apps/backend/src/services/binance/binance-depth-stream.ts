@@ -99,12 +99,6 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     }
   }
 
-  unsubscribe(symbol: string): void {
-    const s = symbol.toLowerCase();
-    this.subscribedSymbols.delete(s);
-    this.books.delete(s);
-  }
-
   onDepthUpdate(handler: DepthObserver): () => void {
     return this.observers.add(handler);
   }

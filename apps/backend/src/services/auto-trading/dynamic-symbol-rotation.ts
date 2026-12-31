@@ -273,24 +273,7 @@ export class DynamicSymbolRotationService {
     return history.slice(0, limit);
   }
 
-  async getRecommendedSymbols(
-    marketType: MarketType,
-    limit = 20,
-    excludedSymbols: string[] = []
-  ): Promise<SymbolScore[]> {
-    const scoringService = getOpportunityScoringService();
-    const scores = await scoringService.getSymbolScores(marketType, limit * 2);
-    return scores
-      .filter((s) => !excludedSymbols.includes(s.symbol))
-      .slice(0, limit);
-  }
-
   clearHistory(walletId: string): void {
-    this.rotationHistory.delete(walletId);
-    this.previousRankings.delete(walletId);
-  }
-
-  cleanupWallet(walletId: string): void {
     this.rotationHistory.delete(walletId);
     this.previousRankings.delete(walletId);
   }

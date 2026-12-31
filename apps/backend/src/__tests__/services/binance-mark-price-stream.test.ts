@@ -43,10 +43,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('parses a markPriceUpdate payload (Binance "beautified" form) into a MarkPriceUpdate and caches it', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -60,8 +56,8 @@ describe('BinanceMarkPriceStreamService', () => {
       nextFundingTime: 1_700_001_000_000,
     });
 
-    expect(observer).toHaveBeenCalledTimes(1);
-    const update = observer.mock.calls[0]![0];
+    expect(mockEmit).toHaveBeenCalledTimes(1);
+    const update = mockEmit.mock.calls[0]![1];
     expect(update.symbol).toBe('BTCUSDT');
     expect(update.markPrice).toBe(79826.30);
     expect(update.fundingRate).toBe(0.0001);
@@ -73,7 +69,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('parses a markPriceUpdate payload in raw form (e/p/r/T fields)', () => {
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -94,7 +89,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('emits the update via the WebSocket service to the per-symbol room', () => {
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -116,21 +110,15 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('ignores non-markPriceUpdate events', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({ eventType: 'kline', symbol: 'BTCUSDT' });
     fakeClient.emitMessage({ e: 'aggTrade', s: 'BTCUSDT' });
 
-    expect(observer).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it('rejects messages with non-positive markPrice (defensive)', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -139,7 +127,7 @@ describe('BinanceMarkPriceStreamService', () => {
       markPrice: '0',
     });
 
-    expect(observer).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
     expect(service.getCached('BTCUSDT')).toBeNull();
   });
 
@@ -148,7 +136,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('returns null from getCached when value is older than maxAgeMs', () => {
-     
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -164,7 +151,6 @@ describe('BinanceMarkPriceStreamService', () => {
 
     expect(service.getCached('BTCUSDT', 1_000)).toBeTruthy();
 
-     
     const cache = (service as any).cache as Map<string, { receivedAt: number }>;
     const entry = cache.get('BTCUSDT')!;
     entry.receivedAt = Date.now() - 60_000;
@@ -173,7 +159,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('subscribes the requested symbol once (idempotent)', () => {
-     
     const fakeClient = (service as any).client as { subscribeMarkPrice: ReturnType<typeof vi.fn> };
     const spy = vi.spyOn(fakeClient, 'subscribeMarkPrice');
 

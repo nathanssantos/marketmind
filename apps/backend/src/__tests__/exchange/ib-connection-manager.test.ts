@@ -48,10 +48,6 @@ describe('IB Connection Manager', () => {
       expect(manager.isConnected).toBe(false);
     });
 
-    it('should expose state observable', () => {
-      expect(manager.stateObservable).toBeDefined();
-    });
-
     it('should throw when accessing client before connect', () => {
       expect(() => manager.client).toThrow('IB API not initialized');
     });

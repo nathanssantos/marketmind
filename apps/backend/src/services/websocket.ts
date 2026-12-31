@@ -10,12 +10,10 @@ import {
   SERVER_TO_CLIENT_EVENTS,
   type AppNotificationPayload,
   type AutoTradingLogEntryPayload,
-  type BackfillProgressPayload,
   type BacktestCompletePayload,
   type BacktestFailedPayload,
   type BacktestProgressPayload,
   type ClientToServerEvents,
-  type DailyLossLimitPayload,
   type KlineSubscribePayload,
   type KlineUpdatePayload,
   type LiquidationWarningPayload,
@@ -325,10 +323,6 @@ export class WebSocketService {
     this.io.to(ROOMS.user(userId)).emit(SERVER_TO_CLIENT_EVENTS.signalSuggestion, suggestion);
   }
 
-  public emitSessionScanResult(userId: string, sessionId: string, presetId: string, results: unknown): void {
-    this.io.to(ROOMS.user(userId)).emit(SERVER_TO_CLIENT_EVENTS.sessionScanResult, { sessionId, presetId, results });
-  }
-
   public emitRiskAlert(walletId: string, alert: RiskAlertPayload): void {
     this.sendNotice(walletId, {
       room: ROOMS.wallet(walletId),
@@ -341,10 +335,6 @@ export class WebSocketService {
 
   public emitPositionClosed(walletId: string, data: PositionClosedPayload): void {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionClosed, data);
-  }
-
-  public emitDailyLossLimitReached(walletId: string, data: DailyLossLimitPayload): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.riskDailyLossLimit, data);
   }
 
   public emitLiquidationWarning(walletId: string, data: LiquidationWarningPayload): void {
@@ -460,10 +450,6 @@ export class WebSocketService {
 
   public emitActiveSymbolsChanged(): void {
     this.io.emit(SERVER_TO_CLIENT_EVENTS.symbolsActiveUpdated, this.getActivelyViewedSymbols());
-  }
-
-  public emitBackfillProgress(walletId: string, data: BackfillProgressPayload): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.backfillProgress, data);
   }
 
   public emitBacktestProgress(userId: string, data: BacktestProgressPayload): void {

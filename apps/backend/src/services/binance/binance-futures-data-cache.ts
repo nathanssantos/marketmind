@@ -1,12 +1,12 @@
 const MAX_CACHE_SIZE = 200;
+const KEPT_FOR_MS = 60_000;
 
 export class DataCache {
   private cache = new Map<string, { data: unknown; timestamp: number }>();
-  private cacheTTL = 60_000;
 
   getFromCache(key: string): unknown {
     const cached = this.cache.get(key);
-    if (cached && Date.now() - cached.timestamp < this.cacheTTL) {
+    if (cached && Date.now() - cached.timestamp < KEPT_FOR_MS) {
       return cached.data;
     }
     return null;
@@ -22,9 +22,5 @@ export class DataCache {
 
   clearCache(): void {
     this.cache.clear();
-  }
-
-  setCacheTTL(ttl: number): void {
-    this.cacheTTL = ttl;
   }
 }

@@ -174,62 +174,6 @@ describe('PyramidingService Extended', () => {
     mockedGetCurrentPrice.mockResolvedValue(52000);
   });
 
-  describe('getExposureSummary', () => {
-    it('should calculate SHORT position PnL correctly', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '50000', quantity: '0.2',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 48000, 20000);
-
-      expect(summary.totalQuantity).toBe(0.2);
-      expect(summary.avgEntryPrice).toBe(50000);
-      expect(summary.unrealizedPnL).toBe(400);
-      expect(summary.unrealizedPnLPercent).toBe(4);
-    });
-
-    it('should calculate negative PnL for losing LONG position', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'LONG' as const, entryPrice: '50000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 48000, 10000);
-
-      expect(summary.unrealizedPnL).toBe(-200);
-      expect(summary.unrealizedPnLPercent).toBe(-4);
-    });
-
-    it('should handle multiple SHORT executions', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '50000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-        {
-          id: 'e2', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '52000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 49000, 20000);
-
-      expect(summary.totalQuantity).toBe(0.2);
-      expect(summary.avgEntryPrice).toBe(51000);
-      expect(summary.totalExposure).toBe(10200);
-      expect(summary.unrealizedPnL).toBe(400);
-    });
-  });
-
   describe('evaluatePyramidByMode', () => {
     it('should reject when pyramiding is disabled', async () => {
       const { user } = await createTestUser();

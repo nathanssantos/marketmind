@@ -5,6 +5,7 @@ import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import type { FuturesOrderParams, SpotOrderParams } from '../../exchange';
+import { filledOr } from './filled-or';
 import { isPaperWallet } from './binance-client';
 import { isBenignMarginTypeError } from './binance-errors';
 import { logger } from '../../logging/logger';
@@ -68,7 +69,7 @@ const toSpotParams = (orderParams: OrderParams, quantity: number, filters: Symbo
 
 const effectivePriceOf = ({ price, avgPrice }: ExchangeOrder): string => {
   const isPriced = price !== undefined && parseFloat(price) > 0;
-  return isPriced ? price : avgPrice ?? '0';
+  return isPriced ? price : filledOr(avgPrice, '0');
 };
 
 const logExecuted = (wallet: Wallet, order: ExchangeOrder, marketType: MarketType): void =>
@@ -85,13 +86,13 @@ const logExecuted = (wallet: Wallet, order: ExchangeOrder, marketType: MarketTyp
 const sendFuturesOrder = async (wallet: Wallet, params: FuturesOrderParams): Promise<AcceptedBinanceOrder> => {
   const order: ExchangeOrder = await getFuturesClient(wallet).submitOrder(params);
   logExecuted(wallet, order, 'FUTURES');
-  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: effectivePriceOf(order), order };
+  return { orderId: order.orderId, executedQty: filledOr(order.executedQty, '0'), price: effectivePriceOf(order), order };
 };
 
 const sendSpotOrder = async (wallet: Wallet, params: SpotOrderParams): Promise<AcceptedBinanceOrder> => {
   const order = await getSpotClient(wallet).submitOrder(params);
   logExecuted(wallet, order, 'SPOT');
-  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: order.price ?? '0', order };
+  return { orderId: order.orderId, executedQty: filledOr(order.executedQty, '0'), price: filledOr(order.price, '0'), order };
 };
 
 export const executeBinanceOrder = async (

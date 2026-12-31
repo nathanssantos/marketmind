@@ -59,7 +59,6 @@ import type { TopCoin } from '../../services/market-data/market-cap-data';
 import {
   OpportunityScoringService,
   getOpportunityScoringService,
-  type ScoringWeights,
 } from '../../services/auto-trading/opportunity-scoring';
 
 const createTopCoin = (overrides: Partial<TopCoin> = {}): TopCoin => ({
@@ -114,48 +113,6 @@ describe('OpportunityScoringService', () => {
   beforeEach(() => {
     service = new OpportunityScoringService();
     vi.clearAllMocks();
-  });
-
-  describe('DEFAULT_WEIGHTS', () => {
-    it('should have weights that sum to approximately 1.0', () => {
-      const weights: ScoringWeights = {
-        marketCapRank: 0.15,
-        volume: 0.20,
-        volatility: 0.10,
-        priceChange: 0.05,
-        setupFrequency: 0.15,
-        winRate: 0.15,
-        profitFactor: 0.20,
-      };
-
-      const sum = Object.values(weights).reduce((a, b) => a + (b ?? 0), 0);
-      expect(sum).toBeCloseTo(1.0, 5);
-    });
-  });
-
-  describe('setWeights', () => {
-    it('should merge partial weights with defaults', async () => {
-      service.setWeights({ volume: 0.50 });
-
-      const coins = [createTopCoin()];
-      const tickerMap = new Map([['BTCUSDT', createTickerData('BTCUSDT')]]);
-
-      mockGetTopCoinsByMarketCap.mockResolvedValue(coins);
-      mockGet24hrTickerData.mockResolvedValue(tickerMap);
-      mockDbChainTwoCalls([], []);
-
-      const scores = await service.getSymbolScores('FUTURES', 100);
-
-      expect(scores).toHaveLength(1);
-      expect(scores[0]!.compositeScore).toBeGreaterThan(0);
-    });
-  });
-
-  describe('setCacheTTL', () => {
-    it('should update cache TTL without error', () => {
-      service.setCacheTTL(5000);
-      expect(service).toBeDefined();
-    });
   });
 
   describe('calculateMarketCapScore', () => {
@@ -496,28 +453,6 @@ describe('OpportunityScoringService', () => {
     });
   });
 
-  describe('getTopSymbolsByScore', () => {
-    it('should return only symbol strings', async () => {
-      const coins = [
-        createTopCoin({ binanceSymbol: 'BTCUSDT', marketCapRank: 1 }),
-        createTopCoin({ binanceSymbol: 'ETHUSDT', marketCapRank: 2 }),
-      ];
-      const tickerMap = new Map([
-        ['BTCUSDT', createTickerData('BTCUSDT')],
-        ['ETHUSDT', createTickerData('ETHUSDT')],
-      ]);
-
-      mockGetTopCoinsByMarketCap.mockResolvedValue(coins);
-      mockGet24hrTickerData.mockResolvedValue(tickerMap);
-      mockDbChainTwoCalls([], []);
-
-      const symbols = await service.getTopSymbolsByScore('FUTURES', 20);
-
-      expect(symbols).toEqual(expect.arrayContaining(['BTCUSDT', 'ETHUSDT']));
-      symbols.forEach((s) => expect(typeof s).toBe('string'));
-    });
-  });
-
   describe('getPerformanceData error handling', () => {
     it('should return empty map on db error and default to 50 scores', async () => {
       const coins = [createTopCoin()];
@@ -585,26 +520,25 @@ describe('OpportunityScoringService', () => {
   });
 
   describe('compositeScore calculation', () => {
-    it('should compute weighted sum of all component scores', async () => {
-      service.setWeights({
-        marketCapRank: 1,
-        volume: 0,
-        volatility: 0,
-        priceChange: 0,
-        setupFrequency: 0,
-        winRate: 0,
-        profitFactor: 0,
-      });
-
-      const coins = [createTopCoin({ marketCapRank: 1 })];
+    it('weighs each part of the score, all together worth 100', async () => {
+      const coins = [createTopCoin({ marketCapRank: 20, priceChangePercent24h: 10 })];
       const tickerMap = new Map([['BTCUSDT', createTickerData('BTCUSDT')]]);
 
       mockGetTopCoinsByMarketCap.mockResolvedValue(coins);
       mockGet24hrTickerData.mockResolvedValue(tickerMap);
-      mockDbChainTwoCalls([], []);
+      mockDbChainTwoCalls(
+        [{ symbol: 'BTCUSDT', count: 3 }],
+        [{ symbol: 'BTCUSDT', winRate: '65', avgWin: '1.6', avgLoss: '1' }]
+      );
 
-      const scores = await service.getSymbolScores('FUTURES', 100);
-      expect(scores[0]!.compositeScore).toBe(100);
+      const [score] = await service.getSymbolScores('FUTURES', 100);
+      const { breakdown, compositeScore } = score!;
+
+      expect(breakdown).toMatchObject({ marketCapScore: 90, volumeScore: 100, priceChangeScore: 90, setupFrequencyScore: 30, winRateScore: 65, profitFactorScore: 80 });
+      expect(compositeScore).toBeCloseTo(
+        0.15 * 90 + 0.2 * 100 + 0.1 * breakdown.volatilityScore + 0.05 * 90 + 0.15 * 30 + 0.15 * 65 + 0.2 * 80,
+        6
+      );
     });
   });
 

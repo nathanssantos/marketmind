@@ -1,4 +1,4 @@
-import type { FibLevel, Kline, PositionSide, TradingSetup } from '@marketmind/types';
+import type { Kline, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from '../../pine/types';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
@@ -19,9 +19,7 @@ import {
 } from '../validation/execution-validator';
 import {
   calculateFibonacciTakeProfit,
-  getAdxBasedFibonacciLevel,
 } from '../validation/fibonacci-calculator';
-import { getIntervalMs } from '../interval-ms';
 import { isBeyondEntry } from '../validation/entry-levels';
 import { createAndExecuteTrade } from './trade-record-manager';
 import { executeLiveOrder, type LiveEntry } from './live-order-executor';
@@ -177,35 +175,6 @@ export class OrderExecutor {
       });
       return null;
     }
-  }
-
-  async calculateFibonacciTakeProfit(
-    klines: Kline[],
-    _entryPrice: number,
-    direction: PositionSide,
-    fibonacciTargetLevel: FibLevel = '2',
-    interval = '4h',
-    swingRange: 'extended' | 'nearest' = 'nearest'
-  ): Promise<number | null> {
-    return calculateFibonacciTakeProfit(klines, _entryPrice, direction, fibonacciTargetLevel, interval, swingRange);
-  }
-
-  getIntervalMs(interval: string): number {
-    return getIntervalMs(interval);
-  }
-
-  async getAdxBasedFibonacciLevel(klines: Kline[], direction: PositionSide): Promise<number> {
-    return getAdxBasedFibonacciLevel(klines, direction);
-  }
-
-  validateRiskReward(
-    setup: TradingSetup,
-    effectiveTakeProfit: number | undefined,
-    tpCalculationMode: string,
-    config: typeof autoTradingConfig.$inferSelect | null,
-    logBuffer: WatcherLogBuffer
-  ): { valid: boolean } {
-    return validateRiskReward(setup, effectiveTakeProfit, tpCalculationMode, config, logBuffer);
   }
 
   private async executeSetup(

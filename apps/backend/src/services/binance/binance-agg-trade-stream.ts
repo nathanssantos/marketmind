@@ -40,12 +40,6 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
     }
   }
 
-  unsubscribe(symbol: string): void {
-    const s = symbol.toLowerCase();
-    this.subscribedSymbols.delete(s);
-    this.rollingAvgVolume.delete(s);
-  }
-
   onAggTradeUpdate(handler: AggTradeObserver): () => void {
     return this.observers.add(handler);
   }
@@ -114,10 +108,6 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
       this.subscribe(s);
     }
     logger.info({ count: symbols.length }, 'AggTrade resubscription complete');
-  }
-
-  getSubscribedSymbols(): string[] {
-    return Array.from(this.subscribedSymbols);
   }
 }
 

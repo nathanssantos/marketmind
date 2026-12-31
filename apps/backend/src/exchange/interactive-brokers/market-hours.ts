@@ -233,43 +233,6 @@ export class MarketHoursService {
     result.setHours(closeTime.hours, closeTime.minutes, 0, 0);
     return result;
   }
-
-  getSessionsForDate(date: Date = new Date()): MarketSession[] {
-    if (this.isWeekend(date) || this.isHoliday(date)) {
-      return [];
-    }
-
-    const { dateKey } = getNYTime(date);
-    const earlyClose = this.calendar.earlyCloses.get(dateKey);
-
-    if (earlyClose) {
-      return this.calendar.sessions.map((session) => {
-        if (session.name === 'REGULAR') {
-          return { ...session, close: earlyClose };
-        }
-        if (session.name === 'AFTER_HOURS') {
-          return { ...session, open: earlyClose };
-        }
-        return session;
-      });
-    }
-
-    return this.calendar.sessions;
-  }
-
-  getTradingHoursString(date: Date = new Date()): string {
-    const sessions = this.getSessionsForDate(date);
-    if (sessions.length === 0) {
-      return 'Market Closed';
-    }
-
-    const regular = sessions.find((s) => s.isCore);
-    if (regular) {
-      return `${regular.open} - ${regular.close} ET`;
-    }
-
-    return 'Market Closed';
-  }
 }
 
 export const marketHoursService = new MarketHoursService();

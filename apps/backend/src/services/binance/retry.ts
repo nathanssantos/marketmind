@@ -107,7 +107,13 @@ export const withRetry = async <T>(
   fn: () => Promise<T>,
   options: Partial<RetryOptions> = {}
 ): Promise<T> => {
-  const { maxRetries, initialDelayMs, maxDelayMs, backoffMultiplier, onRetry } = { ...DEFAULT_OPTIONS, ...options };
+  const {
+    maxRetries = DEFAULT_OPTIONS.maxRetries,
+    initialDelayMs = DEFAULT_OPTIONS.initialDelayMs,
+    maxDelayMs = DEFAULT_OPTIONS.maxDelayMs,
+    backoffMultiplier = DEFAULT_OPTIONS.backoffMultiplier,
+    onRetry,
+  } = options;
 
   for (let attempt = 1; ; attempt++) {
     try {

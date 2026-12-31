@@ -38,11 +38,6 @@ class BinanceRateLimiter {
     this.timestamps.push(Date.now());
   }
 
-  getCount(): number {
-    this.prune();
-    return this.timestamps.length;
-  }
-
   isOverLimit(): boolean {
     this.prune();
     return this.timestamps.length >= RATE_LIMIT.MAX_REQUESTS;
@@ -223,19 +218,6 @@ export class BinanceApiCache {
 
   invalidate(type: keyof typeof CACHE_TTL, walletId: string, extra?: string): void {
     this.cache.delete(this.generateKey(type, walletId, extra));
-  }
-
-  invalidateAllVariants(type: keyof typeof CACHE_TTL, walletId: string): void {
-    const prefix = `${type}:${walletId}`;
-    for (const key of this.cache.keys()) {
-      if (key === prefix || key.startsWith(`${prefix}:`)) this.cache.delete(key);
-    }
-  }
-
-  invalidateWallet(walletId: string): void {
-    for (const key of this.cache.keys()) {
-      if (key.includes(`:${walletId}`)) this.cache.delete(key);
-    }
   }
 
   private cleanup(): void {

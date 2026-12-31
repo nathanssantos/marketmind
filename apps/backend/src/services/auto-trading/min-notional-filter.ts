@@ -172,16 +172,6 @@ export class MinNotionalFilterService {
     }
   }
 
-  getMinNotionalForSymbol(symbol: string, marketType: MarketType): number {
-    const cache = marketType === 'FUTURES' ? this.futuresFiltersCache : this.spotFiltersCache;
-    return cache?.data.get(symbol)?.minNotional ?? getDefaultMinNotional(marketType);
-  }
-
-  getSymbolFilterDetails(symbol: string, marketType: MarketType): SymbolFilters | null {
-    const cache = marketType === 'FUTURES' ? this.futuresFiltersCache : this.spotFiltersCache;
-    return cache?.data.get(symbol) ?? null;
-  }
-
   async validateQuantityAgainstMinQty(
     symbol: string,
     quantity: number,
@@ -231,13 +221,6 @@ export class MinNotionalFilterService {
     }
 
     return { isValid: true, minQty, minValue: minNotional };
-  }
-
-  clearCache(): void {
-    this.futuresFiltersCache = null;
-    this.spotFiltersCache = null;
-    this.futuresPriceCache = null;
-    this.spotPriceCache = null;
   }
 
   async affordableSymbols({ symbols, walletBalance, positionSizePercent, marketType }: AffordableSymbolsQuery): Promise<AffordableSymbols> {

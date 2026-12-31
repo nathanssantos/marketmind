@@ -27,7 +27,6 @@ vi.mock('binance', () => {
 import { BinanceBookTickerStreamService } from '../../services/binance/binance-book-ticker-stream';
 
 const client = (s: BinanceBookTickerStreamService) =>
-   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeSymbolBookTicker: (a: string, b: string) => Promise<void> };
 
 describe('BinanceBookTickerStreamService', () => {
@@ -40,13 +39,10 @@ describe('BinanceBookTickerStreamService', () => {
   afterEach(() => service.stop());
 
   it('parses a bookTicker (raw b/B/a/A) into bid/ask + derived microprice & spread', () => {
-    const observer = vi.fn();
-    service.onBookTickerUpdate(observer);
-
     client(service).emitMessage({ e: 'bookTicker', s: 'BTCUSDT', b: '100', B: '2', a: '102', A: '3' });
 
-    expect(observer).toHaveBeenCalledTimes(1);
-    const u = observer.mock.calls[0]![0];
+    expect(mockEmit).toHaveBeenCalledTimes(1);
+    const u = mockEmit.mock.calls[0]![1];
     expect(u.bidPrice).toBe(100);
     expect(u.askPrice).toBe(102);
     expect(u.spread).toBeCloseTo(2);
@@ -59,11 +55,9 @@ describe('BinanceBookTickerStreamService', () => {
   });
 
   it('ignores non-bookTicker events and non-positive prices', () => {
-    const observer = vi.fn();
-    service.onBookTickerUpdate(observer);
     client(service).emitMessage({ e: 'aggTrade', s: 'BTCUSDT' });
     client(service).emitMessage({ e: 'bookTicker', s: 'BTCUSDT', b: '0', a: '0' });
-    expect(observer).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it('subscribes a symbol once (idempotent, lowercased)', () => {

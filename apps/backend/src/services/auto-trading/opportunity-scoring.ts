@@ -17,7 +17,7 @@ export interface ScoringWeights {
   profitFactor: number;
 }
 
-const DEFAULT_WEIGHTS: ScoringWeights = {
+const SCORING_WEIGHTS: ScoringWeights = {
   marketCapRank: 0.15,
   volume: 0.20,
   volatility: 0.10,
@@ -55,6 +55,7 @@ interface CacheEntry<T> {
   timestamp: number;
 }
 
+const SCORES_KEPT_FOR_MS = 10 * TIME_MS.MINUTE;
 const NEUTRAL_SCORE = 50;
 const POINTS_PER_PROFIT_FACTOR = 50;
 const MARKET_CAP_TIERS = [
@@ -69,16 +70,6 @@ const PRICE_CHANGE_SCORES = { STILL: 30, MOVING_FROM: 70, STRETCHED: 90, OVEREXT
 
 export class OpportunityScoringService {
   private scoreCache = new Map<MarketType, CacheEntry<SymbolScore[]>>();
-  private cacheTTL = 10 * TIME_MS.MINUTE;
-  private weights: ScoringWeights = DEFAULT_WEIGHTS;
-
-  setWeights(weights: Partial<ScoringWeights>): void {
-    this.weights = { ...DEFAULT_WEIGHTS, ...weights };
-  }
-
-  setCacheTTL(ttl: number): void {
-    this.cacheTTL = ttl;
-  }
 
   async getSymbolScores(
     marketType: MarketType = 'FUTURES',
@@ -92,14 +83,6 @@ export class OpportunityScoringService {
     const scores = await this.calculateScores(marketType, limit);
     this.setCache(marketType, scores);
     return scores;
-  }
-
-  async getTopSymbolsByScore(
-    marketType: MarketType = 'FUTURES',
-    limit = 20
-  ): Promise<string[]> {
-    const scores = await this.getSymbolScores(marketType, limit);
-    return scores.map((s) => s.symbol);
   }
 
   private async calculateScores(
@@ -144,13 +127,13 @@ export class OpportunityScoringService {
         : NEUTRAL_SCORE;
 
       const compositeScore =
-        marketCapScore * this.weights.marketCapRank +
-        volumeScore * this.weights.volume +
-        volatilityScore * this.weights.volatility +
-        priceChangeScore * this.weights.priceChange +
-        setupFrequencyScore * this.weights.setupFrequency +
-        winRateScore * this.weights.winRate +
-        profitFactorScore * this.weights.profitFactor;
+        marketCapScore * SCORING_WEIGHTS.marketCapRank +
+        volumeScore * SCORING_WEIGHTS.volume +
+        volatilityScore * SCORING_WEIGHTS.volatility +
+        priceChangeScore * SCORING_WEIGHTS.priceChange +
+        setupFrequencyScore * SCORING_WEIGHTS.setupFrequency +
+        winRateScore * SCORING_WEIGHTS.winRate +
+        profitFactorScore * SCORING_WEIGHTS.profitFactor;
 
       return {
         symbol: coin.binanceSymbol,
@@ -299,7 +282,7 @@ export class OpportunityScoringService {
 
   private getFromCache(marketType: MarketType): SymbolScore[] | null {
     const cached = this.scoreCache.get(marketType);
-    if (cached && Date.now() - cached.timestamp < this.cacheTTL) {
+    if (cached && Date.now() - cached.timestamp < SCORES_KEPT_FOR_MS) {
       return cached.data;
     }
     return null;

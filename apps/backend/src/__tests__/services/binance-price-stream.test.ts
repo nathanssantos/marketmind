@@ -144,21 +144,6 @@ describe('BinancePriceStreamService', () => {
     });
   });
 
-  describe('unsubscribeSymbol', () => {
-    it('should unsubscribe from symbol', () => {
-      service.start(mockPositionMonitorService);
-      service.subscribeSymbol('BTCUSDT');
-      service.unsubscribeSymbol('BTCUSDT');
-
-      expect(service.getSubscribedSymbols()).not.toContain('btcusdt');
-    });
-
-    it('should handle unsubscribe when not subscribed', () => {
-      service.start(mockPositionMonitorService);
-      expect(() => service.unsubscribeSymbol('BTCUSDT')).not.toThrow();
-    });
-  });
-
   describe('getSubscribedSymbols', () => {
     it('should return empty array when no subscriptions', () => {
       service.start(mockPositionMonitorService);

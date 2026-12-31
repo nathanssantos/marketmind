@@ -39,14 +39,6 @@ class ExchangeRegistry {
     if (!provider) throw new Error(`Exchange provider '${exchangeId}' not registered`);
     return provider;
   }
-
-  has(exchangeId: ExchangeId): boolean {
-    return this.providers.has(exchangeId);
-  }
-
-  getAll(): ExchangeProvider[] {
-    return Array.from(this.providers.values());
-  }
 }
 
 export const exchangeRegistry = new ExchangeRegistry();
