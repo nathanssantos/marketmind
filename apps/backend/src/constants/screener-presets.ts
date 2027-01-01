@@ -37,7 +37,6 @@ export const SCREENER_PRESETS: ScreenerPreset[] = [
     description: 'Assets with low Bitcoin correlation and positive momentum',
     icon: 'Unlink',
     category: 'market_data',
-    assetClassRestriction: 'CRYPTO',
     config: {
       filters: [
         { id: 'bd-1', indicator: 'BTC_CORRELATION', operator: 'BELOW', value: 0.3 },
@@ -209,7 +208,6 @@ export const SCREENER_PRESETS: ScreenerPreset[] = [
     description: 'High liquidity, moderate volatility — ideal for scalping',
     icon: 'Crosshair',
     category: 'scalping',
-    assetClassRestriction: 'CRYPTO',
     config: {
       filters: [
         { id: 'sc-1', indicator: 'QUOTE_VOLUME_24H', operator: 'ABOVE', value: 100_000_000 },
@@ -226,7 +224,6 @@ export const SCREENER_PRESETS: ScreenerPreset[] = [
     description: 'CCI oversold with high liquidity — look for EMA cross long entry',
     icon: 'Crosshair',
     category: 'scalping',
-    assetClassRestriction: 'CRYPTO',
     config: {
       filters: [
         { id: 'csl-1', indicator: 'CCI', operator: 'BETWEEN', value: -150, valueMax: -50 },
@@ -243,7 +240,6 @@ export const SCREENER_PRESETS: ScreenerPreset[] = [
     description: 'CCI overbought with high liquidity — look for EMA cross short entry',
     icon: 'Crosshair',
     category: 'scalping',
-    assetClassRestriction: 'CRYPTO',
     config: {
       filters: [
         { id: 'css-1', indicator: 'CCI', operator: 'BETWEEN', value: 50, valueMax: 150 },
@@ -271,13 +267,6 @@ export const SCREENER_PRESETS: ScreenerPreset[] = [
     },
   },
 ];
-
-export const getPresets = (assetClass?: 'CRYPTO' | 'STOCKS'): ScreenerPreset[] => {
-  if (!assetClass) return SCREENER_PRESETS;
-  return SCREENER_PRESETS.filter(
-    (p) => !p.assetClassRestriction || p.assetClassRestriction === assetClass,
-  );
-};
 
 export const getPresetById = (id: string): ScreenerPreset | undefined =>
   SCREENER_PRESETS.find((p) => p.id === id);

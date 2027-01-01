@@ -8,7 +8,7 @@ import {
   isAppOwnAlgoOrder,
   isConditionalOrderType,
   protectionPriceMatchesExchange,
-} from '../../services/order-sync-matching';
+} from '../../services/order-sync/order-sync-matching';
 
 const BTC_TICK_SIZE = 0.1;
 const ALTCOIN_TICK_SIZE = 0.0001;

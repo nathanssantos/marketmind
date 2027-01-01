@@ -1,6 +1,8 @@
 import type { EntryChoices } from './execution/order-executor';
-import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
-import type { RotationConfig } from '../dynamic-symbol-rotation';
+import type { Kline, MarketType, TradingSetup, VolumeFilterConfig } from '@marketmind/types';
+import type { AutoTradingConfig } from '../../db/schema';
+import type { WatcherLogBuffer } from './watcher-batch-logger';
+import type { RotationConfig } from './dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
 
 export interface ActiveWatcher {
@@ -9,7 +11,6 @@ export interface ActiveWatcher {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  exchange: ExchangeId;
   enabledStrategies: string[];
   profileId?: string;
   profileName?: string;
@@ -40,10 +41,12 @@ export interface RotationPendingWatcher {
   targetCandleClose: number;
 }
 
-export interface CacheMetrics {
+export interface ConfigCacheStats {
+  size: number;
   hits: number;
   misses: number;
   preloads: number;
+  hitRate: number;
 }
 
 export interface WatcherKey {
@@ -56,60 +59,41 @@ export interface WatcherKey {
 export const createWatcherId = (key: WatcherKey): string =>
   `${key.walletId}-${key.symbol}-${key.interval}-${key.marketType}`;
 
-export const parseWatcherId = (watcherId: string): WatcherKey | null => {
-  const parts = watcherId.split('-');
-  if (parts.length < 4) return null;
-
-  const marketType = parts[parts.length - 1] as MarketType;
-  const interval = parts[parts.length - 2]!;
-  const symbol = parts[parts.length - 3]!;
-  const walletId = parts.slice(0, parts.length - 3).join('-');
-
-  return { walletId, symbol, interval, marketType };
-};
-
 export const getRotationStateKey = (walletId: string, interval: string): string =>
   `${walletId}:${interval}`;
 
 export interface BtcStreamManagerDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<{ useBtcCorrelationFilter: boolean } | null>;
+  getCachedConfig: (walletId: string) => Promise<{ useBtcCorrelationFilter: boolean } | null>;
   getActiveWatchers: () => Map<string, ActiveWatcher>;
 }
 
 export interface WatcherManagerDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<unknown>;
+  getCachedConfig: (walletId: string) => Promise<Pick<AutoTradingConfig, 'isEnabled' | 'enabledSetupTypes'> | null>;
   queueWatcherProcessing: (watcherId: string) => void;
-  ensureBtcKlineStream: (walletId: string, userId: string, interval: string, marketType: MarketType) => Promise<void>;
+  ensureBtcKlineStream: (walletId: string, interval: string, marketType: MarketType) => Promise<void>;
   cleanupBtcKlineStreamIfNeeded: (interval: string, marketType: MarketType) => Promise<void>;
+  preloadConfigs: (configs: AutoTradingConfig[]) => void;
   clearCaches: () => void;
+}
+
+export interface SetupToEnter {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+  choices?: EntryChoices;
 }
 
 export interface SignalProcessorDeps {
   getActiveWatchers: () => Map<string, ActiveWatcher>;
-  executeSetupSafe: (
-    watcher: ActiveWatcher,
-    setup: unknown,
-    strategies: unknown[],
-    cycleKlines: Kline[],
-    logBuffer: unknown,
-    choices?: EntryChoices
-  ) => Promise<string | null>;
-  validateSetupFilters: (
-    watcher: ActiveWatcher,
-    setup: unknown,
-    strategies: unknown[],
-    cycleKlines: Kline[],
-    logBuffer: unknown
-  ) => Promise<boolean>;
+  executeSetupSafe: (entry: SetupToEnter) => Promise<string | null>;
+  validateSetupFilters: (entry: Omit<SetupToEnter, 'choices'>) => Promise<boolean>;
   isWatcherRecentlyRotated: (watcherId: string) => boolean;
   getRotationPendingWatcher: (watcherId: string) => RotationPendingWatcher | undefined;
   deleteRotationPendingWatcher: (watcherId: string) => void;
   incrementBarsForOpenTrades: (symbol: string, interval: string, currentPrice: number) => Promise<void>;
   checkAllRotationsOnce: () => Promise<string[]>;
-  getConfigCacheStats: () => { size: number; hits: number; misses: number; preloads: number; hitRate: number };
-  isWalletPaused: (walletId: string) => boolean;
-  pauseWatchersForWallet: (walletId: string, reason: string) => void;
-  resumeWatchersForWallet: (walletId: string) => void;
+  getConfigCacheStats: () => ConfigCacheStats;
 }
 
 export interface FilterValidatorConfig {
@@ -152,7 +136,6 @@ export interface HtfKlinesRequest {
   symbol: string;
   interval: string;
   marketType: MarketType;
-  exchange: ExchangeId;
 }
 
 export interface FilterValidatorDeps {
@@ -168,21 +151,21 @@ export interface FilterValidationResult {
   rejectionDetails?: Record<string, unknown>;
 }
 
+export interface WatcherStart {
+  walletId: string;
+  userId: string;
+  symbol: string;
+  interval: string;
+  profileId?: string;
+  skipDbPersist?: boolean;
+  marketType?: MarketType;
+  isManual?: boolean;
+  silent?: boolean;
+  targetCandleClose?: number;
+}
+
 export interface RotationManagerDeps {
-  startWatcher: (
-    walletId: string,
-    userId: string,
-    symbol: string,
-    interval: string,
-    profileId?: string,
-    skipDbPersist?: boolean,
-    marketType?: MarketType,
-    isManual?: boolean,
-    runImmediateCheck?: boolean,
-    silent?: boolean,
-    targetCandleClose?: number,
-    exchange?: ExchangeId
-  ) => Promise<void>;
+  startWatcher: (start: WatcherStart) => Promise<void>;
   stopWatcher: (walletId: string, symbol: string, interval: string, marketType: MarketType) => Promise<void>;
   addToProcessingQueue: (watcherIds: string[]) => void;
   getActiveWatchers: () => Map<string, ActiveWatcher>;

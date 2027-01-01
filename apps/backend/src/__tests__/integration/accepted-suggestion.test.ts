@@ -2,11 +2,11 @@ import { TIME_MS } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, signalSuggestions, tradeExecutions, type Wallet } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { SignalProcessor } from '../../services/auto-trading/processing/signal-processor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { liveStrategyHub } from '../../services/live-strategy';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -51,7 +51,7 @@ describe('accepting a suggestion of the semi-assisted mode', () => {
       confidence: 80, positionSizePercent: '10', expiresAt: new Date(Date.now() + TIME_MS.HOUR),
     });
     watchers.set(WATCHER, {
-      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
       enabledStrategies: ['hull-ma-trend'], stopTimer: () => {}, lastProcessedTime: 0, isManual: true,
     });
     vi.spyOn(autoTradingScheduler['watcherManager'], 'getActiveWatchersMap').mockReturnValue(watchers);

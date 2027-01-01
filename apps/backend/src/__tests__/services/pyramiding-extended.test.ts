@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PyramidingService,
-} from '../../services/pyramiding';
+} from '../../services/pyramiding/pyramiding';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 import { tradeExecutions, autoTradingConfig } from '../../db/schema';
@@ -15,7 +15,7 @@ vi.mock('../../services/position-monitor', () => ({
   },
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     validateQuantityAgainstMinQty: vi.fn(() =>
       Promise.resolve({ isValid: true, minQty: 0.001, minValue: 5, reason: null })
@@ -23,8 +23,8 @@ vi.mock('../../services/min-notional-filter', () => ({
   })),
 }));
 
-vi.mock('../../services/dynamic-pyramid-evaluator', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/dynamic-pyramid-evaluator')>();
+vi.mock('../../services/pyramiding/dynamic-pyramid-evaluator', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/pyramiding/dynamic-pyramid-evaluator')>();
   return {
     ...original,
     evaluateDynamicConditions: vi.fn(() => ({
@@ -40,8 +40,8 @@ vi.mock('../../services/dynamic-pyramid-evaluator', async (importOriginal) => {
   };
 });
 
-vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/fibonacci-pyramid-evaluator')>();
+vi.mock('../../services/pyramiding/fibonacci-pyramid-evaluator', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/pyramiding/fibonacci-pyramid-evaluator')>();
   return {
     ...original,
     evaluateFiboPyramidTrigger: vi.fn(() => ({
@@ -56,9 +56,9 @@ vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => 
 });
 
 import { positionMonitorService } from '../../services/position-monitor';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { evaluateDynamicConditions } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
+import { evaluateDynamicConditions } from '../../services/pyramiding/dynamic-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/pyramiding/fibonacci-pyramid-evaluator';
 
 const mockedGetCurrentPrice = vi.mocked(positionMonitorService.getCurrentPrice);
 const mockedEvaluateDynamic = vi.mocked(evaluateDynamicConditions);
@@ -172,62 +172,6 @@ describe('PyramidingService Extended', () => {
     service = new PyramidingService();
     vi.clearAllMocks();
     mockedGetCurrentPrice.mockResolvedValue(52000);
-  });
-
-  describe('getExposureSummary', () => {
-    it('should calculate SHORT position PnL correctly', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '50000', quantity: '0.2',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 48000, 20000);
-
-      expect(summary.totalQuantity).toBe(0.2);
-      expect(summary.avgEntryPrice).toBe(50000);
-      expect(summary.unrealizedPnL).toBe(400);
-      expect(summary.unrealizedPnLPercent).toBe(4);
-    });
-
-    it('should calculate negative PnL for losing LONG position', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'LONG' as const, entryPrice: '50000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 48000, 10000);
-
-      expect(summary.unrealizedPnL).toBe(-200);
-      expect(summary.unrealizedPnLPercent).toBe(-4);
-    });
-
-    it('should handle multiple SHORT executions', () => {
-      const executions = [
-        {
-          id: 'e1', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '50000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-        {
-          id: 'e2', userId: 'u1', walletId: 'w1', symbol: 'BTCUSDT',
-          side: 'SHORT' as const, entryPrice: '52000', quantity: '0.1',
-          status: 'open' as const, openedAt: new Date(),
-        },
-      ] as Parameters<typeof service.getExposureSummary>[0];
-
-      const summary = service.getExposureSummary(executions, 49000, 20000);
-
-      expect(summary.totalQuantity).toBe(0.2);
-      expect(summary.avgEntryPrice).toBe(51000);
-      expect(summary.totalExposure).toBe(10200);
-      expect(summary.unrealizedPnL).toBe(400);
-    });
   });
 
   describe('evaluatePyramidByMode', () => {
@@ -525,8 +469,13 @@ describe('PyramidingService Extended', () => {
       });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        [], 'LONG', expect.any(Number), 49000, 52000,
-        expect.objectContaining({ enabledLevels: expect.any(Array) })
+        expect.objectContaining({
+          usedLevels: [],
+          direction: 'LONG',
+          stopLoss: 49000,
+          currentPrice: 52000,
+          enabledLevels: expect.any(Array),
+        }),
       );
     });
 
@@ -551,8 +500,13 @@ describe('PyramidingService Extended', () => {
       });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        [], 'LONG', expect.any(Number), 48000, 52000,
-        expect.objectContaining({ enabledLevels: expect.any(Array) })
+        expect.objectContaining({
+          usedLevels: [],
+          direction: 'LONG',
+          stopLoss: 48000,
+          currentPrice: 52000,
+          enabledLevels: expect.any(Array),
+        }),
       );
     });
 
@@ -650,9 +604,8 @@ describe('PyramidingService Extended', () => {
 
       expect(result.canPyramid).toBe(true);
       expect(result.adjustedScaleFactor).toBeDefined();
-      if (result.adjustedScaleFactor) {
-        expect(result.adjustedScaleFactor).toBeLessThan(0.8);
-      }
+      assert(result.adjustedScaleFactor);
+      expect(result.adjustedScaleFactor).toBeLessThan(0.8);
     });
 
     it('should calculate profitPercent for SHORT fibonacci evaluation', async () => {
@@ -1053,44 +1006,24 @@ describe('PyramidingService Extended', () => {
       expect(result.reason).toContain('Initial entry');
     });
 
-    it('should reject adjusted initial entry when below minimum', async () => {
+    it.each([
+      ['cuts the first entry to the balance that is left', '0.19', { quantity: 0.01, sizePercent: 5 }],
+      ['refuses the first entry when no balance is left', '0.2', { quantity: 0, sizePercent: 0, reason: 'No remaining balance available (100% exposure reached)' }],
+    ])('%s', async (_case, heldQuantity, expected) => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
       const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id, {
-        maxPositionSize: '100',
-        maxConcurrentPositions: 1,
-      });
-
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.19',
-        symbol: 'ETHUSDT',
-      });
-
-      const callCount = { n: 0 };
-      const mockFilterService = {
-        validateQuantityAgainstMinQty: vi.fn().mockImplementation(() => {
-          callCount.n++;
-          if (callCount.n === 1) {
-            return Promise.resolve({ isValid: true, minQty: 0.001, minValue: 5, reason: null });
-          }
-          return Promise.resolve({
-            isValid: false, minQty: 0.01, minValue: 500,
-            reason: 'Adjusted quantity below minimum notional',
-          });
-        }),
-      };
-      vi.mocked(getMinNotionalFilterService).mockReturnValue(mockFilterService as never);
+      await insertAutoTradingConfig(db, user.id, wallet.id, { maxPositionSize: '100', maxConcurrentPositions: 1 });
+      await insertTradeExecution(db, user.id, wallet.id, { entryPrice: '50000', quantity: heldQuantity, symbol: 'ETHUSDT' });
+      vi.mocked(getMinNotionalFilterService).mockReturnValue({
+        validateQuantityAgainstMinQty: vi.fn().mockResolvedValue({ isValid: true, minQty: 0.001, minValue: 5, reason: null }),
+      } as never);
 
       const result = await service.calculateDynamicPositionSize({
         userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 50000, activeWatchersCount: 1, config: await storedConfig(wallet.id),
       });
 
-      if (result.quantity === 0 && result.reason.includes('below minimum')) {
-        expect(result.quantity).toBe(0);
-      }
+      expect(result).toMatchObject(expected);
     });
   });
 
@@ -1107,9 +1040,13 @@ describe('PyramidingService Extended', () => {
         quantity: '0.1',
       });
 
-      const result = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'SHORT', 48000
-      );
+      const result = await service.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'SHORT',
+        currentPrice: 48000,
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);

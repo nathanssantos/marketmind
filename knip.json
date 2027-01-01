@@ -1,0 +1,75 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/**/*.{mjs,ts,js}"
+      ],
+      "project": [
+        "scripts/**/*.{mjs,ts,js}"
+      ]
+    },
+    "apps/backend": {
+      "entry": [
+        "scripts/**/*.{ts,mjs}",
+        "!scripts/backtest/*/**",
+        "!scripts/utils/binance-script-guard.ts",
+        "src/cli/*.ts",
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "scripts/**/*.{ts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "pino-pretty"
+      ]
+    },
+    "apps/electron": {
+      "entry": [
+        "src/main/{index,preload}.ts",
+        "src/renderer/index.tsx",
+        "src/**/*.test.{ts,tsx}",
+        "src/tests/setup*.ts",
+        "e2e/**/*.ts",
+        "src/renderer/components/ui/index.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "e2e/**/*.ts"
+      ]
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "includeEntryExports": true
+    },
+    "packages/ui": {
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
+    },
+    "packages/logger": {
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "includeEntryExports": true
+    },
+    "packages/risk": {
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "includeEntryExports": true,
+      "ignoreDependencies": [
+        "@stryker-mutator/api"
+      ]
+    }
+  },
+  "ignoreBinaries": [
+    "caffeinate"
+  ]
+}

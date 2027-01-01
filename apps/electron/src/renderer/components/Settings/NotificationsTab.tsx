@@ -1,7 +1,8 @@
-import { Callout, FormRow, FormSection, Switch } from '@renderer/components/ui';
+import { Callout, FormSection } from '@renderer/components/ui';
 import { useUIPref } from '@renderer/store/preferencesStore';
 import { Stack } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
+import { SettingSwitchRow } from './SettingSwitchRow';
 
 export const NotificationsTab = () => {
   const { t } = useTranslation();
@@ -17,56 +18,40 @@ export const NotificationsTab = () => {
         title={t('settings.notifications.toasts.title')}
         description={t('settings.notifications.toasts.description')}
       >
-        <FormRow
+        <SettingSwitchRow
           label={t('settings.notifications.toasts.orderUpdates')}
           helper={t('settings.notifications.toasts.orderUpdatesHelper')}
-        >
-          <Switch
-            checked={orderToastsEnabled}
-            onCheckedChange={setOrderToastsEnabled}
-            aria-label={t('settings.notifications.toasts.orderUpdates')}
-            data-testid="notifications-order-toasts"
-          />
-        </FormRow>
-        <FormRow
+          checked={orderToastsEnabled}
+          onCheckedChange={setOrderToastsEnabled}
+          testId="notifications-order-toasts"
+        />
+        <SettingSwitchRow
           label={t('settings.notifications.toasts.setupDetected')}
           helper={t('settings.notifications.toasts.setupDetectedHelper')}
-        >
-          <Switch
-            checked={setupToastsEnabled}
-            onCheckedChange={setSetupToastsEnabled}
-            aria-label={t('settings.notifications.toasts.setupDetected')}
-            data-testid="notifications-setup-toasts"
-          />
-        </FormRow>
-        <FormRow
+          checked={setupToastsEnabled}
+          onCheckedChange={setSetupToastsEnabled}
+          testId="notifications-setup-toasts"
+        />
+        <SettingSwitchRow
           label={t('settings.notifications.toasts.liquidationRisk')}
           helper={t('settings.notifications.toasts.liquidationRiskHelper')}
-        >
-          <Switch
-            checked={liquidationRiskToastsEnabled}
-            onCheckedChange={setLiquidationRiskToastsEnabled}
-            aria-label={t('settings.notifications.toasts.liquidationRisk')}
-            data-testid="notifications-liquidation-risk-toasts"
-          />
-        </FormRow>
+          checked={liquidationRiskToastsEnabled}
+          onCheckedChange={setLiquidationRiskToastsEnabled}
+          testId="notifications-liquidation-risk-toasts"
+        />
       </FormSection>
 
       <FormSection
         title={t('settings.notifications.sound.title')}
         description={t('settings.notifications.sound.description')}
       >
-        <FormRow
+        <SettingSwitchRow
           label={t('settings.notifications.sound.enable')}
           helper={t('settings.notifications.sound.enableHelper')}
-        >
-          <Switch
-            checked={soundEnabled}
-            onCheckedChange={setSoundEnabled}
-            aria-label={t('settings.notifications.sound.enable')}
-            data-testid="notifications-sound-enabled"
-          />
-        </FormRow>
+          checked={soundEnabled}
+          onCheckedChange={setSoundEnabled}
+          testId="notifications-sound-enabled"
+        />
       </FormSection>
 
       <Callout tone="info" title={t('settings.notifications.comingSoon.title')}>

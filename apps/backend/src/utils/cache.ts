@@ -1,4 +1,4 @@
-import { TIME_MS } from '../constants';
+const DEFAULT_TTL_MS = 300_000;
 
 interface CacheEntry<T> {
   data: T;
@@ -7,9 +7,9 @@ interface CacheEntry<T> {
 
 export class SimpleCache<T> {
   private entry: CacheEntry<T> | null = null;
-  private ttl: number;
+  private readonly ttl: number;
 
-  constructor(ttlMs: number = 5 * TIME_MS.MINUTE) {
+  constructor(ttlMs: number = DEFAULT_TTL_MS) {
     this.ttl = ttlMs;
   }
 
@@ -27,10 +27,6 @@ export class SimpleCache<T> {
     this.entry = null;
   }
 
-  setTTL(ttlMs: number): void {
-    this.ttl = ttlMs;
-  }
-
   isValid(): boolean {
     if (!this.entry) return false;
     return Date.now() - this.entry.timestamp < this.ttl;
@@ -38,16 +34,11 @@ export class SimpleCache<T> {
 }
 
 export class KeyedCache<T> {
-  private entries: Map<string, CacheEntry<T>> = new Map();
-  private ttl: number;
+  private entries = new Map<string, CacheEntry<T>>();
+  private readonly ttl: number;
   private readonly maxEntries: number;
 
-  /**
-   * @param ttlMs       per-entry TTL.
-   * @param maxEntries  optional cap; when exceeded the oldest-inserted
-   *                    entry is evicted (FIFO). 0 = unbounded.
-   */
-  constructor(ttlMs: number = 5 * TIME_MS.MINUTE, maxEntries = 0) {
+  constructor(ttlMs: number = DEFAULT_TTL_MS, maxEntries = 0) {
     this.ttl = ttlMs;
     this.maxEntries = maxEntries;
   }
@@ -76,10 +67,6 @@ export class KeyedCache<T> {
 
   clear(): void {
     this.entries.clear();
-  }
-
-  setTTL(ttlMs: number): void {
-    this.ttl = ttlMs;
   }
 
   has(key: string): boolean {

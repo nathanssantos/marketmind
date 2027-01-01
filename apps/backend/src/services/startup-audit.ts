@@ -8,9 +8,9 @@ import {
   getOpenOrders,
   getOpenAlgoOrders,
   getAccountInfo,
-} from './binance-futures-client';
-import { logger } from './logger';
-import { findReducedPositions } from './order-sync-reduced-positions';
+} from './binance/binance-futures-client';
+import { logger } from '../logging/logger';
+import { findReducedPositions } from './order-sync/order-sync-reduced-positions';
 
 export type { AuditSummary, AuditCheck } from './audit/audit-types';
 export { ALL_AUDIT_CHECKS } from './audit/audit-types';
@@ -21,14 +21,16 @@ import { auditPending } from './audit/audit-pending';
 import { auditProtection } from './audit/audit-protection';
 import { auditFees, auditBalance } from './audit/audit-fees-balance-pnl';
 
-async function auditWallet(
-  wallet: (typeof wallets.$inferSelect),
-  dryRun: boolean,
-  enabledChecks: Set<AuditCheck>,
-  feesCap?: number,
-  feesDays?: number,
-  feesRateMs?: number,
-): Promise<AuditSummary> {
+interface WalletAudit {
+  wallet: (typeof wallets.$inferSelect);
+  dryRun: boolean;
+  enabledChecks: Set<AuditCheck>;
+  feesCap?: number;
+  feesDays?: number;
+  feesRateMs?: number;
+}
+
+async function auditWallet({ wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs }: WalletAudit): Promise<AuditSummary> {
   const start = Date.now();
   const summary: AuditSummary = {
     walletId: wallet.id,
@@ -158,7 +160,7 @@ export async function runStartupAudit(options?: {
   const enabledChecks = new Set(options?.checks ?? ALL_AUDIT_CHECKS);
 
   for (const wallet of targetWallets) {
-    const summary = await auditWallet(wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs);
+    const summary = await auditWallet({ wallet, dryRun, enabledChecks, feesCap, feesDays, feesRateMs });
     summaries.push(summary);
     totalFixed += summary.fixed;
     totalWarnings += summary.warnings.length;
@@ -173,13 +175,10 @@ export async function runStartupAudit(options?: {
 }
 
 export interface PeriodicAuditSchedulerOptions {
-  /** Interval between runs in ms. Required. */
   intervalMs: number;
-  /** Audit scope — passed through to runStartupAudit. */
   feesCap?: number;
   feesDays?: number;
   feesRateMs?: number;
-  /** Optional run override (for unit tests). Defaults to runStartupAudit. */
   runner?: (opts: Parameters<typeof runStartupAudit>[0]) => Promise<AuditSummary[]>;
 }
 
@@ -187,17 +186,6 @@ export interface PeriodicAuditScheduler {
   stop: () => void;
 }
 
-/**
- * Periodically reconciles every live FUTURES wallet's DB state with the
- * exchange. Runs the same set of checks as the boot audit (positions,
- * pending, protection, fees, balance) — catches drift that accumulates
- * during long-running sessions (stale fee data, balance creep from any
- * future double-increment, missed user-stream events, etc.).
- *
- * Uses `setInterval` with `.unref()` so the timer doesn't block graceful
- * shutdown. Each run is wrapped so a single failure (network, Binance
- * outage) doesn't kill the loop.
- */
 export function startPeriodicAuditScheduler(
   options: PeriodicAuditSchedulerOptions,
 ): PeriodicAuditScheduler {
@@ -214,10 +202,7 @@ export function startPeriodicAuditScheduler(
       try {
         const summaries = await runner({ feesCap, feesDays, feesRateMs });
         const totalFixed = summaries.reduce((acc, s) => acc + s.fixed, 0);
-        // Surface the Binance reliability counters each tick — a climbing
-        // timestampResyncs means the host clock is chronically drifting
-        // (fix NTP), ipBans/networkOutages flag exchange-side trouble.
-        const { binanceApiCache } = await import('./binance-api-cache');
+        const { binanceApiCache } = await import('./binance/binance-api-cache');
         logger.info(
           { wallets: summaries.length, totalFixed, binanceStats: binanceApiCache.getStats() },
           '[startup-audit] Periodic audit complete',

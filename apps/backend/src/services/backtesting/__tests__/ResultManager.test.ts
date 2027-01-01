@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs/promises';
+import { ensureDir } from '../../../utils/runtime-dirs';
 import { ResultManager, type SavedBacktestResult, type OptimizationSummary } from '../ResultManager';
-import type { BacktestResult, BacktestMetrics, Interval } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
 
 vi.mock('fs/promises');
+vi.mock('../../../utils/runtime-dirs', () => ({ OUTPUT_DIR: '/data/output', ensureDir: vi.fn((dir: string) => dir) }));
 
 const createMockMetrics = (): BacktestMetrics => ({
   totalTrades: 50,
@@ -31,6 +33,15 @@ const createMockMetrics = (): BacktestMetrics => ({
   avgLossDuration: 18,
 });
 
+const BACKTEST_CONFIG: BacktestConfig = {
+  symbol: 'BTCUSDT',
+  interval: '1d',
+  startDate: '2024-01-01',
+  endDate: '2024-03-01',
+  initialCapital: 10000,
+  setupTypes: ['test-setup'],
+};
+
 const createMockBacktestResult = (): BacktestResult => ({
   id: 'test-result',
   status: 'COMPLETED',
@@ -57,27 +68,37 @@ const createMockBacktestResult = (): BacktestResult => ({
   ],
   metrics: createMockMetrics(),
   equityCurve: [],
-  config: {
-    symbol: 'BTCUSDT',
-    interval: '1d' as Interval,
-    startDate: '2024-01-01',
-    endDate: '2024-03-01',
-    initialCapital: 10000,
-    setupTypes: ['test-setup'],
-  },
+  config: BACKTEST_CONFIG,
 });
 
 describe('ResultManager', () => {
   let resultManager: ResultManager;
-  const testBaseDir = '/tmp/test-results';
+  const testBaseDir = '/test-results';
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(ensureDir).mockImplementation((dir) => dir);
     resultManager = new ResultManager(testBaseDir);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each(['validations', 'optimizations', 'walkforward', 'montecarlo', 'sensitivity'])('creates the %s folder inside the output folder of the backend', async (folder) => {
+    const manager = new ResultManager();
+    const run = ['ema', 'BTCUSDT', '1d'] as const;
+    const average = { winRate: 0, totalPnlPercent: 0, profitFactor: 0, sharpeRatio: 0 };
+    const saves: Record<string, () => Promise<string>> = {
+      validations: () => manager.saveValidation(...run, BACKTEST_CONFIG, createMockBacktestResult()),
+      optimizations: () => manager.saveOptimization({ strategy: 'ema', symbol: 'BTCUSDT', interval: '1d', config: BACKTEST_CONFIG, results: [], statistics: { average } }),
+      walkforward: () => manager.saveWalkForward(...run, {}),
+      montecarlo: () => manager.saveMonteCarlo(...run, {}),
+      sensitivity: () => manager.saveSensitivity(...run, {}),
+    };
+
+    expect(await saves[folder]?.()).toMatch(new RegExp(`^/data/output/${folder}/ema_BTCUSDT_1d`));
+    expect(ensureDir).toHaveBeenCalledWith(`/data/output/${folder}`);
   });
 
   describe('saveValidation', () => {
@@ -88,7 +109,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         createMockBacktestResult()
       );
 
@@ -107,7 +128,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         createMockBacktestResult()
       );
 
@@ -136,14 +157,14 @@ describe('ResultManager', () => {
         average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 },
       };
 
-      const filepath = await resultManager.saveOptimization(
-        'test-strategy',
-        'BTCUSDT',
-        '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+      const filepath = await resultManager.saveOptimization({
+        strategy: 'test-strategy',
+        symbol: 'BTCUSDT',
+        interval: '1d',
+        config: BACKTEST_CONFIG,
         results,
-        statistics
-      );
+        statistics,
+      });
 
       expect(filepath).toContain('optimizations');
       expect(filepath).toContain('test-strategy');
@@ -158,14 +179,14 @@ describe('ResultManager', () => {
         metrics: createMockMetrics(),
       }));
 
-      await resultManager.saveOptimization(
-        'test-strategy',
-        'BTCUSDT',
-        '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+      await resultManager.saveOptimization({
+        strategy: 'test-strategy',
+        symbol: 'BTCUSDT',
+        interval: '1d',
+        config: BACKTEST_CONFIG,
         results,
-        { average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 } }
-      );
+        statistics: { average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 } },
+      });
 
       const writtenContent = vi.mocked(fs.writeFile).mock.calls[0]?.[1] as string;
       const parsed = JSON.parse(writtenContent);
@@ -184,7 +205,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: {},
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: createMockMetrics(),
       };
@@ -199,51 +220,6 @@ describe('ResultManager', () => {
     });
   });
 
-  describe('listValidations', () => {
-    it('should list validation files', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue([
-        'test1.json',
-        'test2.json',
-        'readme.txt',
-      ] as unknown as any);
-
-      const files = await resultManager.listValidations();
-
-      expect(files).toHaveLength(2);
-      expect(files[0]).toContain('test1.json');
-      expect(files[1]).toContain('test2.json');
-    });
-
-    it('should return empty array if directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-
-      const files = await resultManager.listValidations();
-
-      expect(files).toEqual([]);
-    });
-  });
-
-  describe('listOptimizations', () => {
-    it('should list optimization files', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue([
-        'opt1.json',
-        'opt2.json',
-      ] as unknown as any);
-
-      const files = await resultManager.listOptimizations();
-
-      expect(files).toHaveLength(2);
-    });
-
-    it('should return empty array on error', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-
-      const files = await resultManager.listOptimizations();
-
-      expect(files).toEqual([]);
-    });
-  });
-
   describe('exportToCSV', () => {
     it('should generate CSV with trades and summary', async () => {
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
@@ -255,13 +231,14 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: createMockMetrics(),
       };
 
       await resultManager.exportToCSV(savedResult, '/path/to/output.csv');
 
+      expect(ensureDir).toHaveBeenCalledWith('/path/to');
       const writtenContent = vi.mocked(fs.writeFile).mock.calls[0]?.[1] as string;
 
       expect(writtenContent).toContain('Trade,Type,Entry Date');
@@ -308,7 +285,6 @@ describe('ResultManager', () => {
 
   describe('saveWalkForward', () => {
     it('should save walk-forward result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { windows: [], aggregatedMetrics: {} };
@@ -316,14 +292,13 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('walkforward');
       expect(filepath).toContain('_wf_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
       expect(fs.writeFile).toHaveBeenCalled();
     });
   });
 
   describe('saveMonteCarlo', () => {
     it('should save Monte Carlo result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { simulations: [], statistics: {} };
@@ -331,13 +306,12 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('montecarlo');
       expect(filepath).toContain('_mc_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
     });
   });
 
   describe('saveSensitivity', () => {
     it('should save sensitivity result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { parameterAnalyses: [], robustnessScore: 80 };
@@ -345,21 +319,7 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('sensitivity');
       expect(filepath).toContain('_sensitivity_');
-      expect(fs.mkdir).toHaveBeenCalled();
-    });
-  });
-
-  describe('saveRobustnessValidation', () => {
-    it('should save robustness validation result', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-      vi.mocked(fs.writeFile).mockResolvedValue(undefined);
-
-      const result = { isRobust: true, degradation: 0.1 };
-      const filepath = await resultManager.saveRobustnessValidation(result);
-
-      expect(filepath).toContain('robustness');
-      expect(filepath).toContain('robustness_validation_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
     });
   });
 
@@ -373,7 +333,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: { ...createMockMetrics(), winRate: 60, totalPnlPercent: 20 },
         },
@@ -384,7 +344,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: { ...createMockMetrics(), winRate: 50, totalPnlPercent: 10 },
         },
@@ -393,9 +353,9 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(2);
-      expect(comparison[0]!.strategy).toBe('strategy-a');
-      expect(comparison[0]!.winRate).toBe(60);
-      expect(comparison[1]!.winRate).toBe(50);
+      expect(comparison[0]).toMatchObject({ strategy: 'strategy-a' });
+      expect(comparison[0]).toMatchObject({ winRate: 60 });
+      expect(comparison[1]).toMatchObject({ winRate: 50 });
     });
 
     it('should compare optimization results', () => {
@@ -419,9 +379,9 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      expect(comparison[0]!.type).toBe('optimization');
-      expect(comparison[0]!.combinations).toBe(100);
-      expect(comparison[0]!.avgWinRate).toBe(55);
+      expect(comparison[0]).toMatchObject({ type: 'optimization' });
+      expect(comparison[0]).toMatchObject({ combinations: 100 });
+      expect(comparison[0]).toMatchObject({ avgWinRate: 55 });
     });
 
     it('should handle mixed results', () => {
@@ -433,7 +393,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: createMockMetrics(),
         },
@@ -456,58 +416,8 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(2);
-      expect(comparison[0]!.type).toBe('validation');
-      expect(comparison[1]!.type).toBe('optimization');
-    });
-  });
-
-  describe('list methods', () => {
-    it('should list walkforward results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['wf1.json'] as unknown as any);
-      const files = await resultManager.listWalkForward();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list montecarlo results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['mc1.json'] as unknown as any);
-      const files = await resultManager.listMonteCarlo();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list sensitivity results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['sens1.json'] as unknown as any);
-      const files = await resultManager.listSensitivity();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list robustness results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['robust1.json'] as unknown as any);
-      const files = await resultManager.listRobustnessValidations();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should return empty array when walkforward directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listWalkForward();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when montecarlo directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listMonteCarlo();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when sensitivity directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listSensitivity();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when robustness directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listRobustnessValidations();
-      expect(files).toEqual([]);
+      expect(comparison[0]).toMatchObject({ type: 'validation' });
+      expect(comparison[1]).toMatchObject({ type: 'optimization' });
     });
   });
 
@@ -529,7 +439,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: {
           ...createMockBacktestResult(),
           trades: [
@@ -574,7 +484,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: {
           ...createMockBacktestResult(),
           trades: [
@@ -621,7 +531,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: metricsNoSharpe,
       };
@@ -711,11 +621,7 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      const first = comparison[0]!;
-      expect(first.type).toBe('optimization');
-      expect(first.bestWinRate).toBe(0);
-      expect(first.bestProfitFactor).toBe(0);
-      expect(first.bestPnl).toBe(0);
+      expect(comparison[0]).toMatchObject({ type: 'optimization', bestWinRate: 0, bestProfitFactor: 0, bestPnl: 0 });
     });
 
     it('should handle validation result with sharpeRatio of 0', () => {
@@ -729,7 +635,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: metricsNoSharpe,
         },
@@ -738,7 +644,7 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      expect(comparison[0]!.sharpeRatio).toBe(0);
+      expect(comparison[0]).toMatchObject({ sharpeRatio: 0 });
     });
   });
 });

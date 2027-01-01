@@ -12,7 +12,7 @@ import {
   type NewSymbolTrailingStopOverride,
   type NewTradingProfileRow,
 } from '../../db/schema';
-import { trailingStopService } from '../../services/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import {
   createAuthenticatedUser,

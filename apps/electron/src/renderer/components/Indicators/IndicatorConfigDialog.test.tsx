@@ -37,8 +37,8 @@ describe('IndicatorConfigDialog', () => {
           params: expect.any(Object),
         }),
       );
-      const call = onSubmit.mock.calls[0][0];
-      expect(call.label.length).toBeGreaterThan(0);
+      const [submitted] = onSubmit.mock.lastCall!;
+      expect(submitted.label.length).toBeGreaterThan(0);
     });
 
     it('auto-generates label from catalog defaultLabel before user edits', async () => {

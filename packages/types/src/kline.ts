@@ -6,27 +6,6 @@ export interface Kline extends Omit<BinanceKline, 'quoteAssetVolume' | 'takerBuy
   takerBuyQuoteVolume: string;
 }
 
-export type KlineRaw = [
-  number,
-  string,
-  string,
-  string,
-  string,
-  string,
-  number,
-  string,
-  number,
-  string,
-  string,
-  string,
-];
-
-export interface KlineData {
-  symbol: string;
-  interval: TimeInterval;
-  klines: Kline[];
-}
-
 export type TimeInterval =
   | '1s'
   | '1m'
@@ -45,5 +24,3 @@ export type TimeInterval =
   | '1w'
   | '1M'
   | '1y';
-
-export type Interval = TimeInterval;

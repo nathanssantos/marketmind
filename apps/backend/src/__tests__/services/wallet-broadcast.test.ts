@@ -5,7 +5,7 @@ import {
   closeExecutionAndBroadcast,
   emitPositionClosedEvents,
   incrementWalletBalanceAndBroadcast,
-} from '../../services/wallet-broadcast';
+} from '../../services/wallets/wallet-broadcast';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -77,6 +77,19 @@ describe('closeExecutionAndBroadcast', () => {
     expect(reloaded?.takeProfitOrderId).toBeNull();
   });
 
+  it('credits only the last part when an earlier part was already credited', async () => {
+    const { user } = await createAuthenticatedUser();
+    const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
+    const exec = await insertOpenExec(user.id, wallet.id);
+
+    const result = await closeExecutionAndBroadcast(
+      { ...exec, partialClosePnl: '30' },
+      { exitPrice: 80500, exitReason: 'TAKE_PROFIT', exitSource: 'ALGORITHM', pnl: 80, pnlPercent: 1 },
+    );
+
+    expect(parseFloat(result.walletBalance!.currentBalance)).toBeCloseTo(10050, 6);
+  });
+
   it('returns closed: false on race-loss without double-incrementing balance', async () => {
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
@@ -103,7 +116,6 @@ describe('closeExecutionAndBroadcast', () => {
 
     const db = getTestDatabase();
     const [walletRow] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
-    // Single increment of +50, not +100.
     expect(parseFloat(walletRow?.currentBalance ?? '0')).toBeCloseTo(10050, 1);
   });
 

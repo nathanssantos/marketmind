@@ -6,7 +6,7 @@ import { useBackendAuth } from './useBackendAuth';
 import { useStrategyName } from './useStrategyName';
 import { useToast } from './useToast';
 
-export const useSetupToasts = () => {
+export const useSetupToasts = (): void => {
   const { t } = useTranslation();
   const { info } = useToast();
   const { currentUser } = useBackendAuth();
@@ -31,6 +31,4 @@ export const useSetupToasts = () => {
     },
     !!userId,
   );
-
-  return null;
 };

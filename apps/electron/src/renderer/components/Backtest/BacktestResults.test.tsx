@@ -52,13 +52,10 @@ const baseResult: BacktestResult = {
 describe('BacktestResults', () => {
   it('renders top-level metrics from a typical run', () => {
     render(<Wrapper><BacktestResults result={baseResult} onRunAnother={vi.fn()} /></Wrapper>);
-    // Header summary line
     expect(screen.getByText(/BTCUSDT/)).toBeInTheDocument();
     expect(screen.getByText(/1h/)).toBeInTheDocument();
     expect(screen.getByText(/2025-11-15/)).toBeInTheDocument();
-    // Trade count card
     expect(screen.getByText('57')).toBeInTheDocument();
-    // Win rate
     expect(screen.getByText('28.1%')).toBeInTheDocument();
   });
 
@@ -69,9 +66,6 @@ describe('BacktestResults', () => {
       trades: [],
     } as never;
     render(<Wrapper><BacktestResults result={zeroResult} onRunAnother={vi.fn()} /></Wrapper>);
-    // Trade count card renders 0; winRate card renders 0.0%. There are
-    // multiple "0" labels across cards (totalTrades, winningTrades, etc.)
-    // so use a regex / multi-element query instead of exact text match.
     const zeros = screen.getAllByText('0');
     expect(zeros.length).toBeGreaterThan(0);
     expect(screen.getByText('0.0%')).toBeInTheDocument();

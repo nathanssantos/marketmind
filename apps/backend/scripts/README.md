@@ -56,14 +56,6 @@ Available checks:
 
 Rate limiting: initial data fetched via `Promise.all` (5 requests), fees check uses 1.5s delay between API calls, respects IP ban detection.
 
-### apply-optimizations.ts
-
-Apply optimized backtest parameters to production strategy JSON files.
-
-```bash
-pnpm tsx scripts/audit/apply-optimizations.ts
-```
-
 ## backtest/
 
 Full-pipeline parameter optimization for trading strategies.
@@ -73,30 +65,36 @@ Full-pipeline parameter optimization for trading strategies.
 | `run-optimization.ts` | Production-parity 3-stage optimization (sensitivity sweep, cross-product, trailing stop) |
 | `rank-strategies.ts` | Rank every built-in strategy on BTC/ETH/SOL |
 | `rank-strategies-with-filters.ts` | Test each strategy against 6 filter presets |
+| `compare-fvg-filter.ts` | Compare the enabled strategies with and without the FVG filter |
+| `validate-pipeline.ts` | Run one strategy through both engines and compare the outcomes |
+
+| Folder | What the scripts take from it |
+|--------|-------------|
+| `shared/` | Environment, output, kline loading, resumable progress, production config, statistics and report helpers |
+| `ranking/` | Task loop, filter presets and reports of the two ranking scripts |
+| `optimization/` | Plan, stages and reports of `run-optimization.ts` |
+
+Every script imports `shared/environment.js` first: it loads `.env` and silences the logs before the backend modules read them.
+
+The results go to `apps/backend/output/` (or to `OUTPUT_DIR`). `pnpm type-check` covers these scripts through `tsconfig.scripts.json`.
 
 ```bash
 pnpm optimize:full
+pnpm tsx scripts/backtest/rank-strategies.ts --timeframe=4h
 pnpm tsx scripts/backtest/run-optimization.ts
 pnpm tsx scripts/backtest/run-optimization.ts --quick
 ```
 
 ## data/
 
-Kline data backfill, repair, and verification.
+Kline data verification.
 
 | Script | Description |
 |--------|-------------|
-| `backfill-historical.ts` | Backfill historical klines from Binance |
-| `fix-corrupted-klines.ts` | Fix corrupted OHLCV values |
-| `refresh-klines.ts` | Refresh stale kline data |
-| `verify-recent-klines.ts` | Verify recent klines match exchange data |
-| `audit-all-timeframes.ts` | Audit data completeness across timeframes |
 | `check-klines.ts` | Summary of kline counts per symbol/interval |
-| `check-candle-exists.ts` | Check if specific candle exists in DB |
 
 ```bash
-pnpm tsx scripts/data/backfill-historical.ts
-pnpm tsx scripts/data/verify-recent-klines.ts
+pnpm tsx scripts/data/check-klines.ts
 ```
 
 ## trading/
@@ -108,14 +106,12 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `sync-diagnostic.ts` | Full diagnostic: compare DB vs Binance (positions, orders, balance) |
-| `diagnose-account.ts` | Account health check (wallets, leverage, margin) |
 | `find-ghost-trades.ts` | Find closed trades with anomalies (no exit price) |
 | `check-min-notional.ts` | Verify Binance MIN_NOTIONAL for symbols |
 | `check-algo-orders.mjs` | List algo orders for a symbol |
 | `check-algo-status.mjs` | Check algo execution status |
 | `check-all-algo-orders.mjs` | List all algo orders |
 | `check-all-orders.mjs` | List all open orders |
-| `check-fees.mjs` | Check current fee tier |
 | `check-positions.mjs` | List open positions |
 
 ### Sync & Fix
@@ -123,7 +119,6 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `sync-positions.ts` | Sync DB positions with exchange state |
-| `fix-sync.ts` | Fix ghost positions, stale orders, balance (`--fix` flag) |
 | `fix-missing-tp.ts` | Recreate missing TP algo orders |
 | `align-protection-orders.ts` | Realign SL/TP orders with DB state (`--dry-run`) |
 
@@ -132,15 +127,12 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `cancel-all-orders.ts` | Cancel all open orders for symbols with positions |
-| `cancel-orphan-orders.ts` | Cancel orders for symbols with no open execution |
-| `close-all-positions.ts` | Market close all open FUTURES positions |
+| `close-all-positions.ts` | Market close all open FUTURES positions. When the exchange refuses a close, the trade and its protection stay as they are and the command ends with an error |
 | `cancel-all-algo-orders.mjs` | Cancel all algo orders |
 | `cancel-old-orders.mjs` | Cancel orders older than N hours |
 
 ```bash
 pnpm tsx scripts/trading/sync-diagnostic.ts
-pnpm tsx scripts/trading/diagnose-account.ts
-pnpm tsx scripts/trading/fix-sync.ts --fix
 node scripts/trading/check-positions.mjs
 ```
 
@@ -210,5 +202,4 @@ Raw SQL scripts for one-off migrations.
 | `pnpm backtest:compare` | Compare strategies |
 | `pnpm backtest:export` | Export backtest results |
 | `pnpm backtest:mw` | Multi-watcher backtest |
-| `pnpm backtest:volume` | Compare volume filters |
 | `pnpm optimize:full` | Full production optimization pipeline |

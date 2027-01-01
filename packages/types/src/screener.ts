@@ -1,4 +1,3 @@
-import type { AssetClass, ExchangeId } from './market';
 import type { MarketType } from './futures';
 import type { TimeInterval } from './kline';
 
@@ -74,9 +73,7 @@ export interface ScreenerConfig {
   id?: string;
   name?: string;
   description?: string;
-  assetClass: AssetClass;
   marketType: MarketType;
-  exchange?: ExchangeId;
   interval: TimeInterval;
   filters: ScreenerFilterCondition[];
   sortBy?: ScreenerSortField;
@@ -110,7 +107,7 @@ export interface ScreenerResponse {
   config: ScreenerConfig;
 }
 
-export type ScreenerPresetCategory =
+type ScreenerPresetCategory =
   | 'momentum'
   | 'mean_reversion'
   | 'volatility'
@@ -125,9 +122,7 @@ export interface ScreenerPreset {
   description: string;
   icon: string;
   category: ScreenerPresetCategory;
-  assetClassRestriction?: AssetClass;
-  exchangeRestriction?: ExchangeId;
-  config: Omit<ScreenerConfig, 'assetClass' | 'marketType' | 'interval'>;
+  config: Omit<ScreenerConfig, 'marketType' | 'interval'>;
 }
 
 export interface SavedScreener {
@@ -138,7 +133,7 @@ export interface SavedScreener {
   updatedAt: string;
 }
 
-export type IndicatorCategory =
+type IndicatorCategory =
   | 'oscillator'
   | 'trend'
   | 'volume'
@@ -156,5 +151,4 @@ export interface IndicatorMeta {
   paramLabels?: Record<string, string>;
   valueRange?: { min: number; max: number };
   requiresKlines: boolean;
-  assetClassRestriction?: AssetClass;
 }

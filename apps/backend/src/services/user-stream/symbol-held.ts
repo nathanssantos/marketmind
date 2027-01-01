@@ -3,10 +3,10 @@ import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
-import { getPositions } from '../binance-futures-client';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
-import { sideOfPosition } from '../position-sync-open-entries';
+import { getPositions } from '../binance/binance-futures-client';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
+import { sideOfPosition } from '../position-sync/position-sync-open-entries';
 
 interface SymbolOfAWallet {
   apiClient: USDMClient;

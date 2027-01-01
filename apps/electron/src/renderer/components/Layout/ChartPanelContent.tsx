@@ -3,9 +3,10 @@ import { ChartCanvas } from '@renderer/components/Chart/ChartCanvas';
 import { ErrorMessage, LoadingSpinner } from '@renderer/components/ui';
 import { useKlinePagination } from '@renderer/hooks/useKlinePagination';
 import { useKlineLiveStream } from '@renderer/hooks/useKlineLiveStream';
-import type { MarketType, Interval } from '@marketmind/types';
+import type { MarketType, TimeInterval } from '@marketmind/types';
 import type { ChartPanelConfig } from '@shared/types/layout';
 import { memo, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface ChartPanelContentProps {
   symbol: string;
@@ -13,10 +14,11 @@ interface ChartPanelContentProps {
   panelConfig: ChartPanelConfig;
 }
 
-function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPanelContentProps) {
+export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: ChartPanelContentProps) => {
+  const { t } = useTranslation();
+  const interval = panelConfig.timeframe as TimeInterval;
   const {
     allKlines: paginatedKlines,
-    isLoadingMore,
     hasMore,
     loadOlderKlines,
     isInitialLoading,
@@ -24,7 +26,7 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
     refetch,
   } = useKlinePagination({
     symbol,
-    interval: panelConfig.timeframe as Interval,
+    interval,
     marketType,
     enabled: !!symbol,
   });
@@ -36,7 +38,7 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
 
   const { displayKlines, klineSource } = useKlineLiveStream({
     symbol,
-    timeframe: panelConfig.timeframe,
+    timeframe: interval,
     marketType,
     baseKlines: marketData?.klines,
     enabled: !!marketData,
@@ -51,7 +53,7 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
 
   if (error) {return (
     <Flex align="center" justify="center" h="100%">
-      <ErrorMessage title="Failed to load data" message={error.message} onRetry={() => window.location.reload()} />
+      <ErrorMessage title={t('panels.loadFailed')} message={error.message} onRetry={() => window.location.reload()} />
     </Flex>
   );}
 
@@ -68,10 +70,9 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
       chartType={panelConfig.chartType}
       timeframe={panelConfig.timeframe}
       onNearLeftEdge={hasMore ? onNearLeftEdge : undefined}
-      isLoadingMore={isLoadingMore}
       panelId={panelConfig.id}
     />
   );
-}
+});
 
-export const ChartPanelContent = memo(ChartPanelContentComponent);
+ChartPanelContent.displayName = 'ChartPanelContent';

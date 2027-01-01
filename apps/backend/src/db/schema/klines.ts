@@ -31,12 +31,12 @@ export const klines = pgTable(
     takerBuyQuoteVolume: numeric('taker_buy_quote_volume', { precision: 20, scale: 8 }),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.symbol, table.interval, table.marketType, table.openTime] }),
-    klinesLookupIdx: index('klines_lookup_idx').on(
+  (table) => [
+    primaryKey({ columns: [table.symbol, table.interval, table.marketType, table.openTime] }),
+    index('klines_lookup_idx').on(
       table.symbol, table.interval, table.marketType, table.openTime
     ),
-  })
+  ]
 );
 
 export const pairMaintenanceLog = pgTable('pair_maintenance_log', {
@@ -50,28 +50,27 @@ export const pairMaintenanceLog = pgTable('pair_maintenance_log', {
   corruptedFixed: integer('corrupted_fixed').default(0),
   earliestKlineDate: timestamp('earliest_kline_date', { mode: 'date' }),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  uniquePair: unique().on(table.symbol, table.interval, table.marketType),
-  lookupIdx: index('idx_pair_maintenance_lookup').on(table.symbol, table.interval, table.marketType),
-  gapCheckIdx: index('idx_last_gap_check').on(table.lastGapCheck),
-  corruptionCheckIdx: index('idx_last_corruption_check').on(table.lastCorruptionCheck),
-}));
+}, (table) => [
+  unique().on(table.symbol, table.interval, table.marketType),
+  index('idx_pair_maintenance_lookup').on(table.symbol, table.interval, table.marketType),
+  index('idx_last_gap_check').on(table.lastGapCheck),
+  index('idx_last_corruption_check').on(table.lastCorruptionCheck),
+]);
 
 export const priceCache = pgTable('price_cache', {
   symbol: varchar({ length: 32 }).primaryKey(),
   price: numeric({ precision: 20, scale: 8 }).notNull(),
   timestamp: timestamp({ mode: 'date' }).notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  timestampIdx: index('price_cache_timestamp_idx').on(table.timestamp),
-}));
+}, (table) => [
+  index('price_cache_timestamp_idx').on(table.timestamp),
+]);
 
 export type Kline = typeof klines.$inferSelect;
 export type NewKline = typeof klines.$inferInsert;
 
 export type PairMaintenanceLog = typeof pairMaintenanceLog.$inferSelect;
 export type NewPairMaintenanceLog = typeof pairMaintenanceLog.$inferInsert;
-
 
 export type PriceCache = typeof priceCache.$inferSelect;
 export type NewPriceCache = typeof priceCache.$inferInsert;

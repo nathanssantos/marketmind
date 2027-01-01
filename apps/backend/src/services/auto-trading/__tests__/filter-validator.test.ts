@@ -1,7 +1,7 @@
 import type { Kline, TradingSetup } from '@marketmind/types';
 import { describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { FilterValidator, type FilterValidatorConfig, type FilterValidatorDeps } from '../validation/filter-validator';
 
@@ -14,7 +14,6 @@ const watcher: ActiveWatcher = {
   symbol: 'ETHUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
   stopTimer: () => {},
@@ -32,9 +31,13 @@ const createDeps = () => ({
 const validate = async (config: Partial<FilterValidatorConfig>, klines: Kline[] = RISING) => {
   const deps = createDeps();
   const logBuffer = createLogBuffer();
-  const result = await new FilterValidator(deps).validateFilters(
-    watcher, longSetup, config as FilterValidatorConfig, klines, [], logBuffer as unknown as WatcherLogBuffer,
-  );
+  const result = await new FilterValidator(deps).validateFilters({
+    watcher,
+    setup: longSetup,
+    config: config as FilterValidatorConfig,
+    cycleKlines: klines,
+    logBuffer: logBuffer as unknown as WatcherLogBuffer,
+  });
   return { deps, logBuffer, result };
 };
 
@@ -60,7 +63,7 @@ describe('FilterValidator', () => {
   it('reads the series of the watcher', async () => {
     const { deps } = await validate({ useMtfFilter: true, useBtcCorrelationFilter: true, useFundingFilter: true });
 
-    expect(deps.getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+    expect(deps.getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
     expect(deps.getBtcKlines).toHaveBeenCalledWith('1h', 'FUTURES');
     expect(deps.getCachedFundingRate).toHaveBeenCalledWith('ETHUSDT');
   });

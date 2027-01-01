@@ -1,6 +1,6 @@
 # `@marketmind/ui`
 
-Tier-1 + Tier-2 UI primitives shared across the MarketMind renderer and any future surface (landing site, docs site, dev tools). Extracted from `apps/electron/src/renderer/components/ui/` per `docs/UI_EXTRACTION_PLAN.md` and the v1.6 cycle.
+Tier-1 + Tier-2 UI primitives shared across the MarketMind renderer and any future surface (landing site, docs site, dev tools). Extracted from `apps/electron/src/renderer/components/ui/`.
 
 ## Why this package exists
 
@@ -16,22 +16,22 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 
 | Export | File | One-liner |
 |---|---|---|
-| `Alert` | `alert.tsx` | Chakra alert with `Root/Title/Description/Indicator/Content` slots |
+| `Alert` | `alert.ts` | Chakra alert with `Root/Title/Description/Indicator/Content` slots |
 | `Badge` | `badge.tsx` | Compact pill — recipe-driven from `@marketmind/tokens` |
 | `BetaBadge` | `beta-badge.tsx` | "BETA" badge wrapper |
 | `Button` | `button.tsx` | Chakra button — defaults `size="xs"` |
-| `Card` | `card.tsx` | Card with `Root/Body/Header/Footer` slots |
+| `Card` | `card.ts` | Card with `Root/Body/Header/Footer` slots |
 | `Checkbox` | `checkbox.tsx` | Chakra checkbox |
 | `CloseButton` | `close-button.tsx` | Defaults `aria-label="Close"` (a11y) |
 | `DataCard` | `data-card.tsx` | Outlined card for metric blocks |
-| `Dialog` family | `dialog.tsx` | All Chakra dialog parts: `Root/Backdrop/Positioner/Content/Header/Body/Footer/Title/CloseTrigger/ActionTrigger` |
+| `Dialog` family | `dialog.ts` | All Chakra dialog parts: `Root/Backdrop/Positioner/Content/Header/Body/Footer/Title/CloseTrigger/ActionTrigger` |
 | `Field` | `field.tsx` | Form field wrapper with label/error/helper |
 | `IconButton` | `icon-button.tsx` | Icon-only button |
 | `Image` | `image.tsx` | `<img>` wrapper with fallback |
 | `Input` | `input.tsx` | Text input |
 | `Link` | `link.tsx` | Anchor with theme-aware color |
 | `Logo` | `logo.tsx` | Layered brain+chart icon |
-| `Menu` | `menu.tsx` | Dropdown menu |
+| `Menu` | `menu.ts` | Dropdown menu |
 | `NumberInput` | `number-input.tsx` | Number input with steppers |
 | `PasswordInput` | `password-input.tsx` | Password input with reveal toggle |
 | `Popover` | `popover.tsx` | Floating panel anchored to a trigger |
@@ -43,8 +43,8 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 | `Slider` | `slider.tsx` | Range slider |
 | `Stat`, `StatRow` | `stat.tsx` | Label/value pair |
 | `Switch` | `switch.tsx` | On/off toggle |
-| `Table` family | `table.tsx` | All Chakra table parts: `Root/Header/Body/Row/ColumnHeader/Cell` |
-| `Tabs` | `tabs.tsx` | Chakra tabs |
+| `Table` family | `table.ts` | All Chakra table parts: `Root/Header/Body/Row/ColumnHeader/Cell` |
+| `Tabs` | `tabs.ts` | Chakra tabs |
 | `Textarea` | `textarea.tsx` | Multi-line text input |
 | `ToggleIconButton` | `toggle-icon-button.tsx` | Icon button with active/inactive variants |
 
@@ -117,16 +117,14 @@ import {
    - **Tier 1** if it's a pure Chakra wrapper or composed only from other Tier-1 primitives.
    - **Tier 2** if it consumes `@marketmind/tokens` (MM constants, getPnLColor).
    - **Tier 3** (stays app-side) if it imports `useTranslation`, `useColorMode`, the renderer's stores, tRPC, or anything from `@/renderer/...` outside the ui directory.
-2. Drop the file into `packages/ui-core/src/<name>.tsx`.
-3. Export from `packages/ui-core/src/index.ts` — group with its tier.
+2. Drop the file into `packages/ui/src/<name>.tsx`.
+3. Export from `packages/ui/src/index.ts` — group with its tier.
 4. Re-export from `apps/electron/src/renderer/components/ui/index.ts` so app-site imports stay `@renderer/components/ui`.
 5. Tests go in `apps/electron/src/renderer/components/ui/<name>.test.tsx` (the renderer has the vitest infra; tests import the primitive from `@marketmind/ui`).
 6. JSDoc the public exports — IDE hover should surface the rules + accepted prop values.
 
 ## Related
 
-- `docs/UI_EXTRACTION_PLAN.md` — the original audit + sequencing.
 - `docs/UI_CREATION_FLOWS.md` — pattern for creation-dialog triggers (`useDisclosure` + `<CreateActionButton>` + `<DialogShell>`).
 - `docs/I18N_DIALOG_KEYS.md` — i18n key shape convention for dialogs.
-- `docs/V1_6_PLAN.md` — full v1.6 cycle plan including Tracks E (shared infra), A (modal sweep), B (this extraction), C (this docs).
 - `@marketmind/tokens` — the design tokens this package consumes.

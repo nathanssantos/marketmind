@@ -23,7 +23,6 @@ const setupPage = async (page: Page, getActiveRuns: () => unknown) => {
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'backtest.getActiveRuns': getActiveRuns,
     },
   });
@@ -31,9 +30,6 @@ const setupPage = async (page: Page, getActiveRuns: () => unknown) => {
   await waitForChartReady(page);
 };
 
-// Backtest moved into the "Tools" toolbar popover (ToolsPopover.tsx). The
-// running indicator is a trailing dot on the Backtest action item, so it is
-// only in the DOM while the popover is open. Open Tools, then assert.
 const openTools = async (page: Page): Promise<void> => {
   await page.getByTestId('toolbar-tools-button').click();
   await expect(page.getByTestId('tools-open-backtest')).toBeVisible();

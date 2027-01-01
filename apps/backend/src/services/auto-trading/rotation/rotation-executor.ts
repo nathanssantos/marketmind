@@ -1,12 +1,12 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { activeWatchers as activeWatchersTable } from '../../../db/schema';
 import { parseDynamicSymbolExcluded } from '../../../utils/profile-transformers';
 import { serializeError } from '../../../utils/errors';
-import type { RotationConfig, RotationResult } from '../../dynamic-symbol-rotation';
+import type { RotationConfig, RotationResult } from '../dynamic-symbol-rotation';
 import { getKlineMaintenance } from '../../kline-maintenance';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import { type ActiveWatcher, createWatcherId, type RotationManagerDeps, type RotationPendingWatcher, type WatcherKey } from '../types';
 import { log } from '../utils';
@@ -35,25 +35,38 @@ const leaveOnlyExitsTo = (symbols: string[], watchers: ActiveWatcher[]): void =>
   for (const watcher of watchers) watcher.takesNoEntries = symbols.includes(watcher.symbol);
 };
 
-export const countDynamicWatchersForInterval = (
+const countDynamicWatchersForInterval = (
   watchers: Map<string, ActiveWatcher>,
   walletId: string,
   interval: string,
   marketType: MarketType
 ): number => dynamicWatchersOf(watchers, { walletId, interval, marketType }).length;
 
-export const applyRotationWithQueue = async (
-  deps: RotationManagerDeps,
-  rotationPendingWatchers: Map<string, RotationPendingWatcher>,
-  recentlyRotatedWatchers: Map<string, number>,
-  walletId: string,
-  userId: string,
-  result: RotationResult,
-  interval: string,
-  profileId?: string,
-  marketType: MarketType = 'FUTURES',
-  targetCandleClose?: number
-): Promise<string[]> => {
+interface QueuedRotation {
+  deps: RotationManagerDeps;
+  rotationPendingWatchers: Map<string, RotationPendingWatcher>;
+  recentlyRotatedWatchers: Map<string, number>;
+  walletId: string;
+  userId: string;
+  result: RotationResult;
+  interval: string;
+  profileId?: string;
+  marketType?: MarketType;
+  targetCandleClose?: number;
+}
+
+export const applyRotationWithQueue = async ({
+  deps,
+  rotationPendingWatchers,
+  recentlyRotatedWatchers,
+  walletId,
+  userId,
+  result,
+  interval,
+  profileId,
+  marketType = 'FUTURES',
+  targetCandleClose,
+}: QueuedRotation): Promise<string[]> => {
   const addedWatcherIds: string[] = [];
 
   for (const symbol of result.removed) {
@@ -99,13 +112,13 @@ export const applyRotationWithQueue = async (
       alreadyComplete: prefetchResult.alreadyComplete,
       error: prefetchResult.error,
     });
-    await klineMaintenance.forceCheckSymbol(symbol, interval as Interval, marketType);
+    await klineMaintenance.forceCheckSymbol(symbol, interval as TimeInterval, marketType);
   });
 
   for (const symbol of readySymbols) {
     const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
     const isStarted = await addsSymbol(symbol, () =>
-      deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true, targetCandleClose)
+      deps.startWatcher({ walletId, userId, symbol, interval, profileId, marketType, isManual: false, silent: true, targetCandleClose })
     );
     if (!isStarted) continue;
     addedWatcherIds.push(watcherId);
@@ -125,15 +138,17 @@ export const applyRotationWithQueue = async (
   return addedWatcherIds;
 };
 
-export const applyRotation = async (
-  deps: RotationManagerDeps,
-  walletId: string,
-  userId: string,
-  result: RotationResult,
-  interval: string,
-  profileId?: string,
-  marketType: MarketType = 'FUTURES'
-): Promise<string[]> => {
+interface RotationToApply {
+  deps: RotationManagerDeps;
+  walletId: string;
+  userId: string;
+  result: RotationResult;
+  interval: string;
+  profileId?: string;
+  marketType?: MarketType;
+}
+
+export const applyRotation = async ({ deps, walletId, userId, result, interval, profileId, marketType = 'FUTURES' }: RotationToApply): Promise<string[]> => {
   const addedWatcherIds: string[] = [];
 
   for (const symbol of result.removed) {
@@ -155,7 +170,7 @@ export const applyRotation = async (
   }
 
   const klineMaintenance = getKlineMaintenance();
-  const validations: Array<{ symbol: string; gapsFilled: number; corruptedFixed: number }> = [];
+  const validations: { symbol: string; gapsFilled: number; corruptedFixed: number }[] = [];
 
   const activeWatchers = deps.getActiveWatchers();
   leaveOnlyExitsTo(result.keptForTheirTrade, dynamicWatchersOf(activeWatchers, { walletId, interval, marketType }));
@@ -204,7 +219,7 @@ export const applyRotation = async (
 
     const validationResult = await klineMaintenance.forceCheckSymbol(
       symbol,
-      interval as Interval,
+      interval as TimeInterval,
       marketType
     );
 
@@ -219,7 +234,7 @@ export const applyRotation = async (
 
   for (const symbol of readySymbols) {
     const isStarted = await addsSymbol(symbol, () =>
-      deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true)
+      deps.startWatcher({ walletId, userId, symbol, interval, profileId, marketType, isManual: false, silent: true })
     );
     if (isStarted) addedWatcherIds.push(createWatcherId({ walletId, symbol, interval, marketType }));
   }
@@ -253,17 +268,17 @@ export const buildRotationConfig = (config: SymbolSelectionSettings): RotationCo
 
 export const restoreRotationStates = async (
   startDynamicRotation: (walletId: string, userId: string, settings: RotationSettings) => Promise<void>,
-  persistedWatchers: Array<{
+  persistedWatchers: {
     walletId: string;
     userId: string;
     interval: string;
     marketType: string | null;
     isManual: boolean;
     profileId: string | null;
-  }>,
-  _getDynamicWatcherCount: (walletId: string) => number
+  }[]
 ): Promise<void> => {
   const dynamicWatchersByWallet = new Map<string, {
+    walletId: string;
     userId: string;
     interval: string;
     marketType: MarketType;
@@ -280,9 +295,10 @@ export const restoreRotationStates = async (
       existing.count++;
     } else {
       dynamicWatchersByWallet.set(key, {
+        walletId: pw.walletId,
         userId: pw.userId,
         interval: pw.interval,
-        marketType: (pw.marketType as MarketType) ?? 'FUTURES',
+        marketType: (pw.marketType as MarketType | null) ?? 'FUTURES',
         profileId: pw.profileId ?? undefined,
         count: 1,
       });
@@ -294,10 +310,7 @@ export const restoreRotationStates = async (
     return;
   }
 
-  for (const [key, watcherInfo] of dynamicWatchersByWallet.entries()) {
-    const walletId = key.split(':')[0]!;
-    const { userId, interval, marketType, profileId, count } = watcherInfo;
-
+  for (const { walletId, userId, interval, marketType, profileId, count } of dynamicWatchersByWallet.values()) {
     try {
       const settings = await loadRotationSettings({ walletId, interval, marketType, profileId, targetWatcherCount: count });
       await startDynamicRotation(walletId, userId, settings);

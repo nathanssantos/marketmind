@@ -21,16 +21,65 @@ export const CONFLUENCE_CONFIG = {
   ALIGNMENT_BONUS: 10,
 } as const;
 
-export type { ConfluenceResult, FilterContribution, FilterResults, RecommendationLevel };
+export type { ConfluenceResult, FilterResults };
 
-const getRecommendation = (scorePercent: number): RecommendationLevel => {
-  if (scorePercent >= 80) return 'STRONG_ENTRY';
-  if (scorePercent >= 65) return 'MODERATE_ENTRY';
-  if (scorePercent >= 50) return 'WEAK_ENTRY';
-  return 'NO_ENTRY';
-};
+const STRONG_ENTRY_PERCENT = 80;
+const MODERATE_ENTRY_PERCENT = 65;
+const WEAK_ENTRY_PERCENT = 50;
+
+const RECOMMENDATION_FROM_PERCENT: [number, RecommendationLevel][] = [
+  [STRONG_ENTRY_PERCENT, 'STRONG_ENTRY'],
+  [MODERATE_ENTRY_PERCENT, 'MODERATE_ENTRY'],
+  [WEAK_ENTRY_PERCENT, 'WEAK_ENTRY'],
+];
 
 const FULL_SCORE = 100;
+const STRONG_TREND_ADX = 20;
+
+const getRecommendation = (scorePercent: number): RecommendationLevel =>
+  RECOMMENDATION_FROM_PERCENT.find(([from]) => scorePercent >= from)?.[1] ?? 'NO_ENTRY';
+
+interface FilterOutcome {
+  isAllowed: boolean;
+  reason: string;
+}
+
+const scoreAllOrNothing = (filterName: string, maxScore: number, outcome: FilterOutcome | null | undefined): FilterContribution[] =>
+  outcome
+    ? [{ filterName, passed: outcome.isAllowed, score: outcome.isAllowed ? maxScore : 0, maxScore, reason: outcome.reason }]
+    : [];
+
+const scoreBtcCorrelation = (outcome: FilterResults['btcCorrelation'], direction: PositionSide): FilterContribution[] => {
+  if (!outcome) return [];
+  const { isAllowed, correlationScore, reason } = outcome;
+  const maxScore = CONFLUENCE_WEIGHTS.btcCorrelation;
+  const btcScore = direction === 'SHORT' ? FULL_SCORE - correlationScore : correlationScore;
+  return [{
+    filterName: 'BTC Correlation',
+    passed: isAllowed,
+    score: isAllowed ? Math.round(maxScore * (btcScore / FULL_SCORE)) : 0,
+    maxScore,
+    reason: `${reason} (score: ${btcScore})`,
+  }];
+};
+
+const trendOutcome = (isAllowed: FilterResults['trendAllowed']): FilterOutcome | undefined =>
+  isAllowed === undefined
+    ? undefined
+    : { isAllowed, reason: isAllowed ? 'Price aligned with trend' : 'Price against trend' };
+
+const scoreAdx = (adxValue: FilterResults['adxValue']): FilterContribution[] => {
+  if (adxValue === undefined || adxValue === null) return [];
+  const maxScore = CONFLUENCE_WEIGHTS.adxStrength;
+  const passed = adxValue >= STRONG_TREND_ADX;
+  return [{
+    filterName: 'ADX Strength',
+    passed,
+    score: passed ? maxScore : Math.min(Math.floor(maxScore * (adxValue / STRONG_TREND_ADX)), maxScore),
+    maxScore,
+    reason: `ADX: ${adxValue.toFixed(1)} (${passed ? 'strong' : 'weak'} trend)`,
+  }];
+};
 
 interface ConfluenceScoreOptions {
   direction: PositionSide;
@@ -41,138 +90,22 @@ export const calculateConfluenceScore = (
   results: FilterResults,
   { direction, minimumPercent = CONFLUENCE_CONFIG.MINIMUM_SCORE }: ConfluenceScoreOptions,
 ): ConfluenceResult => {
-  const contributions: FilterContribution[] = [];
-  let totalScore = 0;
-  let maxPossibleScore = 0;
-  let passedCount = 0;
-  let totalFilters = 0;
-
-  if (results.mtf !== undefined && results.mtf !== null) {
-    const passed = results.mtf.isAllowed;
-    const score = passed ? CONFLUENCE_WEIGHTS.mtfFilter : 0;
-    totalScore += score;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.mtfFilter;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'MTF Filter',
-      passed,
-      score,
-      maxScore: CONFLUENCE_WEIGHTS.mtfFilter,
-      reason: results.mtf.reason,
-    });
-  }
-
-  if (results.btcCorrelation !== undefined && results.btcCorrelation !== null) {
-    const passed = results.btcCorrelation.isAllowed;
-    const { correlationScore } = results.btcCorrelation;
-    const btcScore = direction === 'SHORT' ? FULL_SCORE - correlationScore : correlationScore;
-    const scoreRatio = btcScore / FULL_SCORE;
-    const proportionalScore = passed
-      ? Math.round(CONFLUENCE_WEIGHTS.btcCorrelation * scoreRatio)
-      : 0;
-    totalScore += proportionalScore;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.btcCorrelation;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'BTC Correlation',
-      passed,
-      score: proportionalScore,
-      maxScore: CONFLUENCE_WEIGHTS.btcCorrelation,
-      reason: `${results.btcCorrelation.reason} (score: ${btcScore})`,
-    });
-  }
-
-  if (results.marketRegime !== undefined && results.marketRegime !== null) {
-    const passed = results.marketRegime.isAllowed;
-    const score = passed ? CONFLUENCE_WEIGHTS.marketRegime : 0;
-    totalScore += score;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.marketRegime;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'Market Regime',
-      passed,
-      score,
-      maxScore: CONFLUENCE_WEIGHTS.marketRegime,
-      reason: results.marketRegime.reason,
-    });
-  }
-
-  if (results.trendAllowed !== undefined) {
-    const passed = results.trendAllowed;
-    const score = passed ? CONFLUENCE_WEIGHTS.trend : 0;
-    totalScore += score;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.trend;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'Trend Filter',
-      passed,
-      score,
-      maxScore: CONFLUENCE_WEIGHTS.trend,
-      reason: passed ? 'Price aligned with trend' : 'Price against trend',
-    });
-  }
-
-  if (results.adxValue !== undefined && results.adxValue !== null) {
-    const passed = results.adxValue >= 20;
-    const score = passed ? CONFLUENCE_WEIGHTS.adxStrength : Math.floor(CONFLUENCE_WEIGHTS.adxStrength * (results.adxValue / 20));
-    totalScore += Math.min(score, CONFLUENCE_WEIGHTS.adxStrength);
-    maxPossibleScore += CONFLUENCE_WEIGHTS.adxStrength;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'ADX Strength',
-      passed,
-      score: Math.min(score, CONFLUENCE_WEIGHTS.adxStrength),
-      maxScore: CONFLUENCE_WEIGHTS.adxStrength,
-      reason: `ADX: ${results.adxValue.toFixed(1)} (${passed ? 'strong' : 'weak'} trend)`,
-    });
-  }
-
-  if (results.volume !== undefined && results.volume !== null) {
-    const passed = results.volume.isAllowed;
-    const score = passed ? CONFLUENCE_WEIGHTS.volume : 0;
-    totalScore += score;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.volume;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'Volume',
-      passed,
-      score,
-      maxScore: CONFLUENCE_WEIGHTS.volume,
-      reason: results.volume.reason,
-    });
-  }
-
-  if (results.fundingRate !== undefined && results.fundingRate !== null) {
-    const passed = results.fundingRate.isAllowed;
-    const score = passed ? CONFLUENCE_WEIGHTS.fundingRate : 0;
-    totalScore += score;
-    maxPossibleScore += CONFLUENCE_WEIGHTS.fundingRate;
-    if (passed) passedCount++;
-    totalFilters++;
-    contributions.push({
-      filterName: 'Funding Rate',
-      passed,
-      score,
-      maxScore: CONFLUENCE_WEIGHTS.fundingRate,
-      reason: results.fundingRate.reason,
-    });
-  }
-
-  let alignmentBonus = 0;
-  if (totalFilters > 0 && passedCount === totalFilters) {
-    alignmentBonus = CONFLUENCE_CONFIG.ALIGNMENT_BONUS;
-    totalScore += alignmentBonus;
-  }
-
-  const scorePercent = maxPossibleScore > 0 ? (totalScore / (maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS)) * 100 : 0;
-  const recommendation = getRecommendation(scorePercent);
+  const contributions = [
+    ...scoreAllOrNothing('MTF Filter', CONFLUENCE_WEIGHTS.mtfFilter, results.mtf),
+    ...scoreBtcCorrelation(results.btcCorrelation, direction),
+    ...scoreAllOrNothing('Market Regime', CONFLUENCE_WEIGHTS.marketRegime, results.marketRegime),
+    ...scoreAllOrNothing('Trend Filter', CONFLUENCE_WEIGHTS.trend, trendOutcome(results.trendAllowed)),
+    ...scoreAdx(results.adxValue),
+    ...scoreAllOrNothing('Volume', CONFLUENCE_WEIGHTS.volume, results.volume),
+    ...scoreAllOrNothing('Funding Rate', CONFLUENCE_WEIGHTS.fundingRate, results.fundingRate),
+  ];
   const hasScores = contributions.length > 0;
+  const alignmentBonus = hasScores && contributions.every(({ passed }) => passed) ? CONFLUENCE_CONFIG.ALIGNMENT_BONUS : 0;
+  const totalScore = contributions.reduce<number>((sum, { score }) => sum + score, alignmentBonus);
+  const maxPossibleScore = contributions.reduce<number>((sum, { maxScore }) => sum + maxScore, CONFLUENCE_CONFIG.ALIGNMENT_BONUS);
+
+  const scorePercent = hasScores ? (totalScore / maxPossibleScore) * FULL_SCORE : 0;
+  const recommendation = getRecommendation(scorePercent);
   const isAllowed = hasScores && scorePercent >= minimumPercent;
   const blockedReason = hasScores
     ? `Confluence score ${scorePercent.toFixed(1)}% below minimum ${minimumPercent}% - trade blocked`
@@ -181,13 +114,13 @@ export const calculateConfluenceScore = (
   return {
     isAllowed,
     totalScore,
-    maxPossibleScore: maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS,
+    maxPossibleScore,
     scorePercent: Math.round(scorePercent),
     contributions,
     alignmentBonus,
     recommendation,
     reason: isAllowed
-      ? `Confluence score ${totalScore}/${maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS} (${scorePercent.toFixed(1)}%) - ${recommendation}`
+      ? `Confluence score ${totalScore}/${maxPossibleScore} (${scorePercent.toFixed(1)}%) - ${recommendation}`
       : blockedReason,
   };
 };

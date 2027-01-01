@@ -1,3 +1,4 @@
+import type { AddIndicatorInput } from '../helpers/chartTestSetup';
 import { test, expect } from '@playwright/test';
 import { generateKlines } from '../helpers/klineFixtures';
 import { installTrpcMock } from '../helpers/trpcMock';
@@ -24,23 +25,6 @@ import {
   writeRunResult,
   writeDiagnose,
 } from './harness';
-
-/**
- * Reproduces the user's reported pan-stutter scenario:
- *
- *   - Open futures wallet with one open position (LONG BTCUSDT)
- *   - SL + TP algo orders attached to that position
- *   - 5 indicators mounted (SMA / EMA / RSI / MACD / BB)
- *   - Concurrent price tick storm across 10 symbols (live PnL flicker)
- *   - User pans the chart for ~4 seconds
- *
- * Captures: render rate of ChartCanvas + key sibling components
- * (Portfolio, OrdersList, TradeTicket) to identify which
- * subscriber chains light up under combined load. The synthetic
- * tick-storm test in sibling-renders.spec.ts shows clean numbers (0/s)
- * because no position is open — siblings short-circuit when there's
- * nothing to render.
- */
 
 const FAKE_WALLET_ID = 'wallet-perf-1';
 const SYMBOL = 'BTCUSDT';
@@ -129,7 +113,7 @@ const FAKE_OPEN_ALGO_ORDERS = [
   },
 ];
 
-const FIVE_INDICATORS = [
+const FIVE_INDICATORS: AddIndicatorInput[] = [
   { catalogType: 'sma', params: { period: 20 } },
   { catalogType: 'ema', params: { period: 50 } },
   { catalogType: 'rsi', params: { period: 14 } },
@@ -147,7 +131,6 @@ test.describe('Live-scenario perf (pan + open position + indicators + ticks)', (
       klines,
       overrides: {
         'wallet.list': () => [FAKE_WALLET],
-        'wallet.listActive': () => [FAKE_WALLET],
         'trading.getTradeExecutions': () => [FAKE_OPEN_EXECUTION],
         'trading.getOrders': () => FAKE_OPEN_ORDERS,
         'trading.getPositions': () => [],
@@ -169,9 +152,6 @@ test.describe('Live-scenario perf (pan + open position + indicators + ticks)', (
     await driveFrames(page, WARMUP_FRAMES);
     await resetPerfMonitor(page);
 
-    // Background tick loop — pushes prices for 10 symbols every ~10ms,
-    // simulating a live trading session where multiple watchers stream
-    // updates concurrently.
     let stop = false;
     const tickLoop = (async () => {
       let seed = 0;
@@ -186,7 +166,6 @@ test.describe('Live-scenario perf (pan + open position + indicators + ticks)', (
       }
     })();
 
-    // Pan the chart for ~PAN_FRAMES rAFs (≈4s at 60fps).
     await drivePan(page, PAN_FRAMES);
 
     stop = true;
@@ -220,23 +199,11 @@ test.describe('Live-scenario perf (pan + open position + indicators + ticks)', (
     writeRunResult('pan-with-open-position-and-tick-storm', result);
     writeDiagnose('pan-with-open-position-and-tick-storm', snap);
 
-    // Assertions — these document the user's expectation that pan
-    // should not light up sibling React rerenders. ChartCanvas itself
-    // is allowed up to 30 renders in the pan window (≈4s of 240
-    // frames) since gesture-driven viewport state changes are
-    // unavoidable. Portfolio/OrdersList/TradeTicket should
-    // never rerender during pan — they don't depend on viewport
-    // state, only on order/position state which doesn't change in
-    // this test.
     expect(snap.enabled).toBe(true);
     expect(fps, `pan FPS dropped to ${fps} under tick-storm + open position`).toBeGreaterThanOrEqual(20);
     expect(droppedFrames, `${droppedFrames} dropped frames during pan (cap: 5)`).toBeLessThanOrEqual(5);
     expect(slowestMs, `slowest canvas section ${slowestMs.toFixed(2)}ms (cap: 25ms)`).toBeLessThanOrEqual(25);
 
-    // The point-of-pain check: sibling components must NOT render at
-    // tick-storm rate during a pan gesture. If any of these fail, the
-    // failure message names the offender — the next step is to find
-    // the selector subscription that's making it hot.
     expect(
       portfolioRate,
       `Portfolio re-rendering ${portfolioRate.toFixed(1)}/s during pan + tick storm — selector on usePriceStore?`,

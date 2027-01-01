@@ -78,8 +78,6 @@ describe('calculateConfluenceScore', () => {
   });
 
   it('higher-timeframe weights contribute more to the score', () => {
-    // Preferred 15m (w=1) failed; preferred 4h (w=2) passed.
-    // Both preferred, no required. Achieved = 2, total = 3 → 66.67%.
     const res = calculateConfluenceScore({
       ...baseInput,
       preferredTotal: 2,
@@ -91,8 +89,6 @@ describe('calculateConfluenceScore', () => {
   });
 
   it('required 4h (w=2) heavily outweighs preferred 15m (w=1)', () => {
-    // 1 required w=2 passed + 1 preferred w=1 failed.
-    // Achieved = 2*2=4; total = 2*2 + 1*1 = 5 → 80%.
     const res = calculateConfluenceScore({
       ...baseInput,
       requiredTotal: 1,

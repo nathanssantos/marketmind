@@ -14,11 +14,8 @@ interface ToastLike {
   meta?: unknown;
 }
 
-// Status palette for toast pills. Routed through Chakra v3's
-// `colorPalette` prop instead of hardcoded `red.500` literals so the
-// theme system controls the actual hex (and the shade-literal audit
-// stays green). `colorPalette.solid` resolves to the canonical bold
-// fill of the palette in either theme.
+const INSET_UNDER_TITLE = 8;
+
 const TOAST_PALETTE: Record<string, string> = {
   error: 'red',
   success: 'green',
@@ -28,10 +25,8 @@ const TOAST_PALETTE: Record<string, string> = {
 
 const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
   const { t } = useTranslation();
-  const symbol = (toast.meta as Record<string, unknown> | undefined)?.['symbol'] as string | undefined;
-  const marketType = (toast.meta as Record<string, unknown> | undefined)?.['marketType'] as MarketType | undefined;
+  const { symbol, marketType } = (toast.meta ?? {}) as { symbol?: string; marketType?: MarketType };
   const navigate = getToasterNavigateToSymbol();
-  const canNavigate = !!symbol && !!navigate;
   const palette = TOAST_PALETTE[toast.type ?? 'info'] ?? TOAST_PALETTE['info'];
 
   return (
@@ -67,9 +62,9 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
           gap={2}
           mb={1}
           pr={6}
-          cursor={canNavigate ? 'pointer' : 'default'}
-          onClick={canNavigate && navigate ? () => navigate(symbol, marketType) : undefined}
-          _hover={canNavigate ? { opacity: 0.8 } : undefined}
+          cursor={navigate ? 'pointer' : 'default'}
+          onClick={navigate ? () => navigate(symbol, marketType) : undefined}
+          _hover={navigate ? { opacity: 0.8 } : undefined}
         >
           <CryptoIcon symbol={symbol} size={24} />
           <ChakraText fontWeight="bold" fontSize="sm">{toast.title}</ChakraText>
@@ -80,18 +75,12 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
         </ChakraText>
       )}
       {toast.description && (
-        <ChakraText fontSize="xs" pl={symbol ? 8 : 0} whiteSpace="pre-line">{toast.description}</ChakraText>
+        <ChakraText fontSize="xs" pl={symbol ? INSET_UNDER_TITLE : 0} whiteSpace="pre-line">{toast.description}</ChakraText>
       )}
     </Box>
   );
 };
 
-/**
- * App-wide toast shelf. Subscribes to the shared `toaster` store and
- * renders each toast through `<ToastContent>`. Drop this near the top
- * of the React tree (e.g. inside the auth/preferences gate) so toasts
- * are visible across every route.
- */
 export const ToastShelf = (): ReactElement => {
   const shelfRef = useRef<HTMLDivElement>(null);
   const hasUnseenNewestRef = useRef(false);

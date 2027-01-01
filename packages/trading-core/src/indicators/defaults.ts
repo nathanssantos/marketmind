@@ -36,11 +36,3 @@ export const DEFAULT_USER_INDICATOR_SEEDS: IndicatorSeed[] = [
   { catalogType: 'liquidationMarkers', label: 'Liquidation Markers', params: {} },
 ];
 
-export const DEFAULT_ACTIVE_SEED_LABELS = new Set([
-  'EMA 9',
-  'EMA 21',
-  'EMA 200',
-  'RSI 14',
-  'Volume',
-  'Volume Profile',
-]);

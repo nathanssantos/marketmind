@@ -6,18 +6,14 @@ import {
   timestamp,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { wallets } from './wallets';
+import { userIdColumn } from './auth';
+import { walletIdColumn } from './wallets';
 import { tradingProfiles } from './trading';
 
 export const activeWatchers = pgTable('active_watchers', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   profileId: varchar('profile_id', { length: 255 })
     .references(() => tradingProfiles.id, { onDelete: 'set null' }),
   symbol: varchar({ length: 20 }).notNull(),
@@ -27,13 +23,13 @@ export const activeWatchers = pgTable('active_watchers', {
   isManual: boolean('is_manual').default(true).notNull(),
   startedAt: timestamp('started_at', { mode: 'date' }).defaultNow().notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  walletIdIdx: index('active_watchers_wallet_id_idx').on(table.walletId),
-  userIdIdx: index('active_watchers_user_id_idx').on(table.userId),
-  profileIdIdx: index('active_watchers_profile_id_idx').on(table.profileId),
-  marketTypeIdx: index('active_watchers_market_type_idx').on(table.marketType),
-  isManualIdx: index('active_watchers_is_manual_idx').on(table.isManual),
-}));
+}, (table) => [
+  index('active_watchers_wallet_id_idx').on(table.walletId),
+  index('active_watchers_user_id_idx').on(table.userId),
+  index('active_watchers_profile_id_idx').on(table.profileId),
+  index('active_watchers_market_type_idx').on(table.marketType),
+  index('active_watchers_is_manual_idx').on(table.isManual),
+]);
 
 export type ActiveWatcherRow = typeof activeWatchers.$inferSelect;
 export type NewActiveWatcherRow = typeof activeWatchers.$inferInsert;

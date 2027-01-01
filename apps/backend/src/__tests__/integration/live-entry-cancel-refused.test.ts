@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { refusalOf } from '../../utils/trpc-errors';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -12,10 +12,10 @@ import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../h
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -32,8 +32,8 @@ vi.mock('../../services/websocket', async (importOriginal) => {
 
 const lockRequests = vi.hoisted(() => ({ onRequest: () => {} }));
 
-vi.mock('../../services/write-op-mutex', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/write-op-mutex')>();
+vi.mock('../../services/executions/write-op-mutex', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/executions/write-op-mutex')>();
   const withWriteLock: typeof original.withWriteLock = (walletId, symbol, write) => {
     const answer = original.withWriteLock(walletId, symbol, write);
     lockRequests.onRequest();
@@ -42,7 +42,7 @@ vi.mock('../../services/write-op-mutex', async (importOriginal) => {
   return { ...original, withWriteLock };
 });
 
-import { withWriteLock } from '../../services/write-op-mutex';
+import { withWriteLock } from '../../services/executions/write-op-mutex';
 
 const SYMBOL = 'BTCUSDT';
 const TRIGGER_PRICE = 50_500;

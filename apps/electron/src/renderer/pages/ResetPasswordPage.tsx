@@ -1,14 +1,17 @@
 import { Spinner, VStack } from '@chakra-ui/react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import { AuthAlert } from '../components/Auth/AuthAlert';
+import { AuthForm } from '../components/Auth/AuthForm';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button, Field, PasswordInput, PasswordStrengthMeter } from '../components/ui';
+import { NewPasswordFields } from '../components/Auth/NewPasswordFields';
 import { useBackendAuth } from '../hooks/useBackendAuth';
+import { useNewPassword } from '../hooks/useNewPassword';
 import { AUTH_UI } from '../utils/auth';
 import { trpc } from '../utils/trpc';
 
-export const ResetPasswordPage = () => {
+export const ResetPasswordPage = (): ReactElement => {
   const { t } = useTranslation();
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
@@ -19,33 +22,14 @@ export const ResetPasswordPage = () => {
     { enabled: !!token, retry: false }
   );
 
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [mismatch, setMismatch] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const newPassword = useNewPassword();
+  const [isChanged, setIsChanged] = useState(false);
 
   useEffect(() => {
-    if (!success) return;
+    if (!isChanged) return;
     const timer = setTimeout(() => { void navigate('/login'); }, AUTH_UI.FEEDBACK_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [success, navigate]);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setMismatch(false);
-
-    if (password !== confirmPassword) {
-      setMismatch(true);
-      return;
-    }
-
-    try {
-      await resetPassword(token!, password);
-      setSuccess(true);
-    } catch {
-      // Error handled by resetError
-    }
-  };
+  }, [isChanged, navigate]);
 
   if (isValidating) {
     return (
@@ -55,85 +39,61 @@ export const ResetPasswordPage = () => {
     );
   }
 
-  if (!tokenStatus?.valid) {
+  const backToLogin = <AuthFooterLink label={t('auth.resetPassword.backToLogin')} to="/login" />;
+
+  if (!token || !tokenStatus?.valid) {
     return (
       <AuthLayout
         title={t('auth.resetPassword.title')}
         footer={
           <VStack gap={2}>
             <AuthFooterLink label={t('auth.resetPassword.requestNew')} to="/forgot-password" />
-            <AuthFooterLink label={t('auth.resetPassword.backToLogin')} to="/login" />
+            {backToLogin}
           </VStack>
         }
       >
-        <Alert.Root status="error" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.resetPassword.invalidToken')}</Alert.Description>
-        </Alert.Root>
+        <AuthAlert status="error">{t('auth.resetPassword.invalidToken')}</AuthAlert>
       </AuthLayout>
     );
   }
 
-  if (success) {
+  if (isChanged) {
     return (
       <AuthLayout title={t('auth.resetPassword.successTitle')}>
-        <Alert.Root status="success" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.resetPassword.successMessage')}</Alert.Description>
-        </Alert.Root>
+        <AuthAlert status="success">{t('auth.resetPassword.successMessage')}</AuthAlert>
       </AuthLayout>
     );
   }
 
-  const errorMessage = mismatch
-    ? t('auth.register.passwordMismatch')
-    : resetError?.message ?? null;
+  const changePassword = async (): Promise<void> => {
+    if (!newPassword.checkConfirmation()) return;
+    try {
+      await resetPassword(token, newPassword.password);
+    } catch {
+      return;
+    }
+    setIsChanged(true);
+  };
 
   return (
     <AuthLayout
       title={t('auth.resetPassword.title')}
       subtitle={t('auth.resetPassword.subtitle')}
-      footer={<AuthFooterLink label={t('auth.resetPassword.backToLogin')} to="/login" />}
+      footer={backToLogin}
     >
-      <form onSubmit={(e) => { void handleSubmit(e); }}>
-        <VStack gap={4} align="stretch">
-          {errorMessage && (
-            <Alert.Root status="error" size="sm">
-              <Alert.Indicator />
-              <Alert.Description>{errorMessage}</Alert.Description>
-            </Alert.Root>
-          )}
-
-          <Field label={t('auth.resetPassword.newPassword')}>
-            <PasswordInput
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={10}
-              autoFocus
-            />
-            <PasswordStrengthMeter password={password} />
-          </Field>
-
-          <Field label={t('auth.resetPassword.confirmPassword')}>
-            <PasswordInput
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={10}
-            />
-          </Field>
-
-          <Button
-            type="submit"
-            colorPalette="blue"
-            width="full"
-            loading={isResettingPassword}
-          >
-            {t('auth.resetPassword.submit')}
-          </Button>
-        </VStack>
-      </form>
+      <AuthForm
+        onSubmit={changePassword}
+        errorMessage={newPassword.hasMismatch ? t('auth.register.passwordMismatch') : resetError?.message}
+        submitLabel={t('auth.resetPassword.submit')}
+        isSubmitting={isResettingPassword}
+      >
+        <NewPasswordFields
+          newPassword={newPassword}
+          passwordLabel={t('auth.resetPassword.newPassword')}
+          confirmationLabel={t('auth.resetPassword.confirmPassword')}
+          autoFocus
+        />
+      </AuthForm>
     </AuthLayout>
   );
 };

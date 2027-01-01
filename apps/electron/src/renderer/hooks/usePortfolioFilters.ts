@@ -2,18 +2,19 @@ import type { PortfolioPosition } from '@renderer/components/Trading/portfolioTy
 import { type PortfolioFilterOption, type PortfolioSortOption } from '@renderer/store/uiStore';
 import { useMemo } from 'react';
 
+const BELONGS_TO_FILTER: Partial<Record<PortfolioFilterOption, (position: PortfolioPosition) => boolean>> = {
+  long: ({ side }) => side === 'LONG',
+  short: ({ side }) => side === 'SHORT',
+  profitable: ({ pnl }) => pnl > 0,
+  losing: ({ pnl }) => pnl < 0,
+};
+
 export const filterPositions = (
   positions: PortfolioPosition[],
   filterOption: PortfolioFilterOption
 ): PortfolioPosition[] => {
-  return positions.filter((position) => {
-    if (filterOption === 'all') return true;
-    if (filterOption === 'long') return position.side === 'LONG';
-    if (filterOption === 'short') return position.side === 'SHORT';
-    if (filterOption === 'profitable') return position.pnl > 0;
-    if (filterOption === 'losing') return position.pnl < 0;
-    return true;
-  });
+  const belongs = BELONGS_TO_FILTER[filterOption];
+  return belongs ? positions.filter(belongs) : positions;
 };
 
 export const sortPositions = (
@@ -44,37 +45,9 @@ export const sortPositions = (
   });
 };
 
-export const calculateStats = (positions: PortfolioPosition[]) => {
-  const totalPnL = positions.reduce((sum, pos) => sum + pos.pnl, 0);
-  const totalExposure = positions.reduce((sum, pos) => sum + pos.avgPrice * pos.quantity, 0);
-  const totalMargin = positions.reduce((sum, pos) => sum + (pos.avgPrice * pos.quantity) / (pos.leverage || 1), 0);
-  const totalPnLPercent = totalMargin > 0 ? (totalPnL / totalMargin) * 100 : 0;
-  const profitableCount = positions.filter((p) => p.pnl > 0).length;
-  const losingCount = positions.filter((p) => p.pnl < 0).length;
-
-  return {
-    totalPnL,
-    totalPnLPercent,
-    profitableCount,
-    losingCount,
-    totalExposure,
-  };
-};
-
 export const usePortfolioFilters = (
   positions: PortfolioPosition[],
   filterOption: PortfolioFilterOption,
   sortBy: PortfolioSortOption
-) => {
-  const filteredAndSorted = useMemo(() => {
-    const filtered = filterPositions(positions, filterOption);
-    return sortPositions(filtered, sortBy);
-  }, [positions, filterOption, sortBy]);
-
-  const stats = useMemo(() => calculateStats(filteredAndSorted), [filteredAndSorted]);
-
-  return {
-    positions: filteredAndSorted,
-    stats,
-  };
-};
+): PortfolioPosition[] =>
+  useMemo(() => sortPositions(filterPositions(positions, filterOption), sortBy), [positions, filterOption, sortBy]);

@@ -45,8 +45,6 @@ describe('Pine Integration with SetupDetectionService', () => {
       );
       service.loadPineStrategy(hullStrategy);
 
-      expect(service.getLoadedStrategies()).toContain('hull-ma-trend');
-
       const klines = makeSinusoidalKlines(300);
       const setups = await service.detectSetupsInRange(klines, 50, 299);
 
@@ -75,31 +73,14 @@ describe('Pine Integration with SetupDetectionService', () => {
       );
       service.loadPineStrategy(hullPine);
 
-      const loaded = service.getLoadedStrategies();
-      expect(loaded).toContain('ema-crossover');
-      expect(loaded).toContain('hull-ma-trend');
+      expect(emaCrossoverPine.metadata.id).toBe('ema-crossover');
+      expect(hullPine.metadata.id).toBe('hull-ma-trend');
 
       const klines = makeSinusoidalKlines(300);
       const setups = await service.detectSetupsInRange(klines, 50, 299);
 
       const types = new Set(setups.map((s) => s.type));
       expect(types.size).toBeGreaterThanOrEqual(1);
-    });
-
-    it('should unload Pine strategies', () => {
-      const service = new SetupDetectionService();
-      const pineLoader = new PineStrategyLoader([]);
-      const strategy = pineLoader.loadFromString(`
-//@version=5
-indicator('Test')
-plot(0, 'signal')
-`, 'test-pine');
-
-      service.loadPineStrategy(strategy);
-      expect(service.getLoadedStrategies()).toContain('test-pine');
-
-      service.unloadStrategy('test-pine');
-      expect(service.getLoadedStrategies()).not.toContain('test-pine');
     });
   });
 

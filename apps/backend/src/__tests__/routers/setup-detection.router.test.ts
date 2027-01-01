@@ -1,11 +1,7 @@
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { setupTestDatabase, teardownTestDatabase, getTestDatabase, cleanupTables } from '../helpers/test-db';
-import { createAuthenticatedUser } from '../helpers/test-fixtures';
-import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
+import { createUnauthenticatedCaller } from '../helpers/test-caller';
 import * as schema from '../../db/schema';
-import type { Interval } from '@marketmind/types';
-import { detectSetups } from '../../services/indicator-engine';
-import { SetupDetectionService } from '../../services/setup-detection/SetupDetectionService';
 
 vi.mock('../../services/pine/PineStrategyLoader', () => {
   const mockStrategiesInternal = [
@@ -20,7 +16,7 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         status: 'active',
         enabled: true,
         parameters: {},
-        filters: {},
+        testedTimeframes: [],
         recommendedTimeframes: { primary: '1h', secondary: ['4h'] },
       },
       source: '',
@@ -37,8 +33,7 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         status: 'experimental',
         enabled: true,
         parameters: {},
-        filters: {},
-        recommendedTimeframes: { primary: '15m' },
+        testedTimeframes: [],
       },
       source: '',
       filePath: 'test',
@@ -101,7 +96,7 @@ vi.mock('../../services/indicator-engine', () => ({
   ]),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -131,32 +126,6 @@ describe('Setup Detection Router', () => {
     await cleanupTables();
   });
 
-  const createTestKline = async (options: {
-    symbol?: string;
-    interval?: Interval;
-    openTime?: Date;
-  } = {}) => {
-    const baseTime = options.openTime || new Date(Date.now() - 60000);
-
-    const [kline] = await db.insert(schema.klines).values({
-      symbol: options.symbol || 'BTCUSDT',
-      interval: options.interval || '1h',
-      marketType: 'SPOT',
-      openTime: baseTime,
-      closeTime: new Date(baseTime.getTime() + 3600000),
-      open: '50000',
-      high: '51000',
-      low: '49000',
-      close: '50500',
-      volume: '100',
-      quoteVolume: '5000000',
-      trades: 1000,
-      takerBuyBaseVolume: '50',
-      takerBuyQuoteVolume: '2500000',
-    }).returning();
-
-    return kline;
-  };
 
   describe('listStrategies', () => {
     it('should list all strategies (public endpoint)', async () => {
@@ -197,21 +166,11 @@ describe('Setup Detection Router', () => {
 
       const result = await caller.setupDetection.listStrategies();
 
-      expect(result[0]).toHaveProperty('recommendedTimeframes');
-      expect(result[0]!.recommendedTimeframes).toBeDefined();
+      expect(result[0]?.recommendedTimeframes).toEqual({ primary: '1h', secondary: ['4h'] });
     });
   });
 
   describe('tested timeframe', () => {
-    const ALL_IDS = ['test-strategy-1', 'test-strategy-2', 'daily-strategy'];
-    const idsOf = (strategies: Array<{ metadata: { id: string } }>) => strategies.map((s) => s.metadata.id);
-
-    const callerWithKlines = async (interval: Interval) => {
-      const { user, session } = await createAuthenticatedUser();
-      await createTestKline({ interval });
-      return createAuthenticatedCaller(user, session);
-    };
-
     it('is listed with each strategy, empty when it has none', async () => {
       const strategies = await createUnauthenticatedCaller().setupDetection.listStrategies();
 
@@ -220,307 +179,6 @@ describe('Setup Detection Router', () => {
         { id: 'test-strategy-2', testedTimeframes: [] },
         { id: 'daily-strategy', testedTimeframes: ['1d'] },
       ]);
-    });
-
-    it.each<Interval>(['1h', '1d'])('detectSetups runs every strategy on %s', async (interval) => {
-      const caller = await callerWithKlines(interval);
-
-      const result = await caller.setupDetection.detectSetups({ symbol: 'BTCUSDT', interval, marketType: 'SPOT' });
-
-      expect(idsOf(vi.mocked(detectSetups).mock.calls[0]![0].strategies)).toEqual(ALL_IDS);
-      expect(result.strategiesUsed).toBe(ALL_IDS.length);
-    });
-
-    it('detectSetupsInRange runs every strategy on another timeframe', async () => {
-      const caller = await callerWithKlines('1h');
-      const loadPineStrategy = vi.spyOn(SetupDetectionService.prototype, 'loadPineStrategy');
-      const detectInRange = vi.spyOn(SetupDetectionService.prototype, 'detectSetupsInRange').mockResolvedValue([]);
-
-      await caller.setupDetection.detectSetupsInRange({
-        symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', startTime: 0, endTime: Date.now(),
-      });
-
-      expect(idsOf(loadPineStrategy.mock.calls.map(([strategy]) => strategy))).toEqual(ALL_IDS);
-      loadPineStrategy.mockRestore();
-      detectInRange.mockRestore();
-    });
-  });
-
-  describe('getStrategyDetails', () => {
-    it('should return strategy details (public endpoint)', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      const result = await caller.setupDetection.getStrategyDetails({
-        strategyId: 'test-strategy-1',
-      });
-
-      expect(result).toHaveProperty('id');
-      expect(result).toHaveProperty('name');
-      expect(result).toHaveProperty('parameters');
-      expect(result).toHaveProperty('filters');
-    });
-
-    it('should throw error for non-existent strategy', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.setupDetection.getStrategyDetails({
-          strategyId: 'non-existent-strategy',
-        })
-      ).rejects.toThrow('Strategy not found');
-    });
-  });
-
-  describe('detectSetups', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.setupDetection.detectSetups({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          marketType: 'FUTURES',
-        })
-      ).rejects.toThrow('UNAUTHORIZED');
-    });
-
-    it('should return empty array when no klines exist', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-      });
-
-      expect(result.setups).toEqual([]);
-      expect(result.strategiesUsed).toBe(0);
-    });
-
-    it('should detect setups when klines exist', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(Date.now() - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-      });
-
-      expect(result).toHaveProperty('setups');
-      expect(result).toHaveProperty('detectedAt');
-      expect(result).toHaveProperty('strategiesUsed');
-    });
-
-    it('should filter by enabled strategies', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(Date.now() - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        enabledStrategies: ['test-strategy-1'],
-      });
-
-      expect(result.strategiesUsed).toBeLessThanOrEqual(1);
-    });
-
-    it('should filter by minConfidence', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(Date.now() - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        minConfidence: 80,
-      });
-
-      expect(result.setups.every(s => s.confidence >= 80)).toBe(true);
-    });
-
-    it('should filter by minRiskReward', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(Date.now() - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        minRiskReward: 1.5,
-      });
-
-      expect(result).toHaveProperty('setups');
-    });
-  });
-
-  describe('detectSetupsInRange', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.setupDetection.detectSetupsInRange({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          marketType: 'FUTURES',
-          startTime: Date.now() - 86400000,
-          endTime: Date.now(),
-        })
-      ).rejects.toThrow('UNAUTHORIZED');
-    });
-
-    it('should return empty array when no klines exist', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.setupDetection.detectSetupsInRange({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        startTime: Date.now() - 86400000,
-        endTime: Date.now(),
-      });
-
-      expect(result.setups).toEqual([]);
-    });
-
-    it('should detect setups in time range', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const now = Date.now();
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(now - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetupsInRange({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        startTime: now - 5 * 3600000,
-        endTime: now,
-      });
-
-      expect(result).toHaveProperty('setups');
-    });
-
-    it('should filter by enabled strategies', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const now = Date.now();
-      for (let i = 0; i < 10; i++) {
-        await createTestKline({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          openTime: new Date(now - (i * 3600000)),
-        });
-      }
-
-      const result = await caller.setupDetection.detectSetupsInRange({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        startTime: now - 5 * 3600000,
-        endTime: now,
-        enabledStrategies: ['test-strategy-1'],
-      });
-
-      expect(result).toHaveProperty('setups');
-    });
-  });
-
-  describe('validateStrategy', () => {
-    it('should validate valid Pine strategy source (public endpoint)', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      const validSource = '// @id custom-strategy\n// @name Custom Strategy\n//@version=5\nindicator("Custom Strategy", overlay=true)\nplot(0, "signal")\n';
-
-      const result = await caller.setupDetection.validateStrategy({
-        strategySource: validSource,
-      });
-
-      expect(result.valid).toBe(true);
-      expect(result.errors).toEqual([]);
-    });
-
-    it('should reject invalid Pine strategy source', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      const result = await caller.setupDetection.validateStrategy({
-        strategySource: 'not valid pine source',
-      });
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('Input validation', () => {
-    it('should reject invalid minConfidence', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.setupDetection.detectSetups({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          marketType: 'FUTURES',
-          minConfidence: 150,
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject negative minRiskReward', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.setupDetection.detectSetups({
-          symbol: 'BTCUSDT',
-          interval: '1h',
-          marketType: 'FUTURES',
-          minRiskReward: -1,
-        })
-      ).rejects.toThrow();
     });
   });
 });

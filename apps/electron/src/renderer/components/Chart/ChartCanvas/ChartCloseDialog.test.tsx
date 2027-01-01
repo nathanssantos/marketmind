@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChartCloseDialog } from './ChartCloseDialog';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
 vi.mock('react-i18next', () => ({
@@ -71,7 +71,7 @@ describe('ChartCloseDialog', () => {
     expect(screen.getByText(/\+10\.00%/)).toBeInTheDocument();
   });
 
-  const ALL_ENTRIES = 'trading.dialogs.chartClose.allEntries';
+  const ALL_ENTRIES = 'trading.dialogs.chartClose.message.allEntries';
   const dialogFor = (entries: BackendExecution[], walletType: string) => wrap(
     <ChartCloseDialog
       orderToClose="exec-1"
@@ -80,7 +80,7 @@ describe('ChartCloseDialog', () => {
       allExecutions={entries}
       manager={mockManager}
       symbol="BTCUSDT"
-      wallet={{ walletType, exchange: 'BINANCE' }}
+      wallet={{ walletType }}
     />,
   );
 

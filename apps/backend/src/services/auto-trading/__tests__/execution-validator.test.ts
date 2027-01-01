@@ -24,7 +24,7 @@ vi.mock('../../../db/schema', () => ({
   tradingProfiles: { id: 'id' },
 }));
 
-vi.mock('../../profile-applicator', () => ({
+vi.mock('../profile-applicator', () => ({
   applyProfileOverrides: vi.fn((config: unknown) => config),
 }));
 
@@ -32,32 +32,32 @@ vi.mock('../../../utils/trading-validation', () => ({
   isDirectionAllowed: vi.fn(() => true),
 }));
 
-vi.mock('../../cooldown', () => ({
+vi.mock('../cooldown', () => ({
   cooldownService: {
     checkCooldown: vi.fn().mockResolvedValue({ inCooldown: false }),
   },
 }));
 
-vi.mock('../../pyramiding', () => ({
+vi.mock('../../pyramiding/pyramiding', () => ({
   pyramidingService: {
     evaluatePyramidByMode: vi.fn(),
     calculateDynamicPositionSize: vi.fn(),
   },
 }));
 
-vi.mock('../../risk-manager', () => ({
+vi.mock('../../executions/risk-manager', () => ({
   riskManagerService: {
     validateNewPosition: vi.fn().mockResolvedValue({ isValid: true }),
   },
 }));
 
-vi.mock('../../wallet-lock', () => ({
+vi.mock('../../wallets/wallet-lock', () => ({
   walletLockService: {
     acquire: vi.fn().mockResolvedValue(vi.fn()),
   },
 }));
 
-vi.mock('../../../utils/filters/filter-registry', () => ({
+vi.mock('../../filters/filter-registry', () => ({
   buildFilterConfigFromDb: vi.fn(() => ({})),
 }));
 

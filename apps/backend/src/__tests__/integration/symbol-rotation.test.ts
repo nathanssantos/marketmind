@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeWatchers, autoTradingConfig, tradeExecutions, tradingProfiles, type Wallet } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { loadRotationSettings } from '../../services/auto-trading/rotation/rotation-settings';
 import { tradeExecutionQueries } from '../../services/database/tradeExecutionQueries';
-import { getDynamicSymbolRotationService, type RotationResult } from '../../services/dynamic-symbol-rotation';
+import { getDynamicSymbolRotationService, type RotationResult } from '../../services/auto-trading/dynamic-symbol-rotation';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -18,14 +18,14 @@ vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: async () => ({ subscribe: async () => undefined, unsubscribe: () => undefined }),
 }));
 
-vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/kline-prefetch')>()),
+vi.mock('../../services/klines/kline-prefetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/klines/kline-prefetch')>()),
   prefetchKlines: async () => ({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
   prefetchKlinesAsync: () => undefined,
 }));
 
 const rotationOf = (changes: Partial<RotationResult>): RotationResult => ({
-  added: [], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 2, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(), ...changes,
+  added: [], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 2, skippedInsufficientCapital: [], timestamp: new Date(), ...changes,
 });
 
 const setUp = async (config: Partial<typeof autoTradingConfig.$inferInsert> = {}) => {

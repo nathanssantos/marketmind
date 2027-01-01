@@ -4,9 +4,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
-import { orderSyncService } from '../../services/order-sync';
-import { positionSyncService } from '../../services/position-sync';
+import { encryptApiKey } from '../../services/account/encryption';
+import { orderSyncService } from '../../services/order-sync/order-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { pendingWorkToRun, startLocalUserStreamEndpoint } from '../helpers/local-user-stream-endpoint';
 import { startLocalSpotAccountEndpoint } from '../helpers/local-spot-account-endpoint';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -27,14 +27,14 @@ const spotClient = (): Partial<MainClient> => ({
   getAccountInformation: mockReadAccount,
 });
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => futuresClient(),
   createBinanceClient: () => spotClient(),
 }));
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => futuresClient(),
 }));
 
@@ -54,8 +54,8 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { binanceUserStreamService } from '../../services/binance/binance-user-stream';
 
 const API_KEY = 'streamwallet';
 const KEY_REFUSED = { code: -2015, message: 'Invalid API-key, IP, or permissions for action.' };

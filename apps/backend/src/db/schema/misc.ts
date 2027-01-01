@@ -11,36 +11,32 @@ import {
   unique,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const apiKeys = pgTable('api_keys', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   provider: varchar({ length: 50 }).notNull(),
   keyEncrypted: text('key_encrypted').notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  userProviderUnique: unique().on(table.userId, table.provider),
-  userIdIdx: index('api_keys_user_id_idx').on(table.userId),
-}));
+}, (table) => [
+  unique().on(table.userId, table.provider),
+  index('api_keys_user_id_idx').on(table.userId),
+]);
 
 export const userPreferences = pgTable('user_preferences', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   category: varchar({ length: 50 }).notNull(),
   key: varchar({ length: 100 }).notNull(),
   value: text().notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  uniqueUserCategoryKey: unique().on(table.userId, table.category, table.key),
-  userIdCategoryIdx: index('user_preferences_user_id_category_idx').on(table.userId, table.category),
-}));
+}, (table) => [
+  unique().on(table.userId, table.category, table.key),
+  index('user_preferences_user_id_category_idx').on(table.userId, table.category),
+]);
 
 export const indicatorHistory = pgTable('indicator_history', {
   id: serial('id').primaryKey(),
@@ -48,10 +44,10 @@ export const indicatorHistory = pgTable('indicator_history', {
   value: numeric({ precision: 20, scale: 8 }).notNull(),
   metadata: text(),
   recordedAt: timestamp('recorded_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  typeTimeIdx: index('indicator_history_type_time_idx').on(table.indicatorType, table.recordedAt.desc()),
-  recordedAtIdx: index('indicator_history_recorded_at_idx').on(table.recordedAt.desc()),
-}));
+}, (table) => [
+  index('indicator_history_type_time_idx').on(table.indicatorType, table.recordedAt.desc()),
+  index('indicator_history_recorded_at_idx').on(table.recordedAt.desc()),
+]);
 
 export const customSymbols = pgTable('custom_symbols', {
   id: serial('id').primaryKey(),
@@ -84,17 +80,15 @@ export const customSymbolComponents = pgTable('custom_symbol_components', {
   basePrice: numeric('base_price', { precision: 20, scale: 8 }),
   isActive: boolean('is_active').default(true).notNull(),
   addedAt: timestamp('added_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  uniqueComponent: unique().on(table.customSymbolId, table.symbol, table.marketType),
-  customSymbolIdx: index('custom_symbol_components_idx').on(table.customSymbolId),
-  activeIdx: index('custom_symbol_components_active_idx').on(table.customSymbolId, table.isActive),
-}));
+}, (table) => [
+  unique().on(table.customSymbolId, table.symbol, table.marketType),
+  index('custom_symbol_components_idx').on(table.customSymbolId),
+  index('custom_symbol_components_active_idx').on(table.customSymbolId, table.isActive),
+]);
 
 export const chartDrawings = pgTable('chart_drawings', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   symbol: varchar({ length: 50 }).notNull(),
   interval: varchar({ length: 10 }).default('1h').notNull(),
   type: varchar({ length: 20 }).notNull(),
@@ -104,9 +98,9 @@ export const chartDrawings = pgTable('chart_drawings', {
   zIndex: integer('z_index').default(0).notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  userSymbolIntervalIdx: index('chart_drawings_user_symbol_interval_idx').on(table.userId, table.symbol, table.interval),
-}));
+}, (table) => [
+  index('chart_drawings_user_symbol_interval_idx').on(table.userId, table.symbol, table.interval),
+]);
 
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type NewApiKey = typeof apiKeys.$inferInsert;

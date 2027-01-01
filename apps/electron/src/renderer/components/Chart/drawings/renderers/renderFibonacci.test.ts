@@ -30,7 +30,7 @@ const mapper: CoordinateMapper = {
   getKlineTime: () => undefined,
 };
 
-const themeColors = {
+const colors = {
   fibonacci: LEVEL_COLORS,
   drawing: { fibKeyLevel: KEY_LEVEL_COLOR, fibGolden: GOLDEN_COLOR },
 } as unknown as ChartThemeColors;
@@ -62,20 +62,33 @@ const drawing: FibonacciDrawing = {
   ],
 };
 
-const strokeColorsByLabel = (): Map<string, string> => {
-  const colors = new Map<string, string>();
+interface DrawnFibonacci {
+  labels: Map<string, { color: string; y: number }>;
+  lines: Array<{ color: string; y: number }>;
+}
+
+const draw = (shape: FibonacciDrawing): DrawnFibonacci => {
+  const labels: DrawnFibonacci['labels'] = new Map();
+  const lines: DrawnFibonacci['lines'] = [];
+  let cursor = { x: 0, y: 0 };
+  let isHorizontal = false;
   const ctx = {
     save: vi.fn(),
     restore: vi.fn(),
     beginPath: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    stroke: vi.fn(),
+    moveTo: vi.fn((x: number, y: number) => { cursor = { x, y }; }),
+    lineTo: vi.fn((_x: number, y: number) => {
+      isHorizontal = y === cursor.y;
+      cursor = { x: cursor.x, y };
+    }),
+    stroke: vi.fn(() => {
+      if (isHorizontal) lines.push({ color: ctx.strokeStyle, y: cursor.y });
+    }),
     fill: vi.fn(),
     arc: vi.fn(),
     setLineDash: vi.fn(),
-    fillText: vi.fn((text: string) => {
-      colors.set(text.split(' ')[0] ?? text, ctx.fillStyle);
+    fillText: vi.fn((text: string, _x: number, y: number) => {
+      labels.set(text.split(' ')[0] ?? text, { color: ctx.fillStyle, y });
     }),
     fillStyle: '',
     strokeStyle: '',
@@ -84,27 +97,81 @@ const strokeColorsByLabel = (): Map<string, string> => {
     textAlign: 'left',
     textBaseline: 'middle',
   };
-  renderFibonacci(ctx as unknown as CanvasRenderingContext2D, drawing, mapper, false, 1000, 800, themeColors);
-  return colors;
+  renderFibonacci({
+    ctx: ctx as unknown as CanvasRenderingContext2D,
+    drawing: shape,
+    mapper,
+    isSelected: false,
+    chartHeight: 1000,
+    chartWidth: 800,
+    colors,
+    barsLabel: 'bars',
+    getRiskContext: () => null,
+  });
+  return { labels, lines };
 };
 
-describe('renderFibonacci key levels', () => {
-  it('highlights 0%, 38.2% and 100% with the key-level color', () => {
-    const colors = strokeColorsByLabel();
-    expect(colors.get('0.0%')).toBe(KEY_LEVEL_COLOR);
-    expect(colors.get('38.2%')).toBe(KEY_LEVEL_COLOR);
-    expect(colors.get('100.0%')).toBe(KEY_LEVEL_COLOR);
+const downwardLeg: FibonacciDrawing = {
+  ...drawing,
+  swingHighIndex: 10,
+  swingLowIndex: 40,
+  direction: 'down',
+  levels: [
+    { level: 0, label: '0.0%', price: 200 },
+    { level: 0.382, label: '38.2%', price: 161.8 },
+    { level: 1, label: '100.0%', price: 100 },
+  ],
+};
+
+const lineAtPrice = ({ lines }: DrawnFibonacci, price: number) => lines.find(({ y }) => Math.abs(y - mapper.priceToY(price)) < 1e-6);
+
+describe('renderFibonacci levels', () => {
+  it('highlights 0% and 100% with the key-level color', () => {
+    const { labels } = draw(drawing);
+    expect(labels.get('0.0%')?.color).toBe(KEY_LEVEL_COLOR);
+    expect(labels.get('100.0%')?.color).toBe(KEY_LEVEL_COLOR);
   });
 
-  it('draws 50% with its own level color like the other secondary levels', () => {
-    const colors = strokeColorsByLabel();
-    expect(colors.get('50.0%')).toBe(LEVEL_COLORS.level50);
-    expect(colors.get('23.6%')).toBe(LEVEL_COLORS.level236);
-    expect(colors.get('61.8%')).toBe(LEVEL_COLORS.level618);
-    expect(colors.get('78.6%')).toBe(LEVEL_COLORS.level786);
+  it('draws the secondary levels with their own colors', () => {
+    const { labels } = draw(drawing);
+    expect(labels.get('50.0%')?.color).toBe(LEVEL_COLORS.level50);
+    expect(labels.get('23.6%')?.color).toBe(LEVEL_COLORS.level236);
+    expect(labels.get('61.8%')?.color).toBe(LEVEL_COLORS.level618);
+    expect(labels.get('78.6%')?.color).toBe(LEVEL_COLORS.level786);
   });
 
-  it('keeps the golden 161.8% color', () => {
-    expect(strokeColorsByLabel().get('161.8%')).toBe(GOLDEN_COLOR);
+  it('draws 161.8% and 38.2% in gold', () => {
+    const { labels } = draw(drawing);
+    expect(labels.get('161.8%')?.color).toBe(GOLDEN_COLOR);
+    expect(labels.get('38.2%')?.color).toBe(GOLDEN_COLOR);
+  });
+
+  it.each([
+    ['upward', drawing, 135],
+    ['downward', downwardLeg, 165],
+  ])('closes the golden zone of a saved %s leg with a gold line at 35%% that has no label', (_leg, shape, price) => {
+    const drawn = draw(shape);
+
+    expect(lineAtPrice(drawn, price)?.color).toBe(GOLDEN_COLOR);
+    expect(drawn.lines).toHaveLength(shape.levels.length + 1);
+    expect(drawn.labels.size).toBe(shape.levels.length);
+  });
+
+  it.each([
+    ['upward', drawing],
+    ['downward', downwardLeg],
+  ])('keeps the 38.2%% label of a %s leg out of the golden zone', (_leg, shape) => {
+    const drawn = draw(shape);
+    const label = drawn.labels.get('38.2%')!;
+    const start = mapper.priceToY(shape.levels.find(({ level }) => level === 0.382)!.price);
+    const end = drawn.lines.at(-1)!.y;
+
+    expect(Math.sign(label.y - start)).toBe(-Math.sign(end - start));
+  });
+
+  it('draws no golden zone when the leg has no height', () => {
+    const { lines } = draw({ ...drawing, swingHighPrice: drawing.swingLowPrice, levels: [] });
+
+    expect(lines.filter(({ color }) => color === GOLDEN_COLOR)).toHaveLength(0);
   });
 });

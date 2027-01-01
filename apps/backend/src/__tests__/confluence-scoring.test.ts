@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { calculateConfluenceScore, CONFLUENCE_WEIGHTS, CONFLUENCE_CONFIG } from '../utils/confluence-scoring';
 import type {
   BtcCorrelationResult,
@@ -6,7 +6,7 @@ import type {
   MarketRegimeResult,
   MtfFilterResult,
   VolumeFilterResult,
-} from '../utils/filters';
+} from '../services/filters';
 
 const createPassingMtfResult = (): MtfFilterResult => ({
   isAllowed: true,
@@ -144,7 +144,7 @@ describe('Confluence Scoring', () => {
           btcCorrelation: createPassingBtcResult(),
         }, LONG);
 
-        expect(result.contributions.length).toBe(2);
+        expect(result.contributions).toHaveLength(2);
         expect(result.contributions[0]?.filterName).toBe('MTF Filter');
         expect(result.contributions[1]?.filterName).toBe('BTC Correlation');
       });
@@ -170,9 +170,8 @@ describe('Confluence Scoring', () => {
           fundingRate: createPassingFundingResult(),
         }, LONG);
 
-        if (result.scorePercent >= 80) {
-          expect(result.recommendation).toBe('STRONG_ENTRY');
-        }
+        assert(result.scorePercent >= 80);
+        expect(result.recommendation).toBe('STRONG_ENTRY');
       });
 
       it('should return NO_ENTRY for score < 50%', () => {
@@ -180,9 +179,8 @@ describe('Confluence Scoring', () => {
           mtf: createFailingMtfResult(),
         }, LONG);
 
-        if (result.scorePercent < 50) {
-          expect(result.recommendation).toBe('NO_ENTRY');
-        }
+        assert(result.scorePercent < 50);
+        expect(result.recommendation).toBe('NO_ENTRY');
       });
     });
 
@@ -224,7 +222,7 @@ describe('Confluence Scoring', () => {
         const result = calculateConfluenceScore({}, LONG);
 
         expect(result.totalScore).toBe(0);
-        expect(result.contributions.length).toBe(0);
+        expect(result.contributions).toHaveLength(0);
         expect(result.isAllowed).toBe(false);
       });
 
@@ -235,7 +233,7 @@ describe('Confluence Scoring', () => {
         }, LONG);
 
         expect(result.totalScore).toBe(0);
-        expect(result.contributions.length).toBe(0);
+        expect(result.contributions).toHaveLength(0);
       });
 
       it('should handle partial ADX value scoring', () => {

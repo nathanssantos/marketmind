@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartThemeColors } from '../../hooks/useChartColors';
@@ -30,46 +31,11 @@ describe('useWatermarkRenderer', () => {
         height: 600,
         chartWidth: 728,
         chartHeight: 575,
-        volumeHeight: 0,
       })),
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
 
-    mockColors = {
-      bullish: '#10b981',
-      bearish: '#ef4444',
-      volume: '#6b7280',
-      grid: '#e5e7eb',
-      background: '#ffffff',
-      axisLabel: '#000000',
-      axisLine: '#e5e7eb',
-      crosshair: '#6b7280',
-      currentPriceLabel: {
-        bg: '#10b981',
-        text: '#ffffff',
-      },
-      text: '#000000',
-      movingAverages: {
-        ma1: '#3b82f6',
-        ma2: '#f59e0b',
-        ma3: '#ec4899',
-      },
-      stochastic: {
-        k: '#3b82f6',
-        d: '#f59e0b',
-        overbought: '#ef4444',
-        oversold: '#10b981',
-        gridLine: '#e5e7eb',
-        axisLabel: '#6b7280',
-      },
-      rsi: {
-        line: '#8b5cf6',
-        overbought: '#ef4444',
-        oversold: '#10b981',
-        gridLine: '#e5e7eb',
-        axisLabel: '#6b7280',
-      },
-    };
+    mockColors = getChartColors('light');
   });
 
   describe('render', () => {
@@ -222,7 +188,7 @@ describe('useWatermarkRenderer', () => {
 
       expect(mockCtx.globalAlpha).toBe(0.05);
       expect(mockCtx.font).toBe('bold 69px sans-serif');
-      expect(mockCtx.fillStyle).toBe('#000000');
+      expect(mockCtx.fillStyle).toBe(mockColors.text);
       expect(mockCtx.textAlign).toBe('center');
       expect(mockCtx.textBaseline).toBe('middle');
     });
@@ -293,7 +259,6 @@ describe('useWatermarkRenderer', () => {
           height: 300,
           chartWidth: 350,
           chartHeight: 250,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 
@@ -319,7 +284,6 @@ describe('useWatermarkRenderer', () => {
           height: 100,
           chartWidth: 130,
           chartHeight: 80,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 
@@ -345,7 +309,6 @@ describe('useWatermarkRenderer', () => {
           height: 1500,
           chartWidth: 1900,
           chartHeight: 1400,
-          volumeHeight: 0,
         })),
       } as unknown as CanvasManager;
 
@@ -378,7 +341,7 @@ describe('useWatermarkRenderer', () => {
       result.current.render();
 
       const calls = (mockCtx.fillText as ReturnType<typeof vi.fn>).mock.calls;
-      expect(calls.length).toBe(2);
+      expect(calls).toHaveLength(2);
 
       const fontSizes = mockCtx.font.split(' ');
       const lastFontSize = parseInt(fontSizes[1] || '');

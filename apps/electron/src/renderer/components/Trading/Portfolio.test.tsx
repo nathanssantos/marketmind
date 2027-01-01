@@ -2,9 +2,9 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { usePortfolioDataMock, useGlobalActionsOptionalMock, useBackendWalletMock } = vi.hoisted(() => ({
+const { usePortfolioDataMock, useGlobalActionsMock, useBackendWalletMock } = vi.hoisted(() => ({
   usePortfolioDataMock: vi.fn(),
-  useGlobalActionsOptionalMock: vi.fn(),
+  useGlobalActionsMock: vi.fn(),
   useBackendWalletMock: vi.fn(() => ({
     syncBalance: vi.fn(),
     syncTransfers: vi.fn(),
@@ -20,14 +20,13 @@ vi.mock('./usePortfolioData', () => ({
 }));
 
 vi.mock('@renderer/context/GlobalActionsContext', () => ({
-  useGlobalActionsOptional: useGlobalActionsOptionalMock,
+  useGlobalActions: useGlobalActionsMock,
 }));
 
 vi.mock('@renderer/hooks/useBackendWallet', () => ({
   useBackendWallet: useBackendWalletMock,
 }));
 
-// Heavy children — neutralize them so we don't pull in their hooks/data.
 vi.mock('./PortfolioSummary', () => ({
   PortfolioSummary: () => null,
 }));
@@ -50,7 +49,6 @@ const baseStats = {
 };
 
 const baseData = {
-  isIB: false,
   activeWallet: undefined,
   activeWalletId: undefined,
   positions: [],
@@ -65,7 +63,6 @@ const baseData = {
   setSortBy: vi.fn(),
   viewMode: 'cards' as const,
   setViewMode: vi.fn(),
-  effectiveCapital: 0,
   stopProtectedPnl: 0,
   tpProjectedProfit: 0,
   totalExposure: 0,
@@ -80,15 +77,13 @@ const baseData = {
 describe('Portfolio', () => {
   it('renders the no-wallet warning when activeWallet is undefined', () => {
     usePortfolioDataMock.mockReturnValue({ ...baseData, activeWallet: undefined });
-    useGlobalActionsOptionalMock.mockReturnValue(undefined);
+    useGlobalActionsMock.mockReturnValue(undefined);
 
     render(
       <ChakraProvider value={defaultSystem}>
         <Portfolio />
       </ChakraProvider>,
     );
-    // Callout shows the no-wallet copy. The trading.portfolio.empty key only
-    // renders when there IS a wallet but no positions/orphans.
     expect(screen.getByText('trading.portfolio.noWallet')).toBeDefined();
   });
 
@@ -102,7 +97,7 @@ describe('Portfolio', () => {
       },
       activeWalletId: 'w1',
     });
-    useGlobalActionsOptionalMock.mockReturnValue(undefined);
+    useGlobalActionsMock.mockReturnValue(undefined);
 
     render(
       <ChakraProvider value={defaultSystem}>

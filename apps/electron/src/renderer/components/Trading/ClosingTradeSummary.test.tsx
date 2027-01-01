@@ -30,6 +30,6 @@ describe('ClosingTradeSummary', () => {
 
     expect(screen.queryByText(/chartClose\.description/)).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
-    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('trading.dialogs.chartClose.message.allEntries 2 BTCUSDT')).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkMtfCondition, getHigherTimeframe, MTF_FILTER } from '../utils/filters';
+import { checkMtfCondition, getHigherTimeframe } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, index: number): Kline => ({
@@ -120,14 +120,6 @@ describe('MTF Filter', () => {
         expect(result).toHaveProperty('deathCross');
         expect(result).toHaveProperty('reason');
       });
-    });
-  });
-
-  describe('MTF_FILTER constants', () => {
-    it('should have correct default values', () => {
-      expect(MTF_FILTER.EMA_SHORT_PERIOD).toBe(50);
-      expect(MTF_FILTER.EMA_LONG_PERIOD).toBe(200);
-      expect(MTF_FILTER.MIN_KLINES_FOR_EMA200).toBe(200);
     });
   });
 });

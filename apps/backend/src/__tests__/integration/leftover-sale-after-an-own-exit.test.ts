@@ -42,8 +42,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
@@ -51,15 +51,15 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -183,8 +183,8 @@ describe('what the stop or the target of an entry leaves on the exchange', () =>
     stream = new BinanceFuturesUserStreamService();
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate(stream, executionId, wallet, symbol));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, wallet, symbol) => {
+      resizes.push(resizeProtection({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -510,7 +510,7 @@ describe('what the stop or the target of an entry leaves on the exchange', () =>
 
   describe('check that runs after a trigger', () => {
     const verify = (entry: TradeExecution): Promise<void> =>
-      stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'TAKE_PROFIT');
+      stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'TAKE_PROFIT' });
 
     beforeEach(() => {
       api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });

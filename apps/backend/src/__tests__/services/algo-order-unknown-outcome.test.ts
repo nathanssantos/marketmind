@@ -1,8 +1,8 @@
 import type { USDMClient } from 'binance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FuturesAlgoOrderParams } from '../../exchange/futures-client';
-import { binanceApiCache } from '../../services/binance-api-cache';
-import { cancelFuturesAlgoOrder, submitFuturesAlgoOrder } from '../../services/binance-futures-orders';
+import { binanceApiCache } from '../../services/binance/binance-api-cache';
+import { cancelFuturesAlgoOrder, submitFuturesAlgoOrder } from '../../services/binance/binance-futures-orders';
 
 type Answer = 'ANSWERS' | 'NEVER_ANSWERS' | 'TIMES_OUT_ON_THE_EXCHANGE' | 'LOSES_THE_CONNECTION' | 'REFUSES';
 

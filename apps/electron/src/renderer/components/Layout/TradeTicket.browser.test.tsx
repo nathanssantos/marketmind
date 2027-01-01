@@ -5,8 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { ColorModeProvider } from '@renderer/components/ui/color-mode';
 import { DEFAULT_ROW_HEIGHT, GRID_MARGIN, TRADING_RAIL_ROWS } from '@shared/types/layout';
 
+vi.mock('react-i18next', async () => {
+  const { default: texts } = await import('@renderer/locales/en/translation.json');
+  const textOf = (key: string): unknown => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], texts);
+  return { useTranslation: () => ({ t: (key: string) => textOf(key) ?? key, i18n: { language: 'en' } }) };
+});
 vi.mock('@renderer/hooks/useActiveWallet', () => ({
-  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' }, exchangeId: 'BINANCE', isIB: false }),
+  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', currency: 'USDT', marketType: 'FUTURES' } }),
 }));
 vi.mock('@renderer/hooks/useBookTicker', () => ({ useBookTicker: () => ({ bidPrice: 49_950, askPrice: 50_050 }) }));
 vi.mock('@renderer/hooks/useBackendFuturesTrading', () => ({ useBackendFuturesTrading: () => ({ cancelAllOrders: vi.fn(), isCancellingAllOrders: false }) }));
@@ -27,7 +32,7 @@ vi.mock('@renderer/store/quickTradeStore', async (importOriginal) => ({
       setSizePercent: vi.fn(),
       pendingPrefill: null,
       prefillFromDrawing: vi.fn(),
-      consumePrefill: () => null,
+      forgetPrefill: () => null,
     };
     return typeof selector === 'function' ? selector(state) : state;
   },
@@ -54,38 +59,54 @@ vi.mock('@renderer/utils/trpc', async (importOriginal) => ({
       getByCategory: { useQuery: () => ({ data: {}, isLoading: false, isSuccess: true, error: null }) },
       set: { useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) },
     },
-    stocks: {
-      marketStatus: { useQuery: () => ({ data: undefined }) },
-      shortability: { useQuery: () => ({ data: undefined }) },
-      commissionEstimate: { useQuery: () => ({ data: undefined }) },
-    },
   },
 }));
 vi.mock('./GridOrderPopover', () => ({ GridOrderPopover: ({ triggerElement }: { triggerElement?: React.ReactNode }) => <div>{triggerElement}</div> }));
 vi.mock('./TrailingStopPopover', () => ({ TrailingStopPopover: ({ triggerElement }: { triggerElement?: React.ReactNode }) => <div>{triggerElement}</div> }));
 vi.mock('./LeveragePopover', () => ({ LeveragePopover: () => <div style={{ height: 20 }} /> }));
 
-import { TradeTicketActions } from './TradeTicket';
+import { TradeTicketActions } from './ticket/TradeTicketActions';
 
 const PANEL_PADDING_PX = 6;
 const TICKET_PANEL_WIDTH_PX = 432;
+const NARROW_TICKET_PANEL_WIDTH_PX = 300;
+const TWO_LINE_TICKET_PANEL_WIDTH_PX = 190;
 
 const panelHeightPx = (rows: number): number => rows * DEFAULT_ROW_HEIGHT + (rows - 1) * GRID_MARGIN[1];
 
 describe('TradeTicket panel height', () => {
-  it('keeps the action button inside the default ticket panel height', () => {
-    const { container } = render(
-      <ChakraProvider value={system}>
-        <ColorModeProvider>
-          <div style={{ width: TICKET_PANEL_WIDTH_PX, height: panelHeightPx(TRADING_RAIL_ROWS.ticket), padding: PANEL_PADDING_PX, overflow: 'auto', boxSizing: 'border-box' }} data-testid="ticket-panel">
-            <TradeTicketActions symbol="BTCUSDT" marketType="FUTURES" />
-          </div>
-        </ColorModeProvider>
-      </ChakraProvider>,
-    );
+  const showTicket = (width: number): HTMLElement => render(
+    <ChakraProvider value={system}>
+      <ColorModeProvider>
+        <div style={{ width, height: panelHeightPx(TRADING_RAIL_ROWS.ticket), padding: PANEL_PADDING_PX, overflow: 'auto', boxSizing: 'border-box' }} data-testid="ticket-panel">
+          <TradeTicketActions symbol="BTCUSDT" marketType="FUTURES" />
+        </div>
+      </ColorModeProvider>
+    </ChakraProvider>,
+  ).container;
+
+  it('fits the whole ticket in the default panel', () => {
+    const container = showTicket(TICKET_PANEL_WIDTH_PX);
 
     const panel = container.querySelector('[data-testid="ticket-panel"]') as HTMLDivElement;
     const submit = container.querySelector('[data-testid="trade-ticket-submit"]') as HTMLButtonElement;
     expect(submit.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
+    expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+  });
+
+  const showActions = (width: number): DOMRect[] =>
+    [...showTicket(width).querySelectorAll('[data-testid="trade-ticket-actions"] button')].map((action) => action.getBoundingClientRect());
+
+  it('keeps its actions together on the left when they take two lines', () => {
+    const [cancel, grid, trailing] = showActions(TWO_LINE_TICKET_PANEL_WIDTH_PX) as [DOMRect, DOMRect, DOMRect];
+    expect(trailing.top).toBeGreaterThanOrEqual(cancel.bottom);
+    expect(trailing.left).toBe(cancel.left);
+    expect(grid.left - cancel.right).toBeLessThanOrEqual(PANEL_PADDING_PX);
+  });
+
+  it.each([TICKET_PANEL_WIDTH_PX, NARROW_TICKET_PANEL_WIDTH_PX])('keeps its three actions on one line in a panel of %i px', (width) => {
+    const actions = showActions(width);
+    expect(actions).toHaveLength(3);
+    expect(Math.max(...actions.map(({ top }) => top))).toBeLessThan(Math.min(...actions.map(({ bottom }) => bottom)));
   });
 });

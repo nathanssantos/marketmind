@@ -7,9 +7,9 @@ export const heatmapAlwaysCollectSymbols = pgTable(
     symbol: varchar({ length: 20 }).notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    symbolUnique: unique().on(table.symbol),
-  })
+  (table) => [
+    unique().on(table.symbol),
+  ]
 );
 
 export const liquidityHeatmapBuckets = pgTable(
@@ -23,8 +23,8 @@ export const liquidityHeatmapBuckets = pgTable(
     maxQuantity: numeric('max_quantity', { precision: 20, scale: 8 }).notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.symbol, table.bucketTime] }),
-    bucketTimeIdx: index('liquidity_heatmap_buckets_bucket_time_idx').on(table.bucketTime.desc()),
-  })
+  (table) => [
+    primaryKey({ columns: [table.symbol, table.bucketTime] }),
+    index('liquidity_heatmap_buckets_bucket_time_idx').on(table.bucketTime.desc()),
+  ]
 );

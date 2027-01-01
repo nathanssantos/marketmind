@@ -4,9 +4,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { orders, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
 import { KEY_CHECK_TIMEOUT_MS } from '../../routers/wallet/exchange-key-check';
-import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../../services/binance-api-cache';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { encryptApiKey } from '../../services/encryption';
+import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../../services/binance/binance-api-cache';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/account/encryption';
 import { appRouter } from '../../trpc/router';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -40,11 +40,9 @@ type SignedIn = Awaited<ReturnType<typeof signedIn>>;
 
 const walletWithOpenTradeAndOrder = async (
   { user }: SignedIn,
-  { marketType = 'FUTURES', exchange = 'BINANCE' }: { marketType?: 'SPOT' | 'FUTURES'; exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS' } = {},
+  { marketType = 'FUTURES' }: { marketType?: 'SPOT' | 'FUTURES' } = {},
 ): Promise<Wallet> => {
-  const created = await createTestWallet({ userId: user.id, walletType: 'live', marketType, ...ENCRYPTED_KEYS });
-  const [wallet] = await getTestDatabase().update(wallets).set({ exchange }).where(eq(wallets.id, created.id)).returning();
-  if (!wallet) throw new Error('Wallet was not stored');
+  const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType, ...ENCRYPTED_KEYS });
   await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'open' });
   await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '4071000001', type: 'LIMIT', status: 'NEW' });
   return wallet;
@@ -167,16 +165,6 @@ describe('wallet.delete of a live wallet with open activity when Binance refuses
     await vi.advanceTimersByTimeAsync(KEY_CHECK_TIMEOUT_MS);
 
     await refusal;
-  });
-
-  it('refuses an Interactive Brokers wallet as today without asking Binance', async () => {
-    const owner = await signedIn();
-    const wallet = await walletWithOpenTradeAndOrder(owner, { exchange: 'INTERACTIVE_BROKERS' });
-    fakeBinance.state.keyRejection = KEY_REFUSED;
-
-    await expectRefusedAsStillTrading(owner.caller, wallet, true);
-
-    expect(fakeBinance.state.signedRequests).toEqual([]);
   });
 
   it('deletes a wallet with nothing open without asking Binance', async () => {

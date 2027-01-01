@@ -20,16 +20,16 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: { syncWallet: vi.fn() },
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
@@ -39,11 +39,11 @@ vi.mock('../../services/position-monitor/price-service', () => ({
   invalidatePriceCache: vi.fn(),
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => ({
+vi.mock('../../services/auto-trading/watcher-batch-logger', () => ({
   outputPendingOrdersCheckResults: vi.fn(),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { checkPendingOrders } from '../../services/position-monitor/pending-orders';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';

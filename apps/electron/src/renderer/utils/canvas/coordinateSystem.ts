@@ -1,6 +1,6 @@
 import { CHART_CONFIG } from '@shared/constants';
 import type { Kline, Viewport } from '@marketmind/types';
-import { getKlineHigh, getKlineLow, getKlineVolume } from '@shared/utils';
+import { getKlineHigh, getKlineLow, getKlineVolume } from '@marketmind/types';
 
 export interface Bounds {
   minPrice: number;
@@ -13,9 +13,10 @@ export interface Dimensions {
   width: number;
   height: number;
   chartHeight: number;
-  volumeHeight: number;
   chartWidth: number;
 }
+
+const zeroWhenNeverSet = (extreme: number): number => (Number.isFinite(extreme) ? extreme : 0);
 
 export const calculateBounds = (klines: Kline[], viewport: Viewport): Bounds => {
   const visibleStart = Math.floor(viewport.start);
@@ -49,30 +50,27 @@ export const calculateBounds = (klines: Kline[], viewport: Viewport): Bounds => 
     if (volume < minVolume) minVolume = volume;
   }
 
-  if (minPrice === Infinity) minPrice = 0;
-  if (maxPrice === -Infinity) maxPrice = 0;
-  if (minVolume === Infinity) minVolume = 0;
-  if (maxVolume === -Infinity) maxVolume = 0;
-
-  const priceRange = maxPrice - minPrice;
-  const padding = CHART_CONFIG.PRICE_RANGE_PADDING;
+  const lowestPrice = zeroWhenNeverSet(minPrice);
+  const highestPrice = zeroWhenNeverSet(maxPrice);
+  const padding = (highestPrice - lowestPrice) * CHART_CONFIG.PRICE_RANGE_PADDING;
 
   return {
-    minPrice: minPrice - priceRange * padding,
-    maxPrice: maxPrice + priceRange * padding,
-    minVolume,
-    maxVolume,
+    minPrice: lowestPrice - padding,
+    maxPrice: highestPrice + padding,
+    minVolume: zeroWhenNeverSet(minVolume),
+    maxVolume: zeroWhenNeverSet(maxVolume),
   };
 };
 
-export const priceToY = (
-  price: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-  paddingTop: number,
-  paddingBottom: number,
-  flipped: boolean = false,
-): number => {
+export interface PriceScale {
+  bounds: Bounds;
+  dimensions: Dimensions;
+  paddingTop: number;
+  paddingBottom: number;
+  flipped?: boolean;
+}
+
+export const priceToY = (price: number, { bounds, dimensions, paddingTop, paddingBottom, flipped = false }: PriceScale): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;
   const priceRange = maxPrice - minPrice;
@@ -86,14 +84,7 @@ export const priceToY = (
     : chartHeight - paddingBottom - ratio * availableHeight;
 };
 
-export const yToPrice = (
-  y: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-  paddingTop: number,
-  paddingBottom: number,
-  flipped: boolean = false,
-): number => {
+export const yToPrice = (y: number, { bounds, dimensions, paddingTop, paddingBottom, flipped = false }: PriceScale): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;
   const priceRange = maxPrice - minPrice;
@@ -107,45 +98,10 @@ export const yToPrice = (
   return minPrice + ratio * priceRange;
 };
 
-export const volumeToHeight = (
-  volume: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-): number => {
-  const { maxVolume } = bounds;
-  const { volumeHeight } = dimensions;
-
-  if (maxVolume === 0) return 0;
-
-  return (volume / maxVolume) * volumeHeight;
-};
-
 export interface ClampViewportOptions {
   minKlinesVisible?: number;
   futureExtension?: number;
 }
-
-export const indexToX = (
-  index: number,
-  viewport: Viewport,
-  chartWidth: number,
-): number => {
-  const visibleRange = viewport.end - viewport.start;
-  if (visibleRange === 0) return 0;
-  const ratio = (index - viewport.start) / visibleRange;
-  return ratio * chartWidth;
-};
-
-export const xToIndex = (
-  x: number,
-  viewport: Viewport,
-  chartWidth: number,
-): number => {
-  const visibleRange = viewport.end - viewport.start;
-  if (visibleRange === 0) return viewport.start;
-  const ratio = x / chartWidth;
-  return viewport.start + ratio * visibleRange;
-};
 
 export const clampViewport = (
   viewport: Viewport,

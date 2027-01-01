@@ -1,23 +1,21 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import { Badge, CryptoIcon } from '@renderer/components/ui';
+import { pnlColor } from '@renderer/utils/pnlColor';
 import { trpc } from '@renderer/utils/trpc';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   formatFundingRate,
   POPULAR_FUNDING_SYMBOLS,
 } from '../../tabs/marketIndicatorUtils';
+import { MARKET_REFRESH } from './constants';
 import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
-const REFRESH_MS = 5 * 60 * 1000;
-
-const rateTone = (rate: number | null): string =>
-  rate !== null && rate > 0 ? 'trading.profit' : rate !== null && rate < 0 ? 'trading.loss' : 'fg.muted';
-
-export const FundingRatesPanel = () => {
+export const FundingRatesPanel = (): ReactElement => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBatchFundingRates.useQuery(
     { symbols: POPULAR_FUNDING_SYMBOLS },
-    { staleTime: REFRESH_MS, refetchInterval: REFRESH_MS },
+    MARKET_REFRESH,
   );
 
   const rates = data ?? [];
@@ -32,7 +30,7 @@ export const FundingRatesPanel = () => {
       <Stack h="100%" gap={2} justify="center">
         {rates.map((fr) => {
           const rate = fr.rate ?? 0;
-          const tone = rateTone(fr.rate);
+          const tone = pnlColor(rate);
           const widthPct = Math.min(100, (Math.abs(rate) / maxAbs) * 100);
           return (
             <Flex key={fr.symbol} align="center" gap={2}>
@@ -54,5 +52,3 @@ export const FundingRatesPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default FundingRatesPanel;

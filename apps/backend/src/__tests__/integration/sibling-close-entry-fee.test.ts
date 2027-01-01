@@ -25,7 +25,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 const readExecution = async (executionId: string): Promise<TradeExecution> => {
   const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)).limit(1);

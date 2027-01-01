@@ -1,7 +1,8 @@
+import { sleep } from '@marketmind/utils';
 import type { USDMClient } from 'binance';
 import type { TradeExecution } from '../../db/schema';
-import { cancelFuturesAlgoOrder, cancelFuturesOrder } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
+import { cancelFuturesAlgoOrder, cancelFuturesOrder } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
 import type { ProtectionLeg } from '../trading/entry-protection';
 
 const CANCEL_ATTEMPTS = 3;
@@ -45,7 +46,7 @@ export const cancelExchangeOrder = async (apiClient: USDMClient, order: Exchange
         { error: serializeError(error), ...order, attempt, maxAttempts: attempts },
         '[FuturesUserStream] Retry cancelling an order'
       );
-      await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS * attempt));
+      await sleep(RETRY_BACKOFF_MS * attempt);
     }
   }
   return false;

@@ -16,9 +16,9 @@ const exchange = vi.hoisted(() => ({
   getMarkPrice: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -31,7 +31,7 @@ vi.mock('../../services/binance-futures-client', async () => {
   };
 });
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: () => ({ getMarkPrice: exchange.getMarkPrice }),
 }));
 
@@ -46,19 +46,12 @@ const STORED_BALANCE = '10000';
 const HOUR_MS = TIME_MS.HOUR;
 const NO_THROTTLE_MS = 0;
 
-type WalletKind = 'live futures' | 'paper futures' | 'live spot' | 'Interactive Brokers';
+type WalletKind = 'live futures' | 'paper futures' | 'live spot';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
   'live futures': { walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' },
   'paper futures': { walletType: 'paper', marketType: 'FUTURES' },
   'live spot': { walletType: 'live', marketType: 'SPOT', apiKey: 'live-key', apiSecret: 'live-secret' },
-  'Interactive Brokers': {
-    walletType: 'live',
-    marketType: 'SPOT',
-    exchange: 'INTERACTIVE_BROKERS',
-    apiKey: 'gateway-host',
-    apiSecret: 'gateway-port',
-  },
 };
 
 const createWallet = async (kind: WalletKind, storedBalance = STORED_BALANCE) => {
@@ -318,7 +311,7 @@ describe('audit of a live futures wallet', () => {
   });
 
   describe('wallets the audit never touches', () => {
-    it.each<WalletKind>(['paper futures', 'live spot', 'Interactive Brokers'])(
+    it.each<WalletKind>(['paper futures', 'live spot'])(
       'skips a %s wallet: no exchange client, no execution closed, balance as stored',
       async (kind) => {
         const { userId, wallet } = await createWallet(kind);

@@ -1,3 +1,4 @@
+import type { AddIndicatorInput } from '../helpers/chartTestSetup';
 import { test, expect } from '@playwright/test';
 import { generateKlines } from '../helpers/klineFixtures';
 import { installTrpcMock } from '../helpers/trpcMock';
@@ -24,7 +25,7 @@ import {
 
 const WARMUP_FRAMES = 120;
 
-const FIVE_PANEL_INDICATORS = [
+const FIVE_PANEL_INDICATORS: AddIndicatorInput[] = [
   { catalogType: 'macd', params: { fast: 12, slow: 26, signal: 9 } },
   { catalogType: 'rsi', params: { period: 14 } },
   { catalogType: 'stoch', params: { k: 14, d: 3, smooth: 3 } },
@@ -32,7 +33,7 @@ const FIVE_PANEL_INDICATORS = [
   { catalogType: 'bollingerBands', params: { period: 20, stdDev: 2 } },
 ];
 
-const OVERLAY_ONLY_INDICATORS = [
+const OVERLAY_ONLY_INDICATORS: AddIndicatorInput[] = [
   { catalogType: 'sma', params: { period: 20 } },
   { catalogType: 'ema', params: { period: 50 } },
   { catalogType: 'bollingerBands', params: { period: 20, stdDev: 2 } },

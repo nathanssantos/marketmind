@@ -1,12 +1,13 @@
+import { TIME_MS } from '@marketmind/types';
 import type { SpotOrder } from 'binance';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type Wallet } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
-import { createBinanceClient } from '../binance-client';
-import { isOrderNoLongerKept } from '../binance-errors';
-import { logger, serializeError } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { createBinanceClient } from '../binance/binance-client';
+import { isOrderNoLongerKept } from '../binance/binance-errors';
+import { logger, serializeError } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { announceSpotChanges } from './announce-spot-changes';
 import { applyPurchase, applySale, findOpenSpotTrade, settleWaitingEntry, type SpotTradeChange, type Transaction } from './apply-spot-fills';
@@ -130,7 +131,7 @@ export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<Se
   return { order, hasEnded, changes };
 };
 
-const NEW_ORDER_CAN_STILL_APPEAR_MS = 24 * 60 * 60 * 1000;
+const NEW_ORDER_CAN_STILL_APPEAR_MS = TIME_MS.DAY;
 
 export const settleOrEndSpotOrderInTurn = async (wallet: Wallet, stored: Order): Promise<void> => {
   const { symbol, orderId, time } = stored;

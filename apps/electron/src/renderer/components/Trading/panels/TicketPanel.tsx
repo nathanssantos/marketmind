@@ -1,6 +1,6 @@
 import { Box } from '@chakra-ui/react';
 import { UnavailableForIndex } from '@renderer/components/ui';
-import { TradeTicketActions } from '@renderer/components/Layout/TradeTicket';
+import { TradeTicketActions } from '@renderer/components/Layout/ticket/TradeTicketActions';
 import { useIsCustomSymbol } from '@renderer/hooks/useIsCustomSymbol';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
 import { useLayoutStore } from '@renderer/store/layoutStore';
@@ -19,5 +19,3 @@ export const TicketPanel = () => {
     </Box>
   );
 };
-
-export default TicketPanel;

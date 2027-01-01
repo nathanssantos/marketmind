@@ -8,19 +8,19 @@ import { generateEntityId } from '../../utils/id';
 
 const { placeStop } = vi.hoisted(() => ({ placeStop: vi.fn() }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: { createStopLossOrder: placeStop, createTakeProfitOrder: vi.fn() } }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: { createStopLossOrder: placeStop, createTakeProfitOrder: vi.fn() } }));
 
-import { handleMarketOrderProtection } from '../../routers/futures-trading/order-helpers';
+import { protectMarketOrder } from '../../routers/futures-trading/protect-market-order';
 import { auditFees } from '../../services/audit/audit-fees-balance-pnl';
 import type { AuditContext } from '../../services/audit/audit-types';
-import { createBinanceFuturesClient } from '../../services/binance-futures-client';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
-import { logger } from '../../services/logger';
-import { resolveOrphanedExecutionExit } from '../../services/orphaned-execution-exit';
+import { createBinanceFuturesClient } from '../../services/binance/binance-futures-client';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
+import { logger } from '../../logging/logger';
+import { resolveOrphanedExecutionExit } from '../../services/executions/orphaned-execution-exit';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from '../../services/position-monitor/fee-reconciliation';
 
 const SYMBOL = 'BTCUSDT';
@@ -125,7 +125,16 @@ describe('fees paid in BNB when a trade closes', () => {
   it('are converted for a trade the price monitor closes', async () => {
     const { wallet, execution } = await recordTrade();
 
-    const synced = await fetchActualFeesFromExchange(wallet, execution, 50000, 51000, 0.1, 0, 0, 2);
+    const synced = await fetchActualFeesFromExchange({
+      wallet,
+      execution,
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0,
+      estimatedExitFee: 2,
+    });
     expect(synced.actualFees).toBeCloseTo(ENTRY_FEE_IN_USDT + EXIT_FEE_IN_USDT, DECIMALS);
 
     const missing = await fetchMissingEntryFee(wallet, execution, {
@@ -138,7 +147,16 @@ describe('fees paid in BNB when a trade closes', () => {
     bnbCosts(null);
     const { wallet, execution } = await recordTrade({ entryFee: '1.2', commissionAsset: 'USDT' });
 
-    const synced = await fetchActualFeesFromExchange(wallet, execution, 50000, 51000, 0.1, 0, ENTRY_FEE_IN_USDT, 2);
+    const synced = await fetchActualFeesFromExchange({
+      wallet,
+      execution,
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: ENTRY_FEE_IN_USDT,
+      estimatedExitFee: 2,
+    });
 
     expect(synced.actualEntryFee).toBe(ENTRY_FEE_IN_USDT);
   });
@@ -246,14 +264,14 @@ describe('fees paid in BNB when a trade closes', () => {
     await getTestDatabase().delete(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
     placeStop.mockResolvedValue({ isAlgoOrder: true, algoId: '912345670009' });
 
-    await handleMarketOrderProtection(
-      { db: getTestDatabase(), user } as never,
-      { walletId: wallet.id, symbol: SYMBOL, side: 'BUY', quantity: '0.1', stopLoss: '48000' } as never,
-      { orderId: String(ENTRY_ORDER_ID), price: '0', avgPrice: '0' },
-      wallet as never,
-      'LONG',
-      1,
-    );
+    await protectMarketOrder({
+      db: getTestDatabase() as never,
+      userId: user.id,
+      wallet: wallet as never,
+      order: { walletId: wallet.id, symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: '0.1', stopLoss: '48000' },
+      placed: { orderId: String(ENTRY_ORDER_ID), avgPrice: '0' },
+      leverage: 1,
+    });
 
     const [row] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
     expect(row).toMatchObject({ commissionAsset: 'BNB' });

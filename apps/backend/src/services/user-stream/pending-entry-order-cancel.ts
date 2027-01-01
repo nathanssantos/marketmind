@@ -1,9 +1,9 @@
 import type { USDMClient } from 'binance';
-import { guardBinanceCall } from '../binance-api-cache';
-import { isOrderNotFound } from '../binance-errors';
-import { ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
-import { readConditionalOrderOnExchange, type AlgoOrderOnExchange, type FilledAlgoOrder } from '../order-sync-conditional-orders';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { isOrderNotFound } from '../binance/binance-errors';
+import { ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
+import { readConditionalOrderOnExchange, type AlgoOrderOnExchange, type FilledAlgoOrder } from '../order-sync/order-sync-conditional-orders';
 
 const STATUSES_OF_AN_ORDER_THAT_ENDED: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED']);
 const NOTHING_EXECUTED = '0';
@@ -43,7 +43,7 @@ export const readOutcomeOfEntryOrder = async (order: PendingEntryOrder, cancelEr
   const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await withinTimeLimit(readOrder(order), ORDER_REQUEST_LIMIT_MS);
   const executedQuantity = parseFloat(String(executedQty ?? NOTHING_EXECUTED));
 
-  if (STATUSES_OF_AN_ORDER_THAT_ENDED.has(String(status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };
+  if (STATUSES_OF_AN_ORDER_THAT_ENDED.has((status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };
   if (!hasTriggered) return { outcome: 'NOT_CANCELLED', error: cancelError };
   if (!filledAlgoOrder) return { outcome: 'ALREADY_TRIGGERED' };
   return {

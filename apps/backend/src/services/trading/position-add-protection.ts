@@ -24,7 +24,7 @@ export interface TicketProtectionOfPositionAdd extends IndependentProtectionOfPo
 }
 
 export interface LevelsOfTheTicket extends ProtectionLevels {
-  ctx: Pick<UserStreamContext, 'scheduleDebouncedSlTpUpdate'>;
+  ctx: Pick<UserStreamContext, 'scheduleProtectionResize'>;
   walletId: string;
   symbol: string;
   positionId: string;
@@ -40,7 +40,7 @@ export const moveProtectionToTheTicket = async ({ ctx, walletId, symbol, positio
     .limit(1);
   if (!position) return;
 
-  ctx.scheduleDebouncedSlTpUpdate(positionId, walletId, symbol, {
+  ctx.scheduleProtectionResize(positionId, walletId, symbol, {
     sizeIncreased: true,
     legPrices: {
       ...(stopLoss ? { stopLoss, stopLossBefore: position.stopLoss } : {}),
@@ -68,7 +68,7 @@ export const applyTicketProtectionToPositionAdd = async (add: TicketProtectionOf
   if (add.protectionMode === 'INDEPENDENT') return placeIndependentProtectionOfAdd(add);
 
   const { wallet, symbol, positionId, stopLoss, takeProfit } = add;
-  const { binanceFuturesUserStreamService: ctx } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService: ctx } = await import('../binance/binance-futures-user-stream');
   await ctx.withPyramidLock(wallet.id, symbol, () => moveProtectionToTheTicket({ ctx, walletId: wallet.id, symbol, positionId, stopLoss, takeProfit }));
   return [];
 };

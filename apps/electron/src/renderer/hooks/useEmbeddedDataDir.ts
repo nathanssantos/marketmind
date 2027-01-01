@@ -5,15 +5,12 @@ interface EmbeddedDataDir {
   openDataDir: () => Promise<void>;
 }
 
-const electronApp = (): Window['electron']['app'] | undefined =>
-  typeof window === 'undefined' ? undefined : window.electron?.app;
-
 export const useEmbeddedDataDir = (): EmbeddedDataDir => {
   const [dataDir, setDataDir] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void electronApp()?.getDataDir().then((dir) => {
+    void window.electron?.app.getDataDir().then((dir) => {
       if (!cancelled) setDataDir(dir);
     });
     return () => {
@@ -22,7 +19,7 @@ export const useEmbeddedDataDir = (): EmbeddedDataDir => {
   }, []);
 
   const openDataDir = useCallback(async () => {
-    await electronApp()?.openDataDir();
+    await window.electron?.app.openDataDir();
   }, []);
 
   return { dataDir, openDataDir };

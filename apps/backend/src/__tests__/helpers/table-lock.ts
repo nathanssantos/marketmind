@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { getTestDatabase } from './test-db';
 
@@ -8,7 +9,7 @@ export const lockTable = async (table: string): Promise<() => Promise<void>> => 
   const connection = new pg.Client({ connectionString: process.env['TEST_DATABASE_URL'] });
   await connection.connect();
   await connection.query('BEGIN');
-  await connection.query(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
+  await drizzle(connection).execute(sql`LOCK TABLE ${sql.identifier(table)} IN ACCESS EXCLUSIVE MODE`);
   let isHeld = true;
   return async () => {
     if (!isHeld) return;

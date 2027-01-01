@@ -1,13 +1,14 @@
-import { alignToIntervalStart, getNextOpenTime, type Interval, type Kline, type MarketType } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, type TimeInterval, type Kline, type MarketType } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { AUTO_TRADING_CACHE } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, klines } from '../../db/schema';
-import { EXTERNAL_KLINES_NEEDED } from '../../utils/filters/external-klines';
-import type { StoredSeries } from '../stored-candle-repair';
+import { mapDbKlineToApi } from '../../utils/kline-mapper';
+import { EXTERNAL_KLINES_NEEDED } from '../filters/external-klines';
+import type { StoredSeries } from '../klines/stored-candle-repair';
 import { readFilledKlines } from './entry-filter-klines';
 import { SharedReadCache } from './shared-read-cache';
-import type { CacheEntry, CacheMetrics, HtfKlinesRequest } from './types';
+import type { CacheEntry, ConfigCacheStats, HtfKlinesRequest } from './types';
 
 const CACHE_TTL_MS = AUTO_TRADING_CACHE.DEFAULT_TTL_MS;
 const CONFIG_CACHE_TTL_MS = AUTO_TRADING_CACHE.CONFIG_TTL_MS;
@@ -27,24 +28,11 @@ const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries
     limit,
   });
 
-  return rows.reverse().map((k) => ({
-    symbol: k.symbol,
-    interval: k.interval as Interval,
-    openTime: k.openTime.getTime(),
-    closeTime: k.closeTime.getTime(),
-    open: k.open,
-    high: k.high,
-    low: k.low,
-    close: k.close,
-    volume: k.volume,
-    quoteVolume: k.quoteVolume ?? '0',
-    trades: k.trades ?? 0,
-    takerBuyBaseVolume: k.takerBuyBaseVolume ?? '0',
-    takerBuyQuoteVolume: k.takerBuyQuoteVolume ?? '0',
-  }));
+  rows.reverse();
+  return rows.map((row) => ({ symbol: row.symbol, interval: row.interval as TimeInterval, ...mapDbKlineToApi(row) }));
 };
 
-const nextCloseOf = (held: Kline[], interval: Interval): number => {
+const nextCloseOf = (held: Kline[], interval: TimeInterval): number => {
   const newest = held[held.length - 1];
   if (!newest) return 0;
 
@@ -55,8 +43,8 @@ const nextCloseOf = (held: Kline[], interval: Interval): number => {
 export class CacheManager {
   private klinesCache = new SharedReadCache<Kline[]>();
   private fundingRateCache = new SharedReadCache<number | null>();
-  private configCache: Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>> = new Map();
-  private configCacheMetrics: CacheMetrics = { hits: 0, misses: 0, preloads: 0 };
+  private configCache = new Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>>();
+  private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
 
   isCacheValid<T>(cache: CacheEntry<T> | undefined, ttlMs: number = CACHE_TTL_MS): cache is CacheEntry<T> {
     if (!cache) return false;
@@ -64,22 +52,20 @@ export class CacheManager {
   }
 
   getBtcKlines(interval: string, marketType: MarketType = 'FUTURES'): Promise<Kline[]> {
-    return this.getHtfKlines({ symbol: BTC_SYMBOL, interval, marketType, exchange: 'BINANCE' });
+    return this.getHtfKlines({ symbol: BTC_SYMBOL, interval, marketType });
   }
 
-  getHtfKlines({ exchange, ...series }: HtfKlinesRequest): Promise<Kline[]> {
+  getHtfKlines(series: HtfKlinesRequest): Promise<Kline[]> {
     const read = () => newestStoredKlines(series, KLINES_READ);
-    return this.readThrough(series, () =>
-      exchange === 'BINANCE' ? readFilledKlines({ series, targetCount: KLINES_READ, read }) : read(),
-    );
+    return this.readThrough(series, () => readFilledKlines({ series, targetCount: KLINES_READ, read }));
   }
 
   private readThrough({ symbol, interval, marketType }: StoredSeries, read: () => Promise<Kline[]>): Promise<Kline[]> {
     return this.klinesCache.get({
       key: `${symbol}-${interval}-${marketType}`,
-      period: alignToIntervalStart(Date.now(), interval as Interval),
+      period: alignToIntervalStart(Date.now(), interval as TimeInterval),
       read,
-      expiresAt: (held) => nextCloseOf(held, interval as Interval),
+      expiresAt: (held) => nextCloseOf(held, interval as TimeInterval),
     });
   }
 
@@ -93,7 +79,7 @@ export class CacheManager {
     });
   }
 
-  async getCachedConfig(walletId: string, _userId?: string): Promise<typeof autoTradingConfig.$inferSelect | null> {
+  async getCachedConfig(walletId: string): Promise<typeof autoTradingConfig.$inferSelect | null> {
     const cached = this.configCache.get(walletId);
 
     if (this.isCacheValid(cached, CONFIG_CACHE_TTL_MS)) {
@@ -116,9 +102,11 @@ export class CacheManager {
     return config ?? null;
   }
 
-  preloadConfig(walletId: string, config: typeof autoTradingConfig.$inferSelect): void {
-    this.configCache.set(walletId, { data: config, timestamp: Date.now() });
-    this.configCacheMetrics.preloads++;
+  preloadConfigs(configs: (typeof autoTradingConfig.$inferSelect)[]): void {
+    for (const config of configs) {
+      this.configCache.set(config.walletId, { data: config, timestamp: Date.now() });
+      this.configCacheMetrics.preloads++;
+    }
   }
 
   invalidateConfig(walletId: string): void {
@@ -131,9 +119,10 @@ export class CacheManager {
     this.configCache.clear();
   }
 
-  getMetrics(): CacheMetrics {
-    return { ...this.configCacheMetrics };
+  getConfigCacheStats(): ConfigCacheStats {
+    const { hits, misses, preloads } = this.configCacheMetrics;
+    const total = hits + misses;
+    return { size: this.configCache.size, hits, misses, preloads, hitRate: total > 0 ? hits / total : 0 };
   }
 }
 
-export const cacheManager = new CacheManager();

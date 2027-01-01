@@ -31,6 +31,7 @@ export const DRAWING_COLORS = {
 
 export const DEFAULT_LINE_WIDTH = 1;
 export const DEFAULT_FONT_SIZE = 14;
+export const TEXT_LINE_HEIGHT = 1.2;
 
 export const GANN_ANGLES = [
   { ratio: '1x8', slope: 1/8 },
@@ -42,11 +43,4 @@ export const GANN_ANGLES = [
   { ratio: '3x1', slope: 3 },
   { ratio: '4x1', slope: 4 },
   { ratio: '8x1', slope: 8 },
-] as const;
-
-export const FIBONACCI_DEFAULT_LEVELS = [
-  0, 0.236, 0.382, 0.5, 0.618, 0.786, 0.886, 1,
-  1.272, 1.382, 1.618,
-  2, 2.618,
-  3, 3.618, 4.236,
 ] as const;

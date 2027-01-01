@@ -17,15 +17,7 @@ import { renderVolume } from './renderVolume';
 import { renderVolumeProfile } from './renderVolumeProfile';
 import type { GenericRenderer, RendererRegistry } from './types';
 
-export type {
-  GenericRenderer,
-  GenericRendererCtx,
-  GenericRendererExternal,
-  GenericRendererInput,
-  IndicatorValueSeries,
-  RendererRegistry,
-} from './types';
-export { getInstanceParam } from './types';
+export type { GenericRenderer, GenericRendererExternal, RendererRegistry } from './types';
 
 export const RENDERER_REGISTRY: RendererRegistry = {
   'overlay-line': renderOverlayLine,
@@ -36,7 +28,7 @@ export const RENDERER_REGISTRY: RendererRegistry = {
   'pane-histogram': renderPaneHistogram,
 };
 
-export const CUSTOM_RENDERER_REGISTRY: Record<string, GenericRenderer> = {
+const CUSTOM_RENDERER_REGISTRY: Record<string, GenericRenderer> = {
   fibonacci: renderFibonacci,
   fvg: renderFVG,
   ichimoku: renderIchimoku,
@@ -50,34 +42,9 @@ export const CUSTOM_RENDERER_REGISTRY: Record<string, GenericRenderer> = {
   volumeProfile: renderVolumeProfile,
 };
 
-export {
-  renderFibonacci,
-  renderFVG,
-  renderIchimoku,
-  renderLiquidationMarkers,
-  renderLiquidityHeatmap,
-  renderLiquidityLevels,
-  renderORB,
-  renderOverlayBands,
-  renderOverlayLine,
-  renderOverlayPoints,
-  renderPaneHistogram,
-  renderPaneLine,
-  renderPaneMulti,
-  renderPivotPoints,
-  renderSessionBoundaries,
-  renderVolumeProfile,
-};
-
-export const isGenericRenderKind = (kind: string): kind is keyof typeof RENDERER_REGISTRY =>
-  Boolean(RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY]);
-
 export const getRenderer = (kind: string): GenericRenderer | undefined =>
   RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY];
 
 export const getCustomRenderer = (rendererId: string): GenericRenderer | undefined =>
   CUSTOM_RENDERER_REGISTRY[rendererId];
 
-export const registerCustomRenderer = (rendererId: string, renderer: GenericRenderer): void => {
-  CUSTOM_RENDERER_REGISTRY[rendererId] = renderer;
-};

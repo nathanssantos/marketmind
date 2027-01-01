@@ -1,180 +1,74 @@
 #!/usr/bin/env node
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type Tool,
-} from '@modelcontextprotocol/sdk/types.js';
-import { getAuditPath, tailAudit, writeAudit } from './audit.js';
-import { closePool, execReadOnly, ping, queryTable, TABLE_ALLOWLIST, type TableId } from './db.js';
-import { callProcedure, getTrpcBaseUrl, trpcHealthCheck } from './trpc.js';
+import { defineTool, serveTools } from '@marketmind/agent-kit';
+import { createTrpcClient, type TrpcClient } from '@marketmind/agent-kit/trpc';
+import { z } from 'zod';
+import { audited, auditLogPath, DEFAULT_AUDIT_ROWS, MOST_AUDIT_ROWS, tailAudit, writeAudit } from './audit.js';
+import { closePool, DEFAULT_ROWS, isDatabaseReachable, MOST_ROWS, queryTable, READABLE_TABLES, runReadOnly } from './db.js';
 
-const TABLE_IDS = Object.keys(TABLE_ALLOWLIST) as TableId[];
+const AUDITED_SQL_LENGTH = 200;
 
-const queryToolFor = (tableId: TableId): Tool => ({
-  name: `db.query.${tableId}`,
-  description: `Read rows from the \`${TABLE_ALLOWLIST[tableId]}\` table. Read-only.`,
-  inputSchema: {
-    type: 'object',
-    properties: {
-      where: {
-        type: 'object',
-        additionalProperties: { type: ['string', 'number', 'boolean', 'null'] },
-        description: 'Equality filters keyed by column name.',
-      },
-      since: {
-        type: 'string',
-        description: 'ISO date — applied to created_at unless `sinceColumn` is given.',
-      },
-      sinceColumn: { type: 'string' },
-      limit: { type: 'number', default: 100, minimum: 1, maximum: 1000 },
-      orderBy: { type: 'string', description: 'Single column. Suffix " asc" or " desc" (default desc).' },
+const trpc: Omit<TrpcClient, 'mutate'> = createTrpcClient();
+
+const tableTools = Object.entries(READABLE_TABLES).map(([id, table]) =>
+  defineTool({
+    name: `db.query.${id}`,
+    description: `Read rows from the \`${table}\` table. Read-only.`,
+    input: {
+      where: z
+        .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+        .optional()
+        .describe('Equality filters keyed by column name.'),
+      since: z.string().optional().describe('ISO date — applied to created_at unless `sinceColumn` is given.'),
+      sinceColumn: z.string().optional(),
+      limit: z.number().int().min(1).max(MOST_ROWS).default(DEFAULT_ROWS),
+      orderBy: z.string().optional().describe('Single column. Suffix " asc" or " desc" (default desc).'),
     },
-  },
-});
+    run: (query) => audited({ event: 'db.query', tool: `db.query.${id}`, args: query }, () => queryTable(table, query)),
+  }),
+);
 
-const tools: Tool[] = [
-  ...TABLE_IDS.map(queryToolFor),
-  {
+const tools = [
+  ...tableTools,
+  defineTool({
     name: 'db.exec',
-    description:
-      'Run an arbitrary SELECT/CTE statement. Multi-statement, INSERT/UPDATE/DELETE/DDL, SET, NOTIFY, COPY, etc. are all rejected.',
-    inputSchema: {
-      type: 'object',
-      properties: { sql: { type: 'string' } },
-      required: ['sql'],
-    },
-  },
-  {
+    description: 'Run an arbitrary SELECT/CTE statement. Multi-statement, INSERT/UPDATE/DELETE/DDL, SET, NOTIFY, COPY, etc. are all rejected.',
+    input: { sql: z.string().min(1) },
+    run: ({ sql }) => audited({ event: 'db.exec', tool: 'db.exec', args: { sql: sql.slice(0, AUDITED_SQL_LENGTH) } }, () => runReadOnly(sql)),
+  }),
+  defineTool({
     name: 'trpc.call',
-    description:
-      'Run a tRPC query on the running backend (uses MM_MCP_SESSION_COOKIE for auth). Mutations are refused.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Dotted procedure path, e.g. `wallet.list`.' },
-        input: {},
-      },
-      required: ['path'],
-    },
-  },
-  {
+    description: 'Run a tRPC query on the running backend (uses MM_MCP_SESSION_COOKIE for auth). Mutations are refused.',
+    input: { path: z.string().describe('Dotted procedure path, e.g. `wallet.list`.'), input: z.unknown().optional() },
+    run: ({ path, input }) => audited({ event: 'trpc.call', tool: 'trpc.call', args: { path } }, () => trpc.query(path, input)),
+  }),
+  defineTool({
     name: 'audit.tail',
-    description: 'Read recent MCP audit log entries (most recent first, default 50).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        event: { type: 'string' },
-        since: { type: 'string', description: 'ISO date.' },
-        limit: { type: 'number', default: 50, minimum: 1, maximum: 500 },
-      },
+    description: 'Read the latest entries of the MCP audit log, oldest first.',
+    input: {
+      event: z.string().optional(),
+      since: z.string().optional().describe('ISO date.'),
+      limit: z.number().int().min(1).max(MOST_AUDIT_ROWS).default(DEFAULT_AUDIT_ROWS),
     },
-  },
-  {
+    run: tailAudit,
+  }),
+  defineTool({
     name: 'health.check',
     description: 'Check DB + tRPC connectivity. Returns per-component status.',
-    inputSchema: { type: 'object', properties: {} },
-  },
-  {
-    name: '__health',
-    description: 'Lightweight heartbeat — confirms the server itself is alive.',
-    inputSchema: { type: 'object', properties: {} },
-  },
+    input: {},
+    run: async () => {
+      const [isReachable, trpcHealth] = await Promise.all([isDatabaseReachable(), trpc.health()]);
+      return { db: { ok: isReachable }, trpc: trpcHealth, auditLog: auditLogPath };
+    },
+  }),
 ];
 
-interface QueryArgs {
-  where?: Record<string, string | number | boolean | null>;
-  since?: string;
-  sinceColumn?: string;
-  limit?: number;
-  orderBy?: string;
-}
-
-const ok = (data: unknown) => ({
-  content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
-});
-
-const fail = (message: string) => ({
-  content: [{ type: 'text' as const, text: message }],
-  isError: true,
-});
-
-const handleTool = async (name: string, rawArgs: unknown) => {
-  const args = (rawArgs ?? {}) as Record<string, unknown>;
-  const start = Date.now();
-
-  if (name.startsWith('db.query.')) {
-    const tableId = name.slice('db.query.'.length) as TableId;
-    if (!(tableId in TABLE_ALLOWLIST)) return fail(`unknown table: ${tableId}`);
-    const result = await queryTable(tableId, args as QueryArgs);
-    await writeAudit({ event: 'db.query', tool: name, args, result: 'ok', durationMs: Date.now() - start });
-    return ok(result);
-  }
-
-  switch (name) {
-    case 'db.exec': {
-      const sql = args.sql as string;
-      if (!sql) return fail('sql is required');
-      const result = await execReadOnly(sql);
-      await writeAudit({ event: 'db.exec', tool: name, args: { sql: sql.slice(0, 200) }, result: 'ok', durationMs: Date.now() - start });
-      return ok(result);
-    }
-    case 'trpc.call': {
-      const path = args.path as string;
-      if (!path) return fail('path is required');
-      const data = await callProcedure(path, args.input);
-      await writeAudit({ event: 'trpc.call', tool: name, args: { path }, result: 'ok', durationMs: Date.now() - start });
-      return ok(data);
-    }
-    case 'audit.tail':
-      return ok(await tailAudit(args as { event?: string; since?: string; limit?: number }));
-    case 'health.check': {
-      const [db, trpc] = await Promise.all([ping(), trpcHealthCheck()]);
-      return ok({
-        db: { ok: db },
-        trpc: { ok: trpc.ok, status: trpc.status, baseUrl: trpc.baseUrl },
-        auditLog: getAuditPath(),
-      });
-    }
-    case '__health':
-      return ok({ ok: true, baseUrl: await getTrpcBaseUrl(), tools: tools.length });
-    default:
-      return fail(`Unknown tool: ${name}`);
-  }
-};
-
-const main = async () => {
-  const server = new Server(
-    { name: '@marketmind/mcp-backend', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  );
-
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
-
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
-    const { name, arguments: args } = req.params;
-    try {
-      return await handleTool(name, args);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      await writeAudit({ event: 'error', tool: name, message, result: 'error' }).catch(() => undefined);
-      return fail(`Tool '${name}' failed: ${message}`);
-    }
-  });
-
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-
-  const shutdown = async () => {
-    await closePool();
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-};
-
-main().catch(async (err) => {
-  console.error('[mcp-backend] fatal:', err);
-  process.exit(1);
+await serveTools({
+  name: '@marketmind/mcp-backend',
+  version: '1.0.0',
+  tools,
+  health: async () => ({ baseUrl: await trpc.baseUrl() }),
+  onToolError: async (tool, message) => {
+    await writeAudit({ event: 'error', tool, message, result: 'error' }).catch(() => undefined);
+  },
+  onShutdown: closePool,
 });

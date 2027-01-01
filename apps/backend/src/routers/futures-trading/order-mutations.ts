@@ -1,58 +1,55 @@
 import { and, eq } from 'drizzle-orm';
-import { badRequest } from '../../utils/trpc-errors';
-import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
-import { orders, tradeExecutions } from '../../db/schema';
-import { errorOfTheExchange, mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { orders } from '../../db/schema';
+import { logger } from '../../logging/logger';
+import { errorOfTheExchange, mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   createBinanceFuturesClient,
-  getConfiguredLeverage,
   isPaperWallet,
-  setLeverage,
-  setMarginType,
-  submitFuturesOrder,
-} from '../../services/binance-futures-client';
+} from '../../services/binance/binance-futures-client';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { listOpenExecutions } from '../../services/executions/open-executions';
+import { takeTurn, withWriteLock } from '../../services/executions/write-op-mutex';
 import { cancelWaitingSpotOrders } from '../../services/spot/waiting-spot-orders';
-import { isLiveBinanceSpotWallet, syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
-import { getWebSocketService } from '../../services/websocket';
-import { protectedProcedure, router } from '../../trpc';
-import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
-import { generateEntityId } from '../../utils/id';
-import { cancelLiveConditionalEntry, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
-import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { cancelAllLiveOrders, cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
+import { cancelLiveConditionalEntry, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { cancelLiveOrder } from '../../services/trading/end-of-cancelled-order';
+import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';
-import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
-import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
-import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
-import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
+import { isLiveBinanceSpotWallet, syncLiveWalletSnapshot } from '../../services/wallets/wallet-snapshot';
+import { protectedProcedure, router } from '../../trpc';
+import { assertFuturesWallet } from '../../utils/trading-validation';
+import { badRequest } from '../../utils/trpc-errors';
+import { createFuturesOrder, type FuturesOrderRequest, type PlacedFuturesOrder } from './create-futures-order';
+import { futuresOrderInput } from './futures-order-input';
+
+const createPaperFuturesOrder = async ({ db, userId, order }: FuturesOrderRequest): Promise<PlacedFuturesOrder> => {
+  const { walletId } = order;
+  const paperOrder = await placePaperOrder({
+    userId,
+    walletId,
+    symbol: order.symbol,
+    side: order.side,
+    type: order.type,
+    quantity: order.quantity,
+    marketType: 'FUTURES',
+    price: order.price,
+    stopPrice: order.stopPrice,
+    reduceOnly: order.reduceOnly,
+    setupId: order.setupId,
+    setupType: order.setupType,
+    stopLoss: order.stopLoss,
+    takeProfit: order.takeProfit,
+    leverage: order.leverage,
+  });
+  return { ...paperOrder, walletId, openExecutions: await listOpenExecutions(db, { walletId, userId }) };
+};
 
 export const orderMutationsRouter = router({
   createOrder: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-        side: z.enum(['BUY', 'SELL']),
-        type: z.enum(['MARKET', 'LIMIT', 'STOP', 'STOP_MARKET', 'TAKE_PROFIT', 'TAKE_PROFIT_MARKET']),
-        quantity: z.string(),
-        price: z.string().optional(),
-        stopPrice: z.string().optional(),
-        reduceOnly: z.boolean().optional(),
-        setupId: z.string().optional(),
-        setupType: z.string().optional(),
-        leverage: z.number().min(1).max(125).optional(),
-        marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
-        stopLoss: z.string().optional(),
-        takeProfit: z.string().optional(),
-      })
-    )
+    .input(futuresOrderInput)
     .mutation(async ({ input, ctx }) => {
       const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
@@ -60,188 +57,13 @@ export const orderMutationsRouter = router({
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
       assertFuturesWallet(wallet);
 
-      // Serialize this createOrder against any concurrent close/cancel/
-      // reverse on the same (walletId, symbol). Without this, "close
-      // LONG, immediately open SHORT" can race — both mutations submit
-      // to Binance in parallel, observe pre-other-mutation state, and
-      // the DB ends up in a torn state.
       return withWriteLock(input.walletId, input.symbol, async () => {
-
-      try {
-        if (isPaperWallet(wallet)) {
-          const paperOrder = await placePaperOrder({
-            userId: ctx.user.id,
-            walletId: input.walletId,
-            symbol: input.symbol,
-            side: input.side,
-            type: input.type,
-            quantity: input.quantity,
-            marketType: 'FUTURES',
-            price: input.price,
-            stopPrice: input.stopPrice,
-            reduceOnly: input.reduceOnly,
-            setupId: input.setupId,
-            setupType: input.setupType,
-            stopLoss: input.stopLoss,
-            takeProfit: input.takeProfit,
-            leverage: input.leverage,
-          });
-
-          const paperOpenExecutions = await ctx.db.select().from(tradeExecutions)
-            .where(and(
-              eq(tradeExecutions.walletId, input.walletId),
-              eq(tradeExecutions.userId, ctx.user.id),
-              eq(tradeExecutions.status, 'open'),
-            ));
-
-          return { ...paperOrder, walletId: input.walletId, openExecutions: paperOpenExecutions };
+        const request = { db: ctx.db, userId: ctx.user.id, wallet, turn, order: input };
+        try {
+          return await (isPaperWallet(wallet) ? createPaperFuturesOrder(request) : createFuturesOrder(request));
+        } catch (error) {
+          throw mapBinanceErrorToTRPC(error);
         }
-
-        const client = createBinanceFuturesClient(wallet);
-
-        if (input.leverage) await setLeverage(client, input.symbol, input.leverage);
-        await setMarginType(client, input.symbol, 'CROSSED');
-
-        // Read post-setLeverage value from accountInfoV3 — V3 positionRisk
-        // dropped leverage entirely, so we can't use the position wrapper
-        // for "what leverage will this order use" anymore.
-        const actualLeverage = await getConfiguredLeverage(client, input.symbol);
-
-        const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-        const filters = symbolFiltersMap.get(input.symbol);
-        const tickSize = filters?.tickSize?.toString();
-        const stepSize = filters?.stepSize?.toString();
-
-        const isConditionalOrder =
-          input.type === 'STOP_MARKET' || input.type === 'TAKE_PROFIT_MARKET';
-
-        if (!input.reduceOnly) refuseEntryPassedByAClose({ walletId: input.walletId, symbol: input.symbol, turn });
-
-        if (isConditionalOrder) {
-          return await handleConditionalOrder(ctx, input, client, tickSize, stepSize, actualLeverage);
-        }
-
-        const futuresOrder = await submitFuturesOrder(client, {
-          symbol: input.symbol,
-          side: input.side,
-          type: input.type,
-          quantity: formatQuantityForBinance(parseFloat(input.quantity), stepSize),
-          price: input.price ? formatPriceForBinance(parseFloat(input.price), tickSize) : undefined,
-          stopPrice: input.stopPrice ? formatPriceForBinance(parseFloat(input.stopPrice), tickSize) : undefined,
-          reduceOnly: input.reduceOnly,
-          timeInForce: input.type === 'LIMIT' ? 'GTC' : undefined,
-        }).catch(async (error: unknown) => {
-          if (!input.reduceOnly) await keepEntryInDoubt(error, { ...input, wallet });
-          throw error;
-        });
-
-        await ctx.db.insert(orders).values({
-          orderId: futuresOrder.orderId,
-          userId: ctx.user.id,
-          walletId: input.walletId,
-          symbol: futuresOrder.symbol,
-          side: futuresOrder.side,
-          type: futuresOrder.type,
-          price: futuresOrder.price,
-          origQty: futuresOrder.origQty,
-          executedQty: futuresOrder.executedQty,
-          status: futuresOrder.status,
-          timeInForce: futuresOrder.timeInForce,
-          time: futuresOrder.time,
-          updateTime: futuresOrder.updateTime,
-          setupId: input.setupId,
-          setupType: input.setupType,
-          marketType: 'FUTURES',
-          reduceOnly: futuresOrder.reduceOnly,
-          stopLossIntent: input.stopLoss,
-          takeProfitIntent: input.takeProfit,
-        });
-
-        const orderDirection = input.side === 'BUY' ? 'LONG' : 'SHORT';
-        const oppositeDirection = orderDirection === 'LONG' ? 'SHORT' : 'LONG';
-
-        if (input.type !== 'MARKET' && futuresOrder.status === 'NEW') {
-          const [existingOpposite] = await ctx.db
-            .select({ id: tradeExecutions.id })
-            .from(tradeExecutions)
-            .where(
-              and(
-                eq(tradeExecutions.walletId, input.walletId),
-                eq(tradeExecutions.symbol, input.symbol),
-                eq(tradeExecutions.side, oppositeDirection),
-                eq(tradeExecutions.status, 'open'),
-                eq(tradeExecutions.marketType, 'FUTURES')
-              )
-            )
-            .limit(1);
-
-          const isReduceOrder = input.reduceOnly ?? !!existingOpposite;
-
-          if (!isReduceOrder) {
-            await ctx.db.insert(tradeExecutions).values({
-              id: generateEntityId(),
-              userId: ctx.user.id,
-              walletId: input.walletId,
-              symbol: input.symbol,
-              side: orderDirection,
-              entryOrderId: futuresOrder.orderId,
-              entryPrice: input.price ?? '0',
-              limitEntryPrice: input.price,
-              quantity: input.quantity,
-              stopLoss: input.stopLoss,
-              takeProfit: input.takeProfit,
-              status: 'pending',
-              openedAt: new Date(),
-              entryOrderType: 'LIMIT',
-              marketType: 'FUTURES',
-              leverage: actualLeverage,
-            });
-            logger.info({ symbol: input.symbol, orderId: futuresOrder.orderId }, '[createOrder] Created pending tradeExecution for manual LIMIT order');
-          } else {
-            logger.info({ symbol: input.symbol, orderId: futuresOrder.orderId, existingOpposite: existingOpposite?.id }, '[createOrder] Skipped pending execution — reduce order against existing position');
-          }
-        }
-
-        if (input.type === 'MARKET') {
-          await handleMarketOrderProtection(ctx, input, futuresOrder, wallet, orderDirection, actualLeverage);
-        }
-
-        const orderResult = {
-          orderId: futuresOrder.orderId,
-          symbol: futuresOrder.symbol,
-          side: futuresOrder.side,
-          type: futuresOrder.type,
-          status: futuresOrder.status,
-          price: futuresOrder.price,
-          quantity: futuresOrder.origQty,
-          executedQty: futuresOrder.executedQty,
-        };
-
-        const wsService = getWebSocketService();
-        if (wsService) wsService.emitOrderCreated(input.walletId, orderResult);
-
-        // Synchronous wallet refresh — MARKET fills move balance/margin
-        // immediately; LIMIT/STOP locks/unlocks margin too. Either way
-        // the frontend's max-position-size sizer needs the fresh
-        // capital before the user clicks again.
-        const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
-
-        // Both `getOpenOrders` (Phase 5) and `getPositions` (Phase 6)
-        // now read fresh per call — orders from DB, positions from REST
-        // without a cache layer. No invalidation needed on this path.
-
-        const openExecutions = await ctx.db.select().from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, input.walletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
-
-        return { ...orderResult, openExecutions, walletSnapshot };
-      } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
-      }
-
       });
     }),
 
@@ -265,12 +87,7 @@ export const orderMutationsRouter = router({
             cancelPaperOrders({ walletId: input.walletId, orderId: input.orderId })
           );
 
-          const paperOpenExecutions = await ctx.db.select().from(tradeExecutions)
-            .where(and(
-              eq(tradeExecutions.walletId, input.walletId),
-              eq(tradeExecutions.userId, ctx.user.id),
-              eq(tradeExecutions.status, 'open'),
-            ));
+          const paperOpenExecutions = await listOpenExecutions(ctx.db, { walletId: input.walletId, userId: ctx.user.id });
 
           return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions: paperOpenExecutions };
         }
@@ -278,17 +95,12 @@ export const orderMutationsRouter = router({
         if (isSpotOrder) {
           const { answer } = await cancelLiveOrder({ wallet, symbol: input.symbol, orderId: input.orderId }, 'SPOT');
           if (answer === 'NOT_CONFIRMED') throw cancelsNotConfirmed(1);
-          const spotTrades = await ctx.db.select().from(tradeExecutions)
-            .where(and(
-              eq(tradeExecutions.walletId, input.walletId),
-              eq(tradeExecutions.userId, ctx.user.id),
-              eq(tradeExecutions.status, 'open'),
-            ));
+          const spotTrades = await listOpenExecutions(ctx.db, { walletId: input.walletId, userId: ctx.user.id });
           return { orderId: input.orderId, symbol: input.symbol, status: answer, walletId: input.walletId, openExecutions: spotTrades };
         }
 
         const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
-        const isAlgoOrder = input.isAlgo ?? (dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET'));
+        const isAlgoOrder = input.isAlgo ?? (dbOrder?.type === 'STOP_MARKET' || dbOrder?.type === 'TAKE_PROFIT_MARKET');
 
         const client = createBinanceFuturesClient(wallet);
         if (isAlgoOrder) {
@@ -300,23 +112,12 @@ export const orderMutationsRouter = router({
           await cancelFuturesOrder(client, input.symbol, input.orderId);
         }
 
-        await settleCancelledOrder({ wallet, symbol: input.symbol, orderId: input.orderId, isConditional: !!isAlgoOrder });
+        await settleCancelledOrder({ wallet, symbol: input.symbol, orderId: input.orderId, isConditional: isAlgoOrder });
 
-        const openExecutions = await ctx.db.select().from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, input.walletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
+        const openExecutions = await listOpenExecutions(ctx.db, { walletId: input.walletId, userId: ctx.user.id });
 
-        // Cancel releases locked margin on a pending LIMIT/STOP order —
-        // available balance shifts. Sync so the frontend's max-position-
-        // size sizer doesn't undercount margin on the next click.
         const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
 
-        // No OPEN_ORDERS cache to invalidate — the WS handler already
-        // wrote `status = 'CANCELED'` to the DB and `getOpenOrders`
-        // reads from there directly.
         return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
         throw errorOfTheExchange(error);

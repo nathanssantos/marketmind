@@ -48,7 +48,6 @@ describe('FormSection', () => {
   });
 
   it('respects custom contentGap', () => {
-    // Behavior smoke — child renders. Visual gap is layout, not asserted here.
     renderWithChakra(
       <FormSection title="t" contentGap={5}>
         <div>a</div>

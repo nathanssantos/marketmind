@@ -1,6 +1,6 @@
 # Dialog i18n key convention
 
-> **Authority:** v1.6 Track E.5. CI gate: `scripts/audit/dialog-i18n-keys.mjs`.
+> CI gate: `scripts/audit/dialog-i18n-keys.mjs`.
 
 Every dialog-scoped translation key follows the shape:
 
@@ -24,6 +24,7 @@ Where `<key>` is one of a fixed enum:
 | `section.<sectionName>.description` | Section helper text |
 | `success` | Toast title shown after a successful mutation |
 | `failure` | Toast title shown when a mutation fails (the underlying error message goes in the toast body) |
+| `message.<name>` | Any other sentence of the dialog |
 | `confirm.title` | Title for the confirmation dialog spawned for destructive actions |
 | `confirm.body` | Body of that confirmation dialog |
 | `confirm.cta` | Primary action label for that confirmation dialog |
@@ -67,30 +68,18 @@ Predictable shape lets:
 
 `pt`, `es`, and `fr` mirror the **exact same key set**, only the values differ. The audit script enforces that 1:1 mapping per dialog.
 
-## CI
+## Checks
 
-`scripts/audit/dialog-i18n-keys.mjs` walks every locale's JSON and reports:
+- `pnpm lint:i18n:dialogs` fails on a key under `dialogs.<dialog>.*` that is not in the table above.
+- `pnpm lint:i18n:coverage` fails when a used key has no text in `en`, or when a locale has a key more or less than `en`.
 
-- **`forbidden-leaf`** — a key under `dialogs.<dialog>.*` that's not in the allowed enum.
-- **`missing-translation`** — a key exists in `en` but not in another locale.
-- **`extra-translation`** — a key exists in another locale but not in `en`.
-- **`extra-dialog`** — a `dialogs.<dialog>` subtree exists in another locale but not in `en`.
-
-The script ships passing — at the moment of E.5 (this PR) no dialog has been migrated to the convention, so there's nothing under any `dialogs.*` subtree yet. As Track A dialog rewrites land, more subtrees show up and get checked automatically.
+Add `--list` to print the findings without failing.
 
 ## Migration
 
-When a dialog gets rewritten under Track A:
+When a dialog is rewritten:
 1. Move every visible string into `<feature>.dialogs.<dialogName>.*` per the shape above.
 2. Delete the old keys.
 3. Update `en` first (canonical), then mirror the structure to `pt/es/fr`.
 4. Run `node scripts/audit/dialog-i18n-keys.mjs` — should report clean.
 5. The dialog itself imports nothing new for i18n; just calls `t(...)` with the new keys.
-
-## Strictness
-
-The CI gate (`pnpm lint:audit:dialog-i18n` once wired) defaults to `--strict` mode (exit 1 on any violation). To inspect issues without failing during local development:
-
-```bash
-node scripts/audit/dialog-i18n-keys.mjs --list
-```

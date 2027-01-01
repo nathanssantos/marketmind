@@ -5,40 +5,58 @@ import { db } from '../../db';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
-import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
-import { isPaperWallet } from '../binance-client';
-import { logger } from '../logger';
-import { runTrailingStopPass } from '../trailing-stop-pass';
-import { opportunityCostManagerService } from '../opportunity-cost-manager';
+import { BinanceIpBannedError, binanceApiCache } from '../binance/binance-api-cache';
+import { isPaperWallet } from '../binance/binance-client';
+import { logger } from '../../logging/logger';
+import { runTrailingStopPass } from '../trailing-stop/trailing-stop-pass';
+import { opportunityCostManagerService } from '../auto-trading/opportunity-cost-manager';
 import { checkLiquidationRisk } from './liquidation-checks';
 import { checkPendingOrders } from './pending-orders';
 import { checkPaperPendingOrders } from '../trading/paper-order-engine';
 import { getCurrentPrice, updatePrice, invalidatePriceCache } from './price-service';
 import type { MarketPrice, MarketSymbol } from './price-service';
 import { executeExit } from './exit-execution';
-import type { PositionCheckResult } from './types';
+import type { LiquidationRiskCheck, PositionCheckResult, ProtectionExitReason } from './types';
 
 export type { PositionCheckResult } from './types';
-export type { LiquidationRiskCheck } from './types';
 
 const positionGroupKey = ({ walletId, marketType, symbol, side }: TradeExecution): string =>
   [walletId, marketType, symbol, side].join('-');
 
-type ExitReason = 'STOP_LOSS' | 'TAKE_PROFIT';
+interface CrossedLeg {
+  reason: ProtectionExitReason;
+  triggerPrice: number;
+}
 
-const ownCrossedLeg = ({ side, stopLoss, takeProfit }: TradeExecution, currentPrice: number): ExitReason | null => {
+const ownCrossedLeg = ({ side, stopLoss, takeProfit }: TradeExecution, currentPrice: number): CrossedLeg | null => {
   const isLong = side === 'LONG';
   const stopPrice = stopLoss ? parseFloat(stopLoss) : null;
   const targetPrice = takeProfit ? parseFloat(takeProfit) : null;
-  if (stopPrice && (isLong ? currentPrice <= stopPrice : currentPrice >= stopPrice)) return 'STOP_LOSS';
-  if (targetPrice && (isLong ? currentPrice >= targetPrice : currentPrice <= targetPrice)) return 'TAKE_PROFIT';
+  if (stopPrice && (isLong ? currentPrice <= stopPrice : currentPrice >= stopPrice)) return { reason: 'STOP_LOSS', triggerPrice: stopPrice };
+  if (targetPrice && (isLong ? currentPrice >= targetPrice : currentPrice <= targetPrice)) return { reason: 'TAKE_PROFIT', triggerPrice: targetPrice };
   return null;
 };
 
-const hasExchangeOrderFor = (execution: TradeExecution, reason: ExitReason): boolean =>
+const storedPrices = (prices: (string | null)[]): number[] =>
+  prices.filter((price) => price !== null).map((price) => parseFloat(price));
+
+const nearestPrice = (prices: number[], nearest: 'highest' | 'lowest'): number | null => {
+  if (prices.length === 0) return null;
+  return nearest === 'highest' ? Math.max(...prices) : Math.min(...prices);
+};
+
+const hasExchangeOrderFor = (execution: TradeExecution, reason: ProtectionExitReason): boolean =>
   reason === 'STOP_LOSS'
     ? !!(execution.stopLossAlgoId ?? execution.stopLossOrderId)
     : !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
+
+const consolidatedCrossedLeg = (executions: TradeExecution[], isLong: boolean, currentPrice: number): CrossedLeg | null => {
+  const stopPrice = nearestPrice(storedPrices(executions.map(({ stopLoss }) => stopLoss)), isLong ? 'highest' : 'lowest');
+  const targetPrice = nearestPrice(storedPrices(executions.map(({ takeProfit }) => takeProfit)), isLong ? 'lowest' : 'highest');
+  if (stopPrice !== null && (isLong ? currentPrice <= stopPrice : currentPrice >= stopPrice)) return { reason: 'STOP_LOSS', triggerPrice: stopPrice };
+  if (targetPrice !== null && (isLong ? currentPrice >= targetPrice : currentPrice <= targetPrice)) return { reason: 'TAKE_PROFIT', triggerPrice: targetPrice };
+  return null;
+};
 
 export class PositionMonitorService {
   private monitoringTimeout: NodeJS.Timeout | null = null;
@@ -47,9 +65,9 @@ export class PositionMonitorService {
   private readonly CHECK_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
   private readonly TRAILING_STOP_INTERVAL_MS = AUTO_TRADING_TIMING.TRAILING_STOP_INTERVAL_MS;
   private readonly OPPORTUNITY_COST_INTERVAL_MS = AUTO_TRADING_TIMING.OPPORTUNITY_COST_INTERVAL_MS;
-  private processingGroups: Set<string> = new Set();
-  private unprotectedAlerts: Map<string, number> = new Map();
-  private paperByWallet: Map<string, boolean> = new Map();
+  private processingGroups = new Set<string>();
+  private unprotectedAlerts = new Map<string, number>();
+  private paperByWallet = new Map<string, boolean>();
 
   start(): void {
     if (this.monitoringTimeout) {
@@ -79,7 +97,7 @@ export class PositionMonitorService {
     };
 
     this.checkAllPositions()
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (error instanceof BinanceIpBannedError) {
           logger.warn('[PositionMonitor] Skipping initial check - IP banned');
         } else {
@@ -192,15 +210,17 @@ export class PositionMonitorService {
     }
 
     const futuresExecutions = openExecutions.filter(e => e.marketType === 'FUTURES');
-    if (futuresExecutions.length > 0) {
-      try {
-        await this.checkLiquidationRisk(futuresExecutions);
-      } catch (error) {
-        if (!(error instanceof BinanceIpBannedError)) {
-          logger.error({
-            error: serializeError(error),
-          }, 'Error checking liquidation risk');
-        }
+    if (futuresExecutions.length > 0) await this.checkLiquidationRiskInTheLoop(futuresExecutions);
+  }
+
+  private async checkLiquidationRiskInTheLoop(futuresExecutions: TradeExecution[]): Promise<void> {
+    try {
+      await this.checkLiquidationRisk(futuresExecutions);
+    } catch (error) {
+      if (!(error instanceof BinanceIpBannedError)) {
+        logger.error({
+          error: serializeError(error),
+        }, 'Error checking liquidation risk');
       }
     }
   }
@@ -239,38 +259,23 @@ export class PositionMonitorService {
       return result;
     }
 
-    const stopLoss = execution.stopLoss ? parseFloat(execution.stopLoss) : null;
-    const takeProfit = execution.takeProfit ? parseFloat(execution.takeProfit) : null;
+    return this.exitIfALegWasCrossed(execution, result);
+  }
 
-    if (execution.side === 'LONG') {
-      if (stopLoss && currentPrice <= stopLoss) {
-        result.action = 'STOP_LOSS';
-        result.triggerPrice = stopLoss;
-        await this.executeExit(execution, currentPrice, 'STOP_LOSS');
-      } else if (takeProfit && currentPrice >= takeProfit) {
-        result.action = 'TAKE_PROFIT';
-        result.triggerPrice = takeProfit;
-        await this.executeExit(execution, currentPrice, 'TAKE_PROFIT');
-      }
-    } else {
-      if (stopLoss && currentPrice >= stopLoss) {
-        result.action = 'STOP_LOSS';
-        result.triggerPrice = stopLoss;
-        await this.executeExit(execution, currentPrice, 'STOP_LOSS');
-      } else if (takeProfit && currentPrice <= takeProfit) {
-        result.action = 'TAKE_PROFIT';
-        result.triggerPrice = takeProfit;
-        await this.executeExit(execution, currentPrice, 'TAKE_PROFIT');
-      }
-    }
+  private async exitIfALegWasCrossed(execution: TradeExecution, result: PositionCheckResult): Promise<PositionCheckResult> {
+    const crossed = ownCrossedLeg(execution, result.currentPrice);
+    if (!crossed) return result;
 
+    result.action = crossed.reason;
+    result.triggerPrice = crossed.triggerPrice;
+    await this.executeExit(execution, result.currentPrice, crossed.reason);
     return result;
   }
 
   async executeExit(
     execution: TradeExecution,
     exitPrice: number,
-    reason: 'STOP_LOSS' | 'TAKE_PROFIT'
+    reason: ProtectionExitReason
   ): Promise<void> {
     return executeExit(execution, exitPrice, reason);
   }
@@ -300,41 +305,13 @@ export class PositionMonitorService {
 
     if (!execution.stopLoss && !execution.takeProfit) return result;
 
-    const stopLoss = execution.stopLoss ? parseFloat(execution.stopLoss) : null;
-    const takeProfit = execution.takeProfit ? parseFloat(execution.takeProfit) : null;
-
-    if (execution.side === 'LONG') {
-      if (stopLoss && currentPrice <= stopLoss) {
-        result.action = 'STOP_LOSS';
-        result.triggerPrice = stopLoss;
-        await this.executeExit(execution, currentPrice, 'STOP_LOSS');
-      } else if (takeProfit && currentPrice >= takeProfit) {
-        result.action = 'TAKE_PROFIT';
-        result.triggerPrice = takeProfit;
-        await this.executeExit(execution, currentPrice, 'TAKE_PROFIT');
-      }
-    } else {
-      if (stopLoss && currentPrice >= stopLoss) {
-        result.action = 'STOP_LOSS';
-        result.triggerPrice = stopLoss;
-        await this.executeExit(execution, currentPrice, 'STOP_LOSS');
-      } else if (takeProfit && currentPrice <= takeProfit) {
-        result.action = 'TAKE_PROFIT';
-        result.triggerPrice = takeProfit;
-        await this.executeExit(execution, currentPrice, 'TAKE_PROFIT');
-      }
-    }
-
-    return result;
+    return this.exitIfALegWasCrossed(execution, result);
   }
 
   async checkPositionGroupByPrice(executions: TradeExecution[], currentPrice: number): Promise<void> {
-    if (executions.length === 0) return;
-
     const firstExecution = executions[0];
     if (!firstExecution) return;
 
-    const isLong = firstExecution.side === 'LONG';
     const groupKey = positionGroupKey(firstExecution);
 
     if (this.processingGroups.has(groupKey)) {
@@ -342,66 +319,40 @@ export class PositionMonitorService {
       return;
     }
 
-    const consolidatedSL = this.calculateConsolidatedStopLoss(executions, isLong);
-    const consolidatedTP = this.calculateConsolidatedTakeProfit(executions, isLong);
-
-    const slTriggered = consolidatedSL !== null && (
-      isLong ? currentPrice <= consolidatedSL : currentPrice >= consolidatedSL
-    );
-
-    const tpTriggered = consolidatedTP !== null && (
-      isLong ? currentPrice >= consolidatedTP : currentPrice <= consolidatedTP
-    );
-
-    if (!slTriggered && !tpTriggered) return;
+    const crossed = consolidatedCrossedLeg(executions, firstExecution.side === 'LONG', currentPrice);
+    if (!crossed) return;
 
     this.processingGroups.add(groupKey);
 
     try {
-      if (!(await this.isOnPaperWallet(firstExecution))) {
-        await this.exitTradesOnTheirOwnLeg(executions, currentPrice);
-        return;
-      }
-
-      const reason = slTriggered ? 'STOP_LOSS' : 'TAKE_PROFIT';
-      if (executions.every((execution) => hasExchangeOrderFor(execution, reason))) {
-        logger.trace({ groupKey, slTriggered, tpTriggered }, 'All executions have exchange-side protection - skipping consolidated check');
-        return;
-      }
-
-      if (slTriggered) {
-        logger.info({
-          groupKey,
-          reason: 'STOP_LOSS',
-          currentPrice,
-          consolidatedSL,
-          executionCount: executions.length,
-        }, 'Consolidated stop loss triggered (real-time) - closing all positions in group');
-
-        for (const execution of executions) {
-          await this.executeExit(execution, currentPrice, 'STOP_LOSS');
-        }
-      } else if (tpTriggered) {
-        logger.info({
-          groupKey,
-          reason: 'TAKE_PROFIT',
-          currentPrice,
-          consolidatedTP,
-          executionCount: executions.length,
-        }, 'Consolidated take profit triggered (real-time) - closing all positions in group');
-
-        for (const execution of executions) {
-          await this.executeExit(execution, currentPrice, 'TAKE_PROFIT');
-        }
-      }
+      if (await this.isOnPaperWallet(firstExecution)) await this.exitWholeGroup(executions, { crossed, groupKey, currentPrice });
+      else await this.exitTradesOnTheirOwnLeg(executions, currentPrice);
     } finally {
       this.processingGroups.delete(groupKey);
     }
   }
 
+  private async exitWholeGroup(
+    executions: TradeExecution[],
+    { crossed: { reason, triggerPrice }, groupKey, currentPrice }: { crossed: CrossedLeg; groupKey: string; currentPrice: number }
+  ): Promise<void> {
+    if (executions.every((execution) => hasExchangeOrderFor(execution, reason))) {
+      logger.trace({ groupKey, reason }, 'All executions have exchange-side protection - skipping consolidated check');
+      return;
+    }
+
+    const consolidated = reason === 'STOP_LOSS' ? { consolidatedSL: triggerPrice } : { consolidatedTP: triggerPrice };
+    logger.info(
+      { groupKey, reason, currentPrice, ...consolidated, executionCount: executions.length },
+      `Consolidated ${reason === 'STOP_LOSS' ? 'stop loss' : 'take profit'} triggered (real-time) - closing all positions in group`
+    );
+
+    for (const execution of executions) await this.executeExit(execution, currentPrice, reason);
+  }
+
   private async exitTradesOnTheirOwnLeg(executions: TradeExecution[], currentPrice: number): Promise<void> {
     for (const execution of executions) {
-      const reason = ownCrossedLeg(execution, currentPrice);
+      const reason = ownCrossedLeg(execution, currentPrice)?.reason;
       if (!reason || hasExchangeOrderFor(execution, reason)) continue;
 
       logger.info({ executionId: execution.id, symbol: execution.symbol, reason, currentPrice }, 'Trade crossed its own price with no order on the exchange - closing it');
@@ -421,7 +372,7 @@ export class PositionMonitorService {
     return isPaper;
   }
 
-  async checkLiquidationRisk(futuresExecutions: TradeExecution[]) {
+  async checkLiquidationRisk(futuresExecutions: TradeExecution[]): Promise<LiquidationRiskCheck[]> {
     return checkLiquidationRisk(futuresExecutions);
   }
 
@@ -436,26 +387,6 @@ export class PositionMonitorService {
     }
 
     return groups;
-  }
-
-  private calculateConsolidatedStopLoss(executions: TradeExecution[], isLong: boolean): number | null {
-    const stopLosses = executions
-      .filter(e => e.stopLoss !== null)
-      .map(e => parseFloat(e.stopLoss!));
-
-    if (stopLosses.length === 0) return null;
-
-    return isLong ? Math.max(...stopLosses) : Math.min(...stopLosses);
-  }
-
-  private calculateConsolidatedTakeProfit(executions: TradeExecution[], isLong: boolean): number | null {
-    const takeProfits = executions
-      .filter(e => e.takeProfit !== null)
-      .map(e => parseFloat(e.takeProfit!));
-
-    if (takeProfits.length === 0) return null;
-
-    return isLong ? Math.min(...takeProfits) : Math.max(...takeProfits);
   }
 
   private logUnprotectedPosition(execution: TradeExecution): void {

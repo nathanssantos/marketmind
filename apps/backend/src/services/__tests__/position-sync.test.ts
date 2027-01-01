@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PositionSyncService } from '../position-sync';
+import { PositionSyncService } from '../position-sync/position-sync';
 
 const mockDbSelect = vi.fn(() => ({
   from: vi.fn().mockReturnThis(),
@@ -15,7 +15,7 @@ const mockDbInsert = vi.fn(() => ({
   values: vi.fn((entry: Record<string, unknown>) => ({ returning: vi.fn().mockResolvedValue([entry]) })),
 }));
 
-vi.mock('../position-sync-pending-entries', () => ({
+vi.mock('../position-sync/position-sync-pending-entries', () => ({
   PendingEntryWaits: class {
     startSync = vi.fn();
     endSync = vi.fn();
@@ -41,7 +41,7 @@ const mockIsPaperWallet = vi.fn((wallet) => wallet.walletType === 'paper');
 const mockClosePosition = vi.fn().mockResolvedValue({});
 const mockGetAllTradeFeesForPosition = vi.fn().mockResolvedValue(null);
 
-vi.mock('../binance-futures-client', () => ({
+vi.mock('../binance/binance-futures-client', () => ({
   createBinanceFuturesClient: (wallet: unknown) => mockCreateBinanceFuturesClient(wallet),
   isPaperWallet: (wallet: { walletType: string }) => mockIsPaperWallet(wallet),
   getPositions: (client: unknown) => mockGetPositions(client),
@@ -51,7 +51,7 @@ vi.mock('../binance-futures-client', () => ({
 
 vi.mock('../trading/intended-entry', () => ({ findIntentOfPosition: async () => ({ state: 'NONE' }), openIntendedEntry: vi.fn() }));
 
-vi.mock('../entry-on-the-exchange', () => ({
+vi.mock('../position-sync/entry-on-the-exchange', () => ({
   isSideStillFlat: vi.fn().mockResolvedValue(true),
   closeEntryAsRead: vi.fn(async (entryAsRead: unknown) => {
     mockDbUpdate();
@@ -61,13 +61,13 @@ vi.mock('../entry-on-the-exchange', () => ({
 
 const mockGetMarkPrice = vi.fn().mockResolvedValue({ markPrice: 50000 });
 
-vi.mock('../binance-futures-data', () => ({
+vi.mock('../binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: (symbol: string) => mockGetMarkPrice(symbol),
   })),
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -79,7 +79,7 @@ vi.mock('../logger', () => ({
 
 const mockOutputPositionSyncResults = vi.fn();
 
-vi.mock('../watcher-batch-logger', () => ({
+vi.mock('../auto-trading/watcher-batch-logger', () => ({
   outputPositionSyncResults: (result: unknown) => mockOutputPositionSyncResults(result),
 }));
 
@@ -97,15 +97,15 @@ vi.mock('../websocket', () => ({
   getWebSocketService: () => mockWebSocketService,
 }));
 
-vi.mock('../protection-orders', () => ({
+vi.mock('../protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../wallet-snapshot', () => ({
+vi.mock('../wallets/wallet-snapshot', () => ({
   syncAndBroadcastLiveWalletSnapshot: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', currentBalance: '10000' }),
 }));
 
-vi.mock('../auto-trading', () => ({
+vi.mock('../auto-trading/auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn().mockResolvedValue({ orderId: 999, isAlgoOrder: false }),
     createTakeProfitOrder: vi.fn().mockResolvedValue({ orderId: 1000, isAlgoOrder: false }),
@@ -286,11 +286,6 @@ describe('PositionSyncService', () => {
     });
 
     it('should identify unknown positions on exchange', async () => {
-      // Two .select() chains run in unknown-position path:
-      //   1) initial dbOpenPositions read (.from().where()) → []
-      //   2) race-guard re-check (.from().where().limit(1)) → []
-      // Both use the same mock so we make .where return a thenable
-      // that ALSO carries .limit(1) → [] (no concurrent exec).
       const chainable = {
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),
@@ -319,11 +314,6 @@ describe('PositionSyncService', () => {
     });
 
     it('skips inserting unknown position when same-side exec already exists (race guard)', async () => {
-      // Simulates the race: dbOpenPositions read returned []
-      // (handleManualOrderFill hadn't committed yet), Binance shows
-      // the position, but by the time we re-check before insert,
-      // user-stream has committed the exec. position-sync should bail
-      // instead of double-inserting.
       let selectCallCount = 0;
       const initialReadEmpty = {
         from: vi.fn().mockReturnThis(),
@@ -344,7 +334,6 @@ describe('PositionSyncService', () => {
 
       mockDbSelect.mockImplementation(() => {
         selectCallCount += 1;
-        // 1st = dbOpenPositions read, 2nd = race-guard re-check
         return (selectCallCount === 1 ? initialReadEmpty : reCheckHasMatch) as never;
       });
 
@@ -361,7 +350,6 @@ describe('PositionSyncService', () => {
 
       const result = await service.syncWallet(mockWallet as never);
 
-      // Unknown was reported (Binance had it), but no insert fired.
       expect(result.changes.unknownPositions).toContain('ETHUSDT');
       expect(mockDbInsert).not.toHaveBeenCalled();
     });
@@ -399,12 +387,6 @@ describe('PositionSyncService', () => {
     });
 
     it('reconciles leverage when DB row has stale leverage=1 but exchange reports 10x', async () => {
-      // Regression: positions opened before the V3 leverage-storage
-      // fix landed had leverage=1 stored on the exec row even though
-      // the position is running at 10× on Binance. position-sync now
-      // catches this on its next tick and corrects the row, so the
-      // chart line PnL%, position list, and ticket all reflect the
-      // real leverage without forcing the user to close+reopen.
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockResolvedValue([
@@ -568,11 +550,6 @@ describe('PositionSyncService', () => {
       updatedAt: new Date(),
     };
 
-    // PR #503 dropped the markPrice fallback (it booked phantom PnL on
-    // stop/TP fills where price spikes briefly then mean-reverts). Orphan
-    // PnL now relies exclusively on getAllTradeFeesForPosition which reads
-    // authoritative fills from Binance userTrades. These tests provide a
-    // mock fee result with the expected exit price.
     it('should calculate positive PnL for profitable LONG position', async () => {
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnThis(),
@@ -721,9 +698,6 @@ describe('PositionSyncService', () => {
       } as never);
 
       mockGetPositions.mockResolvedValue([]);
-      // Fees lookup unable to resolve exit price (e.g. IP banned, no trades found,
-      // or stale entryOrderId). Must NOT fall back to mark price (which mean-
-      // reverts after stop-loss spikes and historically produced phantom PnL).
       mockGetAllTradeFeesForPosition.mockResolvedValue(null);
 
       const result = await service.syncWallet(mockWallet as never);
@@ -781,14 +755,6 @@ describe('PositionSyncService', () => {
 
       await service.syncWallet(mockWallet as never);
 
-      // After PR #528, orphan close routes through emitPositionClosedEvents
-      // which fires position:closed (drives the renderer's close cascade)
-      // and order:update (status=closed). The previous emitPositionUpdate
-      // alone wasn't enough — renderer's position:update handler short-
-      // circuits when status='closed' waiting for position:closed.
-      // Without a getAllTradeFeesForPosition mock, the orphan branch can't
-      // derive an exit price → exitReason is SYNC_INCOMPLETE (the
-      // backfill-later marker). The renderer cascade still fires.
       expect(emitPositionClosed).toHaveBeenCalledWith(
         'wallet-1',
         expect.objectContaining({
@@ -814,9 +780,6 @@ describe('PositionSyncService', () => {
         emitRiskAlert: mockEmitRiskAlert,
       };
 
-      // Two .select() chains run: 1) initial dbOpenPositions read,
-      // 2) race-guard re-check before insert. Both return [] so the
-      // unknown-adopt path proceeds.
       const chainable = {
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),

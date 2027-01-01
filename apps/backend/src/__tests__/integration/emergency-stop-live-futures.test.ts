@@ -6,17 +6,18 @@ import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestAutoTradingConfig, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 import { autoTradingConfig, tradeExecutions, wallets } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
+import { positionMonitorService } from '../../services/position-monitor';
+import { withWriteLock } from '../../services/executions/write-op-mutex';
 
 const book = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: vi.fn(() => book.client),
 }));
 
-vi.mock('../../services/min-notional-filter', () => {
+vi.mock('../../services/auto-trading/min-notional-filter', () => {
   const filters = { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 };
   const symbolFilters = new Map(['BTCUSDT', 'ETHUSDT', 'SOLUSDT'].map((symbol) => [symbol, filters]));
   return { getMinNotionalFilterService: vi.fn(() => ({ getSymbolFilters: vi.fn().mockResolvedValue(symbolFilters) })) };
@@ -688,12 +689,14 @@ describe('emergency stop of a futures wallet that trades on an exchange', () => 
     expect(exchange.closeRequests()).toHaveLength(1);
   });
 
-  it('closes the trades of a paper wallet without asking the exchange', async () => {
+  it('closes the trades of a paper wallet without sending an order to the exchange', async () => {
     const { wallet, stopEverything } = await setUp('paper');
     const trade = await createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, symbol: BTC, side: 'LONG', entryPrice: '50000', quantity: QUANTITY });
     exchange.hold(BTC, QUANTITY);
+    const readPrice = vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(51_000);
 
     await expect(stopEverything()).resolves.toMatchObject({ success: true });
+    readPrice.mockRestore();
 
     expect((await readTrade(trade.id)).status).toBe('closed');
     expect(exchange.closeRequests()).toEqual([]);

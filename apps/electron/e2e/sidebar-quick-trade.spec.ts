@@ -17,30 +17,15 @@ const WALLET_FIXTURE = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-const POSITION_FIXTURE = {
-  id: 'pos-1',
-  walletId: WALLET_FIXTURE.id,
-  symbol: 'BTCUSDT',
-  side: 'LONG',
-  status: 'open',
-  entryPrice: '50000',
-  quantity: '0.1',
-  marketType: 'FUTURES',
-  setupType: null,
-};
-
 const buildBoletaOverrides = (positions: unknown[] = []): Record<string, () => unknown> => ({
   'wallet.list': () => [WALLET_FIXTURE],
-  'wallet.listActive': () => [WALLET_FIXTURE],
   'futuresTrading.getPositions': () => positions,
   'futuresTrading.getOpenOrders': () => [],
   'futuresTrading.getMarkPrice': () => ({ markPrice: '50000', indexPrice: '50000' }),
   'futuresTrading.getFundingRate': () => ({ fundingRate: '0.0001', nextFundingTime: Date.now() + 60_000 }),
   'futuresTrading.getSymbolLeverage': () => ({ leverage: 5, maxLeverage: 125 }),
   'trading.getTradeExecutions': () => positions,
-  'trading.getTickerPrices': () => ({ BTCUSDT: '50000' }),
   'trading.getSymbolTrailingConfig': () => null,
-  'trading.evaluateConfluence': () => null,
   'tradingProfiles.list': () => [],
   'autoTrading.getConfig': () => null,
   'autoTrading.getActiveExecutions': () => [],
@@ -115,10 +100,7 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     test('Cancel Orders confirm → futuresTrading.cancelAllOrders is hit', async ({ page }) => {
       const before = await getTrpcHitCount(page, 'futuresTrading.cancelAllOrders');
 
-      // Cancel Orders is rendered as an ActionRow directly in the ticket
-      // body now — no "Toggle advanced" button is required since the
-      // boleta's action section is always expanded.
-      await page.getByText('Cancel Orders', { exact: true }).first().click();
+      await page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true }).click();
 
       const dialog = page.getByRole('dialog').filter({ hasText: /Cancel All Orders/i });
       await expect(dialog).toBeVisible();
@@ -129,15 +111,9 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
         .toBe(true);
     });
 
-    test('Grid Orders + Trailing Stop rows render in the boleta action section', async ({ page }) => {
-      // Action rows are always rendered now — the advanced-toggle gate was
-      // removed when the ticket was simplified.
-      await expect(page.getByText('Cancel Orders', { exact: true }).first()).toBeVisible();
+    test('Grid + Trailing Stop rows render in the boleta action section', async ({ page }) => {
+      await expect(page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
 
-      // Grid Orders / Trailing Stop labels render once each (the popover
-      // content is not in DOM until opened). Their <p> ancestor flex has
-      // measurable width but zero height in the compact action-row layout —
-      // assert presence + non-zero width instead of toBeVisible.
       const presentNonZeroWidth = async (text: string): Promise<boolean> =>
         page.evaluate((t: string) => {
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -155,7 +131,7 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
           return false;
         }, text);
 
-      await expect.poll(() => presentNonZeroWidth('Grid Orders'), { timeout: 5_000 }).toBe(true);
+      await expect.poll(() => presentNonZeroWidth('Grid'), { timeout: 5_000 }).toBe(true);
       await expect.poll(() => presentNonZeroWidth('Trailing Stop'), { timeout: 5_000 }).toBe(true);
     });
 
@@ -165,9 +141,4 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     });
   });
 
-  // The Reverse / Close Position rows were dropped from the boleta and the
-  // functionality moved to the PositionActionsPopover surfaced from each
-  // open-positions row. Tests for those flows now live with the positions
-  // panel surface (TODO follow-up — track in a separate spec when that UI
-  // pattern stabilizes).
 });

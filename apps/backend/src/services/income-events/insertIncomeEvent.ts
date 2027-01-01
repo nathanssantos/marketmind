@@ -17,28 +17,6 @@ export interface InsertIncomeEventInput {
   incomeTime: Date;
 }
 
-export const insertIncomeEvent = async (input: InsertIncomeEventInput): Promise<void> => {
-  const row: NewIncomeEvent = {
-    walletId: input.walletId,
-    userId: input.userId,
-    binanceTranId: input.binanceTranId,
-    incomeType: input.incomeType,
-    amount: typeof input.amount === 'number' ? input.amount.toString() : input.amount,
-    asset: input.asset,
-    symbol: input.symbol ?? null,
-    executionId: input.executionId ?? null,
-    info: input.info ?? null,
-    tradeId: input.tradeId ?? null,
-    source: input.source ?? 'binance',
-    incomeTime: input.incomeTime,
-  };
-
-  await db
-    .insert(incomeEvents)
-    .values(row)
-    .onConflictDoNothing({ target: [incomeEvents.walletId, incomeEvents.binanceTranId, incomeEvents.incomeType] });
-};
-
 const INSERT_CHUNK_SIZE = 500;
 
 export type IncomeEventsWriter = Pick<typeof db, 'insert'>;

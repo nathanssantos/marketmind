@@ -1,39 +1,27 @@
-import type { NotificationAdapter, NotificationOptions } from '../types';
+import type { NotificationOptions, OperationResult } from '@shared/types/platformBridge';
+import type { NotificationAdapter } from '../types';
+
+const isPermissionGranted = async (): Promise<boolean> => {
+  if (Notification.permission !== 'default') return Notification.permission === 'granted';
+  return (await Notification.requestPermission()) === 'granted';
+};
+
+const showNotification = async ({ title, body, silent = false }: NotificationOptions): Promise<OperationResult> => {
+  if (!('Notification' in window)) {
+    return { success: false, error: 'Notifications not supported in this browser' };
+  }
+
+  try {
+    if (!(await isPermissionGranted())) return { success: false, error: 'Notification permission denied' };
+    new Notification(title, { body, silent });
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to show notification';
+    return { success: false, error: message };
+  }
+};
 
 export const createWebNotificationAdapter = (): NotificationAdapter => ({
-  isSupported: async () => {
-    return 'Notification' in window;
-  },
-
-  show: async (options: NotificationOptions) => {
-    if (!('Notification' in window)) {
-      return { success: false, error: 'Notifications not supported in this browser' };
-    }
-
-    try {
-      if (Notification.permission === 'granted') {
-        new Notification(options.title, {
-          body: options.body,
-          silent: options.silent ?? false,
-        });
-        return { success: true };
-      }
-
-      if (Notification.permission === 'default') {
-        const permission = await Notification.requestPermission();
-        if (permission === 'granted') {
-          new Notification(options.title, {
-            body: options.body,
-            silent: options.silent ?? false,
-          });
-          return { success: true };
-        }
-      }
-
-      return { success: false, error: 'Notification permission denied' };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to show notification';
-      return { success: false, error: message };
-    }
-  },
+  isSupported: () => Promise.resolve('Notification' in window),
+  show: showNotification,
 });

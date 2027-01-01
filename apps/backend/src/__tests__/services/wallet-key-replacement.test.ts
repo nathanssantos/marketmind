@@ -3,15 +3,15 @@ import type { AddressInfo } from 'node:net';
 import { createPublicKey, verify } from 'node:crypto';
 import { MainClient, USDMClient } from 'binance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decryptApiKey, encryptApiKey } from '../../services/encryption';
-import { redactText } from '../../services/logging/sanitize';
+import { decryptApiKey, encryptApiKey } from '../../services/account/encryption';
+import { redactText } from '../../logging/sanitize';
 import {
   generateOwnKeyPair,
   KEY_REFUSALS,
   listKeyRefusals,
   readKeyReport,
   type KeyReport,
-} from '../../services/wallet-key-replacement';
+} from '../../services/wallets/wallet-key-replacement';
 
 const report = (changes: Partial<KeyReport> = {}): KeyReport => ({
   accountId: 1,

@@ -10,7 +10,6 @@ export interface NumberInputProps extends Omit<InputProps, 'type'> {
 
 export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(({ min, max, step, ...props }, ref) => {
   return (
-    // @ts-expect-error - Chakra UI type conflict
     <Input
       {...props}
       ref={ref}

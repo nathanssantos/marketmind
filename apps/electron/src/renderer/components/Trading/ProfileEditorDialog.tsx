@@ -1,36 +1,29 @@
-import { Box, Flex, HStack, SimpleGrid, Spinner, Stack, Text } from '@chakra-ui/react';
-import {
-  Badge,
-  Checkbox,
-  CollapsibleSection,
-  DialogShell,
-  Field,
-  Input,
-  Select,
-  Switch,
-  Textarea,
-} from '@renderer/components/ui';
+import { Box, Stack } from '@chakra-ui/react';
 import type { DialogControlProps, TradingProfile } from '@marketmind/types';
+import { Badge, CollapsibleSection, DialogShell } from '@renderer/components/ui';
 import { useUserIndicators } from '@renderer/hooks';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfluenceEditor } from './ConfluenceEditor';
+import { ProfileBasicInfoSection } from './ProfileBasicInfoSection';
 import { DIRECTION_MODE_OPTIONS, MODE_KEYS, TRADING_MODE_OPTIONS } from './profileEditorConstants';
-import { OverrideBadge, OverrideRow, ovStr } from './profileEditorUtils';
 import { ProfileFibEntrySection } from './ProfileFibEntrySection';
 import { ProfileFiltersSection } from './ProfileFiltersSection';
+import { OverrideSelect } from './ProfileOverrideFields';
 import { ProfileRiskSection } from './ProfileRiskSection';
+import { ProfileSection } from './ProfileSection';
+import { ProfileSetupsSection } from './ProfileSetupsSection';
 import { ProfileTrailingStopSection } from './ProfileTrailingStopSection';
-import { TestedTimeframesBadge } from './TestedTimeframesBadge';
 import { useProfileEditorForm } from './useProfileEditorForm';
 
 interface ProfileEditorDialogProps extends DialogControlProps {
   profile: TradingProfile | null;
 }
 
-export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorDialogProps) => {
+export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorDialogProps): ReactElement => {
   const { t } = useTranslation();
   const form = useProfileEditorForm(profile, isOpen, onClose);
-  const { overrideActions } = form;
+  const { draft, changeDraft, overrideActions } = form;
   const { indicators: availableIndicators } = useUserIndicators();
 
   return (
@@ -47,188 +40,56 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
     >
       <Box p={4}>
         <Stack gap={2}>
-              <CollapsibleSection
-                title={t('tradingProfiles.sections.basicInfo')}
-                description={t('tradingProfiles.sections.basicInfoDescription')}
-                defaultOpen={true}
-                size="lg"
-      variant="static"
-              >
-                <Stack gap={4}>
-                  <Field label={t('tradingProfiles.fields.name')} required={form.isEditing}>
-                    <Input
-                      size="xs"
-                      value={form.name}
-                      onChange={(e) => form.setName(e.target.value)}
-                      placeholder={t('tradingProfiles.placeholders.name')}
-                      maxLength={100}
-                      px={3}
-                    />
-                  </Field>
-                  <Field label={t('tradingProfiles.fields.description')}>
-                    <Textarea
-                      size="xs"
-                      value={form.description}
-                      onChange={(e) => form.setDescription(e.target.value)}
-                      placeholder={t('tradingProfiles.placeholders.description')}
-                      maxLength={500}
-                      rows={2}
-                      px={3}
-                    />
-                  </Field>
-                  <HStack justify="space-between">
-                    <Box>
-                      <Text fontSize="sm" fontWeight="medium">
-                        {t('tradingProfiles.fields.setAsDefault')}
-                      </Text>
-                      <Text fontSize="xs" color="fg.muted">
-                        {t('tradingProfiles.fields.setAsDefaultDescription')}
-                      </Text>
-                    </Box>
-                    <Switch checked={form.isDefault} onCheckedChange={form.setIsDefault} />
-                  </HStack>
-                </Stack>
-              </CollapsibleSection>
+          <ProfileBasicInfoSection form={form} />
 
-              <CollapsibleSection
-                title={t('tradingProfiles.sections.tradingMode')}
-                description={t('tradingProfiles.sections.tradingModeDescription')}
-                badge={<OverrideBadge count={overrideActions.ovCount(MODE_KEYS)} />}
-                size="lg"
-      variant="static"
-              >
-                <Stack gap={4}>
-                  <OverrideRow
-                    label={t('tradingProfiles.overrides.tradingMode')}
-                    description={t('tradingProfiles.overrides.usingGlobalDefault')}
-                    isActive={overrideActions.isActive('tradingMode')}
-                    onToggle={overrideActions.tog('tradingMode', 'auto')}
-                  >
-                    <Select
-                      value={ovStr(overrideActions.co, 'tradingMode', 'auto')}
-                      options={TRADING_MODE_OPTIONS}
-                      onChange={(v) => overrideActions.setOv('tradingMode', v)}
-                      size="xs"
-                    />
-                  </OverrideRow>
-                  <OverrideRow
-                    label={t('tradingProfiles.overrides.directionMode')}
-                    description={t('tradingProfiles.overrides.usingGlobalDefault')}
-                    isActive={overrideActions.isActive('directionMode')}
-                    onToggle={overrideActions.tog('directionMode', 'auto')}
-                  >
-                    <Select
-                      value={ovStr(overrideActions.co, 'directionMode', 'auto')}
-                      options={DIRECTION_MODE_OPTIONS}
-                      onChange={(v) => overrideActions.setOv('directionMode', v)}
-                      size="xs"
-                    />
-                  </OverrideRow>
-                </Stack>
-              </CollapsibleSection>
+          <ProfileSection
+            title={t('tradingProfiles.sections.tradingMode')}
+            description={t('tradingProfiles.sections.tradingModeDescription')}
+            activeOverrides={overrideActions.countActive(MODE_KEYS)}
+          >
+            <OverrideSelect
+              actions={overrideActions}
+              name="tradingMode"
+              label={t('tradingProfiles.overrides.tradingMode')}
+              fallback="auto"
+              options={TRADING_MODE_OPTIONS}
+              size="xs"
+            />
+            <OverrideSelect
+              actions={overrideActions}
+              name="directionMode"
+              label={t('tradingProfiles.overrides.directionMode')}
+              fallback="auto"
+              options={DIRECTION_MODE_OPTIONS}
+              size="xs"
+            />
+          </ProfileSection>
 
-              <CollapsibleSection
-                title={t('tradingProfiles.fields.enabledSetups')}
-                description={t('tradingProfiles.sections.setupsDescription')}
-                defaultOpen={true}
-                badge={
-                  <Badge
-                    size="sm"
-                    colorPalette={
-                      form.enabledCount === form.availableSetups.length
-                        ? 'green'
-                        : form.enabledCount > 0
-                          ? 'blue'
-                          : 'red'
-                    }
-                  >
-                    {form.enabledCount}/{form.availableSetups.length}
-                  </Badge>
-                }
-                size="lg"
-      variant="static"
-              >
-                <Stack gap={4}>
-                  <Box>
-                    <Checkbox checked={form.allSetupsEnabled} onCheckedChange={form.handleToggleAll}>
-                      <Text fontWeight="semibold" fontSize="sm">
-                        {t('setupConfig.toggleAll')}
-                      </Text>
-                    </Checkbox>
-                  </Box>
-                  {form.isLoadingSetups ? (
-                    <Flex justify="center" py={4}>
-                      <Spinner size="sm" />
-                    </Flex>
-                  ) : form.availableSetups.length === 0 ? (
-                    <Box p={4} textAlign="center">
-                      <Text fontSize="sm" color="fg.muted">
-                        {t('setupConfig.noStrategiesAvailable')}
-                      </Text>
-                    </Box>
-                  ) : (
-                    <SimpleGrid columns={{ base: 1, md: 2 }} gap={2}>
-                      {form.availableSetups.map((setup) => (
-                        <Box
-                          key={setup.id}
-                          p={2}
-                          bg="bg.muted"
-                          borderRadius="md"
-                          borderLeft="3px solid"
-                          borderColor={form.enabledSetupTypes.includes(setup.id) ? 'trading.profit' : 'border'}
-                          cursor="pointer"
-                          _hover={{ bg: 'bg.subtle' }}
-                          onClick={() => form.handleToggleSetup(setup.id)}
-                        >
-                          <Checkbox
-                            checked={form.enabledSetupTypes.includes(setup.id)}
-                            onCheckedChange={() => form.handleToggleSetup(setup.id)}
-                          >
-                            <Flex align="center" gap={2}>
-                              <Text fontSize="sm">{t(`tradingProfiles.setups.${setup.id}`, setup.id)}</Text>
-                              <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
-                            </Flex>
-                          </Checkbox>
-                        </Box>
-                      ))}
-                    </SimpleGrid>
-                  )}
-                </Stack>
-              </CollapsibleSection>
+          <ProfileSetupsSection form={form} />
 
-              <CollapsibleSection
-                title={t('tradingProfiles.sections.confluence')}
-                description={t('tradingProfiles.sections.confluenceDescription')}
-                badge={
-                  <Badge size="sm" colorPalette={form.confluenceConditions.length > 0 ? 'blue' : 'gray'}>
-                    {form.confluenceConditions.length}
-                  </Badge>
-                }
-                size="lg"
-      variant="static"
-              >
-                <ConfluenceEditor
-                  conditions={form.confluenceConditions}
-                  availableIndicators={availableIndicators}
-                  onChange={form.setConfluenceConditions}
-                  isSaving={form.isSubmitting}
-                />
-              </CollapsibleSection>
+          <CollapsibleSection
+            title={t('tradingProfiles.sections.confluence')}
+            description={t('tradingProfiles.sections.confluenceDescription')}
+            badge={
+              <Badge size="sm" colorPalette={draft.confluenceConditions.length > 0 ? 'blue' : 'gray'}>
+                {draft.confluenceConditions.length}
+              </Badge>
+            }
+            size="lg"
+            variant="static"
+          >
+            <ConfluenceEditor
+              conditions={draft.confluenceConditions}
+              availableIndicators={availableIndicators}
+              onChange={(confluenceConditions) => changeDraft({ confluenceConditions })}
+              isSaving={form.isSubmitting}
+            />
+          </CollapsibleSection>
 
-              <ProfileFiltersSection actions={overrideActions} />
-              <ProfileFibEntrySection actions={overrideActions} />
-              <ProfileTrailingStopSection actions={overrideActions} />
-              <ProfileRiskSection
-                actions={overrideActions}
-                overridePositionSize={form.overridePositionSize}
-                setOverridePositionSize={form.setOverridePositionSize}
-                maxPositionSize={form.maxPositionSize}
-                setMaxPositionSize={form.setMaxPositionSize}
-                overrideConcurrentPositions={form.overrideConcurrentPositions}
-                setOverrideConcurrentPositions={form.setOverrideConcurrentPositions}
-                maxConcurrentPositions={form.maxConcurrentPositions}
-                setMaxConcurrentPositions={form.setMaxConcurrentPositions}
-              />
+          <ProfileFiltersSection actions={overrideActions} />
+          <ProfileFibEntrySection actions={overrideActions} />
+          <ProfileTrailingStopSection actions={overrideActions} />
+          <ProfileRiskSection actions={overrideActions} draft={draft} onDraftChange={changeDraft} />
         </Stack>
       </Box>
     </DialogShell>

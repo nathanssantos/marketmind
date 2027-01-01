@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { computeOrderQuantity, shareOfHolding } from './orderSizing';
 
 describe('computeOrderQuantity', () => {
-  // Fine stepSize so lot flooring loss is negligible for the math assertions.
   const base = { balance: 1000, leverage: 50, isFutures: true, price: 1, stepSize: 0.0001, takerFee: 0.0005 };
 
   it('reserves only the opening taker fee at 100% (max deployment)', () => {
     const qty = parseFloat(computeOrderQuantity({ ...base, sizePercent: 100 }));
     const notional = qty * base.price;
-    // notionalMax = balance / (1/leverage + takerFee) = 1000 / (0.02 + 0.0005).
     const expectedNotional = 1000 / (1 / 50 + 0.0005);
     expect(notional).toBeCloseTo(expectedNotional, 2);
   });

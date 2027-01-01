@@ -1,25 +1,30 @@
+import { TIME_MS } from '@marketmind/types';
 import type { BrowserWindow as BrowserWindowType } from 'electron';
 import * as electron from 'electron';
 import log from 'electron-log';
 import type { UpdateInfo } from 'electron-updater';
-import * as electronUpdater from 'electron-updater';
+import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
+import electronUpdater from 'electron-updater';
 
 const { app } = electron;
 const { autoUpdater } = electronUpdater;
 
+const DEFAULT_CHECK_INTERVAL_HOURS = 24;
+
 export class UpdateManager {
-  private window: BrowserWindowType;
+  private readonly window: BrowserWindowType;
   private updateCheckInterval: NodeJS.Timeout | null = null;
-  private isDevelopment: boolean;
+  private readonly stopListeners: (() => void)[] = [];
+  private readonly isDevelopment: boolean;
 
   constructor(window: BrowserWindowType) {
     this.window = window;
     this.isDevelopment = process.env['NODE_ENV'] === 'development';
-    
+
     if (!this.isDevelopment) {
       this.setupAutoUpdater();
       this.setupEventHandlers();
-      this.startAutoCheckInterval(24);
+      this.startAutoCheckInterval(DEFAULT_CHECK_INTERVAL_HOURS);
     } else {
       log.info('UpdateManager: Running in development mode, auto-updater disabled');
     }
@@ -29,38 +34,38 @@ export class UpdateManager {
     autoUpdater.logger = log;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
-    
-    if (process.env['NODE_ENV'] === 'development') {
-      autoUpdater.forceDevUpdateConfig = true;
-    }
+  }
+
+  private listen<EventName extends keyof AppUpdaterEvents>(eventName: EventName, listener: AppUpdaterEvents[EventName]): void {
+    autoUpdater.on(eventName, listener);
+    this.stopListeners.push(() => autoUpdater.off(eventName, listener));
   }
 
   private setupEventHandlers(): void {
-    autoUpdater.on('checking-for-update', () => {
+    this.listen('checking-for-update', () => {
       log.info('Checking for updates...');
       this.window.webContents.send('update:checking');
     });
 
-    autoUpdater.on('update-available', (info: UpdateInfo) => {
+    this.listen('update-available', (info: UpdateInfo) => {
       log.info('Update available:', info.version);
       this.window.webContents.send('update:available', {
         version: info.version,
         releaseNotes: info.releaseNotes,
-        releaseDate: info.releaseDate,
       });
     });
 
-    autoUpdater.on('update-not-available', (info: UpdateInfo) => {
+    this.listen('update-not-available', (info: UpdateInfo) => {
       log.info('Update not available. Current version is latest:', info.version);
       this.window.webContents.send('update:not-available', {
         version: info.version,
       });
     });
 
-    autoUpdater.on('download-progress', (progressObj) => {
+    this.listen('download-progress', (progressObj) => {
       const logMessage = `Download speed: ${progressObj.bytesPerSecond} - Downloaded ${progressObj.percent}% (${progressObj.transferred}/${progressObj.total})`;
       log.info(logMessage);
-      
+
       this.window.webContents.send('update:download-progress', {
         percent: Math.round(progressObj.percent),
         transferred: progressObj.transferred,
@@ -69,7 +74,7 @@ export class UpdateManager {
       });
     });
 
-    autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
+    this.listen('update-downloaded', (info: UpdateInfo) => {
       log.info('Update downloaded:', info.version);
       this.window.webContents.send('update:downloaded', {
         version: info.version,
@@ -77,11 +82,10 @@ export class UpdateManager {
       });
     });
 
-    autoUpdater.on('error', (error) => {
+    this.listen('error', (error) => {
       log.error('Update error:', error);
       this.window.webContents.send('update:error', {
         message: error.message,
-        stack: error.stack,
       });
     });
   }
@@ -128,7 +132,7 @@ export class UpdateManager {
     }
   }
 
-  startAutoCheckInterval(intervalHours: number = 6): void {
+  startAutoCheckInterval(intervalHours: number): void {
     if (this.isDevelopment) {
       log.info('UpdateManager: Skipping auto-check in development mode');
       return;
@@ -138,27 +142,19 @@ export class UpdateManager {
       clearInterval(this.updateCheckInterval);
     }
 
-    const intervalMs = intervalHours * 60 * 60 * 1000;
-    
     this.updateCheckInterval = setInterval(() => {
-      void (async () => {
-        try {
-          await this.checkForUpdates();
-        } catch (error) {
-          log.error('Auto update check failed:', error);
-        }
-      })();
-    }, intervalMs);
+      void this.checkForUpdatesOrLog('Auto update check failed:');
+    }, intervalHours * TIME_MS.HOUR);
 
-    const runInitialCheck = async (): Promise<void> => {
-      try {
-        await this.checkForUpdates();
-      } catch (error) {
-        log.error('Initial update check failed:', error);
-      }
-    };
+    void this.checkForUpdatesOrLog('Initial update check failed:');
+  }
 
-    void runInitialCheck();
+  private async checkForUpdatesOrLog(failureLog: string): Promise<void> {
+    try {
+      await this.checkForUpdates();
+    } catch (error) {
+      log.error(failureLog, error);
+    }
   }
 
   stopAutoCheckInterval(): void {
@@ -168,10 +164,14 @@ export class UpdateManager {
     }
   }
 
-  getUpdateInfo(): { currentVersion: string; platform: string } {
+  dispose(): void {
+    this.stopAutoCheckInterval();
+    for (const stopListening of this.stopListeners.splice(0)) stopListening();
+  }
+
+  getUpdateInfo(): { currentVersion: string } {
     return {
       currentVersion: app.getVersion(),
-      platform: process.platform,
     };
   }
 }

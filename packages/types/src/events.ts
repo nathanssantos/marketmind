@@ -1,63 +1,18 @@
-export type MarketEventType = 'market_open' | 'market_close' | 'economic_event' | 'earnings' | 'dividend' | 'custom';
-
-export type EventIconType = 'flag' | 'emoji' | 'image' | 'icon';
-
-export interface EventIcon {
-  type: EventIconType;
-  value: string;
-}
-
-export type EventPriority = 'low' | 'medium' | 'high' | 'critical';
-
 export interface MarketEvent {
-  id: string;
-  type: MarketEventType;
+  type: 'market_open' | 'market_close';
   timestamp: number;
-  endTimestamp?: number;
-  title: string;
-  description?: string;
-  icon: EventIcon;
-  priority: EventPriority;
-  source: string;
-  metadata?: Record<string, unknown>;
+  flag: string;
+  sessionId: string;
 }
 
 export interface MarketSession {
   id: string;
-  name: string;
   shortName: string;
-  country: string;
   timezone: string;
   openTime: { hour: number; minute: number };
   closeTime: { hour: number; minute: number };
-  lunchBreak?: {
-    start: { hour: number; minute: number };
-    end: { hour: number; minute: number };
-  };
   tradingDays: number[];
-  icon: EventIcon;
+  flag: string;
   enabled: boolean;
   color?: string;
-}
-
-export interface CalendarEventQuery {
-  startTime: number;
-  endTime: number;
-  types?: MarketEventType[];
-  sources?: string[];
-  symbols?: string[];
-}
-
-export interface CalendarProvider {
-  id: string;
-  name: string;
-  enabled: boolean;
-  apiKey?: string;
-  baseUrl?: string;
-}
-
-export interface CalendarServiceConfig {
-  providers: CalendarProvider[];
-  cacheTimeout: number;
-  maxEventsPerDay: number;
 }

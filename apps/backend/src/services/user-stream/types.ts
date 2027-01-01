@@ -3,16 +3,16 @@ import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { type WebsocketClient } from 'binance';
 import type { Wallet } from '../../db/schema';
-import type { ProtectionResizeOptions } from './debounced-sltp-update';
+import type { ProtectionResizeOptions } from './protection-resize-scheduler';
 
 export interface FuturesAccountUpdate {
   e: 'ACCOUNT_UPDATE';
-  E: number;
+  E?: number;
   T: number;
   a: {
     m: string;
-    B: Array<{ a: string; wb: string; cw: string; bc: string }>;
-    P: Array<{
+    B: { a: string; wb: string; cw: string; bc: string }[];
+    P: {
       s: string;
       pa: string;
       ep: string;
@@ -21,13 +21,9 @@ export interface FuturesAccountUpdate {
       mt: string;
       iw: string;
       ps: string;
-      /** Margin asset (e.g. "USDT"). */
       ma?: string;
-      /** Binance break-even price — entry price adjusted for the entry fees
-       *  already paid. The exit price at which realizing now nets out the
-       *  entry costs (but NOT the exit fee about to be charged). */
       bep?: string;
-    }>;
+    }[];
   };
 }
 
@@ -66,7 +62,7 @@ export interface FuturesMarginCall {
   e: 'MARGIN_CALL';
   E: number;
   cw: string;
-  p: Array<{
+  p: {
     s: string;
     ps: string;
     pa: string;
@@ -75,7 +71,7 @@ export interface FuturesMarginCall {
     mp: string;
     up: string;
     mm: string;
-  }>;
+  }[];
 }
 
 export interface FuturesAccountConfigUpdate {
@@ -129,53 +125,6 @@ export interface FuturesConditionalOrderReject {
   };
 }
 
-export interface FuturesTradeLite {
-  e: 'TRADE_LITE';
-  E: number;
-  T: number;
-  s: string;
-  q: string;
-  p: string;
-  m: boolean;
-  c: string;
-  S: 'BUY' | 'SELL';
-  L: string;
-  l: string;
-  t: number;
-  i: number;
-}
-
-export interface FuturesStrategyUpdate {
-  e: 'STRATEGY_UPDATE';
-  E: number;
-  T: number;
-  su: Record<string, unknown>;
-}
-
-export interface FuturesGridUpdate {
-  e: 'GRID_UPDATE';
-  E: number;
-  T: number;
-  gu: Record<string, unknown>;
-}
-
-export interface FuturesListenKeyExpired {
-  e: 'listenKeyExpired';
-  E: number;
-}
-
-export type FuturesUserDataEvent =
-  | FuturesOrderUpdate
-  | FuturesAccountUpdate
-  | FuturesMarginCall
-  | FuturesAccountConfigUpdate
-  | FuturesAlgoOrderUpdate
-  | FuturesConditionalOrderReject
-  | FuturesTradeLite
-  | FuturesStrategyUpdate
-  | FuturesGridUpdate
-  | FuturesListenKeyExpired;
-
 export interface SpotExecutionReport {
   e: 'executionReport';
   E: number;
@@ -215,7 +164,7 @@ export interface SpotOutboundAccountPosition {
   e: 'outboundAccountPosition';
   E: number;
   u: number;
-  B: Array<{ a: string; f: string; l: string }>;
+  B: { a: string; f: string; l: string }[];
 }
 
 export interface SpotBalanceUpdate {
@@ -226,42 +175,32 @@ export interface SpotBalanceUpdate {
   T: number;
 }
 
-export interface SpotListStatus {
-  e: 'listStatus';
-  E: number;
-  s: string;
-  g: number;
-  c: string;
-  l: string;
-  L: string;
-  r: string;
-  C: string;
-  T: number;
-  O: Array<{ s: string; i: number; c: string }>;
-}
-
-export interface SpotEventStreamTerminated {
-  e: 'eventStreamTerminated';
-  E: number;
-}
-
-export type SpotUserDataEvent =
-  | SpotExecutionReport
-  | SpotOutboundAccountPosition
-  | SpotBalanceUpdate
-  | SpotListStatus
-  | SpotEventStreamTerminated;
-
 export type ProtectionResize = 'ON_ANY_CHANGE' | 'ON_QUANTITY_CHANGE' | 'NEVER';
 
 export interface PositionSyncOptions {
   protectionResize?: ProtectionResize;
 }
 
-export interface PositionMergeOptions {
+export interface PositionMerge {
+  walletId: string;
+  symbol: string;
+  executionId: string;
+  addedQuantity: number;
+  addedPrice: number;
+  deleteExecId?: string;
+  logContext?: string;
   announcedQuantity?: number;
   trackedFill?: TrackedFill;
   mayBeCountedAlready?: boolean;
+}
+
+export interface AlgoFillCheck {
+  walletId: string;
+  executionId: string;
+  symbol: string;
+  side: PositionSide;
+  openedAt: number;
+  exitReason: string;
 }
 
 export interface UserStreamContext {
@@ -269,11 +208,11 @@ export interface UserStreamContext {
   getCachedWallet(walletId: string): Promise<Wallet | null>;
   invalidateWalletCache(walletId: string): void;
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
-  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<boolean>;
+  mergeIntoExistingPosition(merge: PositionMerge): Promise<boolean>;
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
-  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
+  scheduleProtectionResize(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;
   closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void>;
-  verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void>;
+  verifyAlgoFillProcessed(check: AlgoFillCheck): Promise<void>;
   recentAlgoEntrySymbols: Map<string, number>;
 }

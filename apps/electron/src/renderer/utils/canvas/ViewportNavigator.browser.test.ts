@@ -1,6 +1,7 @@
 import type { Kline, Viewport } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { CanvasManager } from './CanvasManager';
+import { createDrawingMapper } from './canvasHelpers';
 import { calculateBounds, type Dimensions } from './coordinateSystem';
 import {
   applyBoundsTransform,
@@ -46,10 +47,6 @@ describe('ViewportNavigator — real browser', () => {
     end: 100,
     klineWidth: 8,
     klineSpacing: 2,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 0,
-    priceMax: 0,
   };
 
   beforeEach(() => {
@@ -59,7 +56,7 @@ describe('ViewportNavigator — real browser', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
   });
 
   afterEach(() => {
@@ -82,7 +79,7 @@ describe('ViewportNavigator — real browser', () => {
       const yMin = manager.priceToY(bounds.minPrice);
       const yMax = manager.priceToY(bounds.maxPrice);
       expect(yMin).not.toBe(yMax);
-      expect(yMin).toBeGreaterThan(yMax); // lower price → larger y (non-flipped)
+      expect(yMin).toBeGreaterThan(yMax);
     });
 
     test('flipped axis inverts the direction of the price/Y mapping', () => {
@@ -94,12 +91,11 @@ describe('ViewportNavigator — real browser', () => {
     });
   });
 
-  describe('indexToX / xToIndex round-trip', () => {
-    test('x at indexToX(i) maps back to i', () => {
+  describe('index / x round-trip', () => {
+    test('the centre of a kline maps back to its index', () => {
       manager.setKlines(buildKlines(100));
-      const x = manager.indexToX(42);
-      const back = manager.xToIndex(x);
-      expect(Math.abs(back - 42)).toBeLessThan(1e-6);
+      const mapper = createDrawingMapper(manager);
+      expect(mapper.xToIndex(mapper.indexToCenterX(42))).toBe(42);
     });
 
     test('pixels per kline scales with viewport range', () => {
@@ -154,7 +150,7 @@ describe('ViewportNavigator — real browser', () => {
       const dims = manager.getDimensions()!;
       const v = manager.getViewport();
 
-      const centerX = dims.chartWidth * 0.25; // somewhere in the left quarter
+      const centerX = dims.chartWidth * 0.25;
       const widthPerKline = dims.chartWidth / (v.end - v.start);
       const klineUnderPixel = v.start + centerX / widthPerKline;
 
@@ -223,7 +219,7 @@ describe('ViewportNavigator — real browser', () => {
       const klines = buildKlines(500);
       const next = calculateInitialView(klines, viewport);
       expect(next.start).toBe(500 - 60);
-      expect(next.end).toBeGreaterThan(500); // includes some future space
+      expect(next.end).toBeGreaterThan(500);
     });
 
     test('for short kline arrays, start is clamped to 0', () => {
@@ -253,7 +249,7 @@ describe('ViewportNavigator — real browser', () => {
   describe('panVerticalOffset', () => {
     test('drag down by chartHeight shifts offset by the full visible price range', () => {
       const klines = buildKlines(100);
-      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500, volumeHeight: 100 };
+      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500 };
       const v = { ...viewport, start: 0, end: 100 };
       const bounds = calculateBounds(klines, v);
       const range = bounds.maxPrice - bounds.minPrice;
@@ -262,7 +258,7 @@ describe('ViewportNavigator — real browser', () => {
     });
 
     test('null bounds returns the current offset unchanged', () => {
-      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500, volumeHeight: 100 };
+      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500 };
       const result = panVerticalOffset(7, 100, dims.chartHeight, null, 1);
       expect(result).toBe(7);
     });

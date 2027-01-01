@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVolumeCondition, getSetupVolumeType, VOLUME_FILTER } from '../utils/filters';
+import { checkVolumeCondition, getStrategyVolumeType } from '../services/filters';
 
 const createKline = (close: number, volume: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -49,31 +49,30 @@ const createHighVolumeLastKline = (count: number, volumeMultiplier: number): Kli
 const buildRisingObvArray = (length: number): (number | null)[] =>
   Array.from({ length }, (_, i) => 1000 + i * 100);
 
-
 describe('Volume Filter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCompute.mockResolvedValue(buildRisingObvArray(30));
   });
 
-  describe('getSetupVolumeType', () => {
+  describe('getStrategyVolumeType', () => {
     it('should return BREAKOUT for breakout setups', () => {
-      expect(getSetupVolumeType('breakout-long')).toBe('BREAKOUT');
-      expect(getSetupVolumeType('breakout-short')).toBe('BREAKOUT');
+      expect(getStrategyVolumeType('breakout-long')).toBe('BREAKOUT');
+      expect(getStrategyVolumeType('breakout-short')).toBe('BREAKOUT');
     });
 
     it('should return PULLBACK for pullback setups', () => {
-      expect(getSetupVolumeType('ema9-pullback')).toBe('PULLBACK');
-      expect(getSetupVolumeType('trend-continuation')).toBe('PULLBACK');
+      expect(getStrategyVolumeType('ema9-pullback')).toBe('PULLBACK');
+      expect(getStrategyVolumeType('trend-continuation')).toBe('PULLBACK');
     });
 
     it('should return REVERSAL for reversal setups', () => {
-      expect(getSetupVolumeType('oversold-bounce')).toBe('REVERSAL');
-      expect(getSetupVolumeType('support-bounce')).toBe('REVERSAL');
+      expect(getStrategyVolumeType('oversold-bounce')).toBe('REVERSAL');
+      expect(getStrategyVolumeType('support-bounce')).toBe('REVERSAL');
     });
 
     it('should return ANY for unknown setups', () => {
-      expect(getSetupVolumeType('unknown-setup')).toBe('ANY');
+      expect(getStrategyVolumeType('unknown-setup')).toBe('ANY');
     });
   });
 
@@ -145,14 +144,6 @@ describe('Volume Filter', () => {
         expect(result).toHaveProperty('obvTrend');
         expect(result).toHaveProperty('reason');
       });
-    });
-  });
-
-  describe('VOLUME_FILTER constants', () => {
-    it('should have correct default values', () => {
-      expect(VOLUME_FILTER.VOLUME_AVG_PERIOD).toBe(20);
-      expect(VOLUME_FILTER.BREAKOUT_MULTIPLIER).toBe(1.5);
-      expect(VOLUME_FILTER.PULLBACK_MULTIPLIER).toBe(1.0);
     });
   });
 });

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const { version: backendVersion } = JSON.parse(readFileSync(path.join(backendRoot, 'package.json'), 'utf8'));
 const outDir = path.join(backendRoot, 'dist-embedded');
 
 const NATIVE_PACKAGES = ['@node-rs/argon2'];
@@ -40,6 +41,7 @@ await build({
   target: 'node24',
   format: 'esm',
   external: EXTERNALS,
+  define: { 'process.env.npm_package_version': JSON.stringify(backendVersion) },
   banner: { js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" },
   logLevel: 'info',
 });

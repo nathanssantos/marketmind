@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval, type Kline, type TradingSetup } from '@marketmind/types';
+import { INTERVAL_MS, type TimeInterval, type Kline, type TradingSetup } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
@@ -6,8 +6,8 @@ import { CacheManager } from '../../services/auto-trading/cache-manager';
 import type { ActiveWatcher, FilterValidatorConfig } from '../../services/auto-trading/types';
 import { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { logger } from '../../services/logger';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { logger } from '../../logging/logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 
@@ -28,13 +28,13 @@ const FALLING_FROM = 3000;
 const FALL_PER_CANDLE = 5;
 const RISING_FROM = 5000;
 const RISE_PER_CANDLE = 10;
-const htfRequestFor = (symbol: string) => ({ symbol, interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' }) as const;
+const htfRequestFor = (symbol: string) => ({ symbol, interval: '4h', marketType: 'FUTURES' }) as const;
 
-const lastClosedOpenTime = (interval: Interval): number =>
+const lastClosedOpenTime = (interval: TimeInterval): number =>
   Math.floor(NOW / INTERVAL_MS[interval]) * INTERVAL_MS[interval] - INTERVAL_MS[interval];
-const newestStoredOpenTime = (interval: Interval): number =>
+const newestStoredOpenTime = (interval: TimeInterval): number =>
   lastClosedOpenTime(interval) - CANDLES_SINCE_THE_LAST_STORED * INTERVAL_MS[interval];
-const priceOnTheExchange = (openTime: number, interval: Interval): number => {
+const priceOnTheExchange = (openTime: number, interval: TimeInterval): number => {
   const candlesSinceStored = (openTime - newestStoredOpenTime(interval)) / INTERVAL_MS[interval];
   if (candlesSinceStored > 0) return RISING_FROM + candlesSinceStored * RISE_PER_CANDLE;
   return FALLING_FROM - (STORED_CANDLES - 1 + candlesSinceStored) * FALL_PER_CANDLE;
@@ -42,7 +42,7 @@ const priceOnTheExchange = (openTime: number, interval: Interval): number => {
 
 const exchangeCandlesFrom = (url: string): unknown[][] => {
   const params = new URL(url).searchParams;
-  const interval = params.get('interval') as Interval;
+  const interval = params.get('interval') as TimeInterval;
   const candleMs = INTERVAL_MS[interval];
   const listedAt = newestStoredOpenTime(interval) - (STORED_CANDLES - 1) * candleMs;
   const candles: unknown[][] = [];
@@ -54,7 +54,7 @@ const exchangeCandlesFrom = (url: string): unknown[][] => {
   return candles;
 };
 
-const storeFallingCandles = (symbol: string, interval: Interval) =>
+const storeFallingCandles = (symbol: string, interval: TimeInterval) =>
   getTestDatabase().insert(klines).values(
     Array.from({ length: STORED_CANDLES }, (_, ago) => {
       const openTime = newestStoredOpenTime(interval) - ago * INTERVAL_MS[interval];
@@ -69,11 +69,10 @@ const storeFallingCandles = (symbol: string, interval: Interval) =>
 
 interface WatchedOn {
   symbol?: string;
-  exchange?: ActiveWatcher['exchange'];
 }
 
-const watcherOn = ({ symbol = 'ETHUSDT', exchange = 'BINANCE' }: WatchedOn): ActiveWatcher => ({
-  walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES', exchange,
+const watcherOn = ({ symbol = 'ETHUSDT' }: WatchedOn): ActiveWatcher => ({
+  walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES',
   enabledStrategies: [], stopTimer: () => {}, lastProcessedTime: NOW, isManual: true,
 });
 
@@ -84,7 +83,7 @@ const SIGNAL_CANDLE = {
   closeTime: lastClosedOpenTime(WATCHED_INTERVAL) + INTERVAL_MS[WATCHED_INTERVAL] - 1,
 } as Kline;
 
-const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, Interval]> = [
+const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, TimeInterval]> = [
   ['higher timeframe trend', { useMtfFilter: true }, 'ETHUSDT', '4h'],
   ['BTC correlation', { useBtcCorrelationFilter: true }, 'BTCUSDT', WATCHED_INTERVAL],
 ];
@@ -106,7 +105,13 @@ describe('the candles an entry filter decides with', () => {
       getCachedFundingRate: async () => null,
     });
     const logBuffer = new WatcherLogBuffer('watcher', 'ETHUSDT', WATCHED_INTERVAL, 'FUTURES');
-    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [SIGNAL_CANDLE], [], logBuffer);
+    const result = await validator.validateFilters({
+      watcher: watcherOn(on),
+      setup: LONG_ENTRY,
+      config: filter as FilterValidatorConfig,
+      cycleKlines: [SIGNAL_CANDLE],
+      logBuffer,
+    });
     return result.passed;
   };
 
@@ -170,16 +175,6 @@ describe('the candles an entry filter decides with', () => {
     exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
 
     expect(await allowsLong(filter)).toBe(decides);
-  });
-
-  it('are never asked of Binance for an Interactive Brokers watcher', async () => {
-    await storeFallingCandles('ETHUSDT', '4h');
-
-    expect(await allowsLong({ useMtfFilter: true }, { exchange: 'INTERACTIVE_BROKERS' })).toBe(false);
-
-    expect(exchange).not.toHaveBeenCalled();
-    await storedCandleChecksStarted();
-    expect(storedCandleChecks()).not.toHaveBeenCalled();
   });
 
   it('are asked of the exchange once while the cache holds them', async () => {

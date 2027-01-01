@@ -1,152 +1,173 @@
 import { Box, Flex, Grid, GridItem, Stack, Text } from '@chakra-ui/react';
-import { LoadingSpinner } from '@renderer/components/ui';
+import { Button, LoadingSpinner, PanelHeader } from '@renderer/components/ui';
 import { DEFAULT_CURRENCY } from '@marketmind/types';
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { QUERY_CONFIG } from '@shared/constants';
-import { convertUsdtToBrl, useCurrencyStore } from '../../store/currencyStore';
-import { formatBRL, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
-import { trpc } from '../../utils/trpc';
-import { Button, PanelHeader } from '@renderer/components/ui';
 import { MM } from '@marketmind/tokens';
+import { QUERY_CONFIG } from '@shared/constants';
+import { useState, type ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+import { convertUsdtToBrl, useCurrencyStore } from '../../store/currencyStore';
+import { formatBRL, formatRatio, formatSignedPercent, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
+import { pnlColor } from '../../utils/pnlColor';
+import { trpc } from '../../utils/trpc';
+import {
+  currentMonth,
+  dateKeyOf,
+  isSameMonth,
+  nextMonth,
+  previousMonth,
+  summarizeDays,
+  weeksOf,
+  type CalendarDay,
+  type DailyPerformance,
+  type PeriodSummary,
+} from './calendarMonth';
+
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+const WEEK_GRID = 'repeat(8, 1fr)';
+const MONTH_ABBREVIATION_LENGTH = 3;
+
+const pnlBackground = (pnl: number): string => {
+  if (pnl > 0) return 'trading.profit/20';
+  return pnl < 0 ? 'trading.loss/20' : 'bg.muted';
+};
+
+const ColumnTitle = ({ label }: { label: string }): ReactElement => (
+  <GridItem>
+    <Text fontSize="xs" color="fg.muted" textAlign="center" fontWeight="medium">
+      {label}
+    </Text>
+  </GridItem>
+);
+
+interface PnlCellProps {
+  heading: string | number;
+  pnl: number;
+  pnlPercent: number;
+  currency: string;
+  tooltip?: string;
+  ratios?: Pick<PeriodSummary, 'winRate' | 'profitFactor'>;
+}
+
+const PnlCell = ({ heading, pnl, pnlPercent, currency, tooltip, ratios }: PnlCellProps): ReactElement => {
+  const usdtBrlRate = useCurrencyStore((s) => s.usdtBrlRate);
+  const showBrlValues = useCurrencyStore((s) => s.showBrlValues);
+  const color = pnlColor(pnl);
+
+  return (
+    <Box bg={pnlBackground(pnl)} borderRadius="sm" p={1} h="100%" title={tooltip}>
+      <Text fontSize="10px" color="fg.muted" lineHeight="1" mb="2px">{heading}</Text>
+      <Text fontSize="10px" fontWeight="bold" color={color} lineHeight="1.2">
+        {formatWalletCurrencyWithSign(pnl, currency)}
+      </Text>
+      <Text fontSize="9px" color={color} lineHeight="1.2">{formatSignedPercent(pnlPercent)}</Text>
+      {showBrlValues && (
+        <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
+          {pnl < 0 ? '-' : ''}{formatBRL(convertUsdtToBrl(Math.abs(pnl), usdtBrlRate))}
+        </Text>
+      )}
+      {ratios && (
+        <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
+          WR {ratios.winRate.toFixed(0)}% · PF {formatRatio(ratios.profitFactor, 1)}
+        </Text>
+      )}
+    </Box>
+  );
+};
+
+interface SummaryCellProps {
+  heading: string;
+  summary: PeriodSummary;
+  currency: string;
+}
+
+const SummaryCell = ({ heading, summary, currency }: SummaryCellProps): ReactElement => (
+  <PnlCell
+    heading={heading}
+    pnl={summary.pnl}
+    pnlPercent={summary.pnlPercent}
+    currency={currency}
+    ratios={summary.tradesClosed > 0 ? summary : undefined}
+  />
+);
+
+interface DayCellProps {
+  day: CalendarDay;
+  performance: DailyPerformance | undefined;
+  currency: string;
+}
+
+const DayCell = ({ day, performance, currency }: DayCellProps): ReactElement => {
+  const { t } = useTranslation();
+  if (day === null) return <Box h="100%" />;
+
+  if (!performance) {
+    return (
+      <Box bg="bg.muted" borderRadius="sm" p={1} h="100%" opacity={0.5}>
+        <Text fontSize="10px" color="fg.muted" lineHeight="1">{day}</Text>
+      </Box>
+    );
+  }
+
+  return (
+    <PnlCell
+      heading={day}
+      pnl={performance.pnl}
+      pnlPercent={performance.pnlPercent}
+      currency={currency}
+      tooltip={t('trading.analytics.calendar.trades', { count: performance.tradesCount })}
+    />
+  );
+};
+
+interface WeekRowProps {
+  weekNumber: number;
+  days: { day: CalendarDay; performance: DailyPerformance | undefined }[];
+  currency: string;
+}
+
+const WeekRow = ({ weekNumber, days, currency }: WeekRowProps): ReactElement => {
+  const summary = summarizeDays(days.flatMap(({ performance }) => performance ?? []));
+
+  return (
+    <Grid templateColumns={WEEK_GRID} gap={1} mb={1}>
+      {days.map(({ day, performance }, weekday) => (
+        <GridItem key={WEEKDAY_KEYS[weekday]}>
+          <DayCell day={day} performance={performance} currency={currency} />
+        </GridItem>
+      ))}
+      <GridItem>
+        {summary.hasTrades ? (
+          <SummaryCell heading={`W${weekNumber}`} summary={summary} currency={currency} />
+        ) : (
+          <Box bg="bg.muted" borderRadius="sm" p={1} h="100%" opacity={0.5} />
+        )}
+      </GridItem>
+    </Grid>
+  );
+};
 
 interface PerformanceCalendarProps {
   walletId: string;
   currency?: string;
 }
 
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-
-export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: PerformanceCalendarProps) => {
+export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: PerformanceCalendarProps): ReactElement => {
   const { t } = useTranslation();
-  // UTC-anchored everywhere — same TZ Binance uses for daily PnL
-  // bucketing. Local-time math (`getFullYear`, `getMonth`, `new Date(y,m,1)`)
-  // would drift the calendar/widget by a day for non-UTC users near
-  // midnight UTC, causing "today" in this calendar to disagree with the
-  // sidebar "Today's P&L" widget.
-  const now = new Date();
-  const [year, setYear] = useState(now.getUTCFullYear());
-  const [month, setMonth] = useState(now.getUTCMonth() + 1);
-
-  const usdtBrlRate = useCurrencyStore((s) => s.usdtBrlRate);
-  const showBrlValues = useCurrencyStore((s) => s.showBrlValues);
+  const [shown, setShown] = useState(currentMonth);
+  const isLatestMonth = isSameMonth(shown, currentMonth());
 
   const { data, isLoading } = trpc.analytics.getDailyPerformance.useQuery(
-    { walletId, year, month, tz: 'UTC' },
+    { walletId, year: shown.year, month: shown.month, tz: 'UTC' },
     { enabled: !!walletId, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
   );
 
-  const dailyMap = new Map((data ?? []).map((d) => [d.date, d]));
+  const days = data ?? [];
+  const performanceByDate = new Map(days.map((performance) => [performance.date, performance]));
+  const monthName = t(`trading.analytics.calendar.months.${shown.month}`);
 
-  // UTC-anchored boundaries: `new Date(year, month-1, 1)` is local time
-  // and would shift the calendar grid for non-UTC users. Date.UTC builds
-  // the timestamp at UTC midnight; reading `getUTCDay()` gives the right
-  // weekday regardless of where the browser is.
-  const firstDayOfMonth = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-
-  const goToPrev = () => {
-    if (month === 1) {
-      setYear((y) => y - 1);
-      setMonth(12);
-    } else {
-      setMonth((m) => m - 1);
-    }
+  const showNextMonth = (): void => {
+    if (!isLatestMonth) setShown(nextMonth);
   };
-
-  const goToNext = () => {
-    const currentYear = now.getUTCFullYear();
-    const currentMonth = now.getUTCMonth() + 1;
-    if (year === currentYear && month === currentMonth) return;
-    if (month === 12) {
-      setYear((y) => y + 1);
-      setMonth(1);
-    } else {
-      setMonth((m) => m + 1);
-    }
-  };
-
-  const isNextDisabled = year === now.getUTCFullYear() && month === now.getUTCMonth() + 1;
-
-  const allCells: (number | null)[] = [
-    ...Array<null>(firstDayOfMonth).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-
-  const weeks: (number | null)[][] = [];
-  for (let i = 0; i < allCells.length; i += 7) {
-    weeks.push(allCells.slice(i, i + 7));
-  }
-  const lastWeek = weeks[weeks.length - 1];
-  if (lastWeek && lastWeek.length < 7) {
-    while (lastWeek.length < 7) lastWeek.push(null);
-  }
-
-  const getWeekPnl = (week: (number | null)[]) => {
-    let pnl = 0;
-    let pnlPercent = 0;
-    let wins = 0;
-    let losses = 0;
-    let grossProfit = 0;
-    let grossLoss = 0;
-    let hasTrades = false;
-    for (const day of week) {
-      if (day === null) continue;
-      const entry = dailyMap.get(formatDateKey(day));
-      if (entry) {
-        pnl += entry.pnl;
-        pnlPercent += entry.pnlPercent;
-        wins += entry.wins;
-        losses += entry.losses;
-        grossProfit += entry.grossProfit;
-        grossLoss += entry.grossLoss;
-        hasTrades = true;
-      }
-    }
-    const totalTrades = wins + losses;
-    const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
-    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0;
-    return { pnl, pnlPercent, wins, losses, winRate, profitFactor, hasTrades };
-  };
-
-  const monthTotal = (data ?? []).reduce(
-    (acc, d) => ({
-      pnl: acc.pnl + d.pnl,
-      pnlPercent: acc.pnlPercent + d.pnlPercent,
-      trades: acc.trades + d.tradesCount,
-      wins: acc.wins + d.wins,
-      losses: acc.losses + d.losses,
-      grossProfit: acc.grossProfit + d.grossProfit,
-      grossLoss: acc.grossLoss + d.grossLoss,
-    }),
-    { pnl: 0, pnlPercent: 0, trades: 0, wins: 0, losses: 0, grossProfit: 0, grossLoss: 0 }
-  );
-
-  const monthTotalTrades = monthTotal.wins + monthTotal.losses;
-  const monthWinRate = monthTotalTrades > 0 ? (monthTotal.wins / monthTotalTrades) * 100 : 0;
-  const monthProfitFactor = monthTotal.grossLoss > 0
-    ? monthTotal.grossProfit / monthTotal.grossLoss
-    : monthTotal.grossProfit > 0 ? Infinity : 0;
-
-  const formatDateKey = (day: number) => {
-    const mm = String(month).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
-    return `${year}-${mm}-${dd}`;
-  };
-
-  const getSignColor = (value: number) => {
-    if (value > 0) return 'trading.profit';
-    if (value < 0) return 'trading.loss';
-    return 'fg.muted';
-  };
-
-  const getDayBg = (value: number) => {
-    if (value > 0) return 'trading.profit/20';
-    if (value < 0) return 'trading.loss/20';
-    return 'bg.muted';
-  };
-
-  const monthLabel = `${t(`trading.analytics.calendar.months.${month}`)} ${year}`;
 
   return (
     <Stack gap={3}>
@@ -154,13 +175,13 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
         title={t('trading.analytics.calendar.title')}
         action={
           <Flex align="center" gap={1.5}>
-            <Button size={MM.buttonSize.nav} variant="outline" onClick={goToPrev} px={1.5} minW="auto">
+            <Button size={MM.buttonSize.nav} variant="outline" onClick={() => setShown(previousMonth)} px={1.5} minW="auto">
               ‹
             </Button>
             <Text fontSize="xs" fontWeight="medium" minW="100px" textAlign="center">
-              {monthLabel}
+              {monthName} {shown.year}
             </Text>
-            <Button size={MM.buttonSize.nav} variant="outline" onClick={goToNext} px={1.5} minW="auto" disabled={isNextDisabled}>
+            <Button size={MM.buttonSize.nav} variant="outline" onClick={showNextMonth} px={1.5} minW="auto" disabled={isLatestMonth}>
               ›
             </Button>
           </Flex>
@@ -171,133 +192,37 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
         <LoadingSpinner />
       ) : (
         <Box>
-          <Grid templateColumns="repeat(8, 1fr)" gap={1} mb={1}>
+          <Grid templateColumns={WEEK_GRID} gap={1} mb={1}>
             {WEEKDAY_KEYS.map((key) => (
-              <GridItem key={key}>
-                <Text fontSize="xs" color="fg.muted" textAlign="center" fontWeight="medium">
-                  {t(`trading.analytics.calendar.weekdays.${key}`)}
-                </Text>
-              </GridItem>
+              <ColumnTitle key={key} label={t(`trading.analytics.calendar.weekdays.${key}`)} />
             ))}
-            <GridItem>
-              <Text fontSize="xs" color="fg.muted" textAlign="center" fontWeight="medium">
-                {t('trading.analytics.calendar.week')}
-              </Text>
-            </GridItem>
+            <ColumnTitle label={t('trading.analytics.calendar.week')} />
           </Grid>
 
-          {weeks.map((week, weekIdx) => {
-            const weekSummary = getWeekPnl(week);
-            const weekPnlColor = getSignColor(weekSummary.pnl);
-            const weekBg = getDayBg(weekSummary.pnl);
+          {weeksOf(shown).map((week, weekIndex) => (
+            <WeekRow
+              key={dateKeyOf(shown, weekIndex)}
+              weekNumber={weekIndex + 1}
+              days={week.map((day) => ({
+                day,
+                performance: day === null ? undefined : performanceByDate.get(dateKeyOf(shown, day)),
+              }))}
+              currency={currency}
+            />
+          ))}
 
-            return (
-              <Grid key={weekIdx} templateColumns="repeat(8, 1fr)" gap={1} mb={1}>
-                {week.map((day, dayIdx) => {
-                  if (day === null) return <GridItem key={`empty-${weekIdx}-${dayIdx}`}><Box h="100%" /></GridItem>;
-
-                  const dateKey = formatDateKey(day);
-                  const entry = dailyMap.get(dateKey);
-
-                  if (!entry) {
-                    return (
-                      <GridItem key={dateKey}>
-                        <Box bg="bg.muted" borderRadius="sm" p={1} h="100%" opacity={0.5}>
-                          <Text fontSize="10px" color="fg.muted" lineHeight="1">{day}</Text>
-                        </Box>
-                      </GridItem>
-                    );
-                  }
-
-                  const pnlColor = getSignColor(entry.pnl);
-                  const dayBg = getDayBg(entry.pnl);
-                  const pnlFormatted = formatWalletCurrencyWithSign(entry.pnl, currency);
-                  const percentFormatted = `${entry.pnlPercent >= 0 ? '+' : ''}${entry.pnlPercent.toFixed(2)}%`;
-                  const brlFormatted = showBrlValues
-                    ? formatBRL(convertUsdtToBrl(Math.abs(entry.pnl), usdtBrlRate))
-                    : null;
-
-                  return (
-                    <GridItem key={dateKey}>
-                      <Box
-                        bg={dayBg}
-                        borderRadius="sm"
-                        p={1}
-                        h="100%"
-                        title={t('trading.analytics.calendar.trades', { count: entry.tradesCount })}
-                      >
-                        <Text fontSize="10px" color="fg.muted" lineHeight="1" mb="2px">{day}</Text>
-                        <Text fontSize="10px" fontWeight="bold" color={pnlColor} lineHeight="1.2">{pnlFormatted}</Text>
-                        <Text fontSize="9px" color={pnlColor} lineHeight="1.2">{percentFormatted}</Text>
-                        {brlFormatted && (
-                          <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                            {entry.pnl < 0 ? '-' : ''}{brlFormatted}
-                          </Text>
-                        )}
-                      </Box>
-                    </GridItem>
-                  );
-                })}
-
-                <GridItem>
-                  {weekSummary.hasTrades ? (
-                    <Box bg={weekBg} borderRadius="sm" p={1} h="100%">
-                      <Text fontSize="10px" color="fg.muted" lineHeight="1" mb="2px">W{weekIdx + 1}</Text>
-                      <Text fontSize="10px" fontWeight="bold" color={weekPnlColor} lineHeight="1.2">
-                        {formatWalletCurrencyWithSign(weekSummary.pnl, currency)}
-                      </Text>
-                      <Text fontSize="9px" color={weekPnlColor} lineHeight="1.2">
-                        {weekSummary.pnlPercent >= 0 ? '+' : ''}{weekSummary.pnlPercent.toFixed(2)}%
-                      </Text>
-                      {showBrlValues && (
-                        <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                          {weekSummary.pnl < 0 ? '-' : ''}{formatBRL(convertUsdtToBrl(Math.abs(weekSummary.pnl), usdtBrlRate))}
-                        </Text>
-                      )}
-                      {weekSummary.wins + weekSummary.losses > 0 && (
-                        <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                          WR {weekSummary.winRate.toFixed(0)}% · PF {weekSummary.profitFactor === Infinity ? '\u221E' : weekSummary.profitFactor.toFixed(1)}
-                        </Text>
-                      )}
-                    </Box>
-                  ) : (
-                    <Box bg="bg.muted" borderRadius="sm" p={1} h="100%" opacity={0.5} />
-                  )}
-                </GridItem>
-              </Grid>
-            );
-          })}
-
-          {(data?.length ?? 0) > 0 && (
-            <Grid templateColumns="repeat(8, 1fr)" gap={1} mt={1}>
+          {days.length > 0 ? (
+            <Grid templateColumns={WEEK_GRID} gap={1} mt={1}>
               <GridItem colSpan={7} />
               <GridItem>
-                <Box bg={getDayBg(monthTotal.pnl)} borderRadius="sm" p={1} h="100%">
-                  <Text fontSize="10px" color="fg.muted" lineHeight="1" mb="2px">
-                    {t(`trading.analytics.calendar.months.${month}`).slice(0, 3)}
-                  </Text>
-                  <Text fontSize="10px" fontWeight="bold" color={getSignColor(monthTotal.pnl)} lineHeight="1.2">
-                    {formatWalletCurrencyWithSign(monthTotal.pnl, currency)}
-                  </Text>
-                  <Text fontSize="9px" color={getSignColor(monthTotal.pnl)} lineHeight="1.2">
-                    {monthTotal.pnlPercent >= 0 ? '+' : ''}{monthTotal.pnlPercent.toFixed(2)}%
-                  </Text>
-                  {showBrlValues && (
-                    <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                      {monthTotal.pnl < 0 ? '-' : ''}{formatBRL(convertUsdtToBrl(Math.abs(monthTotal.pnl), usdtBrlRate))}
-                    </Text>
-                  )}
-                  {monthTotalTrades > 0 && (
-                    <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                      WR {monthWinRate.toFixed(0)}% · PF {monthProfitFactor === Infinity ? '\u221E' : monthProfitFactor.toFixed(1)}
-                    </Text>
-                  )}
-                </Box>
+                <SummaryCell
+                  heading={monthName.slice(0, MONTH_ABBREVIATION_LENGTH)}
+                  summary={summarizeDays(days)}
+                  currency={currency}
+                />
               </GridItem>
             </Grid>
-          )}
-
-          {(data?.length ?? 0) === 0 && (
+          ) : (
             <Text fontSize="sm" color="fg.muted" textAlign="center" py={4}>
               {t('trading.analytics.calendar.noData')}
             </Text>

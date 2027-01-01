@@ -1,6 +1,6 @@
 import type { TimeInterval } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { BOLLINGER_SQUEEZE_FILTER, checkBollingerSqueezeCondition } from '../utils/filters/bollinger-squeeze-filter';
+import { checkBollingerSqueezeCondition } from '../services/filters/bollinger-squeeze-filter';
 import { candlesOf, randomWalk } from './helpers/candles';
 
 const swinging = (count: number, amplitude: number): number[] =>
@@ -45,9 +45,5 @@ describe('checkBollingerSqueezeCondition', () => {
 
     expect((await decide(closes)).reason).toContain('insufficient klines (118 < 119)');
     expect((await decide([...closes, 100])).bbWidth).not.toBeNull();
-  });
-
-  it('keeps the stored defaults', () => {
-    expect(BOLLINGER_SQUEEZE_FILTER).toEqual({ DEFAULT_PERIOD: 20, DEFAULT_STD_DEV: 2, DEFAULT_THRESHOLD: 0.1, WIDTH_LOOKBACK: 100 });
   });
 });

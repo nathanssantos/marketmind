@@ -6,7 +6,7 @@ import { serializeError } from '../../../utils/errors';
 import { strategyExitReason } from '../../pine/strategy-exit';
 import type { StrategyPlots } from '../../pine/strategy-plots';
 import type { PineStrategy } from '../../pine/types';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 
 export const closeTradesTheirStrategyLeft = async ({ watcher, lastCandle, strategies, evaluateLastCandle, logBuffer }: {

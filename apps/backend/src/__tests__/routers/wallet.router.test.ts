@@ -271,51 +271,6 @@ describe('Wallet Router', () => {
     });
   });
 
-  describe('testConnection (paper wallet)', () => {
-    it('should return connected for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const wallet = await caller.wallet.createPaper({ name: 'Paper Wallet' });
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result.connected).toBe(true);
-      expect(result.walletType).toBe('paper');
-      expect(result.message).toBe('Paper wallet - no API connection needed');
-    });
-  });
-
-  describe('getPortfolio (paper wallet)', () => {
-    it('should return portfolio for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const wallet = await caller.wallet.createPaper({
-        name: 'Paper Wallet',
-        initialBalance: '10000',
-      });
-
-      const result = await caller.wallet.getPortfolio({ id: wallet.id });
-
-      expect(parseFloat(result.totalValueUSDT)).toBe(10000);
-      expect(result.walletType).toBe('paper');
-      expect(result.assets).toHaveLength(1);
-      expect(result.assets[0]?.asset).toBe('USDT');
-      expect(parseFloat(result.assets[0]?.free ?? '0')).toBe(10000);
-      expect(result.assets[0]?.locked).toBe('0');
-      expect(parseFloat(result.assets[0]?.valueUSDT ?? '0')).toBe(10000);
-    });
-
-    it('should throw NOT_FOUND for non-existent wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(caller.wallet.getPortfolio({ id: 'non-existent' })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
-  });
-
   describe('createPaper (FUTURES)', () => {
     it('should create a paper wallet with FUTURES market type', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -397,34 +352,6 @@ describe('Wallet Router', () => {
         expect.objectContaining({ code: 'NOT_FOUND' })
       );
     });
-
-    it('should not allow testing connection on another users wallet', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      const wallet = await caller1.wallet.createPaper({ name: 'User1 Wallet' });
-
-      await expect(caller2.wallet.testConnection({ id: wallet.id })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
-
-    it('should not allow getting portfolio on another users wallet', async () => {
-      const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
-      const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });
-
-      const caller1 = createAuthenticatedCaller(user1, session1);
-      const caller2 = createAuthenticatedCaller(user2, session2);
-
-      const wallet = await caller1.wallet.createPaper({ name: 'User1 Wallet' });
-
-      await expect(caller2.wallet.getPortfolio({ id: wallet.id })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
-    });
   });
 
   describe('update edge cases', () => {
@@ -462,17 +389,6 @@ describe('Wallet Router', () => {
       const result = await caller.wallet.getById({ id: wallet.id });
       expect(result.name).toBe('Updated');
       expect(result.isActive).toBe(false);
-    });
-  });
-
-  describe('testConnection (paper wallet) edge cases', () => {
-    it('should throw NOT_FOUND for non-existent wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(caller.wallet.testConnection({ id: 'non-existent' })).rejects.toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' })
-      );
     });
   });
 });

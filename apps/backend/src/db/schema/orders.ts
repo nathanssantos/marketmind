@@ -41,11 +41,11 @@ export const orders = pgTable('orders', {
   protectionMode: varchar('protection_mode', { length: 12 }).$type<ProtectionMode>(),
   lastCountedTradeId: bigint('last_counted_trade_id', { mode: 'number' }),
   cancelRequestedAt: bigint('cancel_requested_at', { mode: 'number' }),
-}, (table) => ({
-  settledStatusCreatedIdx: index('orders_status_created_at_idx')
+}, (table) => [
+  index('orders_status_created_at_idx')
     .on(table.status, table.createdAt)
     .where(sql`${table.status} IN ('FILLED', 'CANCELED')`),
-}));
+]);
 
 export const positions = pgTable('positions', {
   id: varchar({ length: 255 }).primaryKey(),
@@ -74,11 +74,11 @@ export const positions = pgTable('positions', {
   marginType: varchar('margin_type', { length: 10 }).$type<'ISOLATED' | 'CROSSED'>(),
   liquidationPrice: numeric('liquidation_price', { precision: 20, scale: 8 }),
   accumulatedFunding: numeric('accumulated_funding', { precision: 20, scale: 8 }).default('0'),
-}, (table) => ({
-  openWalletSymbolIdx: index('positions_wallet_symbol_open_idx')
+}, (table) => [
+  index('positions_wallet_symbol_open_idx')
     .on(table.walletId, table.symbol)
     .where(sql`${table.status} = 'open'`),
-}));
+]);
 
 export type Order = typeof orders.$inferSelect;
 export type NewOrder = typeof orders.$inferInsert;

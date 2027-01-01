@@ -1,12 +1,11 @@
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createOptimisticEntry,
-  mapExecutionToOrder,
   submitEntryOrder,
 } from '../chartOrderHelpers';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 
-vi.mock('@shared/utils', () => ({
+vi.mock('@marketmind/utils', () => ({
   roundTradingPrice: (price: number) => price.toFixed(2),
   roundTradingQty: (qty: number) => qty.toFixed(4),
 }));
@@ -15,24 +14,24 @@ describe('createOptimisticEntry', () => {
   it('creates an optimistic execution and returns its id', () => {
     const setOptimisticExecutions = vi.fn();
     const orderLoadingMapRef = { current: new Map<string, number>() };
-    const manager = { markDirty: vi.fn() } as never;
+    const markDirty = vi.fn();
 
     const id = createOptimisticEntry({
       symbol: 'BTCUSDT',
       side: 'LONG',
       price: 50000.123,
       marketType: 'FUTURES',
-      getOrderQuantity: () => '0.001',
+      quantity: '0.001',
       rowIdsBefore: new Set(),
       setOptimisticExecutions,
       orderLoadingMapRef,
-      manager,
+      manager: { markDirty } as unknown as CanvasManager,
     });
 
     expect(id).toMatch(/^opt-\d+$/);
     expect(setOptimisticExecutions).toHaveBeenCalledOnce();
     expect(orderLoadingMapRef.current.has(id)).toBe(true);
-    expect(manager.markDirty).toHaveBeenCalledWith('overlays');
+    expect(markDirty).toHaveBeenCalledWith('overlays');
   });
 
   it('appends to existing executions via the setter callback', () => {
@@ -44,15 +43,15 @@ describe('createOptimisticEntry', () => {
       side: 'SHORT',
       price: 3000,
       marketType: 'SPOT',
-      getOrderQuantity: () => '1.5',
+      quantity: '1.5',
       rowIdsBefore: new Set(),
       setOptimisticExecutions,
       orderLoadingMapRef,
       manager: null,
     });
 
-    const updater = setOptimisticExecutions.mock.calls[0][0];
-    const result = updater([]);
+    const [addEntry] = setOptimisticExecutions.mock.lastCall!;
+    const result = addEntry([]);
     expect(result).toHaveLength(1);
     expect(result[0].symbol).toBe('ETHUSDT');
     expect(result[0].side).toBe('SHORT');
@@ -70,77 +69,13 @@ describe('createOptimisticEntry', () => {
         side: 'LONG',
         price: 50000,
         marketType: 'FUTURES',
-        getOrderQuantity: () => '0.001',
+        quantity: '0.001',
         rowIdsBefore: new Set(),
         setOptimisticExecutions,
         orderLoadingMapRef,
         manager: null,
       }),
     ).not.toThrow();
-  });
-});
-
-describe('mapExecutionToOrder', () => {
-  const baseExec: BackendExecution = {
-    id: 'exec-1',
-    symbol: 'BTCUSDT',
-    side: 'LONG',
-    entryPrice: '50000.50',
-    quantity: '0.1',
-    stopLoss: '48000',
-    takeProfit: '55000',
-    status: 'open',
-    setupType: 'breakout-retest',
-  };
-
-  it('maps a LONG open execution to a BUY FILLED order', () => {
-    const order = mapExecutionToOrder(baseExec, 'wallet-1');
-    expect(order.id).toBe('exec-1');
-    expect(order.side).toBe('BUY');
-    expect(order.status).toBe('FILLED');
-    expect(order.entryPrice).toBe(50000.5);
-    expect(order.stopLoss).toBe(48000);
-    expect(order.takeProfit).toBe(55000);
-    expect(order.isAutoTrade).toBe(true);
-    expect(order.walletId).toBe('wallet-1');
-    expect(order.orderDirection).toBe('long');
-    expect(order.isPendingLimitOrder).toBe(false);
-  });
-
-  it('maps a SHORT pending execution to a SELL NEW order', () => {
-    const exec: BackendExecution = { ...baseExec, side: 'SHORT', status: 'pending', setupType: null };
-    const order = mapExecutionToOrder(exec, 'wallet-2');
-    expect(order.side).toBe('SELL');
-    expect(order.status).toBe('NEW');
-    expect(order.executedQty).toBe('0');
-    expect(order.isAutoTrade).toBe(false);
-    expect(order.orderDirection).toBe('short');
-    expect(order.isPendingLimitOrder).toBe(true);
-  });
-
-  it('handles null stopLoss and takeProfit', () => {
-    const exec: BackendExecution = { ...baseExec, stopLoss: null, takeProfit: null };
-    const order = mapExecutionToOrder(exec, 'wallet-1');
-    expect(order.stopLoss).toBeUndefined();
-    expect(order.takeProfit).toBeUndefined();
-  });
-
-  it('uses entryOrderType when available', () => {
-    const exec: BackendExecution = { ...baseExec, entryOrderType: 'STOP_MARKET' };
-    const order = mapExecutionToOrder(exec, 'wallet-1');
-    expect(order.type).toBe('STOP_MARKET');
-  });
-
-  it('defaults to LIMIT type for pending when no entryOrderType', () => {
-    const exec: BackendExecution = { ...baseExec, status: 'pending', entryOrderType: undefined };
-    const order = mapExecutionToOrder(exec, 'wallet-1');
-    expect(order.type).toBe('LIMIT');
-  });
-
-  it('defaults to MARKET type for non-pending when no entryOrderType', () => {
-    const exec: BackendExecution = { ...baseExec, status: 'open', entryOrderType: undefined };
-    const order = mapExecutionToOrder(exec, 'wallet-1');
-    expect(order.type).toBe('MARKET');
   });
 });
 
@@ -156,6 +91,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -168,6 +104,7 @@ describe('submitEntryOrder', () => {
       stopPrice: undefined,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -182,6 +119,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -194,6 +132,7 @@ describe('submitEntryOrder', () => {
       stopPrice: '51000.00',
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -208,6 +147,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: true,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -220,6 +160,7 @@ describe('submitEntryOrder', () => {
       stopPrice: '49000.00',
       quantity: '0.1',
       reduceOnly: true,
+      marketType: 'FUTURES',
     });
   });
 
@@ -234,6 +175,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 50000,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 
@@ -246,6 +188,7 @@ describe('submitEntryOrder', () => {
       stopPrice: undefined,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
     });
   });
 
@@ -260,6 +203,7 @@ describe('submitEntryOrder', () => {
       marketPrice: 0,
       quantity: '0.1',
       reduceOnly: false,
+      marketType: 'FUTURES',
       addBackendOrder,
     });
 

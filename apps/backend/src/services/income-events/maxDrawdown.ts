@@ -16,20 +16,6 @@ export interface Drawdown {
   max: number;
 }
 
-/**
- * Current and max drawdown (%) measured on the deposit-neutralized equity curve.
- *
- * The curve is rebuilt chronologically from income events seeded at
- * `initialBalance`. PnL / fee / funding events move the running balance and
- * count toward drawdown. TRANSFER events (deposits/withdrawals) shift BOTH
- * the running balance and the peak by the same amount, so they never register
- * as a gain or a drawdown — matching how trading platforms report drawdown.
- *
- * `measureFrom` restricts the measured window: balance/peak still accumulate
- * over earlier history, but the peak resets to the balance at the window start
- * so the result is the worst peak-to-trough within the selected period. Omit
- * it (period 'all') to measure across the entire history.
- */
 export const computeDrawdown = (
   points: EquityStep[],
   initialBalance: number,
@@ -38,20 +24,21 @@ export const computeDrawdown = (
   let runningBalance = initialBalance;
   let peak = initialBalance;
   let maxDrawdown = 0;
+  const measureStart = measureFrom ?? -Infinity;
   let started = measureFrom === undefined;
 
-  for (const point of points) {
-    if (!started && point.time >= measureFrom!) {
+  for (const [index, point] of points.entries()) {
+    if (!started && point.time >= measureStart) {
       peak = runningBalance;
       started = true;
     }
 
     runningBalance += point.delta;
 
-    if (point.incomeType === 'TRANSFER') {
-      peak += point.delta;
-      continue;
-    }
+    if (point.incomeType === 'TRANSFER') peak += point.delta;
+
+    const moreAtTheSameInstant = points[index + 1]?.time === point.time;
+    if (moreAtTheSameInstant) continue;
 
     if (runningBalance > peak) {
       peak = runningBalance;

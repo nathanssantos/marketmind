@@ -17,19 +17,6 @@
     "global": {
       "help": "Open this shortcuts help"
     },
-    "chart": {
-      "panLeft": "Pan left",
-      "panRight": "Pan right",
-      "panLeftFast": "Pan left (fast)",
-      "panRightFast": "Pan right (fast)",
-      "panUp": "Pan up",
-      "panDown": "Pan down",
-      "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out",
-      "resetZoom": "Reset vertical zoom",
-      "goToStart": "Go to start of data",
-      "goToEnd": "Go to latest candle"
-    },
     "drawing": {
       "delete": "Delete selected drawing",
       "copy": "Copy selected drawing",
@@ -46,101 +33,63 @@
   "common": {
     "cancel": "Cancel",
     "save": "Save",
-    "saveChanges": "Save Changes",
     "close": "Close",
-    "moreActions": "More actions",
-    "hideActions": "Hide actions",
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore",
     "delete": "Delete",
     "edit": "Edit",
-    "beta": "Beta",
     "loading": "Loading...",
     "error": "Error",
-    "success": "Success",
     "search": "Search",
     "noResults": "No results found",
-    "noData": "No data available",
     "typeToSearch": "Type to search...",
     "dismiss": "Dismiss",
-    "skip": "Skip",
     "next": "Next",
     "previous": "Previous",
-    "tips": "Tips",
-    "collapse": "Collapse",
-    "expand": "Expand",
-    "direction": "Direction",
     "long": "Buy",
     "short": "Sell",
     "entry": "Entry",
     "stopLoss": "Stop Loss",
     "takeProfit": "Take Profit",
-    "ratio": "Ratio",
     "copy": "Copy",
     "duplicate": "Duplicate",
     "default": "Default",
-    "selectAll": "Select All",
-    "deselectAll": "Deselect All",
-    "to": "to",
-    "hours": "h",
     "active": "Active",
-    "type": "Type",
-    "priority": "Priority",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "source": "Source",
-    "marketOpen": "Market Open",
-    "marketClose": "Market Close",
-    "high": "High",
-    "medium": "Medium",
-    "low": "Low",
-    "in": "in",
-    "cryptoOnly": "Crypto",
     "futuresOnly": "Futures",
-    "stocksOnly": "Stocks",
     "add": "Add",
     "remove": "Remove",
-    "economicEvent": "Economic Event",
-    "actual": "Actual",
-    "estimate": "Estimate",
     "symbol": "Symbol",
     "side": "Side",
     "price": "Price",
     "quantity": "Quantity",
-    "stop": "Stop",
-    "start": "Start",
-    "settings": "Settings",
-    "confirm": "Confirm",
-    "endTime": "End time",
     "options": "Options",
-    "clear": "Clear"
+    "clear": "Clear",
+    "create": "Create",
+    "rename": "Rename",
+    "neutral": "Neutral",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "app": {
     "title": "MarketMind",
-    "loadingMarketData": "Loading market data...",
-    "failedToLoadMarketData": "Failed to Load Market Data",
     "retry": "Retry"
   },
   "header": {
-    "theme": "Theme",
     "themeDark": "Dark",
     "themeLight": "Light",
     "settings": "Settings",
-    "toggleColorMode": "Toggle color mode",
     "zoomIn": "Zoom In",
-    "zoomOut": "Zoom Out",
-    "zoomReset": "Reset Zoom"
+    "zoomOut": "Zoom Out"
   },
   "symbolSelector": {
     "label": "Exchange",
-    "placeholder": "Select symbol",
     "searchPlaceholder": "Search symbols... (e.g., BTC, ETH)",
     "popularSymbols": "POPULAR SYMBOLS",
     "noSymbolsFound": "No symbols found",
     "openPositions": "OPEN POSITIONS",
-    "crypto": "Crypto",
-    "stocks": "Stocks",
     "activeCharts": "OPEN CHARTS",
     "customSymbols": "CUSTOM SYMBOLS"
   },
@@ -151,20 +100,17 @@
       "label": "Trading not available on indices",
       "tooltip": "Indices are read-only — they aggregate component prices for charting and analysis, but orders, leverage, and auto-trading can only target real exchange symbols."
     },
-    "description": "Build custom indices from multiple components with weighted aggregation.",
     "dialogDescription": "Compose synthetic indices from multiple symbols (equal-weight, market-cap, capped, sqrt or manual weighting).",
     "myIndices": "My Indices",
     "createNew": "Create New",
     "name": "Name",
     "newIndex": "Symbol / Ticker",
     "components": "Components",
-    "weight": "Weight",
     "category": "Category",
     "baseValue": "Base Value",
     "weightingMethod": "Weighting Method",
     "capPercent": "Cap %",
     "coingeckoId": "CoinGecko ID",
-    "computeWeights": "Compute Weights",
     "createIndex": "Create Index",
     "index": "Index",
     "symbolPlaceholder": "e.g. POLITIFI",
@@ -172,7 +118,6 @@
     "symbolExample": "e.g. BTCUSDT",
     "rebalance": "Rebalance",
     "lastRebalanced": "Last rebalanced",
-    "deleteConfirm": "Delete this index?",
     "methods": {
       "EQUAL": "Equal",
       "MARKET_CAP": "Mkt Cap",
@@ -188,30 +133,6 @@
       "other": "Other"
     }
   },
-  "marketStatus": {
-    "open": "Open",
-    "closed": "Closed",
-    "preMarket": "Pre-Market",
-    "afterHours": "After Hours",
-    "opens": "Opens",
-    "closes": "Closes",
-    "tooltip": "NYSE Market: {{session}}"
-  },
-  "marginInfo": {
-    "title": "Margin Info",
-    "used": "used",
-    "buyingPower": "Buying Power",
-    "equity": "Equity",
-    "marginUsed": "Margin Used",
-    "availableMargin": "Available Margin",
-    "initialMargin": "Initial Margin (Reg-T)",
-    "maintenanceMargin": "Maintenance Margin",
-    "initialMarginTooltip": "Required margin to open a position (50% for stocks)",
-    "maintenanceMarginTooltip": "Minimum equity to maintain position (25% for stocks)",
-    "orderImpact": "Order Impact",
-    "requiredInitial": "Required Initial",
-    "newBuyingPower": "New Buying Power"
-  },
   "settings": {
     "title": "Settings",
     "dialogDescription": "Account, security, notifications, and per-feature defaults.",
@@ -222,9 +143,6 @@
       "notifications": "Notifications",
       "chart": "Chart",
       "autoTrading": "Auto-Trading",
-      "algorithmicAutoTrading": "Algorithmic Auto-Trading",
-      "setupDetection": "Setup Detection",
-      "tradingSimulator": "Trading Simulator",
       "data": "Data",
       "about": "About",
       "indicators": "Indicators"
@@ -276,8 +194,6 @@
         "current": "Current password",
         "new": "New password",
         "confirm": "Confirm new password",
-        "minLength": "Minimum {{count}} characters",
-        "tooShort": "Password must be at least {{count}} characters",
         "mismatch": "Passwords do not match",
         "submit": "Change password",
         "changeSuccess": "Password changed",
@@ -324,7 +240,6 @@
         "title": "AI Agent Activity",
         "description": "Audit trail of every action taken by MCP-connected agents. Records succeed, fail, and denied (gate off) calls with timing.",
         "empty": "No agent activity yet.",
-        "loading": "Loading activity…",
         "columns": {
           "ts": "When",
           "tool": "Tool",
@@ -364,35 +279,6 @@
         "title": "More notification options coming soon",
         "description": "Email and desktop push notifications are on the roadmap."
       }
-    },
-    "language": {
-      "title": "Language",
-      "description": "Select the interface language",
-      "english": "English",
-      "portuguese": "Português",
-      "spanish": "Español",
-      "french": "Français"
-    },
-    "theme": {
-      "description": "Select the interface theme"
-    },
-    "dataManagement": {
-      "title": "Data Management",
-      "tipTitle": "Data Management",
-      "export": "Export",
-      "exportDescription": "Save all data as JSON file for backup",
-      "import": "Import",
-      "importDescription": "Load a previously exported data file",
-      "clear": "Clear",
-      "clearDescription": "Remove all data",
-      "totalConversations": "Total Conversations: {{count}}",
-      "exportAll": "Export All Data",
-      "importConversation": "Import Data",
-      "clearAll": "Clear All Data",
-      "confirmClear": "Are you sure you want to delete all data? This action cannot be undone.",
-      "importSuccess": "Data imported successfully!",
-      "importError": "Failed to import data. Please check the file format.",
-      "clearSuccess": "All data cleared."
     },
     "autoUpdate": {
       "title": "Application updates",
@@ -460,8 +346,6 @@
       }
     },
     "chart": {
-      "tipsRealtime": "Changes are applied immediately with a 300ms debounce",
-      "tipsReset": "Click 'Reset to Defaults' to restore default chart settings",
       "displayOptions": "Display Options",
       "chartType": "Chart Type",
       "defaultChartType": "Default Chart Type",
@@ -471,7 +355,6 @@
       "rightMarginHelper": "Space reserved on the right side of the chart (px)",
       "volumeHeightRatio": "Volume Height Ratio",
       "volumeHeightRatioHelper": "Height of volume bars relative to chart (0–1)",
-      "klineSettings": "Kline Settings",
       "klineSpacing": "Kline Spacing",
       "klineSpacingHelper": "Space between klines (px)",
       "wickWidth": "Wick Width",
@@ -479,7 +362,6 @@
       "gridSettings": "Grid Settings",
       "gridLineWidth": "Grid Line Width",
       "gridLineWidthHelper": "Thickness of grid lines (px)",
-      "currentPriceLine": "Current Price Line",
       "lineWidth": "Line Width",
       "lineWidthHelper": "Thickness of the current price line (px)",
       "lineStyle": "Line Style",
@@ -498,38 +380,10 @@
       "enableShiftAltOrderEntryHelper": "Hold Shift to preview long orders or Alt/Option to preview short orders when clicking on the chart",
       "liquidityIntensity": "Intensity-based liquidity heatmap",
       "liquidityIntensityHelper": "Use a single warm color ramp for both bid and ask — brighter cells mean higher liquidity; side is inferred from position relative to price",
-      "confluenceScoreChart": "Confluence score chart",
-      "confluenceScoreChartHelper": "Per-side conviction thresholds rendered on the net-score chart. The band between them is shaded as a no-trade zone so middling setups are obvious to skip.",
       "skipMarketConfirm": "Send market orders without confirmation",
       "skipMarketConfirmHelper": "The ticket sends market orders on one click. Limit and stop orders still ask."
     },
-    "tradingSimulator": {
-      "title": "Trading Simulator Settings",
-      "description": "Manage your trading simulator data and settings.",
-      "statistics": {
-        "title": "Statistics",
-        "wallets": "Total Wallets",
-        "orders": "Total Orders",
-        "activeOrders": "Active Orders",
-        "pendingOrders": "Pending Orders"
-      },
-      "dangerZone": {
-        "title": "Danger Zone",
-        "description": "Clearing all data will permanently delete all wallets, orders, and trading history. This action cannot be undone.",
-        "clearAll": "Clear All Data"
-      },
-      "confirmClearAll": "Are you sure you want to clear all trading data? This action cannot be undone."
-    },
     "algorithmicAutoTrading": {
-      "title": "Algorithmic Auto-Trading",
-      "description": "Configure automatic order execution based on detected trading setups.",
-      "status": {
-        "title": "Auto-Trading Status",
-        "description": "Enable or disable automatic order placement when trading setups are detected on the chart.",
-        "active": "Auto-trading is currently active - orders will be created automatically",
-        "inactive": "Auto-trading is currently inactive - setups will only be detected and displayed",
-        "info": "This feature works with the setup detection system. Make sure to enable at least one setup type in the Setup Detection tab before activating auto-trading."
-      },
       "tpMode": {
         "title": "Take Profit Calculation",
         "description": "Select how take profit targets are calculated for trading setups.",
@@ -538,37 +392,21 @@
         "fibonacci": "Fibonacci Projection",
         "fibonacciDescription": "Uses Fibonacci extension levels (100%, 127.2%, 161.8%)",
         "fibonacciLevel": {
-          "title": "Fibonacci Target Level",
           "titleLong": "LONG Target Level",
           "titleShort": "SHORT Target Level",
           "auto": "Automatic (ADX-based)",
-          "autoDescription": "Dynamically selects level based on trend strength (ADX), volatility (ATR) and volume",
           "conservative": "100% (1.0)",
-          "conservativeDescription": "Conservative target - best for ranging markets or weak trends (ADX < 20)",
           "moderate": "127.2% (1.272)",
-          "moderateDescription": "Moderate extension - best for normal trend conditions (ADX 20-30)",
           "moderateAggressive": "138.2% (1.382)",
-          "moderateAggressiveDescription": "Slightly aggressive - good for trending markets with moderate momentum",
-          "balanced": "150% (1.5)",
-          "balancedDescription": "Balanced target - halfway between retracement and golden ratio",
           "aggressive": "161.8% (1.618)",
-          "aggressiveDescription": "Golden ratio - best for strong trends with volume confirmation (ADX > 30)",
           "extended": "200% (2.0)",
-          "extendedDescription": "Double extension - for very strong breakouts and momentum moves",
-          "veryExtended": "227.2% (2.272)",
-          "veryExtendedDescription": "Very extended - for exceptionally strong trends with sustained momentum",
           "superExtended": "261.8% (2.618)",
-          "superExtendedDescription": "Maximum Fibonacci extension - for parabolic moves and exceptional momentum",
           "triple": "300% (3.0)",
-          "tripleDescription": "Triple extension - for sustained breakout trends with extreme momentum",
           "ultraExtended": "361.8% (3.618)",
-          "ultraExtendedDescription": "Ultra extension - for letting winners run in strong parabolic trends",
-          "maximum": "423.6% (4.236)",
-          "maximumDescription": "Maximum target - for extraordinary momentum moves with no resistance"
+          "maximum": "423.6% (4.236)"
         },
         "swingRange": {
           "title": "Swing Range",
-          "description": "Controls which swing highs/lows are used for Fibonacci projection.",
           "extended": "Extended",
           "extendedDescription": "Uses the most extreme swing high/low in the lookback — wider targets for bigger moves",
           "nearest": "Nearest",
@@ -616,30 +454,19 @@
         }
       },
       "directionMode": {
-        "title": "Direction Mode",
         "auto": "Auto",
         "longOnly": "Long Only",
-        "shortOnly": "Short Only",
-        "description": "Filter setups by trade direction"
+        "shortOnly": "Short Only"
       },
       "leverage": {
         "title": "Futures Settings",
-        "description": "Configure leverage and margin type for futures trading",
         "label": "Leverage",
         "warning": "Higher leverage increases both potential gains and losses. Use with caution.",
-        "positionMode": "Position Mode",
-        "positionModeDescription": "One-Way: single direction per symbol. Hedge: simultaneous long and short.",
-        "oneWay": "One-Way",
-        "hedge": "Hedge",
         "autoTradingDescription": "Default leverage for auto-trading entries on new symbols"
-      },
-      "marginType": {
-        "label": "Margin Type"
       },
       "filters": {
         "title": "Trade Filters",
         "description": "Enable or disable filters to improve trade quality.",
-        "directionFilters": "Direction Filters",
         "timingFilters": "Entry Timing Filters",
         "marketFilters": "Market Condition Filters",
         "mtf": {
@@ -752,9 +579,6 @@
       "pyramiding": {
         "title": "Position Pyramiding",
         "description": "Add to winning positions strategically.",
-        "enable": "Enable Pyramiding",
-        "enableDescription": "Allow adding to positions when in profit.",
-        "mode": "Pyramiding Mode",
         "modeDisabled": "Disabled",
         "modeDisabledDesc": "No position pyramiding.",
         "modeStatic": "Static",
@@ -770,7 +594,6 @@
         "dynamicIndicators": "Dynamic Indicator Settings",
         "useAdx": "ADX Trend Filter",
         "useAdxDesc": "Only pyramid in strong trends (ADX above threshold).",
-        "adxThreshold": "Min ADX Threshold",
         "useAtr": "ATR Distance Adjustment",
         "useAtrDesc": "Use volatility to determine min distance for entries.",
         "useRsi": "RSI Momentum Filter",
@@ -796,7 +619,6 @@
       "count": "{{count}} indicators",
       "reset": "Reset",
       "new": "New",
-      "empty": "No indicators yet. Click \"New\" to add one.",
       "emptyTitle": "No indicators",
       "emptyDescription": "Click \"New\" to add your first indicator. Defaults are seeded automatically on first login.",
       "custom": "Custom",
@@ -863,7 +685,46 @@
         "reversal-multi": "Reversal — multi bar",
         "continuation": "Continuation",
         "indecision": "Indecision"
-      }
+      },
+      "edit": "Edit pattern",
+      "create": "New pattern",
+      "dialog": {
+        "identity": "Identity",
+        "label": "Label",
+        "category": "Category",
+        "sentiment": "Sentiment",
+        "bars": "Bars",
+        "description": "Description (optional)",
+        "params": "Parameters",
+        "addParam": "Add parameter",
+        "paramsEmpty": "No parameters. Add one to expose a tunable in the popover.",
+        "paramKey": "Key",
+        "paramLabel": "Label",
+        "paramDefault": "Default",
+        "constraints": "Constraints",
+        "addConstraint": "Add constraint",
+        "constraintsHint": "All constraints AND-ed. Reference bars as b0 (newest), b1, b2, … and parameters as params.<key>. Available: open / high / low / close / volume / body / range / upperWick / lowerWick / topBody / bottomBody / midBody / direction.",
+        "previewInvalid": "Preview unavailable — fix the errors above to see matches.",
+        "previewMatches": "Matches in last {{n}} bars: {{count}}",
+        "labelPlaceholder": "My Custom Pattern",
+        "descriptionPlaceholder": "Bullish reversal at support — long lower wick, small body near the top.",
+        "newParam": "New parameter",
+        "paramLabelPlaceholder": "Min lower wick / body",
+        "removeParam": "Remove parameter",
+        "removeConstraint": "Remove constraint",
+        "constraintRequired": "Required",
+        "constraintInvalid": "Invalid expression"
+      },
+      "new": "New",
+      "deleteTitle": "Delete pattern",
+      "deleteDescription": "Permanently delete \"{{label}}\"? This cannot be undone.",
+      "sentiments": {
+        "bullish": "Bullish",
+        "bearish": "Bearish",
+        "neutral": "Neutral"
+      },
+      "barCount_one": "{{count}} bar",
+      "barCount_other": "{{count}} bars"
     },
     "toolsMenu": {
       "title": "Tools",
@@ -893,22 +754,10 @@
       "shortPosition": "Short Position"
     },
     "controls": {
-      "title": "Chart Controls",
       "timeframe": "Timeframe",
-      "chartType": "Chart Type",
       "klineChart": "Kline Chart",
       "lineChart": "Line Chart",
       "newWindow": "Open Chart in New Window",
-      "display": "Display",
-      "volume": "Volume",
-      "stochastic": "Slow Stochastic",
-      "rsi": "RSI (2)",
-      "rsi14": "RSI (14)",
-      "bollingerBands": "Bollinger Bands",
-      "atr": "ATR Trailing Stop",
-      "dailyVwap": "Daily VWAP",
-      "weeklyVwap": "Weekly VWAP",
-      "vwap": "Monthly VWAP",
       "grid": "Grid",
       "currentPrice": "Current Price",
       "crosshair": "Crosshair",
@@ -920,36 +769,18 @@
       "showBreakevenLinesHelper": "Draw a dashed line at the price where the open position would close net-flat after round-trip fees (taker × 2). Assumes Binance Futures VIP 0.",
       "riskWarningThresholdPct": "Risk warning threshold (% of balance)",
       "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common ceiling.",
-      "confluenceLongThreshold": "Long entry threshold",
-      "confluenceLongThresholdHelper": "Absolute net-score needed to mark the long-bias entry line on the confluence chart. The band between the two thresholds is shaded as a no-trade zone so middling setups are obvious to skip.",
-      "confluenceShortThreshold": "Short entry threshold",
-      "confluenceShortThresholdHelper": "Absolute net-score needed to mark the short-bias entry line (rendered on the negative side of the chart). Same dead-zone semantics as the long threshold.",
-      "profitLossAreas": "Profit/Loss Areas",
-      "fibonacciProjection": "Fibonacci Projection",
-      "measurementRuler": "Measurement Ruler",
-      "measurementArea": "Measurement Area",
       "marketEvents": "Market Events",
-      "openingRange": "Opening Range",
-      "setupDetection": "Algorithmic Setup Detection",
-      "indicators": "Indicators",
-      "quickSettings": "Quick Settings",
-      "addChart": "Add chart",
       "flip": "Flip chart (invert Y axis)"
     },
-    "type": {
-      "candle": "Candle",
-      "line": "Line"
+    "entryPreview": {
+      "reducesShort": "Reduces the short",
+      "reducesLong": "Reduces the long"
     },
     "quickTrade": {
-      "buy": "Buy",
-      "sell": "Sell",
-      "min": "MIN",
-      "sizePercent": "Size %",
       "noPriceError": "No current price available",
       "invalidQuantityError": "Invalid quantity",
-      "moveToSidebar": "Move to Sidebar",
-      "moveToChart": "Move to Chart",
-      "gridOrders": "Grid Orders",
+      "cancelOrders": "Cancel",
+      "gridOrders": "Grid",
       "trailingStop": "Trailing Stop",
       "confirmOrder": "Confirm Order",
       "confirmBuy": "Confirm Buy",
@@ -971,8 +802,8 @@
       "protection": "Protection",
       "protectionOco": "OCO",
       "protectionIndependent": "Independent",
-      "sideBuyLong": "Buy / Long",
-      "sideSellShort": "Sell / Short",
+      "sideLong": "Long",
+      "sideShort": "Short",
       "orderTypeStop": "Stop",
       "mid": "Mid",
       "ocoNeedsBoth": "Turn on SL and TP to choose OCO",
@@ -1001,8 +832,6 @@
       },
       "reason": {
         "belowMinNotional": "Order below the minimum of {{min}} {{currency}}",
-        "notShortable": "This stock is not available for short selling",
-        "marketClosed": "Market closed: market orders wait for the regular session",
         "sizeBelowStep": "Size too small: {{percent}}% of the balance is below the minimum of {{step}} {{asset}}"
       }
     },
@@ -1012,10 +841,7 @@
       "sell": "Sell",
       "orderCount": "Orders",
       "magnet": "Price Magnet",
-      "snapDistance": "Snap Distance",
-      "placed": "{{count}} grid orders placed",
-      "failed": "Failed to place grid orders",
-      "partialFailed": "{{success}} of {{total}} orders placed"
+      "snapDistance": "Snap Distance"
     },
     "indicators": {
       "title": "Indicators",
@@ -1030,49 +856,9 @@
         "priceStructure": "Price Structure",
         "crypto": "Crypto Metrics",
         "orderFlow": "Order Flow"
-      },
-      "names": {
-        "macd": "MACD",
-        "adx": "ADX",
-        "williamsR": "Williams %R",
-        "cci": "CCI",
-        "stochRsi": "Stochastic RSI",
-        "cmo": "CMO",
-        "mfi": "MFI",
-        "ultimateOsc": "Ultimate Oscillator",
-        "tsi": "TSI",
-        "ppo": "PPO",
-        "roc": "ROC",
-        "ao": "Awesome Oscillator",
-        "aroon": "Aroon",
-        "vortex": "Vortex",
-        "ichimoku": "Ichimoku Cloud",
-        "supertrend": "Supertrend",
-        "parabolicSar": "Parabolic SAR",
-        "keltner": "Keltner Channel",
-        "donchian": "Donchian Channel",
-        "obv": "OBV",
-        "cmf": "CMF",
-        "klinger": "Klinger",
-        "elderRay": "Elder Ray",
-        "pivotPoints": "Pivot Points",
-        "fibonacci": "Fibonacci",
-        "fvg": "Fair Value Gaps",
-        "liquidityLevels": "Liquidity Levels",
-        "dema": "DEMA",
-        "tema": "TEMA",
-        "wma": "WMA",
-        "hma": "HMA",
-        "liquidityHeatmap": "Liquidity Heatmap",
-        "liquidationMarkers": "Liquidation Markers",
-        "orb": "Opening Range Breakout"
       }
     },
     "contextMenu": {
-      "deleteSetup": "Delete Setup",
-      "hideSetups": "Hide Detected Setups",
-      "showSetups": "Show Detected Setups",
-      "deleteAllSetups": "Remove All Detected Setups",
       "clearAllDrawings": "Clear All Drawings"
     },
     "drawingToolbar": {
@@ -1085,7 +871,14 @@
       "bold": "Bold",
       "underline": "Underline",
       "delete": "Delete",
-      "properties": "Properties"
+      "properties": "Properties",
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "border": "Border",
+      "fill": "Background",
+      "borderRequired": "Turn the background on before removing the border",
+      "fillRequired": "Turn the border on before removing the background",
+      "bars": "bars"
     },
     "drawingProperties": {
       "notImplemented": "No advanced properties for this drawing yet.",
@@ -1096,62 +889,12 @@
     },
     "navigation": {
       "resetView": "Reset to initial view",
-      "nextKline": "Next kline",
-      "klineTimer": "Time until next kline"
+      "nextKline": "Next kline"
     },
-    "advanced": {
-      "title": "Advanced Settings",
-      "chartDimensions": "Chart Dimensions",
-      "rightMargin": "Right Margin",
-      "volumeHeight": "Volume Height %",
-      "klineSettings": "Kline Settings",
-      "spacing": "Spacing",
-      "wickWidth": "Wick Width",
-      "gridSettings": "Grid Settings",
-      "lineWidth": "Line Width",
-      "padding": "Padding",
-      "top": "Top",
-      "bottom": "Bottom",
-      "left": "Left",
-      "right": "Right"
-    },
-    "timeframes": {
-      "1m": "1 Minute",
-      "3m": "3 Minutes",
-      "5m": "5 Minutes",
-      "15m": "15 Minutes",
-      "30m": "30 Minutes",
-      "1h": "1 Hour",
-      "2h": "2 Hours",
-      "4h": "4 Hours",
-      "6h": "6 Hours",
-      "8h": "8 Hours",
-      "12h": "12 Hours",
-      "1d": "1 Day",
-      "3d": "3 Days",
-      "1w": "1 Week",
-      "1M": "1 Month"
-    }
-  },
-  "onboarding": {
-    "title": "Getting Started",
-    "skip": "Skip",
-    "next": "Next",
-    "previous": "Previous",
-    "getStarted": "Get Started",
-    "steps": {
-      "welcome": {
-        "title": "Welcome to MarketMind",
-        "description": "Your advanced financial chart analysis assistant. MarketMind provides real-time charting with algorithmic trading setup detection to help you make informed trading decisions."
-      },
-      "analyze": {
-        "title": "Analyze Market Data",
-        "description": "View real-time kline charts, volume indicators, and moving averages. Use the controls to customize your chart view and select different timeframes."
-      },
-      "ready": {
-        "title": "Ready to Start",
-        "description": "Explore the chart controls and settings to customize your trading experience. Enable algorithmic setup detection to automatically identify trading opportunities!"
-      }
+    "candleRow": {
+      "volume": "Vol",
+      "quoteVolume": "QVol",
+      "trades": "Trades"
     }
   },
   "update": {
@@ -1170,32 +913,18 @@
   },
   "trading": {
     "noWalletSelected": "No wallet selected. Please create or select a wallet first.",
-    "loadingWallets": "Loading wallets, please wait...",
-    "simulator": {
-      "toggle": "Trading Simulator",
-      "active": "Simulator Active",
-      "inactive": "Simulator Inactive"
-    },
     "sidebar": {
-      "title": "Trading",
-      "close": "Close trading sidebar"
+      "title": "Trading"
     },
     "tabs": {
-      "wallets": "Wallets",
-      "ticket": "Ticket",
-      "portfolio": "Portfolio",
-      "orders": "Orders",
       "analytics": "Analytics"
     },
     "wallets": {
       "title": "Wallets",
-      "dialogDescription": "Connect Binance or Interactive Brokers wallets, plus paper-trading sandboxes for risk-free testing.",
+      "dialogDescription": "Connect Binance wallets, plus paper-trading sandboxes for risk-free testing.",
       "create": "Create Wallet",
       "createTitle": "Create New Wallet",
-      "empty": "No wallets yet. Create one to start trading.",
       "emptyReal": "No wallets yet. Create a paper trading wallet to test auto-trading.",
-      "realMode": "Paper Trading Mode - Create a wallet to test auto-trading without real funds.",
-      "exchange": "Exchange",
       "name": "Wallet Name",
       "namePlaceholder": "My Wallet",
       "initialBalance": "Initial Balance",
@@ -1203,32 +932,16 @@
       "balance": "Balance",
       "freeBalance": "Free {{currency}}",
       "netDeposits": "Net Deposits",
-      "totalPnL": "Total P&L",
       "viewPerformance": "View Performance",
       "backfillHistory": "Backfill history",
       "runFullAudit": "Run full Binance audit",
       "auditDone": "Audit complete: {{inserted}} new income events, {{fixed}} rows fixed",
       "auditFailed": "Audit failed",
       "delete": "Delete Wallet",
-      "performanceTitle": "Performance - {{name}}",
-      "currentBalance": "Current Balance",
-      "tradeDays": "Trade Days",
-      "avgDailyReturn": "Avg Daily Return",
       "equity": "Equity",
       "equityCurve": "Equity Curve",
-      "pnl": "P&L",
       "netPnL": "Net P&L",
-      "afterFees": "after fees",
       "noTradesYet": "No trades yet. Start trading to see your equity curve.",
-      "ibPaper": "IB Paper Trading (Port 4002)",
-      "ibLive": "IB Live Trading (Port 4001)",
-      "ibInfo": "Interactive Brokers",
-      "ibDescription": "Requires IB Gateway or TWS running locally.",
-      "downloadGateway": "Download IB Gateway",
-      "connectionType": "Connection Type",
-      "ibGateway": "IB Gateway (Recommended)",
-      "ibTws": "Trader Workstation (TWS)",
-      "port": "Port",
       "walletType": "Wallet Type",
       "paper": "Paper Trading",
       "testnet": "Binance Testnet",
@@ -1237,12 +950,14 @@
       "testnetDescription": "Use testnet to practice with fake funds.",
       "liveWarning": "Warning: Real Money",
       "liveDescription": "Live trading uses real funds. Make sure you understand the risks.",
-      "selectWallet": "Select a wallet first",
       "syncBalance": "Sync balance from Binance",
       "options": "Wallet options",
       "marketType": "Market",
       "marketFutures": "Futures",
       "marketSpot": "Spot",
+      "keySource": "Key to use",
+      "newKey": "New key",
+      "sameKeyAs": "Same key as {{name}}",
       "apiKeysRequired": "API Key and Secret are required",
       "realCreationUnavailable": "Real wallet creation is not available",
       "createFailed": "Failed to create wallet",
@@ -1251,7 +966,14 @@
       "deleteFailed": "Failed to delete wallet",
       "syncFailed": "Failed to sync balance",
       "syncTransfersFailed": "Failed to sync transfers",
-      "backfillFailed": "Failed to backfill history"
+      "backfillFailed": "Failed to backfill history",
+      "apiKeyPlaceholder": "Enter your Binance API Key",
+      "apiSecretPlaceholder": "Enter your Binance API Secret",
+      "typeBadge": {
+        "testnet": "Testnet",
+        "live": "Live",
+        "paper": "Paper"
+      }
     },
     "ticket": {
       "title": "Ticket",
@@ -1272,33 +994,22 @@
       "sell": "Sell"
     },
     "portfolio": {
-      "title": "Portfolio",
       "noWallet": "Please create and select a wallet first.",
       "empty": "No open positions.",
-      "activePositions": "Active Positions",
-      "profitable": "Profitable",
-      "losing": "Losing",
       "totalExposure": "Total Exposure",
       "exposure": "Exposure",
       "unrealizedPnL": "Unrealized P&L",
       "pnlVsBalance": "P&L vs Balance",
       "tradeFees": "Trade Fees",
-      "orders": "orders",
-      "orderCount": "Orders",
       "quantity": "Quantity",
-      "totalQuantity": "Total Quantity",
       "avgPrice": "Avg Price",
       "currentPrice": "Current Price",
       "pnl": "P&L",
-      "position": "Position",
-      "setups": "Setups",
-      "filterBy": "Filter by",
       "filterAll": "All Positions",
       "filterLong": "Buy Only",
       "filterShort": "Sell Only",
       "filterProfitable": "Profitable Only",
       "filterLosing": "Losing Only",
-      "sortBy": "Sort by",
       "sortPnlDesc": "Highest Profit",
       "sortPnlAsc": "Highest Loss",
       "sortNewest": "Newest First",
@@ -1309,43 +1020,19 @@
       "sortExposureAsc": "Lowest Exposure",
       "opened": "Opened",
       "stopProtected": "Stop-Protected",
-      "stopProtectedOfExposure": "of exposure",
       "stopProtectedOfMargin": "of margin",
       "stopProtectedOfBalance": "of balance",
       "tpProjected": "TP-Projected",
-      "tpProjectedOfExposure": "of exposure",
       "tpProjectedOfMargin": "of margin",
       "tpProjectedOfBalance": "of balance",
       "margin": "Margin",
-      "source": "Source",
       "manual": "Manual",
       "entriesCount": "{{count}}x",
-      "dailyPnl": "Today's P&L",
-      "trades": "trades",
-      "positionsTitle": "Positions",
-      "orphanOrdersTitle": "Orphan Orders",
-      "orphanOrdersCancel": "Cancel",
-      "orphanOrdersCancelSuccess": "Order cancelled",
-      "orphanOrdersCancelFailed": "Failed to cancel order",
-      "openPositions": "Open Positions",
-      "dailyPnLLabel": "Daily PnL",
-      "dailyLimit": "Limit: -{{percent}}%",
-      "sizePerWatcher": "Size per Watcher",
-      "watchersSuffix": "watchers",
-      "perWatcher": "100% / {{count}} watchers",
-      "watchersRatio": "/ {{count}} watchers"
+      "dailyPnl": "Today's P&L"
     },
     "viewMode": {
       "cards": "Card view",
       "table": "Table view"
-    },
-    "trailingStop": {
-      "reasons": {
-        "breakeven": "Breakeven",
-        "breakeven_with_fees": "Breakeven (with fees)",
-        "swing_trail": "Swing Trailing",
-        "atr_trail": "ATR Trailing"
-      }
     },
     "orders": {
       "title": "Orders",
@@ -1400,53 +1087,19 @@
       "dialogTitle": "All Orders",
       "page": "Page {{page}} of {{total}}",
       "search": "Search by symbol...",
-      "noResults": "No orders match your search."
+      "noResults": "No orders match your search.",
+      "exitPrice": "Exit Price",
+      "options": "Order options"
     },
     "notifications": {
       "orderFilled": {
         "title": "Order Filled",
         "body": "{{type}} order for {{quantity}} {{symbol}} filled at ${{price}}"
       },
-      "orderClosed": {
-        "titleProfit": "Order Closed - Profit",
-        "titleLoss": "Order Closed - Loss",
-        "body": "{{type}} {{symbol}} ({{quantity}}) closed: {{pnl}}"
-      },
       "orderCancelled": "Order Cancelled",
       "orderCancelledDesc": "{{order}} has been cancelled",
       "orderExpired": "Order Expired",
       "orderExpiredDesc": "{{order}} has expired",
-      "positionOpened": {
-        "title": "Position Opened",
-        "body": "{{side}} {{symbol}} opened at ${{price}} (qty: {{quantity}})"
-      },
-      "positionClosed": {
-        "body": "{{side}} {{symbol}}: ${{entryPrice}} -> ${{exitPrice}} | PnL: {{pnl}} ({{pnlPercent}}%) | {{reason}}"
-      },
-      "positionClosedProfit": {
-        "title": "Position Closed - Profit"
-      },
-      "positionClosedLoss": {
-        "title": "Position Closed - Loss"
-      },
-      "stopLossProfit": {
-        "title": "Stop Loss Hit - Profit"
-      },
-      "stopLossLoss": {
-        "title": "Stop Loss Hit - Loss"
-      },
-      "takeProfit": {
-        "title": "Take Profit Hit"
-      },
-      "trailingStopUpdated": {
-        "title": "Trailing Stop Updated",
-        "body": "{{side}} {{symbol}}: Stop moved from ${{oldStop}} to ${{newStop}}"
-      },
-      "exitReasons": {
-        "stopLoss": "Stop Loss",
-        "takeProfit": "Take Profit",
-        "manual": "Manual"
-      },
       "setupDetected": {
         "title": "Signal detected",
         "body": "{{symbol}}: {{setupType}}{{direction}}"
@@ -1478,7 +1131,6 @@
         "long": "It must be above the average entry of {{entry}}.",
         "short": "It must be below the average entry of {{entry}}."
       },
-      "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
       "orderWithoutTradeNotMoved": "This order has no trade in the app, so it cannot be moved here. Nothing was changed. Cancel it and create it again at the new price.",
       "protectionFailed": "Protection order not placed"
@@ -1487,20 +1139,26 @@
       "deleteWallet": {
         "title": "Delete {{name}}?",
         "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
-        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
+        "message": {
+          "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
+        }
       },
       "chartClose": {
         "title": "Close position?",
         "description": "{{side}} entered at {{entry}} · current price {{current}}",
-        "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position.",
-        "submit": "Close position"
+        "submit": "Close position",
+        "message": {
+          "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position."
+        }
       },
       "chartRemoveSlTp": {
         "title": "Remove {{type}}?",
         "description": "Removes {{type}} from every order in this position.",
         "submit": "Remove {{type}}",
-        "typeStopLoss": "Stop Loss",
-        "typeTakeProfit": "Take Profit"
+        "message": {
+          "stopLoss": "Stop Loss",
+          "takeProfit": "Take Profit"
+        }
       },
       "chartDisableTrailingStop": {
         "title": "Turn off Trailing Stop for {{symbol}}?",
@@ -1518,8 +1176,6 @@
         "submit": "Turn off Trailing Stop"
       }
     },
-    "active": "ACTIVE",
-    "pending": "PENDING",
     "analytics": {
       "performance": {
         "title": "Performance",
@@ -1541,17 +1197,6 @@
         "avgProfitPerDay": "Avg Profit / Day",
         "avgLossPerDay": "Avg Loss / Day",
         "noData": "No performance data available"
-      },
-      "setupStats": {
-        "title": "Setup Performance",
-        "setupType": "Setup Type",
-        "totalTrades": "Total Trades",
-        "winRate": "Win Rate",
-        "winLoss": "W/L",
-        "totalPnL": "Total PnL",
-        "avgPnL": "Avg PnL",
-        "noData": "No setup statistics available",
-        "totalAnalyzed": "Total setups analyzed"
       },
       "periods": {
         "day": "Day",
@@ -1606,40 +1251,23 @@
       "acceptFailed": "Could not open the trade",
       "rejectFailed": "Could not reject the suggestion",
       "expired": "Expired",
-      "positionSize": "Position Size",
-      "noSuggestions": "No pending suggestions"
+      "positionSize": "Position Size"
     },
     "spot": {
       "shortNotAllowed": "Spot wallets cannot open short positions.",
       "nothingToSell": "Nothing to sell: this wallet holds none of this asset.",
       "liveOrdersOff": "Live spot orders need a Binance spot wallet. For other wallets, use the exchange or the broker."
+    },
+    "badges": {
+      "spot": "SPOT",
+      "futures": "FUTURES",
+      "auto": "AUTO",
+      "futuresShort": "FUT"
     }
   },
   "about": {
     "version": "Version {{version}}",
-    "description": "A trading assistant that combines advanced financial chart visualization with algorithmic setup detection to provide insights on cryptocurrencies, stocks, and other tradeable assets.",
-    "features": "Features",
-    "featuresList": {
-      "marketData": "Real-time cryptocurrency market data (Binance)",
-      "charts": "Advanced kline charts with 45+ indicators",
-      "strategies": "107 Pine Script trading strategies",
-      "autoTrading": "Automated trade execution with OCO orders",
-      "backtesting": "Full backtesting engine with optimization",
-      "security": "API keys encrypted with AES-256 on this computer",
-      "autoUpdate": "Auto-update system with GitHub releases",
-      "shortcuts": "Keyboard shortcuts for productivity",
-      "themes": "Light and dark themes",
-      "websocket": "WebSocket live updates"
-    },
-    "techStack": "Technology Stack",
-    "techStackList": {
-      "electron": "Electron {{version}} - Desktop framework",
-      "react": "React {{version}} - UI framework",
-      "typescript": "TypeScript {{version}} - Type safety",
-      "chakra": "Chakra UI {{version}} - Component library",
-      "vite": "Vite {{version}} - Build tool",
-      "zustand": "Zustand {{version}} - State management"
-    },
+    "description": "A trading assistant that combines advanced financial chart visualization with algorithmic setup detection to provide insights on cryptocurrencies.",
     "resources": "Resources",
     "resourcesList": {
       "github": "GitHub Repository",
@@ -1659,79 +1287,10 @@
     }
   },
   "setupConfig": {
-    "configureSetups": "Configure Trading Setups",
     "enabledSetups": "Enabled Setups",
     "enabledSetupsDescription": "Select which trading setups the watchers will monitor",
     "toggleAll": "Toggle All Setups",
-    "noStrategiesAvailable": "No trading strategies available",
-    "tips": {
-      "confidence": "Higher confidence filters show only the strongest setups",
-      "algorithmic": "Algorithmic detection is faster and more consistent",
-      "toolbar": "Enable auto-trading via the robot icon in the toolbar"
-    },
-    "resetDefaults": "Reset to Defaults",
-    "trendFilter": {
-      "title": "Trend Filter",
-      "enable": "Enable Trend Filter",
-      "enableDescription": "Use EMA 21 to filter setups by short-term trend direction",
-      "allowCounter": "Allow Counter-Trend Trades",
-      "allowCounterDescription": "When disabled, only trades aligned with the major trend are allowed"
-    },
-    "status": {
-      "title": "Auto-Trading Status",
-      "autoTrading": "Algorithmic Auto-Trading",
-      "active": "Active",
-      "inactive": "Inactive"
-    },
-    "autoTradingDisabled": "Auto-Trading Disabled",
-    "autoTradingDisabledDescription": "Auto-trading was automatically disabled because setup detection was turned off.",
-    "noSetupsEnabled": "No Setups Enabled",
-    "noSetupsEnabledDescription": "Cannot enable auto-trading without active setups. Please enable at least one setup in Settings.",
-    "watcherStarted": "Auto-Trading Started",
-    "watcherStartedDescription": "Monitoring",
-    "watcherStopped": "Auto-Trading Stopped",
-    "watcherStoppedDescription": "Auto-trading watcher has been stopped.",
-    "setups": {
-      "setup91": {
-        "title": "Setup 9.1 (EMA9 Reversal)",
-        "description": "Detects EMA9 trend changes with volume confirmation - entry on kline that turns EMA9"
-      },
-      "setup92": {
-        "title": "Setup 9.2 (EMA9 Pullback)",
-        "description": "EMA9 trend follower - entry after kline closes below/above previous low/high during uptrend/downtrend"
-      },
-      "setup93": {
-        "title": "Setup 9.3 (EMA9 Double Pullback)",
-        "description": "EMA9 trend follower - entry after 2 consecutive lower/higher closes from reference kline"
-      },
-      "setup94": {
-        "title": "Setup 9.4 (EMA9 Continuation)",
-        "description": "EMA9 continuation - temporary 1-kline EMA9 failure followed by resumption of original trend"
-      },
-      "bullTrap": {
-        "title": "Bull Trap (Fake Breakout)",
-        "description": "Detects false breakouts above resistance followed by reversal"
-      },
-      "bearTrap": {
-        "title": "Bear Trap (Fake Breakdown)",
-        "description": "Detects false breakdowns below support followed by bounce"
-      },
-      "breakoutRetest": {
-        "title": "Breakout Retest (Continuation)",
-        "description": "Valid breakout followed by successful retest and continuation"
-      }
-    },
-    "parameters": {
-      "minConfidence": {
-        "label": "Minimum Confidence",
-        "helper": "Only show setups with confidence above this threshold"
-      }
-    },
-    "summary": {
-      "title": "Summary",
-      "enabledSetups": "Enabled Setups",
-      "avgConfidence": "Avg. Confidence"
-    }
+    "noStrategiesAvailable": "No trading strategies available"
   },
   "tradingProfiles": {
     "title": "Trading Profiles",
@@ -1752,7 +1311,6 @@
       "name": "Profile Name",
       "description": "Description",
       "enabledSetups": "Enabled Setups",
-      "riskOverrides": "Risk Overrides (Optional)",
       "overrideMaxPosition": "Override max position size",
       "overrideMaxPositionDescription": "Use a custom position size instead of wallet default",
       "overrideMaxConcurrent": "Override max concurrent positions",
@@ -1784,7 +1342,6 @@
       "trailingStopDescription": "Override trailing stop behavior for this profile",
       "riskManagement": "Risk Management",
       "riskManagementDescription": "Override position sizing and risk limits",
-      "riskDescription": "Override wallet risk settings for this profile",
       "confluence": "Pre-trade confluence",
       "confluenceDescription": "Conditions evaluated before each entry. Required must all pass; preferred contributes to the score."
     },
@@ -1843,14 +1400,16 @@
       "info": "The watcher will scan for setups based on the selected profile's configuration and execute trades automatically when conditions are met.",
       "singleMode": "Single",
       "bulkMode": "Bulk",
-      "marketType": "Market Type",
       "topSymbols": "Top 50 Symbols by Market Cap",
       "selectAll": "Select All",
       "deselectAll": "Deselect All",
       "selectedCount": "{{count}} symbols selected",
       "startBulk": "Start {{count}} Watchers",
       "futuresWarning": "Futures trading involves higher risk due to leverage. Ensure your wallet has Futures API permissions enabled.",
-      "options": "Options"
+      "options": "Options",
+      "startFailed": "Could not start the watchers",
+      "stopFailed": "Could not stop the watchers",
+      "rotationFailed": "Could not rotate the symbols"
     },
     "emergencyStop": {
       "button": "Emergency Stop",
@@ -1878,13 +1437,6 @@
     "dynamicSelection": {
       "title": "Dynamic Symbol Selection",
       "description": "Automatically select and rotate symbols based on opportunity scores",
-      "symbolLimit": "Symbol Limit",
-      "symbolLimitDescription": "Maximum number of symbols to monitor (1-100)",
-      "rotationInterval": "Rotation Interval",
-      "rotationIntervalDescription": "How often to re-evaluate and rotate symbols",
-      "interval1h": "Every hour",
-      "interval4h": "Every 4 hours",
-      "interval1d": "Daily",
       "rotationStatus": "Rotation Status",
       "nextRotation": "Next rotation at {{time}}",
       "rotationInactive": "Rotation not active",
@@ -1910,7 +1462,9 @@
       "quickStartTitle": "Quick Start from Rankings",
       "quickStartDescription": "Start watchers for the top symbols by score",
       "quickStartButton": "Start Top {{count}}",
-      "insufficientCapital": "Insufficient capital for minimum trade size"
+      "insufficientCapital": "Insufficient capital for minimum trade size",
+      "maxCount": "/ {{max}} max",
+      "capitalTooltip": "{{balance}} × {{percent}}% | Per position: {{value}}"
     },
     "import": {
       "title": "Import profile from backtest",
@@ -1919,12 +1473,29 @@
       "namePlaceholder": "e.g., Optimized BTC Strategy",
       "preview": "Preview",
       "invalidJson": "Invalid JSON format",
-      "importing": "Importing...",
-      "importSuccess": "Profile imported successfully",
       "importButton": "Import",
       "nameLabel": "Profile name",
       "strategiesCount": "{{count}} strategies",
-      "openImport": "Import"
+      "openImport": "Import",
+      "importFailed": "Could not import the profile"
+    },
+    "options": "Profile options",
+    "directionBadge": {
+      "longOnly": "LONG ONLY (SHORT blocked)",
+      "shortOnly": "SHORT ONLY (LONG blocked)",
+      "longBlocked": "(LONG blocked)",
+      "shortBlocked": "(SHORT blocked)",
+      "trends": {
+        "BULLISH": "BULLISH",
+        "BEARISH": "BEARISH",
+        "NEUTRAL": "NEUTRAL"
+      }
+    },
+    "optionLabels": {
+      "fiboTarget": "Fibonacci Target",
+      "nearestSwing": "Nearest Swing",
+      "defaultAtr": "Default (ATR)",
+      "localTrailing": "Local"
     }
   },
   "watcherManager": {
@@ -1951,14 +1522,10 @@
       "activationLongDescription": "TP progress required to activate trailing stop for LONG positions",
       "activationShort": "SHORT Activation",
       "activationShortDescription": "TP progress required to activate trailing stop for SHORT positions",
-      "profitLock": "Profit Lock Distance",
-      "profitLockDescription": "Lock in a percentage of peak profit (disable to use only ATR and swing trails)",
       "trailingDistanceLong": "LONG Distance",
       "trailingDistanceLongDescription": "Percentage of peak profit to lock in for LONG positions",
       "trailingDistanceShort": "SHORT Distance",
       "trailingDistanceShortDescription": "Percentage of peak profit to lock in for SHORT positions",
-      "stopOffset": "Stop Offset",
-      "stopOffsetDescription": "Safety distance added to the trailing stop position",
       "stopOffsetMode": "Stop Offset Mode",
       "stopOffsetModeAuto": "Auto",
       "stopOffsetModeFixed": "Fixed",
@@ -1989,12 +1556,6 @@
         "title": "Auto-Cancel Orphan Orders",
         "description": "Automatically cancel orders on Binance that have no matching position in the system"
       }
-    },
-    "pausedDueToCapital": "Watchers paused - no free capital for new entries. Will resume when a position is closed.",
-    "stockPresets": {
-      "title": "Stock Presets (IB)",
-      "description": "Quick start watchers for popular US stocks via Interactive Brokers",
-      "note": "Requires IB Gateway or TWS running locally on port 4001 (live) or 4002 (paper)"
     }
   },
   "strategyInfo": {
@@ -2004,225 +1565,25 @@
     "winRate": "Win Rate",
     "avgRR": "Avg R:R",
     "noData": "No strategy data available",
-    "howItWorks": "How It Works",
-    "entry": "Entry",
-    "exit": "Exit",
     "candlePattern": "Candle Pattern"
-  },
-  "strategies": {
-    "lw91": {
-      "summary": "Detects EMA9 trend reversals with volume confirmation",
-      "entry": "Enter when EMA9 changes direction and price confirms the reversal",
-      "exit": "Stop at recent swing high/low, target based on ATR multiple"
-    },
-    "lw92": {
-      "summary": "Single-candle pullback during established EMA9 trend",
-      "entry": "Enter on breakout of pullback candle after one kline closes against trend",
-      "exit": "Stop at pullback low/high, target based on trend continuation"
-    },
-    "lw93": {
-      "summary": "Two consecutive candles pulling back during EMA9 trend",
-      "entry": "Enter on breakout after 2 klines close against the trend direction",
-      "exit": "Stop at the lowest/highest point of pullback, trend target"
-    },
-    "lw94": {
-      "summary": "Temporary 1-kline EMA9 failure followed by trend resumption",
-      "entry": "Enter when EMA9 resumes original direction after single-kline failure",
-      "exit": "Stop at failure candle low/high, target based on momentum"
-    },
-    "keltner": {
-      "summary": "Price breakout through Keltner Channel bands",
-      "entry": "Enter on close outside Keltner Channel with volume confirmation",
-      "exit": "Stop at middle band, target at extended band level"
-    },
-    "bbBreakout": {
-      "summary": "Bollinger Band squeeze followed by expansion breakout",
-      "entry": "Enter when price breaks out of bands after low volatility squeeze",
-      "exit": "Stop at opposite band, target based on band expansion"
-    },
-    "williamsR": {
-      "summary": "Williams %R momentum divergence and oversold/overbought signals",
-      "entry": "Enter on Williams %R reversal from extreme levels with price confirmation",
-      "exit": "Stop at recent swing, target at opposite extreme level"
-    },
-    "tema": {
-      "summary": "Triple EMA momentum crossover and trend acceleration",
-      "entry": "Enter when TEMA crosses price with accelerating momentum",
-      "exit": "Stop at TEMA level, target based on momentum projection"
-    },
-    "elderRay": {
-      "summary": "Elder Ray Bull/Bear Power divergence with EMA trend filter",
-      "entry": "Enter when power bars diverge from price with EMA confirmation",
-      "exit": "Stop at EMA level, target based on power bar projection"
-    },
-    "ppo": {
-      "summary": "PPO histogram momentum shifts and zero-line crossovers",
-      "entry": "Enter on PPO histogram reversal with signal line confirmation",
-      "exit": "Stop at recent swing, target at PPO extreme projection"
-    },
-    "parabolicSar": {
-      "summary": "Parabolic SAR trend following with acceleration factor",
-      "entry": "Enter when SAR flips position with price confirmation",
-      "exit": "Trail stop using SAR levels, target at SAR projection"
-    },
-    "supertrend": {
-      "summary": "Supertrend indicator trend following with ATR-based bands",
-      "entry": "Enter when Supertrend changes direction with volume confirmation",
-      "exit": "Trail stop at Supertrend level, target based on ATR extension"
-    },
-    "percentB": {
-      "summary": "Percent B mean reversion at Bollinger Band extremes",
-      "entry": "Enter when %B reaches extreme and reverses toward middle band",
-      "exit": "Stop at band extreme, target at middle band"
-    },
-    "tripleConf": {
-      "summary": "Multi-indicator confirmation for high-probability reversals",
-      "entry": "Enter when 3+ indicators align for reversal at key level",
-      "exit": "Stop at swing level, target based on measured move"
-    },
-    "momentumRotation": {
-      "summary": "Sector/asset rotation based on relative momentum strength",
-      "entry": "Enter strongest momentum asset when rotation signal triggers",
-      "exit": "Exit when relative momentum weakens or rotates away"
-    },
-    "momentumBreakout": {
-      "summary": "Modern momentum breakout optimized for 2025 market conditions",
-      "entry": "Enter on momentum breakout with multi-timeframe confirmation",
-      "exit": "Trail stop based on momentum decay, target at projection"
-    },
-    "stochDoubleTouch": {
-      "summary": "Double touch of Stochastic extreme levels with divergence",
-      "entry": "Enter on second touch of overbought/oversold with divergence",
-      "exit": "Stop at extreme level, target at opposite extreme"
-    },
-    "qullamBreakout": {
-      "summary": "Kristjan Kullamägi's continuation breakout while price surfs EMA10/20",
-      "entry": "Enter on range expansion breakout with price above rising EMA10/20 and volume confirmation",
-      "exit": "Trail stop with EMA10, target 3x risk or trailing with EMA20",
-      "candleMinus2": "Consolidation candle surfing EMA10/20",
-      "candleMinus1": "Tight consolidation continues near highs",
-      "candleTrigger": "Breakout candle closes above consolidation with volume"
-    },
-    "qullamHtf": {
-      "summary": "High Tight Flag: 50%+ move followed by shallow pullback (max 25%)",
-      "entry": "Enter when price breaks above the tight flag with volume after prior big move",
-      "exit": "Stop below the flag, target based on flagpole extension",
-      "candleMinus4": "End of flagpole (recent peak)",
-      "candleMinus3": "Start of tight consolidation",
-      "candleMinus2": "Shallow pullback (less than 25%)",
-      "candleMinus1": "Flag tightening near highs",
-      "candleTrigger": "Breakout above flag with increased volume"
-    },
-    "qullamEp": {
-      "summary": "Episodic Pivot: 5%+ gap with extreme volume on catalyst",
-      "entry": "Enter when price holds above gap and breaks opening range highs with 2x+ volume",
-      "exit": "Stop at gap day low, trail with EMA10/20",
-      "candleMinus2": "Pre-catalyst price action",
-      "candleMinus1": "Close before gap (reference price)",
-      "candleTrigger": "Gap day with extreme volume and strong close"
-    },
-    "chaikinMoneyFlow": {
-      "summary": "Chaikin Money Flow measures buying/selling pressure via volume-weighted price action",
-      "entry": "Enter when CMF crosses above threshold, indicating money flowing into the asset",
-      "exit": "Stop based on ATR, exit when CMF crosses below zero or reverses",
-      "candleMinus1": "Reference candle showing prior money flow direction",
-      "candleTrigger": "CMF crosses threshold with volume confirmation"
-    },
-    "chandeMomentum": {
-      "summary": "Chande Momentum Oscillator measures pure momentum between -100 and +100",
-      "entry": "Enter when CMO crosses above oversold level (-50) or below overbought (+50)",
-      "exit": "Stop based on ATR, exit on opposite extreme or zero-line cross",
-      "candleMinus1": "Reference candle showing momentum buildup",
-      "candleTrigger": "CMO crosses extreme level with momentum shift"
-    },
-    "connorsRsi2": {
-      "summary": "Larry Connors' proven RSI(2) mean-reversion strategy with 75% historical win rate",
-      "entry": "Enter long when RSI(2) < 5 with price above 200 SMA (uptrend filter)",
-      "exit": "Exit when price closes above 5-day SMA or RSI(2) > 70",
-      "candleMinus2": "Downward pressure building, RSI declining",
-      "candleMinus1": "RSI approaching extreme oversold levels",
-      "candleTrigger": "RSI(2) drops below 5 with price above 200 SMA"
-    },
-    "fibonacciRetracement": {
-      "summary": "Classic Fibonacci retracement to key levels (38.2%, 50%, 61.8%) in trending markets",
-      "entry": "Enter at Fibonacci support/resistance levels with price action confirmation",
-      "exit": "Stop below next Fibonacci level, target at previous swing high/low",
-      "candleMinus2": "Trend establishing swing high/low reference",
-      "candleMinus1": "Price retracing toward Fibonacci level",
-      "candleTrigger": "Price reaches and bounces from Fibonacci level"
-    },
-    "goldenCross": {
-      "summary": "Classic SMA 50/200 crossover signaling long-term trend changes",
-      "entry": "Enter when SMA 50 crosses above SMA 200 (Golden Cross) with volume",
-      "exit": "Exit on Death Cross (SMA 50 below SMA 200) or trailing stop",
-      "candleMinus1": "SMAs converging before crossover",
-      "candleTrigger": "SMA 50 crosses above SMA 200 confirming bullish trend"
-    },
-    "keltnerSqueeze": {
-      "summary": "Volatility squeeze when Bollinger Bands contract inside Keltner Channels",
-      "entry": "Enter on breakout after squeeze releases with momentum confirmation",
-      "exit": "Stop at middle band, target based on volatility expansion",
-      "candleMinus2": "Low volatility consolidation (squeeze forming)",
-      "candleMinus1": "Squeeze tightening, bands contracting",
-      "candleTrigger": "Breakout from squeeze with volume expansion"
-    },
-    "mfiDivergence": {
-      "summary": "Money Flow Index combines RSI logic with volume for stronger signals",
-      "entry": "Enter when MFI crosses above 20 (oversold) or below 80 (overbought)",
-      "exit": "Stop based on ATR, exit on opposite extreme or divergence",
-      "candleMinus1": "MFI approaching extreme level",
-      "candleTrigger": "MFI crosses extreme with volume confirmation"
-    },
-    "rsiOversoldBounce": {
-      "summary": "RSI mean-reversion capturing bounces from oversold conditions",
-      "entry": "Enter when RSI(14) crosses above 30 after being oversold",
-      "exit": "Stop at recent swing low, target at RSI 50-70 zone",
-      "candleMinus2": "Strong selling pushing RSI into oversold",
-      "candleMinus1": "RSI bottoming in oversold territory",
-      "candleTrigger": "RSI crosses above 30 signaling reversal"
-    },
-    "rsiSmaFilter": {
-      "summary": "RSI mean-reversion with SMA 200 trend filter for higher probability trades",
-      "entry": "Enter RSI oversold when price is above SMA 200 (bullish bias)",
-      "exit": "Stop below recent swing, exit when RSI reaches 50-70",
-      "candleMinus1": "RSI declining while above SMA 200",
-      "candleTrigger": "RSI oversold with price above SMA 200 trend filter"
-    }
   },
   "autoTrading": {
     "console": {
-      "title": "Logs",
       "clear": "Clear logs",
       "increaseFont": "Increase font size",
-      "decreaseFont": "Decrease font size",
-      "waiting": "Waiting for logs..."
-    },
-    "sidebar": {
-      "title": "Auto Trading"
+      "decreaseFont": "Decrease font size"
     }
   },
   "marketSidebar": {
-    "title": "Market",
-    "close": "Close market sidebar",
-    "tabs": {
-      "indicators": "Market",
-      "watchers": "Watchers",
-      "logs": "Logs"
-    },
     "indicators": {
-      "title": "Market Indicators",
       "fearGreed": "Fear & Greed Index",
       "btcDominance": "BTC Dominance",
       "mvrv": "MVRV Ratio",
       "btcProductionCost": "BTC Production Cost",
       "fundingRates": "Funding Rates",
       "openInterest": "Open Interest",
-      "liquidations": "Liquidations",
       "longShortRatio": "Long/Short Ratio",
       "topTraders": "Top Traders",
-      "today": "Today",
-      "yesterday": "Yesterday",
-      "lastWeek": "7d ago",
       "altcoinSeason": "Altcoin Season",
       "adx": "ADX Trend Strength",
       "orderBookPressure": "Order Book Pressure"
@@ -2238,23 +1599,41 @@
       "title": "Active Watchers",
       "empty": "No active watchers",
       "startWatchers": "Start Watchers",
-      "stopAll": "Stop All",
-      "symbol": "Symbol",
-      "interval": "Interval",
-      "profile": "Profile",
-      "status": "Status",
-      "actions": "Actions"
+      "stopAll": "Stop All"
     },
     "logs": {
       "title": "Logs",
       "waiting": "Waiting for logs..."
+    },
+    "adxTrend": {
+      "choppy": "Choppy Market",
+      "strong": "Strong Trend",
+      "weak": "Weak Trend"
+    },
+    "altSeason": {
+      "altSeason": "Alt Season",
+      "btcSeason": "BTC Season",
+      "index": "Index"
+    },
+    "orderBook": {
+      "buying": "Buying Pressure",
+      "selling": "Selling Pressure",
+      "ratio": "Ratio: {{ratio}}",
+      "bids": "Bids ${{volume}}",
+      "asks": "Asks ${{volume}}",
+      "walls": "Walls",
+      "wallCounts": "{{bids}} bid / {{asks}} ask"
+    },
+    "productionCost": {
+      "cost": "Cost: {{value}}",
+      "price": "Price: {{value}}",
+      "above": "Above Cost",
+      "below": "Below Cost"
     }
   },
   "walletSelector": {
     "title": "Active Wallet",
     "noWallets": "No wallets created",
-    "crypto": "Crypto",
-    "stocks": "Stocks",
     "manage": "Manage wallets"
   },
   "analytics": {
@@ -2285,15 +1664,14 @@
     "durationHours": "{{hours}}h",
     "durationMinutes": "{{minutes}}m",
     "tradeCount": "{{count}} trade",
-    "tradeCount_other": "{{count}} trades"
+    "tradeCount_other": "{{count}} trades",
+    "moreRows": "+{{count}} more"
   },
   "backtest": {
     "title": "Backtest",
     "dialogDescription": "Test strategies on historical data with full configurability.",
-    "openTooltip": "Open backtest",
     "runningTooltip": "{{count}} backtest running",
     "runningTooltip_other": "{{count}} backtests running",
-    "comingSoon": "Backtest configuration coming soon.",
     "tabs": {
       "basic": "Basic",
       "strategies": "Strategies",
@@ -2307,7 +1685,6 @@
     },
     "progress": {
       "starting": "Starting backtest…",
-      "runningWithPhase": "{{phase}} — {{pct}}%",
       "etaCalculating": "calculating ETA…",
       "etaS": "~{{s}}s remaining",
       "etaMs": "~{{m}}m {{s}}s remaining",
@@ -2507,14 +1884,6 @@
     "title": "Market Screener",
     "dialogDescription": "Scan all symbols for active setups. Save filter presets for fast re-runs.",
     "error": "Failed to load screener results. Please try again.",
-    "assetClass": {
-      "CRYPTO": "Crypto",
-      "STOCKS": "Stocks"
-    },
-    "marketType": {
-      "SPOT": "Spot",
-      "FUTURES": "Futures"
-    },
     "presets": {
       "title": "Presets",
       "custom": "Custom",
@@ -2566,16 +1935,6 @@
       "INCREASING": "Increasing",
       "DECREASING": "Decreasing"
     },
-    "categories": {
-      "oscillator": "Oscillators",
-      "trend": "Trend",
-      "volume": "Volume",
-      "volatility": "Volatility",
-      "momentum": "Momentum",
-      "price": "Price",
-      "market_data": "Market Data",
-      "crypto": "Crypto"
-    },
     "results": {
       "symbol": "Symbol",
       "price": "Price",
@@ -2609,6 +1968,12 @@
     },
     "footer": {
       "results": "{{matched}} matched / {{scanned}} scanned ({{time}}ms)"
+    },
+    "conditions": {
+      "CROSSES_ABOVE": "{{indicator}} crosses above {{value}}",
+      "CROSSES_BELOW": "{{indicator}} crosses below {{value}}",
+      "INCREASING": "{{indicator}} increasing",
+      "DECREASING": "{{indicator}} decreasing"
     }
   },
   "positionTrailingStop": {
@@ -2630,38 +1995,8 @@
     "noPositionForPlacement": "No open position to set trailing stop activation",
     "activationFailed": "Failed to set trailing stop activation"
   },
-  "scanner": {
-    "title": "Market Scanner",
-    "timeframe": "Timeframe",
-    "resultsCount": "{{count}} results / {{total}} scanned",
-    "categories": {
-      "momentum": "Momentum",
-      "volume": "Volume",
-      "volatility": "Volatility",
-      "mean_reversion": "Mean Reversion",
-      "scalping": "Scalping",
-      "market_data": "Market Data"
-    },
-    "backfillTopSymbols": "Backfill Top {{max}}",
-    "backfillProgress": "Backfilling... {{completed}}/{{total}}",
-    "sessions": {
-      "title": "Sessions",
-      "US_NYSE": "US NYSE",
-      "CHINA_SSE": "China SSE",
-      "JAPAN_TSE": "Japan TSE",
-      "UK_LSE": "UK LSE",
-      "CRYPTO": "Crypto",
-      "pre_scan": "Pre-Scan",
-      "open": "Open",
-      "closed": "Closed"
-    }
-  },
   "orderFlow": {
     "title": "Order Flow",
-    "tabs": {
-      "dom": "DOM",
-      "metrics": "Metrics"
-    },
     "metric": {
       "imbalance": "Imbalance",
       "spread": "Spread",
@@ -2723,7 +2058,6 @@
       "checkInbox": "Please check your inbox and click the verification link.",
       "resend": "Resend verification email",
       "resent": "Verification email resent",
-      "alreadyVerified": "Your email is already verified",
       "successTitle": "Email verified",
       "successMessage": "Your email has been verified. Redirecting...",
       "invalidToken": "This verification link is invalid or has expired.",
@@ -2739,16 +2073,7 @@
       "invalidCode": "Invalid or expired code",
       "backToLogin": "Back to sign in"
     },
-    "validation": {
-      "emailRequired": "Email is required",
-      "emailInvalid": "Please enter a valid email",
-      "passwordRequired": "Password is required",
-      "passwordMin": "Password must be at least 10 characters",
-      "codeRequired": "Code is required",
-      "codeLength": "Code must be 6 digits"
-    },
     "passwordPolicy": {
-      "title": "Password requirements",
       "tooShort": "At least 10 characters",
       "noUppercase": "An uppercase letter (A-Z)",
       "noLowercase": "A lowercase letter (a-z)",
@@ -2768,21 +2093,7 @@
   },
   "account": {
     "title": "Account",
-    "profile": "Profile",
-    "name": "Name",
-    "namePlaceholder": "Your name",
-    "email": "Email",
-    "emailVerified": "Verified",
-    "emailNotVerified": "Not verified",
-    "security": "Security",
-    "twoFactor": "Two-factor authentication",
-    "twoFactorDescription": "Receive a code by email when signing in",
-    "twoFactorRequiresEmail": "Verify your email first to enable 2FA",
-    "memberSince": "Member since",
-    "save": "Save",
-    "saved": "Saved",
-    "logout": "Sign out",
-    "settings": "Settings"
+    "logout": "Sign out"
   },
   "indicators": {
     "ao": "Awesome Oscillator",
@@ -2863,22 +2174,6 @@
     }
   },
   "confluence": {
-    "section": {
-      "long": "Long",
-      "short": "Short",
-      "both": "Both",
-      "requiredAllPassed": "All required conditions passed ({{p}}/{{t}})",
-      "requiredFailed": "Required conditions failing ({{p}}/{{t}})",
-      "error": "Confluence error",
-      "dedupExcluded": "Not counted — same as another condition for this timeframe",
-      "title": "Confluence",
-      "empty": "No conditions evaluated.",
-      "options": "Confluence options",
-      "showChart": "Show score chart",
-      "hideChart": "Hide score chart",
-      "editProfile": "Edit profile (confluence)",
-      "collectingHistory": "Collecting history…"
-    },
     "editor": {
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -2902,7 +2197,6 @@
       "current": "curr"
     },
     "weight": "Weight (× multiplier)",
-    "weightHint": "Higher timeframes weigh more. Required conditions count 2×; preferred 1×.",
     "threshold": "Threshold",
     "thresholdLow": "Low",
     "thresholdHigh": "High",
@@ -2915,12 +2209,6 @@
     }
   },
   "futures": {
-    "entryPrice": "Entry Price",
-    "markPrice": "Mark Price",
-    "size": "Size",
-    "accumulatedFunding": "Accumulated Funding",
-    "liquidationPrice": "Liquidation Price",
-    "distanceToLiq": "Distance to liquidation",
     "leverage": "Leverage",
     "minLeverage": "Min: 1x",
     "maxLeverage": "Max: {{max}}x",
@@ -2938,22 +2226,8 @@
     "cancelOrdersFailed": "Failed to cancel orders",
     "cancelOrdersConfirmTitle": "Cancel all orders?",
     "cancelOrdersConfirmDescription": "Cancels all pending entry orders for {{symbol}}. SL and TP orders are kept.",
-    "positions": "Futures Positions",
-    "unrealizedPnl": "Unrealized PnL",
-    "liquidated": "Position would be liquidated at current price!",
-    "liquidationWarning": "Warning: Position is close to liquidation.",
     "leverageLockedPosition": "Close position to change leverage",
-    "leverageChangeFailed": "Could not change leverage",
-    "marginType": "Margin Type",
-    "marginTypeInfo": "Isolated: Each position has its own margin. Crossed: All positions share margin.",
-    "isolated": "Isolated",
-    "crossed": "Cross",
-    "isolatedDesc": "Recommended: Risk is limited to the margin assigned to this position.",
-    "crossedDesc": "All available balance is used as margin. Higher liquidation risk."
-  },
-  "aiTrading": {
-    "confidence": "Confidence",
-    "urgency": "Urgency"
+    "leverageChangeFailed": "Could not change leverage"
   },
   "panels": {
     "groups": {
@@ -2964,7 +2238,6 @@
       "orderFlow": "Order Flow"
     },
     "addPanel": "Add panel",
-    "alreadyOnGrid": "Already on grid",
     "editLayout": "Edit layout",
     "deletePanel": "Delete panel",
     "organize": "Organize grid",
@@ -2979,9 +2252,6 @@
     },
     "ticket": {
       "title": "Ticket"
-    },
-    "confluence": {
-      "title": "Confluence"
     },
     "orders": {
       "title": "Orders"
@@ -3033,6 +2303,23 @@
     },
     "orderBook": {
       "title": "Order Book"
+    },
+    "loadFailed": "Failed to load data",
+    "layouts": {
+      "rename": "Rename Layout",
+      "new": "New Layout",
+      "template": "Template",
+      "name": "Name",
+      "namePlaceholder": "Layout name",
+      "templates": {
+        "empty": "Empty",
+        "autoTrading": "Auto-Trading",
+        "marketIndicators": "Market Indicators"
+      }
+    },
+    "tabs": {
+      "close": "Close tab",
+      "new": "New tab"
     }
   },
   "notices": {
@@ -3206,5 +2493,11 @@
       "title": "Binance session renewed",
       "message": "The Binance session expired and was renewed. The data has been updated."
     }
+  },
+  "errorScreen": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. This might be due to a temporary connection issue.",
+    "reload": "Reload App",
+    "retry": "Try Again"
   }
 }

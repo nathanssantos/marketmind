@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -15,13 +15,13 @@ const FIRST_RETRY_WAIT = { timeout: 8000, interval: 50 };
 const exchange = createFakeFuturesExchange();
 const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: '50000', leverage: 1 });
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 100, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),

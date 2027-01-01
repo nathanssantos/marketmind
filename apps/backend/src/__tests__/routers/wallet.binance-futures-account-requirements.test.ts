@@ -24,7 +24,6 @@ const futuresWallet = (walletType: 'live' | 'testnet') => ({
   apiSecret: 'secret',
   walletType,
   marketType: 'FUTURES' as const,
-  exchange: 'BINANCE' as const,
 });
 
 describe('Binance futures wallets require a tradable, one-way, single-asset account', () => {
@@ -142,7 +141,7 @@ describe('Binance futures wallets require a tradable, one-way, single-asset acco
       );
       const stored = await storedWalletsOf(user.id);
       expect(stored).toHaveLength(1);
-      expect(stored[0]).toMatchObject({ walletType: 'live', marketType: 'FUTURES', exchange: 'BINANCE' });
+      expect(stored[0]).toMatchObject({ walletType: 'live', marketType: 'FUTURES' });
       expect(Number(stored[0]?.initialBalance)).toBe(1500.5);
     });
 
@@ -156,73 +155,16 @@ describe('Binance futures wallets require a tradable, one-way, single-asset acco
       expect(await storedWalletsOf(user.id)).toHaveLength(1);
     });
 
-    it.each(['live', 'testnet'] as const)('creates a %s spot wallet with the account read alone, whatever the futures account looks like', async (walletType) => {
-      fakeBinance.state.keyPermissions = { enableReading: true, enableFutures: false };
+    it.each(['live', 'testnet'] as const)('creates a %s spot wallet whatever the futures account looks like', async (walletType) => {
+      fakeBinance.state.keyPermissions = { enableReading: true, enableFutures: false, enableSpotAndMarginTrading: true };
       fakeBinance.state.futuresAccountSettings = { canTrade: false, dualSidePosition: true, multiAssetsMargin: true };
       const { user, caller } = await setup();
 
       const created = await caller.wallet.create({ ...futuresWallet(walletType), name: 'Spot', marketType: 'SPOT' });
 
       expect(created).toMatchObject({ walletType, marketType: 'SPOT', initialBalance: '320.25' });
-      expect(fakeBinance.state.signedRequests).toEqual([`spot-${walletType}/api/v3/account`]);
+      expect(fakeBinance.state.signedRequests.filter((request) => request.startsWith('futures'))).toEqual([]);
       expect(await storedWalletsOf(user.id)).toHaveLength(1);
-    });
-  });
-
-  describe('wallet.testConnection', () => {
-    const createdFuturesWallet = async (walletType: 'live' | 'testnet') => {
-      const { caller } = await setup();
-      const wallet = await caller.wallet.create(futuresWallet(walletType));
-      fakeBinance.state.signedRequests = [];
-      return { caller, wallet };
-    };
-
-    it.each(['live', 'testnet'] as const)('reports a %s futures wallet as not connected when Binance rejects its key, even though the public clock answers', async (walletType) => {
-      const { caller, wallet } = await createdFuturesWallet(walletType);
-      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
-
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result).toMatchObject({ connected: false, walletType, marketType: 'FUTURES', error: KEY_REJECTED_BY_BINANCE.message });
-    });
-
-    it('reports a live futures wallet as not connected once its key loses the futures trading permission', async () => {
-      const { caller, wallet } = await createdFuturesWallet('live');
-      fakeBinance.state.keyPermissions = { enableReading: true, enableFutures: false };
-
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result).toMatchObject({ connected: false, error: expect.stringContaining('Enable Futures') });
-    });
-
-    it('reports a futures wallet as not connected once its account is switched to Hedge Mode', async () => {
-      const { caller, wallet } = await createdFuturesWallet('testnet');
-      fakeBinance.state.futuresAccountSettings = { canTrade: true, dualSidePosition: true, multiAssetsMargin: false };
-
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result).toMatchObject({ connected: false, error: expect.stringContaining('Hedge Mode') });
-    });
-
-    it.each(['live', 'testnet'] as const)('reports a healthy %s futures wallet as connected with the server time', async (walletType) => {
-      const { caller, wallet } = await createdFuturesWallet(walletType);
-
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result).toEqual({ connected: true, walletType, marketType: 'FUTURES', serverTime: fakeBinance.SERVER_TIME });
-      expect(fakeBinance.state.signedRequests).toContain(`futures-${walletType}/fapi/v1/accountConfig`);
-    });
-
-    it('keeps the spot connection test unsigned', async () => {
-      const { caller } = await setup();
-      const wallet = await caller.wallet.create({ ...futuresWallet('live'), name: 'Spot', marketType: 'SPOT' });
-      fakeBinance.state.signedRequests = [];
-      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
-
-      const result = await caller.wallet.testConnection({ id: wallet.id });
-
-      expect(result).toEqual({ connected: true, walletType: 'live', marketType: 'SPOT', serverTime: fakeBinance.SERVER_TIME });
-      expect(fakeBinance.state.signedRequests).toEqual([]);
     });
   });
 });

@@ -1,4 +1,4 @@
-const LONGEST_TIMER_MS = 2 ** 31 - 1;
+const LONGEST_TIMER_MS = 2_147_483_647;
 
 export const runAt = (deadline: Date, action: () => void): (() => void) => {
   let timer: ReturnType<typeof setTimeout>;

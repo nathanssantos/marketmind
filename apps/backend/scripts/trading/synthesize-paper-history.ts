@@ -1,7 +1,7 @@
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { incomeEvents, tradeExecutions, wallets } from '../../src/db/schema';
-import { isPaperWallet } from '../../src/services/binance-client';
+import { isPaperWallet } from '../../src/services/binance/binance-client';
 import { synthesizePaperClose } from '../../src/services/income-events';
 
 async function main() {

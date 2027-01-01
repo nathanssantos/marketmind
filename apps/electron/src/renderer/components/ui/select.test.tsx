@@ -38,6 +38,15 @@ const renderInsideOpenDialog = async (ui: ReactElement) => {
 };
 
 describe('Select', () => {
+  it('does not open by click or key while disabled', () => {
+    renderWithChakra(<Select value="1" options={mockOptions} onChange={vi.fn()} disabled />);
+    const trigger = screen.getByRole('button');
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
   describe('Basic Rendering', () => {
     it('should render with placeholder when no value selected', () => {
       renderWithChakra(
@@ -126,7 +135,7 @@ describe('Select', () => {
       await user.click(trigger);
 
       const options = screen.getAllByText('Option 2');
-      const option2 = options[options.length - 1];
+      const option2 = options.at(-1)!;
       await user.click(option2);
 
       expect(onChange).toHaveBeenCalledWith('2');
@@ -144,7 +153,7 @@ describe('Select', () => {
       expect(screen.getByText('Option 3')).toBeInTheDocument();
 
       const options = screen.getAllByText('Option 2');
-      const option2 = options[options.length - 1];
+      const option2 = options.at(-1)!;
       await user.click(option2);
 
       expect(screen.queryByText('Option 3')).not.toBeInTheDocument();
@@ -300,33 +309,9 @@ describe('Select', () => {
   });
 
   describe('Size and Variant Props', () => {
-    it('should apply xs size styles', () => {
+    it.each(['xs', 'sm', 'md', 'lg'] as const)('should show the chosen option at size %s', (size) => {
       renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="xs" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply sm size styles', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="sm" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply md size styles (default)', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="md" />
-      );
-
-      expect(screen.getByText('Option 1')).toBeInTheDocument();
-    });
-
-    it('should apply lg size styles', () => {
-      renderWithChakra(
-        <Select value="1" options={mockOptions} onChange={vi.fn()} size="lg" />
+        <Select value="1" options={mockOptions} onChange={vi.fn()} size={size} />
       );
 
       expect(screen.getByText('Option 1')).toBeInTheDocument();

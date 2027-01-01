@@ -2,14 +2,15 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { badRequest, conflict } from '../../utils/trpc-errors';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { SubmitOutcomeUnreadError } from '../trading/submit-outcome-recovery';
 import { findOpenSpotTrade } from './apply-spot-fills';
 import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
 import { placeWaitingSpotOrder, readSpotOrderRow, refuseBelowTheMinimum } from './place-spot-order';
 import { readSpotSymbolRules, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
-import { cancelAndSettle, readSpotPrice } from './spot-protection';
+import { cancelAndSettle } from './cancel-spot-orders';
+import { readSpotPrice } from './spot-price';
 import { listWorkingSpotOrders, quantityLeftOf, readSpotOrderRows, storeWaitingSpotEntry, type SpotMarket } from './spot-trade-row';
 
 export interface SpotEntryMove {
@@ -26,7 +27,7 @@ export interface MovedSpotEntry {
   newPrice: string;
 }
 
-export const ENTRY_NO_LONGER_WAITING = 'This order is no longer waiting. It was filled or cancelled.';
+const ENTRY_NO_LONGER_WAITING = 'This order is no longer waiting. It was filled or cancelled.';
 
 const readWaitingEntry = async ({ wallet, executionId }: Pick<SpotEntryMove, 'wallet' | 'executionId'>): Promise<TradeExecution & { entryOrderId: string }> => {
   const [waiting] = await db

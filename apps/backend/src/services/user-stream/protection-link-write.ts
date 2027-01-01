@@ -1,10 +1,11 @@
+import { TIME_MS } from '@marketmind/types';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { type TradeExecution, tradeExecutions } from '../../db/schema';
-import type { ProtectionOrderField } from '../execution-manager';
-import { logger, serializeError } from '../logger';
-import { type PendingProtectionRetry, scheduleProtectionRetry } from '../protection-retry';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import type { ProtectionOrderField } from '../executions/execution-manager';
+import { logger, serializeError } from '../../logging/logger';
+import { type PendingProtectionRetry, scheduleProtectionRetry } from '../protection/protection-retry';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import type { LinkedOrder } from './protection-orders-in-place';
 
 export interface PlacedLeg {
@@ -70,7 +71,7 @@ const isAlreadyLinked = async (write: ProtectionLinkWrite, field: ProtectionOrde
   return rows.length > 0;
 };
 
-const LINKS_REMEMBERED_MS = 10 * 60 * 1000;
+const LINKS_REMEMBERED_MS = 10 * TIME_MS.MINUTE;
 
 interface RecentLink {
   leg: PlacedLeg;

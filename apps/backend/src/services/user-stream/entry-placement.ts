@@ -1,4 +1,4 @@
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 export const ENTRY_PLACEMENT_WAIT_MS = 60_000;
 

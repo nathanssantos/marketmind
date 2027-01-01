@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import {
   mapDbKlineToApi,
   mapDbKlinesToApi,
@@ -84,9 +84,8 @@ describe('kline-mapper', () => {
         expect(typeof kline.openTime).toBe('number');
         expect(typeof kline.closeTime).toBe('number');
         const dbKline = dbKlines[i];
-        if (dbKline) {
-          expect(kline.openTime).toBe(dbKline.openTime.getTime());
-        }
+        assert(dbKline);
+        expect(kline.openTime).toBe(dbKline.openTime.getTime());
       });
     });
 
@@ -100,10 +99,9 @@ describe('kline-mapper', () => {
       expect(first).toBeDefined();
       expect(second).toBeDefined();
       expect(third).toBeDefined();
-      if (first && second && third) {
-        expect(first.openTime).toBeLessThan(second.openTime);
-        expect(second.openTime).toBeLessThan(third.openTime);
-      }
+      assert(first && second && third);
+      expect(first.openTime).toBeLessThan(second.openTime);
+      expect(second.openTime).toBeLessThan(third.openTime);
     });
 
     it('should handle empty array', () => {
@@ -129,10 +127,9 @@ describe('kline-mapper', () => {
       expect(klines).toHaveLength(3);
       const klineFirst = klines[0];
       const klineLast = klines[2];
-      if (klineFirst && klineLast) {
-        expect(klineFirst.openTime).toBe(originalLast);
-        expect(klineLast.openTime).toBe(originalFirst);
-      }
+      assert(klineFirst && klineLast);
+      expect(klineFirst.openTime).toBe(originalLast);
+      expect(klineLast.openTime).toBe(originalFirst);
     });
 
     it('should handle empty array', () => {
@@ -147,9 +144,8 @@ describe('kline-mapper', () => {
       expect(klines).toHaveLength(1);
       const kline = klines[0];
       const dbKline = dbKlines[0];
-      if (kline && dbKline) {
-        expect(kline.openTime).toBe(dbKline.openTime.getTime());
-      }
+      assert(kline && dbKline);
+      expect(kline.openTime).toBe(dbKline.openTime.getTime());
     });
 
     it('should not mutate original array', () => {

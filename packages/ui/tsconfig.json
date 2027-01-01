@@ -1,14 +1,11 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../tsconfig.library.json",
   "compilerOptions": {
-    "declaration": true,
-    "declarationMap": true,
-    "outDir": "./dist",
-    "rootDir": "./src",
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
     "jsx": "react-jsx",
-    "jsxImportSource": "@emotion/react",
-    "lib": ["ES2022", "DOM"]
-  },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "src/**/*.test.tsx", "src/**/*.test.ts"]
+    "jsxImportSource": "@emotion/react"
+  }
 }

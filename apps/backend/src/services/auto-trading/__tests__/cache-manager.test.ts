@@ -41,7 +41,7 @@ vi.mock('../../../constants', async (importOriginal) => ({
   KLINE_FILL_MAX_WAIT_MS: 5_000,
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
 }));
 
@@ -49,10 +49,10 @@ vi.mock('../../kline-maintenance', () => ({
   getKlineMaintenance: () => ({ forceCheckSymbol: vi.fn().mockReturnValue(new Promise(() => {})) }),
 }));
 
-vi.mock('../../logger', () => ({ logger: { warn: vi.fn() } }));
+vi.mock('../../../logging/logger', () => ({ logger: { warn: vi.fn() } }));
 
-import { prefetchKlines } from '../../kline-prefetch';
-import { logger } from '../../logger';
+import { prefetchKlines } from '../../klines/kline-prefetch';
+import { logger } from '../../../logging/logger';
 import { CacheManager } from '../cache-manager';
 import { db } from '../../../db';
 
@@ -219,8 +219,8 @@ describe('CacheManager', () => {
       storeNewestOpenedAt(0, 4 * HOUR);
       vi.setSystemTime(5 * HOUR);
 
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
     });
@@ -228,8 +228,8 @@ describe('CacheManager', () => {
     it('should use separate keys for different symbols', async () => {
       vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
 
-      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
-      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
+      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
     });
@@ -241,7 +241,7 @@ describe('CacheManager', () => {
     const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(NEWEST_CLOSED), closeTime: new Date(CLOSE_TIME), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
 
     it.each([
-      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' })],
+      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' })],
       ['BTC', (cache: CacheManager) => cache.getBtcKlines('4h', 'FUTURES')],
     ])('holds the %s read back for the maximum wait only, then the stored candles are read', async (_, read) => {
       vi.setSystemTime(CLOSE_TIME + 3_000);
@@ -305,9 +305,7 @@ describe('CacheManager', () => {
       await manager.getCachedConfig('w1');
       await manager.getCachedConfig('w1');
 
-      const metrics = manager.getMetrics();
-      expect(metrics.misses).toBe(1);
-      expect(metrics.hits).toBe(1);
+      expect(manager.getConfigCacheStats()).toEqual({ size: 1, hits: 1, misses: 1, preloads: 0, hitRate: 0.5 });
     });
 
     it('should refetch when config cache expires', async () => {
@@ -354,40 +352,28 @@ describe('CacheManager', () => {
     });
   });
 
-  describe('preloadConfig', () => {
-    it('should preload config and track metrics', () => {
-      const config = { walletId: 'w1', enabled: true };
-      manager.preloadConfig('w1', config as never);
+  describe('preloadConfigs', () => {
+    it('answers with a preloaded config without reading the database', async () => {
+      const config = { walletId: 'w1', enabled: true } as never;
 
-      const metrics = manager.getMetrics();
-      expect(metrics.preloads).toBe(1);
-    });
+      manager.preloadConfigs([config]);
 
-    it('should return preloaded config on getCachedConfig', async () => {
-      const config = { walletId: 'w1', enabled: true };
-      manager.preloadConfig('w1', config as never);
-
-      const result = await manager.getCachedConfig('w1');
-      expect(result).toEqual(config);
+      expect(await manager.getCachedConfig('w1')).toEqual(config);
+      expect(db.select).not.toHaveBeenCalled();
+      expect(manager.getConfigCacheStats()).toEqual({ size: 1, hits: 1, misses: 0, preloads: 1, hitRate: 1 });
     });
   });
 
   describe('invalidateConfig', () => {
-    it('should remove config from cache', async () => {
+    it('reads the config again after it was invalidated', async () => {
       const config = { walletId: 'w1', enabled: true };
-      manager.preloadConfig('w1', config as never);
+      vi.mocked(db.select).mockReturnValue({ from: () => ({ where: () => ({ limit: () => Promise.resolve([config]) }) }) } as never);
+      await manager.getCachedConfig('w1');
+
       manager.invalidateConfig('w1');
 
-      const createMockSelect = (cfg: unknown) => {
-        const limitFn = vi.fn().mockResolvedValue(cfg ? [cfg] : []);
-        const whereFn = vi.fn(() => ({ limit: limitFn }));
-        const fromFn = vi.fn(() => ({ where: whereFn }));
-        vi.mocked(db.select).mockReturnValue({ from: fromFn } as never);
-      };
-      createMockSelect(config);
-
-      await manager.getCachedConfig('w1');
-      expect(db.select).toHaveBeenCalled();
+      expect(await manager.getCachedConfig('w1')).toEqual(config);
+      expect(db.select).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -403,19 +389,4 @@ describe('CacheManager', () => {
     });
   });
 
-  describe('getMetrics', () => {
-    it('should return a copy of metrics', () => {
-      const metrics1 = manager.getMetrics();
-      const metrics2 = manager.getMetrics();
-      expect(metrics1).toEqual(metrics2);
-      expect(metrics1).not.toBe(metrics2);
-    });
-
-    it('should have correct initial values', () => {
-      const metrics = manager.getMetrics();
-      expect(metrics.hits).toBe(0);
-      expect(metrics.misses).toBe(0);
-      expect(metrics.preloads).toBe(0);
-    });
-  });
 });

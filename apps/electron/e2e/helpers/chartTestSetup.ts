@@ -1,84 +1,15 @@
 import type { Page } from '@playwright/test';
-import type { PerfSnapshot } from '../../src/renderer/utils/canvas/perfMonitor';
+import type { Drawing, DrawingType } from '@marketmind/chart-studies';
+import type { IndicatorParamValue } from '@marketmind/trading-core';
+import { EMPTY_PERF_SNAPSHOT, type PerfSnapshot } from '../../src/renderer/utils/canvas/perfSnapshot';
 import { toRawKline, type TestKline, type RawKlineRow } from './klineFixtures';
-
-interface E2EIndicatorStoreState {
-  addInstance: (input: {
-    userIndicatorId: string;
-    catalogType: string;
-    params: Record<string, unknown>;
-    visible: boolean;
-  }) => string;
-  removeInstance: (id: string) => void;
-  instances: Array<{ id: string; catalogType: string }>;
-}
-
-interface E2EDrawingPayload {
-  id: string;
-  type: string;
-  symbol: string;
-  interval: string;
-  createdAt: number;
-  updatedAt: number;
-  visible: boolean;
-  locked: boolean;
-  zIndex: number;
-  [extra: string]: unknown;
-}
-
-interface E2EDrawingStoreState {
-  activeTool: string | null;
-  setActiveTool: (tool: string | null) => void;
-  addDrawing: (drawing: E2EDrawingPayload) => void;
-  clearAll: () => void;
-  setDrawingsForSymbol: (symbol: string, interval: string, drawings: E2EDrawingPayload[]) => void;
-}
-
-interface E2EPriceStoreState {
-  updatePriceBatch: (updates: Map<string, number>) => void;
-  updatePrice: (symbol: string, price: number, source: 'chart' | 'websocket' | 'api') => void;
-}
-
-interface E2EQueryClient {
-  setQueriesData: (
-    filters: { predicate?: (query: { queryKey: unknown }) => boolean },
-    updater: (old: unknown) => unknown,
-  ) => void;
-}
-
-interface E2EPreferencesStoreState {
-  set: (category: 'chart' | 'ui' | 'trading' | 'layout', key: string, value: unknown) => void;
-}
-
-declare global {
-  interface Window {
-    __mmPerf?: {
-      getSnapshot: () => PerfSnapshot;
-      refreshFlag: () => void;
-      reset: () => void;
-    };
-    __indicatorStore?: {
-      getState: () => E2EIndicatorStoreState;
-    };
-    __drawingStore?: {
-      getState: () => E2EDrawingStoreState;
-    };
-    __priceStore?: {
-      getState: () => E2EPriceStoreState;
-    };
-    __preferencesStore?: {
-      getState: () => E2EPreferencesStoreState;
-    };
-    __queryClient?: E2EQueryClient;
-  }
-}
 
 export const enablePerfOverlay = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
     try {
       localStorage.setItem('chart.perf', '1');
-    } catch {
-      /* no-op */
+    } catch (error) {
+      console.warn('[e2e] The perf overlay flag was not stored', error);
     }
   });
 };
@@ -96,21 +27,7 @@ export const resetPerfMonitor = async (page: Page): Promise<void> => {
 };
 
 export const readPerfSnapshot = async (page: Page): Promise<PerfSnapshot> =>
-  page.evaluate(() => {
-    const snap = window.__mmPerf?.getSnapshot();
-    if (!snap) {
-      return {
-        enabled: false,
-        fps: 0,
-        lastFrameMs: 0,
-        droppedFrames: 0,
-        longSections: 0,
-        sections: [],
-        componentRenders: [],
-      };
-    }
-    return snap;
-  });
+  (await page.evaluate(() => window.__mmPerf?.getSnapshot())) ?? EMPTY_PERF_SNAPSHOT;
 
 export const waitForFrames = async (page: Page, count: number): Promise<void> => {
   await page.evaluate(
@@ -172,13 +89,6 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
     { timeout: timeoutMs },
   );
   await waitForFrames(page, 10);
-  // Mounted + 10 frames is not the same as "the chart has actually painted".
-  // The kline query resolves async, the canvasManager's render loop runs on
-  // its own RAF schedule, and historically the e2e socket connection used to
-  // mask the gap by triggering extra re-renders in that window. Without that
-  // accidental forcing function (we now explicitly disconnect the socket in
-  // e2e), the gap is observable as ~100ms of zero-alpha canvas after
-  // waitForFrames returns. Wait until at least one canvas has non-zero alpha.
   await page.waitForFunction(
     () => {
       const canvases = Array.from(document.querySelectorAll('canvas')) as HTMLCanvasElement[];
@@ -192,7 +102,7 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
             if (img[i]! > 0) return true;
           }
         } catch {
-          // best effort — getImageData can throw on tainted canvases
+          continue;
         }
       }
       return false;
@@ -203,7 +113,7 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
 
 export interface AddIndicatorInput {
   catalogType: string;
-  params?: Record<string, unknown>;
+  params?: Record<string, IndicatorParamValue>;
   visible?: boolean;
 }
 
@@ -287,25 +197,14 @@ const isKlineListQueryKey = (key: unknown): boolean => {
   return Array.isArray(head) && head[0] === 'kline' && head[1] === 'list';
 };
 
-/**
- * Push a batch of price updates through usePriceStore.updatePriceBatch.
- * Exercises the sidebar/portfolio re-render path (usePricesForSymbols) and
- * ChartCanvas's imperative subscribe callback without triggering chart data re-fetch.
- */
 export const pushPriceTicks = async (page: Page, ticks: Record<string, number>): Promise<void> => {
   await page.evaluate((payload) => {
     const store = window.__priceStore;
     if (!store) throw new Error('price store not exposed on window (VITE_E2E_BYPASS_AUTH not set?)');
-    const map = new Map<string, number>(Object.entries(payload));
-    store.getState().updatePriceBatch(map);
+    for (const [symbol, price] of Object.entries(payload)) store.getState().updatePrice(symbol, price);
   }, ticks);
 };
 
-/**
- * Mutate the latest (current) kline inside the React Query cache for all
- * `kline.list` queries. Patches close/volume and widens high/low as needed.
- * Returns the number of caches updated.
- */
 export const updateLatestKline = async (
   page: Page,
   patch: { close: number; volume?: number },
@@ -348,10 +247,6 @@ export const updateLatestKline = async (
     return touched;
   }, patch);
 
-/**
- * Append a new kline to every `kline.list` cache entry. The fixture is
- * pre-stringified to match the raw-row shape used by the tRPC mock.
- */
 export const appendKline = async (page: Page, kline: TestKline): Promise<number> => {
   const raw: RawKlineRow = toRawKline(kline);
   return page.evaluate((rawRow) => {
@@ -380,11 +275,6 @@ export const appendKline = async (page: Page, kline: TestKline): Promise<number>
   }, raw);
 };
 
-/**
- * Drive `frames` pan steps over the chart canvas. Presses the left mouse
- * button once, emits `frames` rAF-paced mousemove events horizontally, then
- * releases. Exercises the same pan path a real user drag triggers.
- */
 export const drivePan = async (page: Page, frames: number, amplitudePx = 200): Promise<void> => {
   const rect = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');
@@ -405,10 +295,6 @@ export const drivePan = async (page: Page, frames: number, amplitudePx = 200): P
   await page.mouse.up();
 };
 
-/**
- * Drive `frames` wheel events over the chart canvas. Alternates zoom in/out
- * so the visible range returns near its starting point.
- */
 export const driveWheelZoom = async (page: Page, frames: number, deltaPx = 80): Promise<void> => {
   const rect = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');
@@ -428,18 +314,13 @@ export const driveWheelZoom = async (page: Page, frames: number, deltaPx = 80): 
 };
 
 export interface StressDrawingSeed {
-  type: 'line' | 'rectangle' | 'horizontalLine';
+  type: Extract<DrawingType, 'line' | 'rectangle' | 'horizontalLine'>;
   startIndex: number;
   startPrice: number;
   endIndex?: number;
   endPrice?: number;
 }
 
-/**
- * Populate the drawing store with a batch of drawings for stress-testing the
- * drawing renderer layer. Uses store mutations directly (not UI drag) so the
- * scenario is deterministic and fast to set up.
- */
 export const seedDrawings = async (
   page: Page,
   symbol: string,
@@ -453,10 +334,9 @@ export const seedDrawings = async (
       if (!store) throw new Error('drawing store not exposed on window');
       const state = store.getState();
       const now = Date.now();
-      const drawings = s.map((seed, i) => {
+      const drawings = s.map((seed, i): Drawing => {
         const base = {
           id: `e2e_draw_${i}_${now}`,
-          type: seed.type,
           symbol: sym,
           interval: intv,
           createdAt: now,
@@ -468,12 +348,14 @@ export const seedDrawings = async (
         if (seed.type === 'horizontalLine') {
           return {
             ...base,
+            type: seed.type,
             index: seed.startIndex,
             price: seed.startPrice,
           };
         }
         return {
           ...base,
+          type: seed.type,
           startIndex: seed.startIndex,
           startPrice: seed.startPrice,
           endIndex: seed.endIndex ?? seed.startIndex + 10,

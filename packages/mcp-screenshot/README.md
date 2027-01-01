@@ -6,7 +6,7 @@ It is the runtime backbone for **Phase 6 — Visual Verification** of the v1.1 p
 
 ## Why
 
-Reviewing every Settings tab, modal, and sidebar in light + dark mode by hand is slow and error-prone. This server gives an agent a simple `screenshot.tab` / `screenshot.modal` / `screenshot.sidebar` / `screenshot.gallery` API so it can:
+Reviewing every Settings tab and dialog in light + dark mode by hand is slow and error-prone. This server gives an agent a simple `screenshot.tab` / `screenshot.modal` / `screenshot.mainScreen` / `screenshot.gallery` API so it can:
 
 - Verify that a UI change rendered correctly in both themes
 - Build a timestamped HTML gallery for human review (`apps/electron/screenshots/{ts}/gallery.html`)
@@ -20,9 +20,9 @@ Browser is reused across calls (single Chromium process per server lifetime, res
 | --- | --- | --- |
 | `screenshot.tab` | Open a Settings tab and capture | `tabId` (`account` \| `security` \| ...) |
 | `screenshot.modal` | Open a modal via store dispatch and capture | `modalId` (`orders` \| `backtest` \| `screener` \| `analytics` \| `settings`) |
-| `screenshot.sidebar` | Toggle a sidebar open and capture | `sidebarId` (`trading` \| `autoTrading` \| `market` \| `orderFlow`) |
+| `screenshot.mainScreen` | Close every dialog and capture the main screen | — |
 | `screenshot.fullPage` | Capture whatever is currently rendered | `label` |
-| `screenshot.gallery` | Batch capture across `tabs × modals × sidebars × themes` and emit `gallery.html` | optional filters |
+| `screenshot.gallery` | Batch capture across `(tabs + modals + main screen) × themes` and emit `gallery.html` | optional filters |
 | `__health` | Check the server is alive and which dev URL it points at | — |
 
 All tools accept an optional `theme` (`'dark'` \| `'light'`, default `'dark'`).
@@ -30,7 +30,7 @@ All tools accept an optional `theme` (`'dark'` \| `'light'`, default `'dark'`).
 `screenshot.gallery` accepts:
 - `tabs`: `'all'` or array of tab ids
 - `modals`: `'all'` or array of modal ids
-- `sidebars`: `'all'` or array of sidebar ids
+- `mainScreen`: `true` to include the main screen (default `false`)
 - `themes`: array, defaults to `['dark', 'light']`
 
 Output:
@@ -52,7 +52,7 @@ Output:
 2. The renderer is reachable at `http://localhost:5174` (override via `MM_MCP_BASE_URL`).
 3. Playwright Chromium installed:
    ```bash
-   pnpm --filter @marketmind/mcp-screenshot exec playwright install chromium
+   pnpm --filter @marketmind/agent-kit exec playwright install chromium
    ```
 
 ## Local usage
@@ -105,7 +105,7 @@ apps/electron/screenshots/
     settings-account__dark.png
     settings-account__light.png
     modal-analytics__dark.png
-    sidebar-trading__dark.png
+    main-screen__dark.png
     ...
     gallery.html       # side-by-side dark/light grid, grouped by surface
 ```

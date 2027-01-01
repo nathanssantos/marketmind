@@ -1,17 +1,17 @@
 import { WebsocketClient, getWsKeyForProductGroup } from 'binance';
 import { vi } from 'vitest';
-import { BinancePriceStreamService } from '../../services/binance-price-stream';
+import { BinancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 
 export type SdkStreamMarket = Parameters<typeof getWsKeyForProductGroup>[0];
 
-export interface StreamTick {
+interface StreamTick {
   symbol: string;
   from: SdkStreamMarket;
   price: number;
 }
 
-export interface StreamRequest {
+interface StreamRequest {
   connection: string;
   method: 'SUBSCRIBE' | 'UNSUBSCRIBE';
   params: string[];
@@ -89,7 +89,7 @@ export const createPriceStreamHarness = (): PriceStreamHarness => {
     vi.spyOn(WebsocketClient.prototype as unknown as SdkClient, 'connectToWsUrl').mockImplementation(openFakeSocket);
     const listeners = vi.spyOn(WebsocketClient.prototype, 'on');
     const reconciled = vi.spyOn(stream, 'reconcileSubscriptions');
-    stream.start();
+    stream.start(positionMonitorService);
     sdkClients.set(stream, listeners.mock.contexts.at(-1) as unknown as SdkClient);
     await reconciled.mock.results[0]?.value;
     return stream;

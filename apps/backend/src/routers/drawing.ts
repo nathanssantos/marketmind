@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '../db';
 import { chartDrawings } from '../db/schema';
 import { protectedProcedure, router } from '../trpc';
+import { firstRowOf } from '../utils/first-row';
 
 const drawingTypeSchema = z.enum([
   'line', 'rectangle', 'pencil', 'fibonacci', 'ruler', 'area', 'arrow', 'text',
@@ -36,7 +37,7 @@ export const drawingRouter = router({
       zIndex: z.number().int().default(0),
     }))
     .mutation(async ({ ctx, input }) => {
-      const [drawing] = await db.insert(chartDrawings).values({
+      const rows = await db.insert(chartDrawings).values({
         userId: ctx.user.id,
         symbol: input.symbol,
         interval: input.interval,
@@ -47,7 +48,7 @@ export const drawingRouter = router({
         zIndex: input.zIndex,
       }).returning();
 
-      return drawing!;
+      return firstRowOf(rows);
     }),
 
   update: protectedProcedure

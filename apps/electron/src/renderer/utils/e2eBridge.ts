@@ -1,3 +1,4 @@
+import type { ServerToClientEvents } from '@marketmind/types';
 import { IS_E2E_BYPASS_AUTH } from '@shared/constants';
 import type { Socket } from 'socket.io-client';
 import { useBacktestDialogStore } from '../store/backtestDialogStore';
@@ -11,25 +12,18 @@ import { usePreferencesStore } from '../store/preferencesStore';
 import { usePriceStore } from '../store/priceStore';
 import { useScreenerStore } from '../store/screenerStore';
 import { useUIStore } from '../store/uiStore';
-import { socketBus } from '../services/socketBus';
 import type { CanvasManager } from './canvas/CanvasManager';
 
 interface SocketTestBridge {
   emit: (event: string, payload: unknown) => void;
   getListenerCount: (event: string) => number;
-  /** Hook-level subscriber count from the bus (not the underlying
-   *  socket.io listener, which is always at most 1). Use to validate
-   *  that pauseWhenIdle actually releases when panels unmount. */
   getBusListenerCount: (event: string) => number;
-  /** Number of distinct subscribed rooms (per (kind, symbol) pair).
-   *  0 = nobody is subscribed → server gets no traffic. */
   getActiveRoomCount: () => number;
   listEvents: () => string[];
 }
 
 interface GlobalActionsBridge {
   openSettings: (tab?: string) => void;
-  openSymbolSelector: () => void;
   navigateToSymbol: (symbol: string, marketType?: 'SPOT' | 'FUTURES') => void;
   closeAll: () => void;
   setTimeframe: (tf: string) => void;
@@ -99,26 +93,31 @@ export const exposeColorModeForE2E = (setter: (mode: 'light' | 'dark') => void):
   window.__setColorMode = setter;
 };
 
-export const exposeSocketForE2E = (socket: Socket | null): void => {
+interface SocketSubscriptions {
+  getBusListenerCount: (event: keyof ServerToClientEvents) => number;
+  getActiveRoomCount: () => number;
+}
+
+export const exposeSocketForE2E = (socket: Socket | null, subscriptions: SocketSubscriptions): void => {
   if (!IS_E2E_BYPASS_AUTH) return;
   if (typeof window === 'undefined') return;
   window.__socket = socket;
   if (socket) {
     window.__socketTestBridge = {
       emit: (event: string, payload: unknown): void => {
-        const listeners = socket.listeners(event) as Array<(...args: unknown[]) => void>;
+        const listeners = socket.listeners(event) as ((...args: unknown[]) => void)[];
         for (const listener of listeners) {
           try {
             listener(payload);
-          } catch {
-            /* swallow errors in test bridge — same as socket.io would */
+          } catch (error) {
+            console.warn(`[e2e] listener of ${event} threw`, error);
           }
         }
       },
       getListenerCount: (event: string): number => socket.listeners(event).length,
       getBusListenerCount: (event: string): number =>
-        socketBus.getBusListenerCount(event as Parameters<typeof socketBus.getBusListenerCount>[0]),
-      getActiveRoomCount: (): number => socketBus.getActiveRoomCount(),
+        subscriptions.getBusListenerCount(event as keyof ServerToClientEvents),
+      getActiveRoomCount: (): number => subscriptions.getActiveRoomCount(),
       listEvents: (): string[] => {
         const anySocket = socket as unknown as { _callbacks?: Record<string, unknown> };
         const callbacks = anySocket._callbacks ?? {};

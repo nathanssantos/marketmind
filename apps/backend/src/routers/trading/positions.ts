@@ -1,19 +1,19 @@
-import { checkEntryLevels } from '@marketmind/risk';
 import { calculatePnl } from '@marketmind/utils';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { TRADING_CONFIG } from '../../constants';
+import { LISTED_ROWS } from '../../constants/listed-rows';
 import { positions, wallets } from '../../db/schema';
-import { isPaperWallet } from '../../services/binance-client';
-import { getFuturesClient, getSpotClient } from '../../exchange';
+import { isPaperWallet } from '../../services/binance/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
-import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
+import { logger } from '../../logging/logger';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
-import { serializeError } from '../../utils/errors';
-import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
+import { badRequest, notFound } from '../../utils/trpc-errors';
 import { assertFuturesWallet, assertNotLiveSpot, assertSideAllowedOnMarket } from '../../utils/trading-validation';
 import { generateEntityId } from '../../utils/id';
+import { rewardToRiskOrRefuse } from '../../services/trading/entry-levels-by-hand';
+import { openPositionInput } from './open-position-input';
+import { sendExitOrder, simulateExit } from './position-exit';
 
 export const positionsRouter = router({
   getPositions: protectedProcedure
@@ -21,7 +21,7 @@ export const positionsRouter = router({
       z.object({
         walletId: z.string(),
         status: z.enum(['open', 'closed']).optional(),
-        limit: z.number().min(1).max(100).default(50),
+        limit: z.number().min(1).max(100).default(LISTED_ROWS.DEFAULT),
       })
     )
     .query(async ({ input, ctx }) => {
@@ -45,46 +45,14 @@ export const positionsRouter = router({
     }),
 
   createPosition: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-        side: z.enum(['LONG', 'SHORT']),
-        entryPrice: z.string(),
-        entryQty: z.string(),
-        stopLoss: z.string().optional(),
-        takeProfit: z.string().optional(),
-        setupId: z.string().optional(),
-      })
-    )
+    .input(openPositionInput)
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertSideAllowedOnMarket(wallet.marketType, input.side);
 
-      if (input.stopLoss && input.takeProfit) {
-        const entryPrice = parseFloat(input.entryPrice);
-        const stopLoss = parseFloat(input.stopLoss);
-        const takeProfit = parseFloat(input.takeProfit);
-
-        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
-          side: input.side, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
-        });
-
-        if (riskRewardRatio === null) {
-          throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
-        }
-
-        if (refusal) {
-          throw badRequest(
-            `Risk/reward ratio (${riskRewardRatio.toFixed(2)}:1) is below minimum required (${TRADING_CONFIG.MIN_RISK_REWARD_RATIO}:1)`,
-          );
-        }
-
-        logger.info({
-          symbol: input.symbol,
-          side: input.side,
-          riskRewardRatio: riskRewardRatio.toFixed(2),
-        }, '✓ Risk/Reward ratio validated for manual position');
+      const riskRewardRatio = rewardToRiskOrRefuse(input);
+      if (riskRewardRatio) {
+        logger.info({ symbol: input.symbol, side: input.side, riskRewardRatio }, '✓ Risk/Reward ratio validated for manual position');
       }
 
       const positionId = generateEntityId();
@@ -135,88 +103,17 @@ export const positionsRouter = router({
       assertNotLiveSpot(wallet, wallet.marketType);
       if (!isPaperWallet(wallet) && position.marketType === 'FUTURES') assertFuturesWallet(wallet);
 
-      const entryPrice = parseFloat(position.entryPrice);
-      const qty = parseFloat(position.entryQty);
-      let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
-      let exitOrderId: string | null = null;
-
-      const shouldExecuteReal = !isPaperWallet(wallet);
-
       const isFutures = position.marketType === 'FUTURES';
       const leverage = position.leverage ?? 1;
-
-      if (shouldExecuteReal) {
-        try {
-          const orderSide = position.side === 'LONG' ? 'SELL' : 'BUY';
-
-          if (isFutures) {
-            const client = getFuturesClient(wallet);
-            const order = await client.submitOrder({
-              symbol: position.symbol,
-              side: orderSide,
-              type: 'MARKET',
-              quantity: String(qty),
-              reduceOnly: true,
-              newOrderRespType: 'RESULT',
-            });
-
-            exitOrderId = order.orderId;
-            const filledPrice = parseFloat(order.avgPrice?.toString() || order.price?.toString() || '0');
-            if (filledPrice > 0) exitPrice = filledPrice;
-          } else {
-            const client = getSpotClient(wallet);
-            const order = await client.submitOrder({
-              symbol: position.symbol,
-              side: orderSide,
-              type: 'MARKET',
-              quantity: qty,
-            });
-
-            exitOrderId = order.orderId;
-            const filledPrice = order.price ? parseFloat(order.price) : 0;
-            if (filledPrice > 0) exitPrice = filledPrice;
-          }
-
-          logger.info({
-            positionId: position.id,
-            orderId: exitOrderId,
-            symbol: position.symbol,
-            side: orderSide,
-            quantity: qty,
-            exitPrice,
-            exitSource: 'MANUAL',
-            marketType: position.marketType,
-            leverage,
-            message: 'Position closed manually by user',
-          }, '> [MANUAL] Manual close position: Binance exit order executed');
-        } catch (error) {
-          logger.error({
-            positionId: position.id,
-            error: serializeError(error),
-          }, 'Failed to execute Binance exit order for position');
-
-          throw internalServerError(
-            error instanceof Error ? error.message : 'Failed to execute exit order on Binance',
-            error,
-          );
-        }
-      } else {
-        if (!input.exitPrice) throw badRequest('Exit price is required for paper trading');
-        logger.info({
-          positionId: position.id,
-          walletType: wallet.walletType,
-          exitSource: 'MANUAL',
-          marketType: position.marketType,
-          leverage,
-          message: 'Position closed manually by user (paper trading)',
-        }, '> [MANUAL] Manual close position: Paper mode - simulating exit');
-      }
+      const { exitPrice, exitOrderId } = isPaperWallet(wallet)
+        ? simulateExit({ wallet, position }, input.exitPrice)
+        : await sendExitOrder({ wallet, position }, input.exitPrice);
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';
       const { grossPnl, totalFees, netPnl, pnlPercent } = calculatePnl({
-        entryPrice,
+        entryPrice: parseFloat(position.entryPrice),
         exitPrice,
-        quantity: qty,
+        quantity: parseFloat(position.entryQty),
         side: position.side,
         marketType,
         leverage,

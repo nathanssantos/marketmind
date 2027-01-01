@@ -1,6 +1,6 @@
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import { describe, expect, it, vi } from 'vitest';
-import { RENDERER_REGISTRY, getRenderer, isGenericRenderKind } from '../index';
+import { RENDERER_REGISTRY, getRenderer } from '../index';
 
 describe('renderer registry', () => {
   it('exposes a renderer for every generic RenderKind', () => {
@@ -8,14 +8,6 @@ describe('renderer registry', () => {
     for (const kind of expected) {
       expect(RENDERER_REGISTRY[kind as keyof typeof RENDERER_REGISTRY]).toBeTypeOf('function');
     }
-  });
-
-  it('isGenericRenderKind matches all keys of the registry', () => {
-    for (const kind of Object.keys(RENDERER_REGISTRY)) {
-      expect(isGenericRenderKind(kind)).toBe(true);
-    }
-    expect(isGenericRenderKind('custom')).toBe(false);
-    expect(isGenericRenderKind('not-a-kind')).toBe(false);
   });
 
   it('every catalog definition with a non-custom render kind has a registered renderer', () => {

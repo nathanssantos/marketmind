@@ -1,23 +1,22 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { getKlineMaintenance } from '../../kline-maintenance';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import { serializeError } from '../../../utils/errors';
-import type { ActiveWatcher, BtcStreamManagerDeps } from '../types';
+import type { BtcStreamManagerDeps } from '../types';
 import { log } from '../utils';
 
 export class BtcStreamManager {
-  private btcStreamSubscribed: Set<string> = new Set();
+  private btcStreamSubscribed = new Set<string>();
 
   constructor(private deps: BtcStreamManagerDeps) {}
 
   async ensureBtcKlineStream(
     walletId: string,
-    userId: string,
     interval: string,
     marketType: MarketType
   ): Promise<void> {
-    const config = await this.deps.getCachedConfig(walletId, userId);
+    const config = await this.deps.getCachedConfig(walletId);
     if (!config?.useBtcCorrelationFilter) return;
 
     const btcKey = `BTCUSDT-${interval}-${marketType}`;
@@ -25,7 +24,7 @@ export class BtcStreamManager {
 
     const activeWatchers = this.deps.getActiveWatchers();
     const hasBtcWatcher = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
+      (w) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
     );
 
     if (hasBtcWatcher) return;
@@ -40,12 +39,12 @@ export class BtcStreamManager {
 
     try {
       const klineMaintenance = getKlineMaintenance();
-      await klineMaintenance.forceCheckSymbol('BTCUSDT', interval as Interval, marketType);
+      await klineMaintenance.forceCheckSymbol('BTCUSDT', interval as TimeInterval, marketType);
     } catch (error) {
       log('! [BTC Correlation] Maintenance check failed for BTCUSDT', { error: serializeError(error) });
     }
 
-    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance-kline-stream');
+    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance/binance-kline-stream');
     if (marketType === 'FUTURES') {
       binanceFuturesKlineStreamService.subscribe('BTCUSDT', interval);
     } else {
@@ -61,18 +60,18 @@ export class BtcStreamManager {
 
     const activeWatchers = this.deps.getActiveWatchers();
     const hasActiveWatchersForInterval = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.interval === interval && w.marketType === marketType
+      (w) => w.interval === interval && w.marketType === marketType
     );
 
     if (hasActiveWatchersForInterval) return;
 
     const hasBtcWatcher = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
+      (w) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
     );
 
     if (hasBtcWatcher) return;
 
-    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance-kline-stream');
+    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance/binance-kline-stream');
     if (marketType === 'FUTURES') {
       binanceFuturesKlineStreamService.unsubscribe('BTCUSDT', interval);
     } else {

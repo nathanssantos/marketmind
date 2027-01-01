@@ -1,6 +1,6 @@
 {
   "name": "@marketmind/backend",
-  "version": "1.31.0",
+  "version": "1.32.0",
   "description": "MarketMind Backend API Server",
   "keywords": [
     "trading",
@@ -16,18 +16,10 @@
     "timescaledb"
   ],
   "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "type": "module",
   "private": true,
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./types": {
-      "types": "./dist/index.export.d.ts",
-      "default": "./dist/index.export.js"
-    }
+    ".": "./dist/index.js"
   },
   "scripts": {
     "predev": "bash scripts/ensure-database.sh",
@@ -38,14 +30,13 @@
     "start": "caffeinate -dims node dist/index.js",
     "start:allow-sleep": "node dist/index.js",
     "clean": "rm -rf dist",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "pretest": "bash scripts/ensure-docker.sh",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "bash scripts/ensure-docker.sh && vitest run --project integration",
-    "test:contract": "vitest run --project contracts",
     "test:load": "artillery run load-tests/config.yml",
     "test:load:health": "artillery run load-tests/health-check.yml",
     "test:load:wallet": "artillery run load-tests/wallet-api.yml",
@@ -64,7 +55,6 @@
     "backtest:compare": "tsx src/cli/backtest-runner.ts compare",
     "backtest:export": "tsx src/cli/backtest-runner.ts export",
     "backtest:mw": "tsx src/cli/multi-watcher-backtest.ts",
-    "backtest:volume": "tsx src/cli/compare-volume-filter.ts",
     "optimize:full": "tsx scripts/backtest/run-optimization.ts",
     "rank-strategies": "tsx scripts/backtest/rank-strategies.ts",
     "migrate:enabled-strategies": "tsx scripts/maintenance/migrate-enabled-strategies.ts",
@@ -88,12 +78,10 @@
     "@marketmind/types": "workspace:*",
     "@marketmind/utils": "workspace:*",
     "@node-rs/argon2": "^2.2.1",
-    "@stoqey/ib": "^1.6.10",
     "@trpc/server": "^11.19.0",
     "binance": "^3.6.5",
     "chalk": "^6.0.0",
     "cli-progress": "^3.12.0",
-    "cli-table3": "^0.6.5",
     "commander": "^15.0.0",
     "dotenv": "^18.0.3",
     "drizzle-orm": "^0.45.3",
@@ -103,28 +91,21 @@
     "pinets": "^0.9.34",
     "pino": "^10.3.1",
     "resend": "^6.29.0",
-    "rxjs": "^7.8.2",
     "socket.io": "^4.8.3",
     "ws": "^8.21.3",
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@pact-foundation/pact": "^17.1.4",
     "@testcontainers/postgresql": "^12.1.0",
     "@types/node": "^24.13.6",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.1",
-    "@typescript-eslint/eslint-plugin": "^8.70.1",
-    "@typescript-eslint/parser": "^8.70.1",
     "@vitest/coverage-v8": "^5.0.1",
     "artillery": "^2.0.34",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
-    "eslint": "^10.11.0",
-    "globals": "^17.12.0",
     "pino-pretty": "^13.1.3",
     "socket.io-client": "^4.8.3",
-    "testcontainers": "^12.1.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.0.1"

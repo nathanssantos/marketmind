@@ -2,6 +2,12 @@ import type { Kline, Viewport } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { clampViewport, type Bounds, type Dimensions } from './coordinateSystem';
 
+const ZOOM_STEP_RATIO = 0.1;
+const VERTICAL_ZOOM_SENSITIVITY = 2;
+const MIN_PRICE_SCALE = 0.1;
+const MAX_PRICE_SCALE = 10;
+const KLINE_WIDTH_RATIO = 0.8;
+
 export interface ViewportState {
   viewport: Viewport;
   priceOffset: number;
@@ -16,7 +22,7 @@ export const zoomViewport = (
   centerX?: number
 ): Viewport => {
   const { viewport } = state;
-  const zoomFactor = 1 + delta * 0.1;
+  const zoomFactor = 1 + delta * ZOOM_STEP_RATIO;
   const range = viewport.end - viewport.start;
   const newRange = range / zoomFactor;
 
@@ -61,17 +67,8 @@ export const panVerticalOffset = (
   deltaY: number,
   chartHeight: number,
   baseBounds: Bounds | null,
-  priceScale: number = 1
+  priceScale = 1
 ): number => {
-  // CRITICAL: `baseBounds` must be the LOCKED `rawBaseBounds` from
-  // CanvasManager — not bounds re-derived from the current viewport.
-  // The chart's Y-axis is locked at the last refit (initial load /
-  // symbol swap / `>>` reset / vertical zoom reset); horizontal pan
-  // does not move it. If we recomputed bounds from the post-pan
-  // viewport here, the visible-range basis would diverge from what
-  // the chart is actually drawing, and the resulting priceDelta
-  // would scale `deltaY` by `currentRange / lockedRange` — the
-  // "pan moves faster than the mouse after vertical zoom" bug.
   if (!baseBounds) return currentOffset;
 
   const visibleRange = (baseBounds.maxPrice - baseBounds.minPrice) * priceScale;
@@ -84,17 +81,14 @@ export const zoomVerticalScale = (
   deltaY: number,
   chartHeight: number
 ): number => {
-  const zoomFactor = 1 + (deltaY / chartHeight) * 2;
-  const newScale = currentScale * zoomFactor;
-  return Math.max(0.1, Math.min(10, newScale));
+  const zoomFactor = 1 + (deltaY / chartHeight) * VERTICAL_ZOOM_SENSITIVITY;
+  return Math.max(MIN_PRICE_SCALE, Math.min(MAX_PRICE_SCALE, currentScale * zoomFactor));
 };
 
 export const calculateKlineWidth = (viewport: Viewport, chartWidth: number): number => {
   const visibleRange = viewport.end - viewport.start;
   const widthPerKline = chartWidth / visibleRange;
-  const klineWidthRatio = 0.8;
-  const calculatedWidth = widthPerKline * klineWidthRatio;
-  return Math.max(CHART_CONFIG.MIN_KLINE_WIDTH, calculatedWidth);
+  return Math.max(CHART_CONFIG.MIN_KLINE_WIDTH, widthPerKline * KLINE_WIDTH_RATIO);
 };
 
 export const getMaxViewportEnd = (klines: Kline[], viewport: Viewport): number => {

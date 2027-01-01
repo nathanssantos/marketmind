@@ -26,14 +26,14 @@ const { emitNotification, emitPositionUpdate, emitRiskAlert, logInfo } = vi.hois
   logInfo: vi.fn(),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
   createBinanceFuturesClientFromCredentials: () => api.apiClient,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),
@@ -43,16 +43,16 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitNotification, emitPositionUpdate, emitRiskAlert, emitOrderCancelled: vi.fn(), emitOrderUpdate: vi.fn() }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: logInfo, warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: (error: unknown) => String(error),
 }));
 
-import { __resetAppCancelledOrdersForTests } from '../../services/app-cancelled-orders';
-import { cancelAllFuturesAlgoOrders, cancelFuturesAlgoOrder } from '../../services/binance-futures-client';
-import { encryptApiKey } from '../../services/encryption';
-import { OrderSyncService } from '../../services/order-sync';
-import { cancelProtectionOrder } from '../../services/protection-orders';
+import { __resetAppCancelledOrdersForTests } from '../../services/executions/app-cancelled-orders';
+import { cancelAllFuturesAlgoOrders, cancelFuturesAlgoOrder } from '../../services/binance/binance-futures-client';
+import { encryptApiKey } from '../../services/account/encryption';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { cancelProtectionOrder } from '../../services/protection/protection-orders';
 import { cancelExchangeOrder } from '../../services/user-stream/cancel-exchange-orders';
 import { CANCELLED_LEG_RECHECK_MS } from '../../services/user-stream/cancelled-protection';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';

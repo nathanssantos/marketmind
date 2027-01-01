@@ -1,150 +1,137 @@
-import { Box, Flex, Stack, Text } from '@chakra-ui/react';
-import { BrlValue } from '@renderer/components/BrlValue';
-import { memo } from 'react';
+import { Box, Stack, Text } from '@chakra-ui/react';
+import { formatAmount, formatCurrencyAmount } from '@renderer/utils/currencyFormatter';
+import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { StopProtectedPnl, TpProjectedProfit } from './portfolioPositionMath';
+import { formatPnlWithPercent } from './positionFormat';
+import { ValueRow } from './ValueRow';
 
 interface PortfolioSummaryProps {
   positionsCount: number;
   totalPnL: number;
-  totalPnLPercent: number;
   totalExposure: number;
   totalMargin: number;
   totalFees: number;
+  totalFunding: number;
   hasLeverage: boolean;
   walletBalance: number;
   currency: string;
-  effectiveCapital: number;
-  stopProtectedPnl: { total: number; positionsWithStops: number };
-  tpProjectedProfit: { total: number; positionsWithTp: number };
+  stopProtectedPnl: StopProtectedPnl;
+  tpProjectedProfit: TpProjectedProfit;
 }
+
+const signOf = (value: number): string => (value >= 0 ? '+' : '');
+const resultColor = (value: number): string => (value >= 0 ? 'trading.profit' : 'trading.loss');
+const percentOf = (part: number, whole: number): number => (whole > 0 ? (part / whole) * 100 : 0);
+
+const Divider = (): ReactElement => <Box h="1px" w="100%" bg="fg.muted" opacity={0.2} />;
+
+interface ProjectionRowProps {
+  label: string;
+  total: number;
+  currency: string;
+  color: string;
+  amountSign: string;
+  percentSign: string;
+  shares: { label: string; whole: number }[];
+}
+
+const ProjectionRow = ({ label, total, currency, color, amountSign, percentSign, shares }: ProjectionRowProps): ReactElement => (
+  <>
+    <Divider />
+    <ValueRow label={label} usdtValue={total} keepsLabelWhole>
+      <Text fontWeight="medium" color={color} textAlign="right">
+        {amountSign}{formatCurrencyAmount(total, currency)}
+      </Text>
+      {shares.map((share) => (
+        <Text key={share.label} color={color} textAlign="right">
+          {share.whole > 0 ? `${percentSign}${percentOf(total, share.whole).toFixed(1)}` : '0.0'}% {share.label}
+        </Text>
+      ))}
+    </ValueRow>
+  </>
+);
 
 const PortfolioSummaryComponent = ({
   positionsCount,
   totalPnL,
-  totalPnLPercent,
   totalExposure,
   totalMargin,
   totalFees,
+  totalFunding,
   hasLeverage,
   walletBalance,
   currency,
-  effectiveCapital,
   stopProtectedPnl,
   tpProjectedProfit,
 }: PortfolioSummaryProps) => {
   const { t } = useTranslation();
 
-  // Net P&L = gross unrealized − round-trip taker fees. Aligns the
-  // number with the on-chart breakeven line, which is itself derived
-  // assuming round-trip taker fees. The leverage-adjusted percent is
-  // rescaled proportionally so it tracks the same color/direction.
-  const netPnL = totalPnL - totalFees;
-  const netPnLPercent = totalPnL !== 0 ? totalPnLPercent * (netPnL / totalPnL) : 0;
-  const netSign = netPnL >= 0 ? '+' : '';
-  const netColor = netPnL >= 0 ? 'trading.profit' : 'trading.loss';
-
-  // Each metrics row sits on its own Flex separated by a 1px divider
-  // matching the existing stopProtected/tpProjected separator style.
-  // The card surface (bg=bg.surface, p=3, borderRadius) was dropped per
-  // user request — the row separators carry the visual grouping.
-  const divider = <Box h="1px" w="100%" bg="fg.muted" opacity={0.2} />;
+  const netPnL = totalPnL - totalFees + totalFunding;
+  const netPnLPercent = percentOf(netPnL, totalMargin);
+  const netColor = resultColor(netPnL);
 
   return (
     <Stack gap={1} fontSize="xs" flex={1} minH={0}>
-      <Flex justify="space-between">
-        <Text color="fg.muted">{t('trading.portfolio.totalExposure')}</Text>
-        <Stack gap={0} align="flex-end">
-          <Text fontWeight="medium">
-            {currency} {totalExposure.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({((totalExposure / walletBalance) * 100).toFixed(1)}%)
-          </Text>
-          <BrlValue usdtValue={totalExposure} />
-        </Stack>
-      </Flex>
+      <ValueRow label={t('trading.portfolio.totalExposure')} usdtValue={totalExposure}>
+        <Text fontWeight="medium">
+          {formatCurrencyAmount(totalExposure, currency)} ({percentOf(totalExposure, walletBalance).toFixed(1)}%)
+        </Text>
+      </ValueRow>
       {hasLeverage && (
         <>
-          {divider}
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.portfolio.margin')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="fg.muted">
-                {currency} {totalMargin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({((totalMargin / walletBalance) * 100).toFixed(1)}%)
-              </Text>
-              <BrlValue usdtValue={totalMargin} />
-            </Stack>
-          </Flex>
+          <Divider />
+          <ValueRow label={t('trading.portfolio.margin')} usdtValue={totalMargin}>
+            <Text color="fg.muted">
+              {formatCurrencyAmount(totalMargin, currency)} ({percentOf(totalMargin, walletBalance).toFixed(1)}%)
+            </Text>
+          </ValueRow>
         </>
       )}
-      {divider}
-      <Flex justify="space-between">
-        <Text color="fg.muted">{t('trading.portfolio.unrealizedPnL')}</Text>
-        <Stack gap={0} align="flex-end">
-          <Text fontWeight="medium" color={netColor}>
-            {netSign}{netPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({netSign}{netPnLPercent.toFixed(2)}%)
-          </Text>
-          <BrlValue usdtValue={netPnL} />
-        </Stack>
-      </Flex>
-      {divider}
-      <Flex justify="space-between">
-        <Text color="fg.muted">{t('trading.portfolio.pnlVsBalance')}</Text>
+      <Divider />
+      <ValueRow label={t('trading.portfolio.unrealizedPnL')} usdtValue={netPnL}>
+        <Text fontWeight="medium" color={netColor}>{formatPnlWithPercent(netPnL, netPnLPercent)}</Text>
+      </ValueRow>
+      <Divider />
+      <ValueRow label={t('trading.portfolio.pnlVsBalance')}>
         <Text fontWeight="medium" color={netColor}>
-          {netSign}{effectiveCapital > 0 ? ((netPnL / effectiveCapital) * 100).toFixed(2) : '0.00'}%
+          {signOf(netPnL)}{percentOf(netPnL, walletBalance).toFixed(2)}%
         </Text>
-      </Flex>
-      {divider}
-      <Flex justify="space-between">
-        <Text color="fg.muted">{t('trading.portfolio.tradeFees')}</Text>
-        <Stack gap={0} align="flex-end">
-          <Text color="fg.muted">
-            -{currency} {totalFees.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({walletBalance > 0 ? ((totalFees / walletBalance) * 100).toFixed(2) : '0.00'}%)
-          </Text>
-          <BrlValue usdtValue={-totalFees} />
-        </Stack>
-      </Flex>
+      </ValueRow>
+      <Divider />
+      <ValueRow label={t('trading.portfolio.tradeFees')} usdtValue={-totalFees}>
+        <Text color="fg.muted">
+          -{currency} {formatAmount(totalFees)} ({percentOf(totalFees, walletBalance).toFixed(2)}%)
+        </Text>
+      </ValueRow>
 
       {stopProtectedPnl.positionsWithStops > 0 && (
-        <>
-          {divider}
-          <Flex justify="space-between">
-            <Text color="fg.muted" flexShrink={0}>
-              {t('trading.portfolio.stopProtected')} ({stopProtectedPnl.positionsWithStops}/{positionsCount})
-            </Text>
-            <Stack gap={0} align="flex-end">
-              <Text fontWeight="medium" color={stopProtectedPnl.total >= 0 ? 'trading.profit' : 'trading.loss'} textAlign="right">
-                {stopProtectedPnl.total >= 0 ? '+' : ''}{currency} {stopProtectedPnl.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </Text>
-              <Text color={stopProtectedPnl.total >= 0 ? 'trading.profit' : 'trading.loss'} textAlign="right">
-                {totalMargin > 0 ? `${stopProtectedPnl.total >= 0 ? '+' : ''}${((stopProtectedPnl.total / totalMargin) * 100).toFixed(1)}` : '0.0'}% {t('trading.portfolio.stopProtectedOfMargin')}
-              </Text>
-              <Text color={stopProtectedPnl.total >= 0 ? 'trading.profit' : 'trading.loss'} textAlign="right">
-                {walletBalance > 0 ? `${stopProtectedPnl.total >= 0 ? '+' : ''}${((stopProtectedPnl.total / walletBalance) * 100).toFixed(1)}` : '0.0'}% {t('trading.portfolio.stopProtectedOfBalance')}
-              </Text>
-              <BrlValue usdtValue={stopProtectedPnl.total} />
-            </Stack>
-          </Flex>
-        </>
+        <ProjectionRow
+          label={`${t('trading.portfolio.stopProtected')} (${stopProtectedPnl.positionsWithStops}/${positionsCount})`}
+          total={stopProtectedPnl.total}
+          currency={currency}
+          color={resultColor(stopProtectedPnl.total)}
+          amountSign={signOf(stopProtectedPnl.total)}
+          percentSign={signOf(stopProtectedPnl.total)}
+          shares={[
+            { label: t('trading.portfolio.stopProtectedOfMargin'), whole: totalMargin },
+            { label: t('trading.portfolio.stopProtectedOfBalance'), whole: walletBalance },
+          ]}
+        />
       )}
       {tpProjectedProfit.positionsWithTp > 0 && (
-        <>
-          {divider}
-          <Flex justify="space-between">
-            <Text color="fg.muted" flexShrink={0}>
-              {t('trading.portfolio.tpProjected')} ({tpProjectedProfit.positionsWithTp}/{positionsCount})
-            </Text>
-            <Stack gap={0} align="flex-end">
-              <Text fontWeight="medium" color="trading.profit" textAlign="right">
-                +{currency} {tpProjectedProfit.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </Text>
-              <Text color="trading.profit" textAlign="right">
-                {totalMargin > 0 ? ((tpProjectedProfit.total / totalMargin) * 100).toFixed(1) : '0.0'}% {t('trading.portfolio.tpProjectedOfMargin')}
-              </Text>
-              <Text color="trading.profit" textAlign="right">
-                {walletBalance > 0 ? ((tpProjectedProfit.total / walletBalance) * 100).toFixed(1) : '0.0'}% {t('trading.portfolio.tpProjectedOfBalance')}
-              </Text>
-              <BrlValue usdtValue={tpProjectedProfit.total} />
-            </Stack>
-          </Flex>
-        </>
+        <ProjectionRow
+          label={`${t('trading.portfolio.tpProjected')} (${tpProjectedProfit.positionsWithTp}/${positionsCount})`}
+          total={tpProjectedProfit.total}
+          currency={currency}
+          color="trading.profit"
+          amountSign="+"
+          percentSign=""
+          shares={[
+            { label: t('trading.portfolio.tpProjectedOfMargin'), whole: totalMargin },
+            { label: t('trading.portfolio.tpProjectedOfBalance'), whole: walletBalance },
+          ]}
+        />
       )}
     </Stack>
   );

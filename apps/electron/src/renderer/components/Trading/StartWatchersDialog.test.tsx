@@ -31,7 +31,6 @@ vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({
     filteredSymbols: ['BTCUSDT', 'ETHUSDT'],
     maxAffordableWatchers: 20,
     isLoadingFiltered: false,
-    skippedTrend: [],
   }),
 }));
 
@@ -56,7 +55,7 @@ vi.mock('@renderer/utils/trpc', () => ({
 }));
 
 vi.mock('@renderer/context/GlobalActionsContext', () => ({
-  useGlobalActionsOptional: () => ({ openSettings: openSettingsMock }),
+  useGlobalActions: () => ({ openSettings: openSettingsMock }),
 }));
 
 vi.mock('@renderer/components/Chart/TimeframeSelector', () => ({
@@ -108,8 +107,8 @@ describe('StartWatchersDialog', () => {
 
   it('renders Spot/Futures market type toggle', () => {
     renderModal();
-    expect(screen.getByRole('button', { name: 'Spot' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Futures' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'trading.wallets.marketSpot' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'trading.wallets.marketFutures' })).toBeDefined();
   });
 
   it('renders direction toggles (long/auto/short)', () => {

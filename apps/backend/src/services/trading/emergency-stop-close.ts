@@ -1,21 +1,23 @@
 import type { EmergencyStopProblem, FuturesPosition, PositionSide } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
+import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { formatNumberForBinance, formatQuantityForBinance, roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { isReduceOnlyRejected } from '../binance-errors';
-import { getPosition } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
+import { isPositive } from '../../utils/is-positive';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { isReduceOnlyRejected } from '../binance/binance-errors';
+import { getPosition } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
 import { createMarketClient, type OrderResult } from '../market-client-factory';
-import { getMinNotionalFilterService } from '../min-notional-filter';
-import { closeTradesOfGonePosition } from '../position-already-closed';
-import { closeExecutionAndBroadcast } from '../wallet-broadcast';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
+import { closeTradesOfGonePosition } from '../position-sync/position-already-closed';
+import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { cancelEveryOrderOf, type ExchangeAccount } from './emergency-stop-orders';
 import { continueWhenRecordsFail } from './emergency-stop-records';
 import { recordExitOrder } from './exit-order-record';
-import { bookEntriesAtClosedQuantity } from './position-to-close';
+import { bookEntriesAtClosedQuantity, sumOf } from './position-to-close';
 import { isSymbolFlatOnExchange, readFinalExecutedQuantity } from './reverse-live-position';
 import { isSubmitOutcomeUnknown } from './submit-outcome-recovery';
 
@@ -36,8 +38,6 @@ type CloseOutcome =
   | { state: 'CLOSED'; fills: CloseFill[] }
   | { state: 'GONE' }
   | { state: 'NOT_CLOSED'; problem: EmergencyStopProblem };
-
-const sumOf = (values: number[]): number => roundToDecimals(values.reduce((sum, value) => sum + value, 0));
 
 const sideOf = ({ positionAmt }: FuturesPosition): PositionSide => (parseFloat(positionAmt) > 0 ? 'LONG' : 'SHORT');
 
@@ -64,47 +64,54 @@ const withFinalFill = async ({ client }: ExchangeAccount, order: OrderResult): P
   }
 };
 
-const closeOnExchange = async (account: ExchangeAccount, position: FuturesPosition): Promise<CloseOutcome> => {
-  const { wallet, client } = account;
+interface CloseRequest {
+  account: ExchangeAccount;
+  position: FuturesPosition;
+  quantity: number;
+}
+
+type SentClose =
+  | { state: 'ACCEPTED'; executed: number; fill: CloseFill | null }
+  | { state: 'REFUSED'; reason: string }
+  | { state: 'POSITION_GONE' }
+  | { state: 'NOT_CONFIRMED' };
+
+const outcomeOfFailedClose = async ({ account: { wallet, client }, position: { symbol }, quantity }: CloseRequest, error: unknown): Promise<SentClose> => {
+  logger.error({ walletId: wallet.id, symbol, quantity, error: serializeError(error) }, '[EmergencyStop] Close order failed');
+  if (isReduceOnlyRejected(error) && (await isSymbolFlatOnExchange(client, symbol).catch(() => false))) return { state: 'POSITION_GONE' };
+  return isSubmitOutcomeUnknown(error) ? { state: 'NOT_CONFIRMED' } : { state: 'REFUSED', reason: serializeError(error) };
+};
+
+const sendClose = async (request: CloseRequest): Promise<SentClose> => {
+  const { account, position, quantity } = request;
   const { symbol } = position;
-  const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-  const stepSize = symbolFilters.get(symbol)?.stepSize?.toString();
+  const { wallet, client } = account;
   const closingSide = sideOf(position) === 'LONG' ? 'SELL' : 'BUY';
-  const notConfirmed: CloseOutcome = { state: 'NOT_CLOSED', problem: { code: 'closeNotConfirmed', params: { symbol } } };
-
-  const fills: CloseFill[] = [];
-  let quantityLeft = Math.abs(parseFloat(position.positionAmt));
-
-  for (let sent = 1; sent <= MAX_CLOSE_ORDERS; sent += 1) {
-    const quantity = parseFloat(formatQuantityForBinance(quantityLeft, stepSize));
-    let order: OrderResult;
-    try {
-      order = await createMarketClient(wallet, 'FUTURES').createOrder({ symbol, side: closingSide, type: 'MARKET', quantity, reduceOnly: true });
-    } catch (error) {
-      logger.error({ walletId: wallet.id, symbol, quantity, error: serializeError(error) }, '[EmergencyStop] Close order failed');
-      if (isReduceOnlyRejected(error) && (await isSymbolFlatOnExchange(client, symbol).catch(() => false))) return { state: 'GONE' };
-      if (isSubmitOutcomeUnknown(error)) return notConfirmed;
-      if (fills.length === 0) return { state: 'NOT_CLOSED', problem: { code: 'positionNotClosed', params: { symbol, reason: serializeError(error) } } };
-      break;
-    }
-
-    const executed = await readFinalExecutedQuantity({ client, symbol, order: { ...order, executedQty: order.executedQty ?? '0' } });
-    if (executed === null) return notConfirmed;
-    if (executed > 0) {
-      const finalOrder = await withFinalFill(account, order);
-      fills.push({ order: finalOrder, executed, price: parseFloat(finalOrder.avgPrice ?? '0') });
-      await continueWhenRecordsFail({ walletId: wallet.id, step: 'record the close order', run: () => recordExitOrder({ wallet, marketType: 'FUTURES', order: finalOrder }) });
-    }
-
-    quantityLeft = roundToDecimals(quantityLeft - executed);
-    if (quantityLeft > 0) continue;
-    if (await isSymbolFlatOnExchange(client, symbol)) return { state: 'CLOSED', fills };
-    const stillHeld = await getPosition(client, symbol);
-    if (!stillHeld) return { state: 'CLOSED', fills };
-    if (sideOf(stillHeld) !== sideOf(position)) return notConfirmed;
-    quantityLeft = Math.abs(parseFloat(stillHeld.positionAmt));
+  let order: OrderResult;
+  try {
+    order = await createMarketClient(wallet, 'FUTURES').createOrder({ symbol, side: closingSide, type: 'MARKET', quantity, reduceOnly: true });
+  } catch (error) {
+    return outcomeOfFailedClose(request, error);
   }
 
+  const executed = await readFinalExecutedQuantity({ client, symbol, order: { ...order, executedQty: order.executedQty ?? '0' } });
+  if (executed === null) return { state: 'NOT_CONFIRMED' };
+  if (!isPositive(executed)) return { state: 'ACCEPTED', executed, fill: null };
+
+  const finalOrder = await withFinalFill(account, order);
+  await continueWhenRecordsFail({ walletId: wallet.id, step: 'record the close order', run: () => recordExitOrder({ wallet, marketType: 'FUTURES', order: finalOrder }) });
+  return { state: 'ACCEPTED', executed, fill: { order: finalOrder, executed, price: parseFloat(finalOrder.avgPrice ?? '0') } };
+};
+
+const readQuantityStillHeld = async (client: USDMClient, position: FuturesPosition): Promise<number | 'NONE' | 'OTHER_SIDE'> => {
+  const { symbol } = position;
+  if (await isSymbolFlatOnExchange(client, symbol)) return 'NONE';
+  const stillHeld = await getPosition(client, symbol);
+  if (!stillHeld) return 'NONE';
+  return sideOf(stillHeld) === sideOf(position) ? Math.abs(parseFloat(stillHeld.positionAmt)) : 'OTHER_SIDE';
+};
+
+const partlyClosed = (symbol: string, fills: CloseFill[], quantityLeft: number): CloseOutcome => {
   const executed = sumOf(fills.map((fill) => fill.executed));
   return {
     state: 'NOT_CLOSED',
@@ -113,6 +120,43 @@ const closeOnExchange = async (account: ExchangeAccount, position: FuturesPositi
       params: { symbol, executed: formatNumberForBinance(executed), quantity: formatNumberForBinance(sumOf([executed, quantityLeft])) },
     },
   };
+};
+
+const closeNotConfirmed = (symbol: string): CloseOutcome => ({ state: 'NOT_CLOSED', problem: { code: 'closeNotConfirmed', params: { symbol } } });
+
+const outcomeWithoutAcceptedClose = (sent: Exclude<SentClose, { state: 'ACCEPTED' }>, symbol: string): CloseOutcome => {
+  if (sent.state === 'POSITION_GONE') return { state: 'GONE' };
+  if (sent.state === 'NOT_CONFIRMED') return closeNotConfirmed(symbol);
+  return { state: 'NOT_CLOSED', problem: { code: 'positionNotClosed', params: { symbol, reason: sent.reason } } };
+};
+
+const closeOnExchange = async (account: ExchangeAccount, position: FuturesPosition): Promise<CloseOutcome> => {
+  const { symbol } = position;
+  const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+  const stepSize = symbolFilters.get(symbol)?.stepSize.toString();
+
+  const fills: CloseFill[] = [];
+  let quantityLeft = Math.abs(parseFloat(position.positionAmt));
+
+  for (let attempt = 1; attempt <= MAX_CLOSE_ORDERS; attempt += 1) {
+    const quantity = parseFloat(formatQuantityForBinance(quantityLeft, stepSize));
+    const sent = await sendClose({ account, position, quantity });
+    if (sent.state !== 'ACCEPTED') {
+      if (sent.state === 'REFUSED' && fills.length > 0) break;
+      return outcomeWithoutAcceptedClose(sent, symbol);
+    }
+
+    if (sent.fill) fills.push(sent.fill);
+    quantityLeft = roundToDecimals(quantityLeft - sent.executed);
+    if (quantityLeft > 0) continue;
+
+    const stillHeld = await readQuantityStillHeld(account.client, position);
+    if (stillHeld === 'NONE') return { state: 'CLOSED', fills };
+    if (stillHeld === 'OTHER_SIDE') return closeNotConfirmed(symbol);
+    quantityLeft = stillHeld;
+  }
+
+  return partlyClosed(symbol, fills, quantityLeft);
 };
 
 interface ClosedTrades {
@@ -125,7 +169,7 @@ interface ClosedTrades {
 
 const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeTheClose, fills, signal }: ClosedTrades): Promise<void> => {
   const lastFill = fills.at(-1);
-  if (!lastFill || fills.some(({ price }) => !(price > 0))) return;
+  if (!lastFill || fills.some(({ price }) => !isPositive(price))) return;
 
   const { symbol } = position;
   const side = sideOf(position);
@@ -137,14 +181,14 @@ const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeThe
   if (closedQuantity <= 0) return;
 
   const exitPrice = fills.reduce((sum, fill) => sum + fill.price * fill.executed, 0) / executed;
-  const storedEntries = trades.map(({ entryPrice, quantity }) => ({ entryPrice: parseFloat(entryPrice), quantity: parseFloat(quantity) }));
+  const storedEntries = trades.map((trade) => ({ trade, entryPrice: parseFloat(trade.entryPrice), quantity: parseFloat(trade.quantity) }));
   const bookedEntries = bookEntriesAtClosedQuantity({ symbol, entries: storedEntries, closedQuantity, exchangeEntryPrice: position.entryPrice });
 
-  for (const [index, trade] of trades.entries()) {
+  for (const [index, stored] of storedEntries.entries()) {
     signal.throwIfAborted();
-    const stored = storedEntries[index]!;
+    const { trade } = stored;
     const { entryPrice, quantity } = bookedEntries[index] ?? stored;
-    const { netPnl, pnlPercent, totalFees } = calculatePnl({ entryPrice, exitPrice, quantity, side, marketType: 'FUTURES', leverage: trade.leverage ?? 1 });
+    const { netPnl, pnlPercent, totalFees } = calculatePnl({ entryPrice, exitPrice, quantity, side, marketType: 'FUTURES', leverage: trade.leverage ?? 1, accumulatedFunding: parseFloat(trade.accumulatedFunding ?? '0') });
     await closeExecutionAndBroadcast(trade, {
       exitPrice,
       exitOrderId: lastFill.order.orderId,

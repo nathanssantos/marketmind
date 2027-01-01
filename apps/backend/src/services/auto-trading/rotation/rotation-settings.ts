@@ -3,8 +3,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { autoTradingConfig, type AutoTradingConfig, wallets } from '../../../db/schema';
 import { tradingProfileQueries } from '../../database/tradingProfileQueries';
-import type { OrderBudget } from '../../min-notional-filter';
-import { applyProfileOverrides } from '../../profile-applicator';
+import type { OrderBudget } from '../min-notional-filter';
+import { applyProfileOverrides } from '../profile-applicator';
 
 export interface RotationTarget {
   walletId: string;

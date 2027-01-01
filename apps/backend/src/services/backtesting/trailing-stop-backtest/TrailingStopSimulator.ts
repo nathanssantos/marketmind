@@ -1,14 +1,8 @@
-import type { Kline, MarketType } from '@marketmind/types';
-import { getRoundTripFee } from '@marketmind/types';
+import { getRoundTripFee, type Kline, type MarketType } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
 import { placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
-import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop';
-import {
-  computeTrailingStopCore,
-  hasReachedTPProgressThreshold,
-  type TrailingStopCoreInput,
-  type TrailingStopCoreConfig,
-} from '../../trailing-stop-core';
+import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop/trailing-stop-config';
+import { computeTrailingStop, reachesTrailingActivation, type TrailingStopInput, type TrailingStopConfig } from '../../trailing-stop/compute-trailing-stop';
 import type { GranularPriceIndex } from './GranularPriceIndex';
 import type {
   BacktestTradeSetup,
@@ -28,107 +22,83 @@ export interface TrailingStopSimulatorConfig {
   vipLevel: number;
 }
 
-const parseKlinePrice = (value: string | number): number =>
-  typeof value === 'string' ? parseFloat(value) : value;
+type PathSummary = Omit<TrailingSimulationResult['pricePathSummary'], 'timeToActivation'>;
+
+interface Exit {
+  price: number;
+  time: number;
+  reason: TrailingExitReason;
+}
+
+const candlePricesOf = ({ high, low, close }: Kline): Record<'high' | 'low' | 'close', number> => ({
+  high: Number.parseFloat(high),
+  low: Number.parseFloat(low),
+  close: Number.parseFloat(close),
+});
+
+const initialStateOf = ({ entryPrice, stopLoss }: BacktestTradeSetup): TrailingSimulationState => ({
+  isActivated: false,
+  activatedAt: null,
+  extremePrice: entryPrice,
+  currentStopLoss: stopLoss,
+  stopLossHistory: [],
+});
+
+const extendPath = (path: PathSummary, { side, entryPrice }: BacktestTradeSetup, high: number, low: number): void => {
+  const above = (high - entryPrice) / entryPrice;
+  const below = (entryPrice - low) / entryPrice;
+  path.totalBarsInTrade++;
+  path.maxFavorableExcursion = Math.max(path.maxFavorableExcursion, side === 'LONG' ? above : below);
+  path.maxAdverseExcursion = Math.max(path.maxAdverseExcursion, side === 'LONG' ? below : above);
+};
+
+const exitOf = (
+  { side, takeProfit }: BacktestTradeSetup,
+  { currentStopLoss, isActivated }: TrailingSimulationState,
+  { high, low, time }: { high: number; low: number; time: number },
+): Exit | null => {
+  const isLong = side === 'LONG';
+  const hasHitStop = isLong ? low <= currentStopLoss : high >= currentStopLoss;
+  const hasHitTarget = isLong ? high >= takeProfit : low <= takeProfit;
+  if (hasHitStop) {
+    return { price: currentStopLoss, time, reason: isActivated ? 'TRAILING_STOP' : 'STOP_LOSS' };
+  }
+  return hasHitTarget ? { price: takeProfit, time, reason: 'TAKE_PROFIT' } : null;
+};
 
 export class TrailingStopSimulator {
-  private config: TrailingStopSimulatorConfig;
-  private feePercent: number;
+  private readonly feePercent: number;
 
   constructor(
-    config: TrailingStopSimulatorConfig,
-    private granularIndex: GranularPriceIndex
+    private readonly config: TrailingStopSimulatorConfig,
+    private readonly granularIndex: GranularPriceIndex,
   ) {
-    this.config = config;
-    this.feePercent = getRoundTripFee({
-      marketType: config.marketType,
-      useBnbDiscount: config.useBnbDiscount,
-      vipLevel: config.vipLevel,
-    });
+    const { marketType, useBnbDiscount, vipLevel } = config;
+    this.feePercent = getRoundTripFee({ marketType, useBnbDiscount, vipLevel });
   }
 
   simulateTrade(trade: BacktestTradeSetup): TrailingSimulationResult {
-    const state = this.initializeState(trade);
-    const isLong = trade.side === 'LONG';
+    const state = initialStateOf(trade);
+    const path: PathSummary = { maxFavorableExcursion: 0, maxAdverseExcursion: 0, totalBarsInTrade: 0 };
     const maxExitTime = trade.maxExitTime ?? this.granularIndex.lastTimestamp;
 
-    let barsInTrade = 0;
-    let maxFavorableExcursion = 0;
-    let maxAdverseExcursion = 0;
-
     for (const kline of this.granularIndex.iterate(trade.entryTime, maxExitTime)) {
-      barsInTrade++;
+      const { high, low, close } = candlePricesOf(kline);
+      extendPath(path, trade, high, low);
 
-      const high = parseKlinePrice(kline.high);
-      const low = parseKlinePrice(kline.low);
-      const close = parseKlinePrice(kline.close);
+      const exit = exitOf(trade, state, { high, low, time: kline.closeTime });
+      if (exit) return this.createResult(trade, state, exit, path);
 
-      const mfe = isLong
-        ? (high - trade.entryPrice) / trade.entryPrice
-        : (trade.entryPrice - low) / trade.entryPrice;
-      const mae = isLong
-        ? (trade.entryPrice - low) / trade.entryPrice
-        : (high - trade.entryPrice) / trade.entryPrice;
-
-      maxFavorableExcursion = Math.max(maxFavorableExcursion, mfe);
-      maxAdverseExcursion = Math.max(maxAdverseExcursion, mae);
-
-      const slHit = isLong
-        ? low <= state.currentStopLoss
-        : high >= state.currentStopLoss;
-
-      if (slHit) {
-        const exitReason: TrailingExitReason = state.isActivated ? 'TRAILING_STOP' : 'STOP_LOSS';
-        return this.createResult(trade, state, state.currentStopLoss, kline.closeTime, exitReason, {
-          maxFavorableExcursion,
-          maxAdverseExcursion,
-          totalBarsInTrade: barsInTrade,
-        });
-      }
-
-      const tpHit = isLong
-        ? high >= trade.takeProfit
-        : low <= trade.takeProfit;
-
-      if (tpHit) {
-        return this.createResult(trade, state, trade.takeProfit, kline.closeTime, 'TAKE_PROFIT', {
-          maxFavorableExcursion,
-          maxAdverseExcursion,
-          totalBarsInTrade: barsInTrade,
-        });
-      }
-
-      if (isLong) {
-        state.highestPrice = Math.max(state.highestPrice, high);
-      } else {
-        state.lowestPrice = Math.min(state.lowestPrice, low);
-      }
-
-      if (this.config.trailingStopEnabled) {
-        this.processTrailingStop(kline, close, trade, state);
-      }
+      state.extremePrice = trade.side === 'LONG' ? Math.max(state.extremePrice, high) : Math.min(state.extremePrice, low);
+      if (this.config.trailingStopEnabled) this.processTrailingStop(kline, close, trade, state);
     }
 
     const lastKline = this.granularIndex.getKlineBefore(maxExitTime + 1);
-    const exitPrice = lastKline ? parseKlinePrice(lastKline.close) : trade.entryPrice;
-    const exitTime = lastKline?.closeTime ?? maxExitTime;
-
-    return this.createResult(trade, state, exitPrice, exitTime, 'END_OF_PERIOD', {
-      maxFavorableExcursion,
-      maxAdverseExcursion,
-      totalBarsInTrade: barsInTrade,
-    });
-  }
-
-  private initializeState(trade: BacktestTradeSetup): TrailingSimulationState {
-    return {
-      isActivated: false,
-      activatedAt: null,
-      highestPrice: trade.entryPrice,
-      lowestPrice: trade.entryPrice,
-      currentStopLoss: trade.stopLoss,
-      stopLossHistory: [],
-    };
+    return this.createResult(trade, state, {
+      price: lastKline ? candlePricesOf(lastKline).close : trade.entryPrice,
+      time: lastKline?.closeTime ?? maxExitTime,
+      reason: 'END_OF_PERIOD',
+    }, path);
   }
 
   private processTrailingStop(
@@ -137,20 +107,15 @@ export class TrailingStopSimulator {
     trade: BacktestTradeSetup,
     state: TrailingSimulationState
   ): void {
-    const isLong = trade.side === 'LONG';
-    const dirConfig = isLong ? this.config.long : this.config.short;
+    const dirConfig = trade.side === 'LONG' ? this.config.long : this.config.short;
 
     if (!state.isActivated) {
-      const shouldActivate = this.checkActivation(currentPrice, trade, dirConfig, isLong);
-      if (shouldActivate) {
-        state.isActivated = true;
-        state.activatedAt = kline.closeTime;
-      }
+      if (!this.reachesActivation(currentPrice, trade, dirConfig)) return;
+      state.isActivated = true;
+      state.activatedAt = kline.closeTime;
     }
 
-    if (!state.isActivated) return;
-
-    const coreConfig: TrailingStopCoreConfig = {
+    const coreConfig: TrailingStopConfig = {
       ...resolveTrailingDistances({
         isAdaptive: this.config.useAdaptiveTrailing,
         atr: trade.atr,
@@ -166,19 +131,18 @@ export class TrailingStopSimulator {
       activationPercentShort: this.config.short.activationPercent / 100,
     };
 
-    const coreInput: TrailingStopCoreInput = {
+    const coreInput: TrailingStopInput = {
       entryPrice: trade.entryPrice,
       currentPrice,
       currentStopLoss: state.currentStopLoss,
       side: trade.side,
       takeProfit: trade.takeProfit,
       atr: trade.atr,
-      highestPrice: state.highestPrice,
-      lowestPrice: state.lowestPrice,
+      extremePrice: state.extremePrice,
       fibonacciProjection: trade.fibonacciProjection,
     };
 
-    const result = computeTrailingStopCore(coreInput, coreConfig);
+    const result = computeTrailingStop(coreInput, coreConfig);
 
     if (!result) return;
 
@@ -202,61 +166,36 @@ export class TrailingStopSimulator {
     state.stopLossHistory.push({ timestamp: kline.closeTime, price: newStopLoss, reason: result.reason });
   }
 
-  private checkActivation(
+  private reachesActivation(
     currentPrice: number,
-    trade: BacktestTradeSetup,
-    dirConfig: DirectionalTrailingConfig,
-    isLong: boolean
+    { side, entryPrice, takeProfit, fibonacciProjection }: BacktestTradeSetup,
+    { activationPercent }: DirectionalTrailingConfig,
   ): boolean {
-    const activationLevel = dirConfig.activationPercent / 100;
-
-    return hasReachedTPProgressThreshold(
-      trade.entryPrice,
-      currentPrice,
-      trade.takeProfit,
-      trade.fibonacciProjection,
-      isLong,
-      isLong ? activationLevel : undefined,
-      isLong ? undefined : activationLevel
-    );
+    return reachesTrailingActivation({ side, entryPrice, currentPrice, takeProfit, fibonacciProjection }, activationPercent / 100);
   }
 
-  private createResult(
-    trade: BacktestTradeSetup,
-    state: TrailingSimulationState,
-    exitPrice: number,
-    exitTime: number,
-    exitReason: TrailingExitReason,
-    pathSummary: { maxFavorableExcursion: number; maxAdverseExcursion: number; totalBarsInTrade: number }
-  ): TrailingSimulationResult {
-    const isLong = trade.side === 'LONG';
-    const priceDiff = isLong ? exitPrice - trade.entryPrice : trade.entryPrice - exitPrice;
-    const pnl = priceDiff * trade.quantity;
-    const pnlPercent = (priceDiff / trade.entryPrice) * 100;
-    const commission = trade.entryPrice * trade.quantity * this.feePercent;
-    const netPnl = pnl - commission;
+  private createResult(trade: BacktestTradeSetup, state: TrailingSimulationState, exit: Exit, path: PathSummary): TrailingSimulationResult {
+    const { id, side, entryPrice, entryTime, quantity } = trade;
+    const priceMove = side === 'LONG' ? exit.price - entryPrice : entryPrice - exit.price;
+    const pnl = priceMove * quantity;
+    const commission = entryPrice * quantity * this.feePercent;
 
     return {
-      tradeId: trade.id,
-      exitPrice,
-      exitTime,
-      exitReason,
+      tradeId: id,
+      exitPrice: exit.price,
+      exitTime: exit.time,
+      exitReason: exit.reason,
       trailingState: { ...state },
       pnl,
-      pnlPercent,
+      pnlPercent: (priceMove / entryPrice) * 100,
       commission,
-      netPnl,
-      pricePathSummary: {
-        ...pathSummary,
-        timeToActivation: state.activatedAt ? state.activatedAt - trade.entryTime : null,
-      },
+      netPnl: pnl - commission,
+      pricePathSummary: { ...path, timeToActivation: state.activatedAt ? state.activatedAt - entryTime : null },
     };
   }
 }
 
 export const createTrailingStopSimulator = (
   config: TrailingStopSimulatorConfig,
-  granularIndex: GranularPriceIndex
-): TrailingStopSimulator => {
-  return new TrailingStopSimulator(config, granularIndex);
-};
+  granularIndex: GranularPriceIndex,
+): TrailingStopSimulator => new TrailingStopSimulator(config, granularIndex);

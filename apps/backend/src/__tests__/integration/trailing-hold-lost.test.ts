@@ -2,10 +2,10 @@ import { INTERVAL_MS } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
-import { binanceFuturesKlineStreamService } from '../../services/binance-kline-stream';
+import { binanceFuturesKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { TrailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
-import type { TrailingKlineStream } from '../../services/trailing-stop-klines';
+import { TrailingStopKlineHolds } from '../../services/trailing-stop/trailing-stop-kline-holds';
+import type { TrailingKlineStream } from '../../services/trailing-stop/trailing-stop-klines';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -28,7 +28,7 @@ vi.mock('binance', async () => {
 });
 
 const CHART = { symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES' } as const;
-const READ: TrailingKlineStream[] = [{ exchange: 'BINANCE', ...CHART }];
+const READ: TrailingKlineStream[] = [{ ...CHART }];
 const CANDLE_MS = INTERVAL_MS[CHART.interval];
 const NOW = Date.UTC(2026, 5, 10, 13, 30);
 const FORMING_OPEN_TIME = Date.UTC(2026, 5, 10, 13);

@@ -1,15 +1,3 @@
-/**
- * Repair script — restores `tradeExecutions.accumulatedFunding` from
- * Binance income events using time-window matching, and recomputes
- * `pnl` accordingly. Use after a faulty audit run zeroed funding on
- * historical trades.
- *
- * Usage:
- *   pnpm tsx scripts/audit/repair-funding.ts                 # repair all
- *   pnpm tsx scripts/audit/repair-funding.ts --dry-run       # preview
- *   pnpm tsx scripts/audit/repair-funding.ts --wallet <id>   # one wallet
- *   pnpm tsx scripts/audit/repair-funding.ts --since=7       # last N days
- */
 import 'dotenv/config';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../../src/db';
@@ -66,8 +54,6 @@ for (const exec of closedExecs) {
 
   if (Math.abs(fundingDelta) < 0.0001) continue;
 
-  // Recompute pnl: it was stored as gross - fees + funding. Old funding was
-  // dbFunding, new is newFunding → pnl shifts by fundingDelta.
   const oldPnl = parseFloat(exec.pnl ?? '0');
   const newPnl = oldPnl + fundingDelta;
   const pnlDelta = newPnl - oldPnl;

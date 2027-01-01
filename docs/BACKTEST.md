@@ -13,7 +13,7 @@ End-to-end reference for the Pine-strategy backtest pipeline — what's where, h
           ┌──────────────┴──────────────────┐
           ▼                                 ▼
    BacktestEngine                   MultiWatcherBacktestEngine
-   (single watcher, legacy)         (portfolio model, UI path)
+   (single watcher, app and CLI)    (portfolio model, CLI only)
           │                                 │
           ▼                                 ▼
               SetupDetectionService (shared)
@@ -35,22 +35,17 @@ End-to-end reference for the Pine-strategy backtest pipeline — what's where, h
 
 Both engines consume the same `BacktestConfig` and run strategies through the same `SetupDetectionService` / `PineStrategyRunner` / `TradeExecutor` chain. They diverge on **orchestration**:
 
-| Aspect | `BacktestEngine` (CLI) | `MultiWatcherBacktestEngine` (UI) |
+| Aspect | `BacktestEngine` | `MultiWatcherBacktestEngine` |
 |---|---|---|
 | Watchers | one (symbol, interval) | many; portfolio shared across |
 | Concurrent positions | `maxConcurrentPositions` config (default 10) | always `maxConcurrentPositions = watchers.length` |
 | Default filter values | `FILTER_DEFAULTS` applied (trend/adx/vwap/choppiness = true) | undefined → false |
-| Used by | `rank-strategies.ts`, `run-optimization.ts`, `validate-pipeline.ts` | tRPC `backtest.multiWatcher`, BacktestDialog UI |
+| Used by | tRPC `backtest.run` (BacktestDialog), the `backtest:*` commands, `rank-strategies.ts`, `run-optimization.ts`, `validate-pipeline.ts` | `backtest:mw`, `validate-pipeline.ts` |
+| Candles of a position | the only watcher's | the watcher that opened it; signals of all watchers are taken in the order their candles closed |
 
 **Parity verified**: pass the same `maxConcurrentPositions` value + identical filter flags to both, and they produce identical trade counts + win rates (within ±1 trade for synthetic edge-bar effects). Set `pineStrategiesDir` in `BacktestConfig` to override the strategies folder (useful for inline test strategies).
 
-P&L can still drift slightly because BacktestEngine uses a fixed
-`positionSizePercent × initialCapital`-style sizer while MultiWatcher's
-`SharedPortfolioManager` sizes against current equity (compounding-aware).
-Same trade shapes, different notional. This is a position-sizing
-semantic, not a pipeline bug — see `validate-pipeline.ts` for the
-side-by-side comparison and `backtest-engine-parity.test.ts` for the
-CI regression guard.
+Position size and fees come from the config in `BacktestEngine`: `positionSizePercent` of the current equity (default 10), and the taker fee of the VIP level with the BNB discount when it is on, unless `commission` is given. `leverage` does not change the size or the result there: the position is a share of the equity, with or without it.
 
 ## CLI scripts
 
@@ -60,6 +55,8 @@ CI regression guard.
 | `rank-strategies.ts` | Run every builtin strategy on BTC/ETH/SOL × 1h × 3y, output ranking | Strategy discovery |
 | `rank-strategies-with-filters.ts` | Same, × 6 filter presets | Filter ablation |
 | `run-optimization.ts` | 3-stage param sweep (Fib levels → filters → trailing stop) | After picking a strategy |
+
+The code they share is in `scripts/backtest/shared/`, `ranking/` and `optimization/` (see `apps/backend/scripts/README.md`).
 
 Run any of them with:
 ```bash
@@ -119,12 +116,10 @@ The full backend suite (`pnpm --filter @marketmind/backend test`) runs everythin
 
 ## Known divergence + follow-up
 
-- **`FILTER_DEFAULTS` only applied in `BacktestEngine.buildEffectiveConfig`** — MultiWatcher leaves missing filter flags as `undefined` (treated as false). User passing a minimal config gets a more permissive run via UI than CLI. Workaround: be explicit in CLI configs. Long-term: route both engines through the same effective-config builder.
-- **Position-sizing P&L drift** — BacktestEngine sizes against a static `positionSizePercent`, MultiWatcher's `SharedPortfolioManager` compounds against current equity. Trade outcomes match exactly; cumulative P&L diverges. Acceptable for parity validation; should be unified when porting CLI scripts to the portfolio model.
 - **Live HTF cache TTL** uses one HTF interval (e.g. 4h cache, refresh once per 4h candle). If the cached klines miss the most recent close, the strategy reads a slightly stale HTF; consider tightening to last-closed-HTF-detect when this matters.
 
 ## Resolved (was open before v1.22.13)
 
 - ~~Trade-count divergence between engines~~ — both engines now respect the same `maxConcurrentPositions` setting. Pass identical values → identical trade counts. Validated by `backtest-engine-parity.test.ts` in CI.
-- ~~Walk-forward optimization missing~~ — `WalkForwardOptimizer.run(klines, config, params, wfConfig)` exists with a test suite. `FullSystemOptimizer` wires it via the `walkForward: true` preset flag.
+- ~~Walk-forward optimization missing~~ — `services/backtesting/walk-forward.ts` has a test suite; `backtest:walkforward` runs it from the command line. Each test window is warmed up with its training candles.
 - ~~validate-pipeline.ts not in CI~~ — covered by `backtest-engine-parity.test.ts` (synthetic-klines integration test that asserts the same parity invariant the manual script does, without DB/network).

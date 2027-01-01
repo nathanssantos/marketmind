@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { wallets } from '../../db/schema';
-import { decryptApiKey, encryptApiKey } from '../../services/encryption';
+import { decryptApiKey, encryptApiKey } from '../../services/account/encryption';
 import {
   encryptedKeyFor,
   generateOwnKeyPair,
   storedKeyOf,
   storedWalletKeySchema,
   storeWalletKey,
-} from '../../services/wallet-key-replacement';
+} from '../../services/wallets/wallet-key-replacement';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 

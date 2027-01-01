@@ -4,7 +4,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.31.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.32.0-blue.svg)
 ![Tests](https://img.shields.io/badge/tests-8,500%2B%20passing-brightgreen.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)
@@ -77,9 +77,9 @@ The wallet type decides where orders go. A paper wallet simulates them. A testne
 - **Secure Storage**: API keys encrypted with AES-256 on your computer
 
 #### AI Agent Bridge (MCP)
-Five Model Context Protocol servers expose **57 tools** to any MCP client (Claude Code, ChatGPT desktop, custom agents). Install with one command (`pnpm mcp:install`) and drive the app from your AI assistant.
-- **`@marketmind/mcp-screenshot`** (6 tools) — Playwright + headless Chromium captures of any tab/modal/sidebar in light + dark, with side-by-side HTML gallery output.
-- **`@marketmind/mcp-app`** (19 tools) — drives the live dev app: navigation, symbol/timeframe/chart-type, theme, sidebars, allowlisted toolbar/store dispatch, escape hatches (`click`/`fill`/`waitFor`).
+Five Model Context Protocol servers expose **53 tools** to any MCP client (Claude Code, ChatGPT desktop, custom agents). Install with one command (`pnpm mcp:install`) and drive the app from your AI assistant.
+- **`@marketmind/mcp-screenshot`** (6 tools) — Playwright + headless Chromium captures of the main screen, any tab and any dialog in light + dark, with side-by-side HTML gallery output.
+- **`@marketmind/mcp-app`** (16 tools) — drives the live dev app: navigation, symbol/timeframe/chart-type, theme, allowlisted store dispatch, escape hatches (`click`/`fill`/`waitFor`).
 - **`@marketmind/mcp-backend`** (14 tools) — read-only DB layer with per-table query tools, SELECT/CTE-only `db.exec`, tRPC bridge, audit log.
 - **`@marketmind/mcp-strategy`** (8 tools) — Pine strategy CRUD + backtest proxies (run/diff/getResult).
 - **`@marketmind/mcp-trading`** (10 tools) — paper-wallet order execution behind a per-wallet toggle, a 30 writes/hour limit and an audit log.
@@ -196,6 +196,8 @@ pnpm --filter @marketmind/electron test:perf:diagnose  # + top-5 bottleneck dump
 # Electron IPC / preload / packaged-boot smoke
 pnpm --filter @marketmind/electron test:e2e:electron
 ```
+
+Read [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md) before changing exchange, order or chart code: it holds the behaviour the code alone does not show.
 
 See [`docs/BROWSER_TESTING.md`](docs/BROWSER_TESTING.md) for the full layered-testing picture (Playwright MCP, chart perf harness, Electron smoke) and [`apps/electron/e2e/perf/README.md`](apps/electron/e2e/perf/README.md) for the perf-specific workflow.
 

@@ -11,7 +11,7 @@ const mockEmitTradeNotification = vi.fn();
 const mockEmitRiskAlert = vi.fn();
 const mockEmitLiquidationWarning = vi.fn();
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   createBinanceClient: vi.fn(),
   createBinanceClientForPrices: vi.fn(() => ({
     prices: vi.fn().mockResolvedValue({ BTCUSDT: '50000', ETHUSDT: '3000' }),
@@ -24,7 +24,7 @@ vi.mock('../../services/binance-client', () => ({
   silentWsLogger: {},
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     get24hrChangeStatistics: vi.fn().mockResolvedValue({ lastPrice: '50000' }),
     submitNewOrder: vi.fn().mockResolvedValue({ orderId: '12345' }),
@@ -38,19 +38,19 @@ vi.mock('../../services/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
 }));
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: vi.fn().mockResolvedValue({ markPrice: 50000 }),
   })),
 }));
 
-vi.mock('../../services/trailing-stop', () => ({
+vi.mock('../../services/trailing-stop/trailing-stop-service', () => ({
   trailingStopService: {
     updateTrailingStops: vi.fn().mockResolvedValue([]),
   },
 }));
 
-vi.mock('../../services/strategy-performance', () => ({
+vi.mock('../../services/executions/strategy-performance', () => ({
   strategyPerformanceService: {
     recordTrade: vi.fn().mockResolvedValue(undefined),
     updatePerformance: vi.fn().mockResolvedValue(undefined),
@@ -69,7 +69,7 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -101,7 +101,7 @@ vi.mock('../../exchange', () => ({
   })),
 }));
 
-vi.mock('../../services/price-cache', () => ({
+vi.mock('../../services/market-data/price-cache', () => ({
   priceCache: {
     getPrice: vi.fn().mockReturnValue(null),
     updateFromWebSocket: vi.fn(),
@@ -109,23 +109,23 @@ vi.mock('../../services/price-cache', () => ({
   },
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: vi.fn().mockResolvedValue(new Map()),
   })),
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => ({
+vi.mock('../../services/auto-trading/watcher-batch-logger', () => ({
   outputPendingOrdersCheckResults: vi.fn(),
 }));
 
-vi.mock('../../services/opportunity-cost-manager', () => ({
+vi.mock('../../services/auto-trading/opportunity-cost-manager', () => ({
   opportunityCostManagerService: {
     checkAllPositions: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -133,29 +133,21 @@ vi.mock('../../services/user-stream/orders-after-close', () => ({
   cancelStoredProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../services/auto-trading-scheduler', () => ({
-  autoTradingScheduler: {
-    isWalletPaused: vi.fn().mockReturnValue(false),
-    resumeWatchersForWallet: vi.fn(),
-  },
-}));
-
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: {
     invalidateExecutionCache: vi.fn(),
   },
 }));
 
 import { PositionMonitorService } from '../../services/position-monitor';
-import { priceCache } from '../../services/price-cache';
+import { priceCache } from '../../services/market-data/price-cache';
 import { getWebSocketService } from '../../services/websocket';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { encryptApiKey } from '../../services/encryption';
-import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
+import { encryptApiKey } from '../../services/account/encryption';
+import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { getFuturesClient, getSpotClient } from '../../exchange';
-import { binancePriceStreamService } from '../../services/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 
 describe('PositionMonitorService - Extended Coverage', () => {
   let db: ReturnType<typeof getTestDatabase>;
@@ -479,7 +471,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
       await Promise.all(promises);
 
-      const { logger } = await import('../../services/logger');
+      const { logger } = await import('../../logging/logger');
       const traceMessages = vi.mocked(logger.trace).mock.calls
         .filter(call => typeof call[1] === 'string' && call[1].includes('already processing'));
       expect(traceMessages.length).toBeGreaterThanOrEqual(0);
@@ -556,7 +548,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       const results = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(parseFloat(results[0]!.price)).toBe(52000);
     });
   });
@@ -674,7 +666,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('safe');
       expect(mockEmitRiskAlert).not.toHaveBeenCalled();
     });
@@ -697,7 +689,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('warning');
       expect(mockEmitLiquidationWarning).toHaveBeenCalled();
       expect(mockEmitRiskAlert).toHaveBeenCalled();
@@ -721,7 +713,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('danger');
     });
 
@@ -743,7 +735,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('critical');
     });
 
@@ -765,7 +757,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.riskLevel).toBe('critical');
     });
 
@@ -785,7 +777,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should skip execution with zero liquidation price', async () => {
@@ -804,7 +796,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should skip symbol when getMarkPrice returns null', async () => {
@@ -823,7 +815,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
     });
 
     it('should handle API error and continue with other symbols', async () => {
@@ -842,9 +834,9 @@ describe('PositionMonitorService - Extended Coverage', () => {
       });
 
       const results = await service.checkLiquidationRisk([execution!]);
-      expect(results.length).toBe(0);
+      expect(results).toHaveLength(0);
 
-      const { logger } = await import('../../services/logger');
+      const { logger } = await import('../../logging/logger');
       expect(logger.error).toHaveBeenCalled();
     });
 
@@ -901,9 +893,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
         })
       );
 
-      // The close trio (order:update + position:closed) is now fired
-      // by closeExecutionAndBroadcast, not by an inline emitPositionUpdate.
-      // Assert the DB row reached the closed state with the expected fields.
       const [closed] = await db
         .select()
         .from(schema.tradeExecutions)
@@ -958,38 +947,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
           urgency: 'normal',
         })
       );
-    });
-
-    it('should resume auto-trading watchers after exit if wallet is paused', async () => {
-      vi.mocked(autoTradingScheduler.isWalletPaused).mockReturnValueOnce(true);
-
-      const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
-
-      const execution = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-      });
-
-      await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-      expect(autoTradingScheduler.resumeWatchersForWallet).toHaveBeenCalledWith(wallet.id);
-    });
-
-    it('should not resume watchers if wallet is not paused', async () => {
-      vi.mocked(autoTradingScheduler.isWalletPaused).mockReturnValueOnce(false);
-
-      const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
-
-      const execution = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-      });
-
-      await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-      expect(autoTradingScheduler.resumeWatchersForWallet).not.toHaveBeenCalled();
     });
 
     it('should cancel protection orders for live wallet after exit', async () => {
@@ -1533,7 +1490,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
       await service.checkPendingOrders();
 
-      const { outputPendingOrdersCheckResults } = await import('../../services/watcher-batch-logger');
+      const { outputPendingOrdersCheckResults } = await import('../../services/auto-trading/watcher-batch-logger');
       expect(outputPendingOrdersCheckResults).toHaveBeenCalledWith(
         expect.objectContaining({
           errorCount: 1,

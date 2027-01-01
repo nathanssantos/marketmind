@@ -2,25 +2,25 @@ import type { Kline, Order } from '@marketmind/types';
 import { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { useTrailingStopPlacementStore } from '@renderer/store/trailingStopPlacementStore';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback } from 'react';
-import { useGridInteraction } from '../useGridInteraction';
+import { useGridInteraction, type UseGridInteractionResult } from '../useGridInteraction';
 import { useGridPreviewRenderer } from '../useGridPreviewRenderer';
-import { useOrderDragHandler, type RefusedTarget } from '../useOrderDragHandler';
+import { useOrderDragHandler, type OrderDragHandler, type RefusedTarget } from '../useOrderDragHandler';
 import { usePriceMagnet } from '../usePriceMagnet';
-import { useDrawingInteraction } from '../drawings/useDrawingInteraction';
-import { useDrawingsRenderer } from '../drawings/useDrawingsRenderer';
+import { useDrawingInteraction, type UseDrawingInteractionResult } from '../drawings/useDrawingInteraction';
+import { useDrawingsRenderer, type UseDrawingsRendererResult } from '../drawings/useDrawingsRenderer';
 import { useBackendDrawings } from '@renderer/hooks/useBackendDrawings';
-import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { BackendExecution } from '../useOrderLinesRenderer';
-import type { ChartColors } from '@renderer/hooks/useChartColors';
+import type { CanvasManager, DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
+import type { BackendExecution } from '../orderLineTypes';
+import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 
 export interface UseChartAuxiliarySetupProps {
   manager: CanvasManager | null;
   klines: Kline[];
   symbol: string;
   timeframe: string;
-  colors: ChartColors;
+  colors: ChartThemeColors;
   hasTradingEnabled: boolean;
   allExecutions: BackendExecution[];
   draggableOrders: Order[];
@@ -31,8 +31,23 @@ export interface UseChartAuxiliarySetupProps {
   slTightenOnly: boolean;
   symbolFiltersData: { tickSize: number } | undefined;
   getOrderAtPosition: (x: number, y: number) => Order | null;
-  draggedOrderIdRef: MutableRefObject<string | null>;
+  draggedOrderIdRef: RefObject<string | null>;
   onTargetRefused: (refused: RefusedTarget) => void;
+}
+
+export interface ChartAuxiliarySetup {
+  orderDragHandler: OrderDragHandler;
+  slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
+  tsPlacementActive: boolean;
+  tsPlacementPreviewPrice: number | null;
+  tsPlacementDeactivate: () => void;
+  tsPlacementSetPreview: (price: number | null) => void;
+  isGridModeActive: boolean;
+  gridInteraction: UseGridInteractionResult;
+  renderGridPreview: () => void;
+  drawingInteraction: UseDrawingInteractionResult;
+  renderDrawings: UseDrawingsRendererResult['render'];
+  getClickedTicketButton: UseDrawingsRendererResult['getClickedTicketButton'];
 }
 
 export const useChartAuxiliarySetup = ({
@@ -50,30 +65,28 @@ export const useChartAuxiliarySetup = ({
   dragTpEnabled,
   slTightenOnly,
   symbolFiltersData,
-  getOrderAtPosition: getOrderAtPositionFn,
+  getOrderAtPosition,
   draggedOrderIdRef,
   onTargetRefused,
-}: UseChartAuxiliarySetupProps) => {
-
-  const memoizedPriceToY = useCallback((price: number) => manager?.priceToY(price) ?? 0, [manager]);
-  const memoizedYToPrice = useCallback((y: number) => manager?.yToPrice(y) ?? 0, [manager]);
+}: UseChartAuxiliarySetupProps): ChartAuxiliarySetup => {
+  const priceToY = useCallback((price: number) => manager?.priceToY(price) ?? 0, [manager]);
+  const yToPrice = useCallback((y: number) => manager?.yToPrice(y) ?? 0, [manager]);
   const getPriceAreaHeight = useCallback(() => manager?.getDimensions()?.chartHeight, [manager]);
-  const memoizedGetOrderAtPosition = useCallback((x: number, y: number) => getOrderAtPositionFn(x, y), [getOrderAtPositionFn]);
-  const memoizedMarkDirty = useCallback((layer: 'klines' | 'viewport' | 'dimensions' | 'overlays' | 'all') => manager?.markDirty(layer), [manager]);
+  const markDirty = useCallback((layer: keyof DirtyFlags) => manager?.markDirty(layer), [manager]);
 
   const orderDragHandler = useOrderDragHandler({
     orders: draggableOrders,
     updateOrder: handleUpdateOrder,
-    priceToY: memoizedPriceToY,
-    yToPrice: memoizedYToPrice,
+    priceToY,
+    yToPrice,
     getPriceAreaHeight,
     onTargetRefused,
     enabled: hasTradingEnabled && draggableOrders.length > 0,
     slDragEnabled: dragSlEnabled,
     tpDragEnabled: dragTpEnabled,
     slTightenOnly: dragSlEnabled ? slTightenOnly : false,
-    getOrderAtPosition: memoizedGetOrderAtPosition,
-    markDirty: memoizedMarkDirty,
+    getOrderAtPosition,
+    markDirty,
     draggedOrderIdRef,
   });
 
@@ -124,8 +137,7 @@ export const useChartAuxiliarySetup = ({
     symbol,
     interval: timeframe,
     klines,
-    colors: { bullish: colors.bullish, bearish: colors.bearish, crosshair: colors.crosshair },
-    themeColors: colors,
+    colors,
     pendingDrawingRef: drawingInteraction.pendingDrawingRef,
     lastSnapRef: drawingInteraction.lastSnapRef,
   });

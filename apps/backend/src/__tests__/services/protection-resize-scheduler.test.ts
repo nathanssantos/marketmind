@@ -1,14 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { binanceApiCache } from '../../services/binance-api-cache';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
+import { binanceApiCache } from '../../services/binance/binance-api-cache';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import type { LegNotResized } from '../../services/user-stream/emit-position-toast';
-import {
-  createProtectionResizeScheduler,
-  RESIZE_DEBOUNCE_MS,
-  SIZE_INCREASE_COALESCE_MS,
-  type ProtectionLegPrices,
-  type ProtectionResizeOutcome,
-} from '../../services/user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler, RESIZE_DEBOUNCE_MS, SIZE_INCREASE_COALESCE_MS } from '../../services/user-stream/protection-resize-scheduler';
+import type { ProtectionLegPrices, ProtectionResizeOutcome } from '../../services/user-stream/resize-protection';
 
 const { mockEmitNotification } = vi.hoisted(() => ({ mockEmitNotification: vi.fn() }));
 
@@ -89,7 +84,7 @@ const createRecordedScheduler = (outcomes: ProtectionResizeOutcome[] = [], runDu
   const startedAt = Date.now();
   const runs: RecordedRun[] = [];
   const legsOfEachRun: Array<readonly string[]> = [];
-  const scheduler = createProtectionResizeScheduler(async (_executionId, _walletId, symbol, legPrices, legs) => {
+  const scheduler = createProtectionResizeScheduler(async ({ symbol, legPrices, legs }) => {
     const outcome = outcomes[runs.length] ?? BOTH_LEGS_PLACED;
     runs.push({ atMs: Date.now() - startedAt, symbol, legPrices });
     legsOfEachRun.push(legs);
@@ -509,7 +504,7 @@ describe('protection resize scheduler', () => {
     const createSchedulerOfTwoEntries = (firstOutcomeOf: Record<string, ProtectionResizeOutcome> = {}) => {
       const startedAt = Date.now();
       const runs: RunOfEntry[] = [];
-      const scheduler = createProtectionResizeScheduler(async (executionId) => {
+      const scheduler = createProtectionResizeScheduler(async ({ executionId }) => {
         const isFirstRun = !runs.some((run) => run.executionId === executionId);
         const run = { executionId, startedAtMs: Date.now() - startedAt, endedAtMs: Infinity };
         runs.push(run);

@@ -1,64 +1,37 @@
-import { Flex } from '@chakra-ui/react';
-import { Badge } from '@renderer/components/ui';
 import { trpc } from '@renderer/utils/trpc';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts';
-import {
-  CHART_MARGIN,
-  TOOLTIP_STYLE,
-  formatLargeNumber,
-  formatTooltipDate,
-} from '../../tabs/marketIndicatorUtils';
+import { formatLargeNumber } from '../../tabs/marketIndicatorUtils';
+import { MARKET_REFRESH } from './constants';
+import { ChangeBadge, IndicatorBadge, IndicatorBadges } from './IndicatorBadges';
+import { IndicatorHistoryChart } from './IndicatorHistoryChart';
 import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
-const REFRESH_MS = 5 * 60 * 1000;
-
-export const OpenInterestPanel = () => {
+export const OpenInterestPanel = (): ReactElement => {
   const { t } = useTranslation();
-  const { data, isLoading } = trpc.autoTrading.getOpenInterest.useQuery(
-    { symbol: 'BTCUSDT' },
-    { staleTime: REFRESH_MS, refetchInterval: REFRESH_MS },
-  );
-
-  const hasMetric = data && data.current !== null;
-  const hasHistory = !!data?.history && data.history.length > 0;
+  const { data, isLoading } = trpc.autoTrading.getOpenInterest.useQuery({ symbol: 'BTCUSDT' }, MARKET_REFRESH);
+  const current = data?.current ?? null;
 
   return (
     <MarketIndicatorPanelShell
       title={`${t('marketSidebar.indicators.openInterest')} (BTC)`}
-      badges={
-        hasMetric ? (
-          <Flex align="center" gap={2}>
-            <Badge colorPalette="blue" size="xs" px={2}>{formatLargeNumber(data.current!)}</Badge>
-            {data.change24h !== null && (
-              <Badge size="xs" px={2} colorPalette={data.change24h >= 0 ? 'green' : 'red'}>
-                24h: {data.change24h >= 0 ? '+' : ''}{data.change24h.toFixed(1)}%
-              </Badge>
-            )}
-          </Flex>
-        ) : undefined
-      }
+      badges={current !== null && (
+        <IndicatorBadges>
+          <IndicatorBadge palette="blue">{formatLargeNumber(current)}</IndicatorBadge>
+          <ChangeBadge change={data?.change24h ?? null} unit="%" />
+        </IndicatorBadges>
+      )}
       isLoading={isLoading}
-      hasData={hasHistory}
+      hasData={!!data?.history.length}
     >
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data?.history ?? []} margin={CHART_MARGIN}>
-          <defs>
-            <linearGradient id="oiGradientPanel" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--chakra-colors-blue-500)" stopOpacity={0.3} />
-              <stop offset="95%" stopColor="var(--chakra-colors-blue-500)" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <Tooltip
-            contentStyle={TOOLTIP_STYLE}
-            labelFormatter={formatTooltipDate}
-            formatter={(value) => [formatLargeNumber(value as number), 'OI']}
-          />
-          <Area type="monotone" dataKey="value" stroke="var(--chakra-colors-blue-500)" strokeWidth={2} fill="url(#oiGradientPanel)" />
-        </AreaChart>
-      </ResponsiveContainer>
+      <IndicatorHistoryChart
+        id="oi"
+        points={data?.history}
+        dataKey="value"
+        palette="blue"
+        seriesName="OI"
+        formatValue={formatLargeNumber}
+      />
     </MarketIndicatorPanelShell>
   );
 };
-
-export default OpenInterestPanel;

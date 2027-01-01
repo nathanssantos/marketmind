@@ -169,15 +169,7 @@ describe('classifyExchangeOrders — algo orders (STOP_MARKET / TAKE_PROFIT_MARK
     expect(out.orphanOrders[0]?.quantity).toBe('0');
   });
 
-  it('skips reduce-only algos from BOTH orphan and tracked buckets — they are TP/SL leftovers, not entry candidates', () => {
-    // Real-world scenario: user drags a TP line on the chart. Backend
-    // cancels the old algo + creates a new one. For a few hundred ms,
-    // Binance's getOpenAlgoOrders still returns the OLD algoId, but
-    // our exec already references the NEW one. Pre-fix, the OLD
-    // appeared as an "orphan" and rendered as a phantom entry order
-    // line on the chart at the OLD trigger price. Fix: reduce-only
-    // algos can never open a position by definition — they're always
-    // leftovers and must be hidden from the entry-line renderer.
+  it('leaves out a reduce-only algo the app did not place, as it is the leftover of a stop or target', () => {
     const out = classifyExchangeOrders(
       [],
       [],
@@ -191,12 +183,23 @@ describe('classifyExchangeOrders — algo orders (STOP_MARKET / TAKE_PROFIT_MARK
     expect(out.trackedOrders).toEqual([]);
   });
 
-  it('skips reduce-only algo even when its id is in DB.orders (still not an entry)', () => {
+  it('keeps a reduce-only algo placed by the app that protects no trade', () => {
     const out = classifyExchangeOrders(
       [],
       [],
       [algo({ algoId: 'reduce-only-tracked', reduceOnly: true })],
       ['reduce-only-tracked'],
+    );
+    expect(out.orphanOrders).toEqual([]);
+    expect(out.trackedOrders.map(({ exchangeOrderId }) => exchangeOrderId)).toEqual(['reduce-only-tracked']);
+  });
+
+  it('leaves out a reduce-only algo placed by the app once it protects a trade', () => {
+    const out = classifyExchangeOrders(
+      [exec({ stopLossAlgoId: 'stop' })],
+      [],
+      [algo({ algoId: 'stop', reduceOnly: true })],
+      ['stop'],
     );
     expect(out.orphanOrders).toEqual([]);
     expect(out.trackedOrders).toEqual([]);
@@ -208,13 +211,13 @@ describe('classifyExchangeOrders — mixed buckets', () => {
     const out = classifyExchangeOrders(
       [exec({ entryOrderId: 'e1', stopLossAlgoId: 'sl1' })],
       [
-        order({ orderId: 'e1' }), // execution-linked entry → skip
-        order({ orderId: 'manual1', side: 'BUY' }), // manual entry tracked in DB
-        order({ orderId: 'leftover1' }), // not in DB or execution → orphan
+        order({ orderId: 'e1' }),
+        order({ orderId: 'manual1', side: 'BUY' }),
+        order({ orderId: 'leftover1' }),
       ],
       [
-        algo({ algoId: 'sl1' }), // execution-linked SL → skip
-        algo({ algoId: 'unknownAlgo' }), // orphan algo
+        algo({ algoId: 'sl1' }),
+        algo({ algoId: 'unknownAlgo' }),
       ],
       ['manual1'],
     );

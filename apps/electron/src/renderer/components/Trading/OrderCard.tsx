@@ -1,242 +1,160 @@
-import { Badge, CryptoIcon, IconButton, TradingSideCard } from '@renderer/components/ui';
-import { BrlValue } from '@renderer/components/BrlValue';
-import { Flex, Portal, Stack, Text } from '@chakra-ui/react';
-import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
-import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
-import { memo } from 'react';
+import { Badge, TradingSideCard } from '@renderer/components/ui';
+import { Flex, Stack, Text } from '@chakra-ui/react';
+import type { Order, WalletCurrency } from '@marketmind/types';
+import { getOrderPrice, getOrderQuantity, isOrderLong } from '@marketmind/utils';
+import { formatCurrencyAmount, formatSignedAmount } from '@renderer/utils/currencyFormatter';
+import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BsThreeDotsVertical } from 'react-icons/bs';
-import { LuBot, LuX } from 'react-icons/lu';
-import { getStatusColor, getStatusTranslationKey, isOpenTrade, restsOnTheExchange } from './orderHelpers';
-import { StrategyInfoPopover } from './StrategyInfoPopover';
+import { OrderActionsMenu, type OrderActions } from './OrderActionsMenu';
+import {
+  autoTradeOf,
+  filledAtOf,
+  formatDate,
+  formatPrice,
+  formatQuantity,
+  formatResult,
+  getStatusColor,
+  getStatusTranslationKey,
+} from './orderHelpers';
+import { AutoTradeBadge, FuturesBadge, SetupBadge, SideBadge } from './TradeBadges';
+import { CardSymbol, type NavigateToSymbol } from './TradeSymbol';
+import { ValueRow } from './ValueRow';
 
-export interface OrderCardProps {
+export interface OrderCardProps extends OrderActions {
   order: Order;
   currency: WalletCurrency;
-  onCancel: (id: string) => void;
-  onClose: (id: string) => void;
-  onNavigateToSymbol?: (symbol: string, marketType?: MarketType) => void;
+  onNavigateToSymbol?: NavigateToSymbol;
 }
 
-const getTypePalette = (isLong: boolean): string => isLong ? 'green' : 'red';
+interface OrderDetailsProps {
+  order: Order;
+  currency: WalletCurrency;
+}
+
+const FEE_DECIMALS = 4;
+
+const FeeRow = ({ label, fee, currency }: { label: string; fee: string | undefined; currency: string }): ReactElement | null => {
+  const paid = parseFloat(fee ?? '0');
+  return paid > 0 ? (
+    <ValueRow label={label}>
+      <Text color="fg.muted">{currency} {paid.toFixed(FEE_DECIMALS)}</Text>
+    </ValueRow>
+  ) : null;
+};
+
+const OrderDates = ({ order }: { order: Order }): ReactElement => {
+  const { t } = useTranslation();
+  const filledAt = filledAtOf(order);
+
+  return (
+    <>
+      <ValueRow label={t('trading.orders.createdAt')}>
+        <Text fontWeight="medium">{formatDate(order.createdAt)}</Text>
+      </ValueRow>
+      {filledAt && (
+        <ValueRow label={t('trading.orders.filledAt')}>
+          <Text>{formatDate(filledAt)}</Text>
+        </ValueRow>
+      )}
+      {order.closedAt && (
+        <ValueRow label={t('trading.orders.closedAt')}>
+          <Text>{formatDate(order.closedAt)}</Text>
+        </ValueRow>
+      )}
+    </>
+  );
+};
+
+const OrderPrices = ({ order, currency }: OrderDetailsProps): ReactElement => {
+  const { t } = useTranslation();
+  const entryPrice = getOrderPrice(order);
+
+  return (
+    <>
+      <ValueRow label={t('trading.orders.entryPrice')} usdtValue={entryPrice}>
+        <Text>{formatCurrencyAmount(entryPrice, currency)}</Text>
+      </ValueRow>
+      {order.exitPrice !== undefined && (
+        <ValueRow label={t('trading.orders.exitPrice')} usdtValue={order.exitPrice}>
+          <Text>{formatPrice(order.exitPrice, currency)}</Text>
+        </ValueRow>
+      )}
+      {order.currentPrice && (
+        <ValueRow label={t('trading.orders.currentPrice')} usdtValue={order.currentPrice}>
+          <Text color="blue.fg" fontWeight="medium">{formatCurrencyAmount(order.currentPrice, currency)}</Text>
+        </ValueRow>
+      )}
+      {order.stopLoss && (
+        <ValueRow label={t('trading.orders.stopLoss')} usdtValue={order.stopLoss}>
+          <Text color="trading.loss">{formatCurrencyAmount(order.stopLoss, currency)}</Text>
+        </ValueRow>
+      )}
+      {order.takeProfit && (
+        <ValueRow label={t('trading.orders.takeProfit')} usdtValue={order.takeProfit}>
+          <Text color="trading.profit">{formatCurrencyAmount(order.takeProfit, currency)}</Text>
+        </ValueRow>
+      )}
+    </>
+  );
+};
+
+const OrderResult = ({ order, currency }: OrderDetailsProps): ReactElement => {
+  const { t } = useTranslation();
+  const funding = parseFloat(order.accumulatedFunding ?? '0');
+  const pnl = order.pnl === undefined ? undefined : parseFloat(order.pnl);
+
+  return (
+    <>
+      <FeeRow label={t('trading.orders.entryFee')} fee={order.entryFee} currency={currency} />
+      <FeeRow label={t('trading.orders.exitFee')} fee={order.exitFee} currency={currency} />
+      {funding !== 0 && (
+        <ValueRow label={t('trading.orders.funding')}>
+          <Text color="fg.muted">{currency} {formatSignedAmount(funding)}</Text>
+        </ValueRow>
+      )}
+      {pnl !== undefined && (
+        <ValueRow label={t('trading.orders.pnl')} usdtValue={pnl}>
+          <Text fontWeight="medium" color={pnl >= 0 ? 'trading.profit' : 'trading.loss'}>{formatResult(order)}</Text>
+        </ValueRow>
+      )}
+    </>
+  );
+};
 
 export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateToSymbol }: OrderCardProps) => {
   const { t } = useTranslation();
-  const canCancel = restsOnTheExchange(order);
-  const canClose = isOpenTrade(order);
-  const hasActions = canClose || canCancel;
+  const isLong = isOrderLong(order);
 
   return (
-    <TradingSideCard side={isOrderLong(order) ? 'LONG' : 'SHORT'}>
+    <TradingSideCard side={isLong ? 'LONG' : 'SHORT'}>
       <Flex justify="space-between" align="flex-start" mb={2}>
         <Stack gap={1.5}>
-          <Flex align="center" gap={1.5}>
-            <CryptoIcon
-              symbol={order.symbol}
-              size={16}
-              onClick={() => onNavigateToSymbol?.(order.symbol, order.marketType)}
-              cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-            />
-            <Text
-              fontWeight="bold"
-              fontSize="sm"
-              cursor={onNavigateToSymbol ? 'pointer' : 'default'}
-              _hover={onNavigateToSymbol ? { color: 'accent.solid', textDecoration: 'underline' } : undefined}
-              onClick={() => onNavigateToSymbol?.(order.symbol, order.marketType)}
-            >
-              {order.symbol}
-            </Text>
-          </Flex>
+          <CardSymbol symbol={order.symbol} marketType={order.marketType} onNavigateToSymbol={onNavigateToSymbol} />
           <Flex gap={2} align="center" flexWrap="wrap">
-            <Badge colorPalette={getTypePalette(isOrderLong(order))} size="xs">
-              {t(`trading.ticket.${isOrderLong(order) ? 'long' : 'short'}`)}
-            </Badge>
+            <SideBadge isLong={isLong} />
             <Badge colorPalette={getStatusColor(order.status)} size="xs">
               {t(`trading.orders.${getStatusTranslationKey(order.status)}`)}
             </Badge>
-            {order.isAutoTrade && (
-              <Badge colorPalette="blue" size="xs">
-                <Flex align="center" gap={1}>
-                  <LuBot size={10} />
-                  AUTO
-                </Flex>
-              </Badge>
-            )}
-            {order.marketType === 'FUTURES' && (
-              <Badge colorPalette="orange" size="xs">
-                FUTURES
-              </Badge>
-            )}
-            {order.setupType && order.isAutoTrade && order.id && order.symbol && (
-              <StrategyInfoPopover
-                setupType={order.setupType}
-                executionId={order.id}
-                symbol={order.symbol}
-              >
-                <Badge colorPalette="purple" size="xs" cursor="pointer">
-                  {t(`setups.${order.setupType}`, { defaultValue: order.setupType })}
-                </Badge>
-              </StrategyInfoPopover>
-            )}
-            {order.setupType && !order.isAutoTrade && (
-              <Badge colorPalette="purple" size="xs">
-                {t(`setups.${order.setupType}`, { defaultValue: order.setupType })}
-              </Badge>
+            {order.isAutoTrade && <AutoTradeBadge />}
+            {order.marketType === 'FUTURES' && <FuturesBadge />}
+            {order.setupType && (
+              <SetupBadge
+                label={t(`setups.${order.setupType}`, { defaultValue: order.setupType })}
+                autoTrade={autoTradeOf(order)}
+              />
             )}
           </Flex>
         </Stack>
-        {hasActions && (
-          <MenuRoot positioning={{ placement: 'bottom-end' }}>
-            <MenuTrigger asChild>
-              <IconButton size="2xs" variant="ghost" aria-label="Order options">
-                <BsThreeDotsVertical />
-              </IconButton>
-            </MenuTrigger>
-            <Portal>
-              <MenuPositioner>
-                <MenuContent
-                  bg="bg.panel"
-                  borderColor="border"
-                  shadow="lg"
-                  minW="150px"
-                  zIndex={99999}
-                  p={0}
-                >
-                  {canClose && (
-                    <MenuItem
-                      value="close"
-                      onClick={() => onClose(getOrderId(order))}
-                      px={4}
-                      py={2.5}
-                      _hover={{ bg: 'bg.muted' }}
-                      borderBottomWidth={canCancel ? '1px' : undefined}
-                      borderColor="border"
-                    >
-                      <LuX />
-                      <Text>{t('trading.orders.close')}</Text>
-                    </MenuItem>
-                  )}
-                  {canCancel && (
-                    <MenuItem
-                      value="cancel"
-                      onClick={() => onCancel(getOrderId(order))}
-                      color="red.fg"
-                      px={4}
-                      py={2.5}
-                      _hover={{ bg: 'bg.muted' }}
-                    >
-                      <LuX />
-                      <Text>{t('trading.orders.cancel')}</Text>
-                    </MenuItem>
-                  )}
-                </MenuContent>
-              </MenuPositioner>
-            </Portal>
-          </MenuRoot>
-        )}
+        <OrderActionsMenu order={order} shownIn="card" onCancel={onCancel} onClose={onClose} />
       </Flex>
 
       <Stack gap={1} fontSize="xs">
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.orders.createdAt')}</Text>
-          <Text fontWeight="medium">
-            {order.createdAt && new Date(order.createdAt).toLocaleString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Text>
-        </Flex>
-        {order.updateTime && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.filledAt')}</Text>
-            <Text>
-              {new Date(order.updateTime).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
-          </Flex>
-        )}
-        {order.closedAt && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.closedAt')}</Text>
-            <Text>
-              {new Date(order.closedAt).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
-          </Flex>
-        )}
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.orders.quantity')}</Text>
-          <Text fontWeight="medium">{getOrderQuantity(order).toFixed(8)}</Text>
-        </Flex>
-        <Flex justify="space-between">
-          <Text color="fg.muted">{t('trading.orders.entryPrice')}</Text>
-          <Stack gap={0} align="flex-end">
-            <Text>{currency} {getOrderPrice(order).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-            <BrlValue usdtValue={getOrderPrice(order)} />
-          </Stack>
-        </Flex>
-        {order.currentPrice && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.currentPrice')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="blue.fg" fontWeight="medium">{currency} {order.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <BrlValue usdtValue={order.currentPrice} />
-            </Stack>
-          </Flex>
-        )}
-        {order.stopLoss && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.stopLoss')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="trading.loss">{currency} {order.stopLoss.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <BrlValue usdtValue={order.stopLoss} />
-            </Stack>
-          </Flex>
-        )}
-        {order.takeProfit && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.takeProfit')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text color="trading.profit">{currency} {order.takeProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <BrlValue usdtValue={order.takeProfit} />
-            </Stack>
-          </Flex>
-        )}
-        {(order.entryFee !== undefined && parseFloat(order.entryFee) > 0) && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.entryFee')}</Text>
-            <Text color="fg.muted">{currency} {parseFloat(order.entryFee).toFixed(4)}</Text>
-          </Flex>
-        )}
-        {(order.exitFee !== undefined && parseFloat(order.exitFee) > 0) && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.exitFee')}</Text>
-            <Text color="fg.muted">{currency} {parseFloat(order.exitFee).toFixed(4)}</Text>
-          </Flex>
-        )}
-        {order.pnl !== undefined && (
-          <Flex justify="space-between">
-            <Text color="fg.muted">{t('trading.orders.pnl')}</Text>
-            <Stack gap={0} align="flex-end">
-              <Text fontWeight="medium" color={parseFloat(order.pnl) >= 0 ? 'trading.profit' : 'trading.loss'}>
-                {parseFloat(order.pnl) >= 0 ? '+' : ''}{parseFloat(order.pnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                {order.pnlPercent !== undefined && ` (${parseFloat(order.pnl) >= 0 ? '+' : '-'}${Math.abs(parseFloat(order.pnlPercent)).toFixed(2)}%)`}
-              </Text>
-              <BrlValue usdtValue={parseFloat(order.pnl)} />
-            </Stack>
-          </Flex>
-        )}
+        <OrderDates order={order} />
+        <ValueRow label={t('trading.orders.quantity')}>
+          <Text fontWeight="medium">{formatQuantity(getOrderQuantity(order))}</Text>
+        </ValueRow>
+        <OrderPrices order={order} currency={currency} />
+        <OrderResult order={order} currency={currency} />
       </Stack>
     </TradingSideCard>
   );

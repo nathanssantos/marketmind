@@ -19,8 +19,8 @@ const exchange = {
 const algoOrderBook = createFakeFuturesExchange();
 const mockEmitNotification = vi.fn();
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: vi.fn(() => exchange),
 }));
 
@@ -29,12 +29,12 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
 }));
 
-vi.mock('../../services/binance-time-sync', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-time-sync')>()),
+vi.mock('../../services/binance/binance-time-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-time-sync')>()),
   getBinanceTimeOffset: vi.fn(() => 0),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: vi.fn().mockResolvedValue(new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]])),
   })),
@@ -53,20 +53,20 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-import { getBinanceTimeOffset } from '../../services/binance-time-sync';
-import { logger } from '../../services/logger';
-import { OrderSyncService } from '../../services/order-sync';
-import { PositionSyncService } from '../../services/position-sync';
-import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync-pending-entries';
+import { getBinanceTimeOffset } from '../../services/binance/binance-time-sync';
+import { logger } from '../../logging/logger';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
+import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync/position-sync-pending-entries';
 import { runStartupAudit } from '../../services/startup-audit';
 
 const SYMBOL = 'BTCUSDT';

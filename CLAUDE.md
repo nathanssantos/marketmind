@@ -2,14 +2,14 @@
 
 ## 📋 Project Overview
 
-**MarketMind** is an Electron-based desktop application for trading cryptocurrencies, stocks, and other tradeable assets, combining advanced financial chart visualization (klines) with strategy-driven setup detection, backtesting, and auto-trading.
+**MarketMind** is an Electron-based desktop application for trading cryptocurrencies, combining advanced financial chart visualization (klines) with strategy-driven setup detection, backtesting, and auto-trading.
 
 **🚀 Quick start for new agents:** read this file → check `QUICK_START.md` → run `pnpm test`.
 
 ### Tech Stack
 - **Frontend:** TypeScript, Electron 44.4.5, React 19, Chakra UI, Canvas API, Vite 8.3.1
 - **Backend:** Fastify 5.12.5, tRPC 11.19.0, Drizzle ORM 0.45.3, PostgreSQL 17 + TimescaleDB 2.23.1, Argon2 (OWASP), Binance SDK 3.6.5, TypeScript 6.0.3
-- **Architecture:** pnpm monorepo, 7 shared packages (`@marketmind/types`, `chart-studies`, `fibonacci`, `logger`, `trading-core`, `risk`, `utils`); exchange abstraction over Binance (crypto) + Interactive Brokers (US stocks via `@stoqey/ib`); session auth (HTTP-only cookies); AES-256-CBC for API keys; 105 builtin strategies in `apps/backend/strategies/builtin/`
+- **Architecture:** pnpm monorepo, 7 shared packages (`@marketmind/types`, `chart-studies`, `fibonacci`, `logger`, `trading-core`, `risk`, `utils`); Binance spot and futures clients; session auth (HTTP-only cookies); AES-256-CBC for API keys; 105 builtin strategies in `apps/backend/strategies/builtin/`
 
 ### Repository Info
 - **Repo:** `nathanssantos/marketmind` (private)
@@ -124,7 +124,7 @@ marketmind/                         # monorepo root
 │   │   └── src/{main,renderer,shared}
 │   └── backend/                    # Fastify + tRPC server
 │       ├── src/{db,exchange,routers,services,trpc}
-│       │   ├── exchange/{binance,interactive-brokers}      # 16 IB modules
+│       │   ├── exchange/binance
 │       │   ├── routers/                                     # health, auth, wallet, trading, analytics, fees, auto-trading, mcp
 │       │   └── services/backtesting/                        # BacktestEngine, MultiWatcherBacktestEngine, FilterManager
 │       ├── strategies/builtin/                              # 105 strategy JSON files
@@ -340,7 +340,7 @@ The `pretest` script in backend runs `bash scripts/ensure-docker.sh` — backend
 - ✅ Database (PostgreSQL 17 + TimescaleDB 2.23.1)
 - ✅ Authentication (Argon2 + sessions)
 - ✅ API routers (health, auth, wallet, trading, auto-trading, analytics, fees, mcp)
-- ✅ Exchange abstraction (Binance crypto + IB stocks, 16 IB modules)
+- ✅ Binance spot and futures clients
 - ✅ Futures auto-trading (user stream, liquidation monitoring, margin manager, max drawdown)
 - ✅ Trailing stop system (v0.51.0+, ATR-multiplier volatility)
 - ✅ Risk management (alerts, margin top-up, position sizing)
@@ -353,7 +353,7 @@ The `pretest` script in backend runs `bash scripts/ensure-docker.sh` — backend
 `7day-momentum-crypto`, `breakout-retest`, `bull-trap`, `cumulative-rsi-r3`, `divergence-rsi-macd`, `golden-cross-sma`, `hull-ma-trend`, `liquidity-sweep`, `macd-divergence`, `momentum-breakout-2025`, `nr7-breakout`, `pin-inside-combo`, `triple-ema-confluence`
 
 ### Testing Status (~9,000 total tests)
-- **Backend:** 5,668 passing across 227 files (plus IB integration tests skipped without a live Gateway)
+- **Backend:** 5,668 passing across 227 files
 - **Frontend:** 2,545 unit (219 files) + 108 browser (9 files)
 - **Indicators:** 722 across 60 files
 - **Visual regression:** 44-PNG baseline (`apps/electron/screenshots/baseline/`) + CI gate (`.github/workflows/visual-regression.yml`, pixelmatch `maxDiffPixels=40000` ≈ 3.1%, `threshold=0.2`)

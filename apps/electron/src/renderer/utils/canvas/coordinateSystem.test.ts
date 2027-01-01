@@ -2,15 +2,12 @@ import type { Kline, Viewport } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { describe, expect, it } from 'vitest';
 import {
-    calculateBounds,
-    clampViewport,
-    indexToX,
-    priceToY,
-    volumeToHeight,
-    xToIndex,
-    yToPrice,
-    type Bounds,
-    type Dimensions,
+  calculateBounds,
+  clampViewport,
+  priceToY,
+  yToPrice,
+  type Bounds,
+  type Dimensions,
 } from './coordinateSystem';
 
 const createViewport = (start: number, end: number): Viewport => ({
@@ -33,7 +30,6 @@ describe('coordinateSystem', () => {
     width: 1000,
     height: 800,
     chartHeight: 640,
-    volumeHeight: 160,
     chartWidth: 1000,
   };
 
@@ -81,46 +77,46 @@ describe('coordinateSystem', () => {
 
     it('should convert price to Y coordinate and back', () => {
       const originalPrice = 150;
-      const y = priceToY(originalPrice, bounds, mockDimensions, 10, 10);
-      const recoveredPrice = yToPrice(y, bounds, mockDimensions, 10, 10);
+      const y = priceToY(originalPrice, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10 });
+      const recoveredPrice = yToPrice(y, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10 });
 
       expect(recoveredPrice).toBeCloseTo(originalPrice, 2);
     });
 
     it('should handle price at min bound', () => {
-      const y = priceToY(100, bounds, mockDimensions, 10, 10);
+      const y = priceToY(100, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10 });
       const expectedY = mockDimensions.chartHeight - 10;
 
       expect(y).toBe(expectedY);
     });
 
     it('should handle price at max bound', () => {
-      const y = priceToY(200, bounds, mockDimensions, 10, 10);
+      const y = priceToY(200, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10 });
       
       expect(y).toBe(10);
     });
 
     it('should handle zero price range', () => {
       const flatBounds: Bounds = { ...bounds, minPrice: 150, maxPrice: 150 };
-      const y = priceToY(150, flatBounds, mockDimensions, 10, 10);
+      const y = priceToY(150, { bounds: flatBounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10 });
 
       expect(y).toBe(mockDimensions.chartHeight / 2);
     });
 
     describe('flipped', () => {
       it('should place min price at top and max at bottom when flipped', () => {
-        const yMin = priceToY(100, bounds, mockDimensions, 10, 10, true);
-        const yMax = priceToY(200, bounds, mockDimensions, 10, 10, true);
+        const yMin = priceToY(100, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
+        const yMax = priceToY(200, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
 
         expect(yMin).toBe(10);
         expect(yMax).toBe(mockDimensions.chartHeight - 10);
       });
 
       it('should mirror Y values around the mid point relative to non-flipped', () => {
-        const yLow = priceToY(125, bounds, mockDimensions, 10, 10, false);
-        const yHigh = priceToY(175, bounds, mockDimensions, 10, 10, false);
-        const yLowFlipped = priceToY(125, bounds, mockDimensions, 10, 10, true);
-        const yHighFlipped = priceToY(175, bounds, mockDimensions, 10, 10, true);
+        const yLow = priceToY(125, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: false });
+        const yHigh = priceToY(175, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: false });
+        const yLowFlipped = priceToY(125, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
+        const yHighFlipped = priceToY(175, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
 
         expect(yLowFlipped).toBeCloseTo(yHigh, 2);
         expect(yHighFlipped).toBeCloseTo(yLow, 2);
@@ -128,65 +124,11 @@ describe('coordinateSystem', () => {
 
       it('should roundtrip price through priceToY -> yToPrice when flipped', () => {
         const originalPrice = 175;
-        const y = priceToY(originalPrice, bounds, mockDimensions, 10, 10, true);
-        const recoveredPrice = yToPrice(y, bounds, mockDimensions, 10, 10, true);
+        const y = priceToY(originalPrice, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
+        const recoveredPrice = yToPrice(y, { bounds, dimensions: mockDimensions, paddingTop: 10, paddingBottom: 10, flipped: true });
 
         expect(recoveredPrice).toBeCloseTo(originalPrice, 2);
       });
-    });
-  });
-
-  describe('volumeToHeight', () => {
-    const bounds: Bounds = {
-      minPrice: 100,
-      maxPrice: 200,
-      minVolume: 1000,
-      maxVolume: 2000,
-    };
-
-    it('should convert volume to height correctly', () => {
-      const height = volumeToHeight(1500, bounds, mockDimensions);
-      const expectedHeight = (1500 / 2000) * mockDimensions.volumeHeight;
-
-      expect(height).toBe(expectedHeight);
-    });
-
-    it('should handle volume at max', () => {
-      const height = volumeToHeight(2000, bounds, mockDimensions);
-
-      expect(height).toBe(mockDimensions.volumeHeight);
-    });
-
-    it('should handle zero max volume', () => {
-      const zeroBounds: Bounds = { ...bounds, maxVolume: 0 };
-      const height = volumeToHeight(1500, zeroBounds, mockDimensions);
-
-      expect(height).toBe(0);
-    });
-  });
-
-  describe('indexToX and xToIndex', () => {
-    it('should convert index to X and back', () => {
-      const originalIndex = 5.5;
-      const x = indexToX(originalIndex, createViewport(0, 10), mockDimensions.chartWidth);
-      const recoveredIndex = xToIndex(x, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(recoveredIndex).toBeCloseTo(originalIndex, 2);
-    });
-
-    it('should handle index at start', () => {
-      const x = indexToX(0, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(x).toBe(0);
-    });
-
-    it('should handle fractional indices', () => {
-      const x1 = indexToX(5, createViewport(0, 10), mockDimensions.chartWidth);
-      const x2 = indexToX(5.5, createViewport(0, 10), mockDimensions.chartWidth);
-      const x3 = indexToX(6, createViewport(0, 10), mockDimensions.chartWidth);
-
-      expect(x2).toBeGreaterThan(x1);
-      expect(x2).toBeLessThan(x3);
     });
   });
 

@@ -1,8 +1,14 @@
-import { Grid, GridItem, HStack, Text, VStack } from '@chakra-ui/react';
-import { CollapsibleSection, Field, NumberInput, Select, Switch } from '@renderer/components/ui';
-import type { SimpleBacktestInput } from '@marketmind/types';
+import { Grid, GridItem, VStack } from '@chakra-ui/react';
+import { CollapsibleSection, Field, Select } from '@renderer/components/ui';
+import { FILTER_DEFAULTS, type SimpleBacktestInput } from '@marketmind/types';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { FibonacciTargetLevel } from '@marketmind/fibonacci';
 import type { SetField } from '../BacktestForm';
+import { NumberSetting, ToggleSetting } from './RiskSettings';
+
+const TAKER_FEE_RATE = 0.0004;
+const SLIPPAGE_RATE = 0.0005;
 
 interface RiskTabProps {
   state: SimpleBacktestInput;
@@ -44,97 +50,87 @@ const DIRECTION_OPTIONS = [
   { value: 'short_only', label: 'Short only' },
 ];
 
-export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
+export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
     <VStack align="stretch" gap={3} maxH="440px" overflowY="auto" pr={2}>
       <CollapsibleSection title={t('backtest.risk.sizing')} defaultOpen size="sm" variant="static">
         <Grid templateColumns="repeat(2, 1fr)" gap={3}>
-          <Field label={t('backtest.risk.positionSizePercent')} invalid={!!fieldErrors['positionSizePercent']} errorText={fieldErrors['positionSizePercent']}>
-            <NumberInput
-              value={state.positionSizePercent ?? 10}
-              onChange={(e) => setField('positionSizePercent', Number(e.target.value))}
-              min={0.1} max={100} step={1} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.commission')} invalid={!!fieldErrors['commission']} errorText={fieldErrors['commission']}>
-            <NumberInput
-              value={state.commission ?? 0.0004}
-              onChange={(e) => setField('commission', Number(e.target.value))}
-              min={0} max={0.1} step={0.0001} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.slippagePercent')} invalid={!!fieldErrors['slippagePercent']} errorText={fieldErrors['slippagePercent']}>
-            <NumberInput
-              value={state.slippagePercent ?? 0.0005}
-              onChange={(e) => setField('slippagePercent', Number(e.target.value))}
-              min={0} max={0.1} step={0.0001} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.minRiskRewardRatioLong')} invalid={!!fieldErrors['minRiskRewardRatioLong']} errorText={fieldErrors['minRiskRewardRatioLong']}>
-            <NumberInput
-              value={state.minRiskRewardRatioLong ?? 1}
-              onChange={(e) => setField('minRiskRewardRatioLong', Number(e.target.value))}
-              min={0} step={0.1} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.minRiskRewardRatioShort')} invalid={!!fieldErrors['minRiskRewardRatioShort']} errorText={fieldErrors['minRiskRewardRatioShort']}>
-            <NumberInput
-              value={state.minRiskRewardRatioShort ?? 1}
-              onChange={(e) => setField('minRiskRewardRatioShort', Number(e.target.value))}
-              min={0} step={0.1} size="sm"
-            />
-          </Field>
-          <Field
-            label={t('backtest.risk.maxConcurrentPositions')}
-            invalid={!!fieldErrors['maxConcurrentPositions']}
-            errorText={fieldErrors['maxConcurrentPositions']}
+          <NumberSetting
+            name="positionSizePercent"
+            value={state.positionSizePercent ?? 10}
+            setField={setField}
+            error={fieldErrors['positionSizePercent']}
+            min={0.1} max={100} step={1}
+          />
+          <NumberSetting
+            name="commission"
+            value={state.commission ?? TAKER_FEE_RATE}
+            setField={setField}
+            error={fieldErrors['commission']}
+            min={0} max={0.1} step={0.0001}
+          />
+          <NumberSetting
+            name="slippagePercent"
+            value={state.slippagePercent ?? SLIPPAGE_RATE}
+            setField={setField}
+            error={fieldErrors['slippagePercent']}
+            min={0} max={0.1} step={0.0001}
+          />
+          <NumberSetting
+            name="minRiskRewardRatioLong"
+            value={state.minRiskRewardRatioLong ?? 1}
+            setField={setField}
+            error={fieldErrors['minRiskRewardRatioLong']}
+            min={0} step={0.1}
+          />
+          <NumberSetting
+            name="minRiskRewardRatioShort"
+            value={state.minRiskRewardRatioShort ?? 1}
+            setField={setField}
+            error={fieldErrors['minRiskRewardRatioShort']}
+            min={0} step={0.1}
+          />
+          <NumberSetting
+            name="maxConcurrentPositions"
+            value={state.maxConcurrentPositions ?? 10}
+            setField={setField}
+            error={fieldErrors['maxConcurrentPositions']}
             helperText={t('backtest.risk.maxConcurrentPositionsHelper')}
-          >
-            <NumberInput
-              value={state.maxConcurrentPositions ?? 10}
-              onChange={(e) => setField('maxConcurrentPositions', Number(e.target.value))}
-              min={1} max={100} step={1} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.minProfitPercent')} invalid={!!fieldErrors['minProfitPercent']} errorText={fieldErrors['minProfitPercent']}>
-            <NumberInput
-              value={state.minProfitPercent ?? 0}
-              onChange={(e) => setField('minProfitPercent', Number(e.target.value))}
-              min={0} step={0.1} size="sm"
-            />
-          </Field>
+            min={1} max={100} step={1}
+          />
+          <NumberSetting
+            name="minProfitPercent"
+            value={state.minProfitPercent ?? 0}
+            setField={setField}
+            error={fieldErrors['minProfitPercent']}
+            min={0} step={0.1}
+          />
         </Grid>
       </CollapsibleSection>
 
       <CollapsibleSection title={t('backtest.risk.stops')} size="sm" variant="static">
         <Grid templateColumns="repeat(2, 1fr)" gap={3}>
           <GridItem colSpan={2}>
-            <HStack justify="space-between">
-              <Text fontSize="xs">{t('backtest.risk.useAlgorithmicLevels')}</Text>
-              <Switch
-                checked={state.useAlgorithmicLevels === true}
-                onCheckedChange={(v) => setField('useAlgorithmicLevels', v)}
-              />
-            </HStack>
+            <ToggleSetting name="useAlgorithmicLevels" checked={state.useAlgorithmicLevels === true} setField={setField} />
           </GridItem>
-          <Field label={t('backtest.risk.stopLossPercent')} invalid={!!fieldErrors['stopLossPercent']} errorText={fieldErrors['stopLossPercent']}>
-            <NumberInput
-              value={state.stopLossPercent ?? 0}
-              onChange={(e) => setField('stopLossPercent', Number(e.target.value))}
-              min={0} step={0.1} size="sm"
-              disabled={state.useAlgorithmicLevels === true}
-            />
-          </Field>
-          <Field label={t('backtest.risk.takeProfitPercent')} invalid={!!fieldErrors['takeProfitPercent']} errorText={fieldErrors['takeProfitPercent']}>
-            <NumberInput
-              value={state.takeProfitPercent ?? 0}
-              onChange={(e) => setField('takeProfitPercent', Number(e.target.value))}
-              min={0} step={0.1} size="sm"
-              disabled={state.useAlgorithmicLevels === true}
-            />
-          </Field>
+          <NumberSetting
+            name="stopLossPercent"
+            value={state.stopLossPercent ?? 0}
+            setField={setField}
+            error={fieldErrors['stopLossPercent']}
+            min={0} step={0.1}
+            disabled={state.useAlgorithmicLevels === true}
+          />
+          <NumberSetting
+            name="takeProfitPercent"
+            value={state.takeProfitPercent ?? 0}
+            setField={setField}
+            error={fieldErrors['takeProfitPercent']}
+            min={0} step={0.1}
+            disabled={state.useAlgorithmicLevels === true}
+          />
         </Grid>
       </CollapsibleSection>
 
@@ -160,7 +156,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
             <Select
               value={state.fibonacciTargetLevelLong ?? '1.272'}
               options={FIBONACCI_LEVEL_OPTIONS}
-              onChange={(v) => setField('fibonacciTargetLevelLong', v as never)}
+              onChange={(v) => setField('fibonacciTargetLevelLong', v as FibonacciTargetLevel)}
               size="sm"
             />
           </Field>
@@ -168,24 +164,22 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
             <Select
               value={state.fibonacciTargetLevelShort ?? '1.272'}
               options={FIBONACCI_LEVEL_OPTIONS}
-              onChange={(v) => setField('fibonacciTargetLevelShort', v as never)}
+              onChange={(v) => setField('fibonacciTargetLevelShort', v as FibonacciTargetLevel)}
               size="sm"
             />
           </Field>
-          <Field label={t('backtest.risk.maxFibonacciEntryProgressPercentLong')}>
-            <NumberInput
-              value={state.maxFibonacciEntryProgressPercentLong ?? 127.2}
-              onChange={(e) => setField('maxFibonacciEntryProgressPercentLong', Number(e.target.value))}
-              min={0} max={400} step={1} size="sm"
-            />
-          </Field>
-          <Field label={t('backtest.risk.maxFibonacciEntryProgressPercentShort')}>
-            <NumberInput
-              value={state.maxFibonacciEntryProgressPercentShort ?? 127.2}
-              onChange={(e) => setField('maxFibonacciEntryProgressPercentShort', Number(e.target.value))}
-              min={0} max={400} step={1} size="sm"
-            />
-          </Field>
+          <NumberSetting
+            name="maxFibonacciEntryProgressPercentLong"
+            value={state.maxFibonacciEntryProgressPercentLong ?? FILTER_DEFAULTS.maxFibonacciEntryProgressPercentLong}
+            setField={setField}
+            min={0} max={400} step={1}
+          />
+          <NumberSetting
+            name="maxFibonacciEntryProgressPercentShort"
+            value={state.maxFibonacciEntryProgressPercentShort ?? FILTER_DEFAULTS.maxFibonacciEntryProgressPercentShort}
+            setField={setField}
+            min={0} max={400} step={1}
+          />
           <Field label={t('backtest.risk.initialStopMode')}>
             <Select
               value={state.initialStopMode ?? 'fibo_target'}
@@ -200,22 +194,15 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
       <CollapsibleSection title={t('backtest.risk.cooldown')} size="sm" variant="static">
         <Grid templateColumns="repeat(2, 1fr)" gap={3}>
           <GridItem colSpan={2}>
-            <HStack justify="space-between">
-              <Text fontSize="xs">{t('backtest.risk.useCooldown')}</Text>
-              <Switch
-                checked={state.useCooldown !== false}
-                onCheckedChange={(v) => setField('useCooldown', v)}
-              />
-            </HStack>
+            <ToggleSetting name="useCooldown" checked={state.useCooldown !== false} setField={setField} />
           </GridItem>
-          <Field label={t('backtest.risk.cooldownMinutes')}>
-            <NumberInput
-              value={state.cooldownMinutes ?? 15}
-              onChange={(e) => setField('cooldownMinutes', Number(e.target.value))}
-              min={0} step={1} size="sm"
-              disabled={state.useCooldown === false}
-            />
-          </Field>
+          <NumberSetting
+            name="cooldownMinutes"
+            value={state.cooldownMinutes ?? FILTER_DEFAULTS.cooldownMinutes}
+            setField={setField}
+            min={0} step={1}
+            disabled={state.useCooldown === false}
+          />
           <Field label={t('backtest.risk.directionMode')}>
             <Select
               value={state.directionMode ?? ''}
@@ -233,31 +220,13 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
       <CollapsibleSection title={t('backtest.risk.futures')} size="sm" variant="static">
         <Grid templateColumns="repeat(2, 1fr)" gap={3}>
           <GridItem colSpan={2}>
-            <HStack justify="space-between">
-              <Text fontSize="xs">{t('backtest.risk.simulateFundingRates')}</Text>
-              <Switch
-                checked={state.simulateFundingRates === true}
-                onCheckedChange={(v) => setField('simulateFundingRates', v)}
-              />
-            </HStack>
+            <ToggleSetting name="simulateFundingRates" checked={state.simulateFundingRates === true} setField={setField} />
           </GridItem>
           <GridItem colSpan={2}>
-            <HStack justify="space-between">
-              <Text fontSize="xs">{t('backtest.risk.simulateLiquidation')}</Text>
-              <Switch
-                checked={state.simulateLiquidation === true}
-                onCheckedChange={(v) => setField('simulateLiquidation', v)}
-              />
-            </HStack>
+            <ToggleSetting name="simulateLiquidation" checked={state.simulateLiquidation === true} setField={setField} />
           </GridItem>
           <GridItem colSpan={2}>
-            <HStack justify="space-between">
-              <Text fontSize="xs">{t('backtest.risk.useBnbDiscount')}</Text>
-              <Switch
-                checked={state.useBnbDiscount === true}
-                onCheckedChange={(v) => setField('useBnbDiscount', v)}
-              />
-            </HStack>
+            <ToggleSetting name="useBnbDiscount" checked={state.useBnbDiscount === true} setField={setField} />
           </GridItem>
         </Grid>
       </CollapsibleSection>

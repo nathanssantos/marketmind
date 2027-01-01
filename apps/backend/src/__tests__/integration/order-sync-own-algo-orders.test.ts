@@ -18,7 +18,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     getOrder: (...args: unknown[]) => mockGetOrder(...args),
     getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
@@ -28,11 +28,11 @@ vi.mock('../../services/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
 }));
 
-vi.mock('../../services/binance-futures-orders', () => ({
+vi.mock('../../services/binance/binance-futures-orders', () => ({
   getOpenOrders: (...args: unknown[]) => mockGetOpenOrders(...args),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: (...args: unknown[]) => mockGetSymbolFilters(...args),
   })),
@@ -47,13 +47,13 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-import { logger } from '../../services/logger';
-import { OrderSyncService } from '../../services/order-sync';
+import { logger } from '../../logging/logger';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
 
 const SYMBOL = 'BTCUSDT';
 const OTHER_SYMBOL = 'ETHUSDT';

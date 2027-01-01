@@ -45,7 +45,6 @@ const RESULTS_FIXTURE = {
   executionTimeMs: 100,
   cachedAt: null,
   config: {
-    assetClass: 'CRYPTO',
     marketType: 'FUTURES',
     interval: '30m',
     filters: [],
@@ -62,10 +61,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     launched = await launchApp({
       setupContext: (ctx) => installTrpcMockOnContext(ctx, {
         klines,
-        // installTrpcMockOnContext serializes function source via .toString().
-        // Closures over outer fixtures don't survive the script-boundary, so
-        // pass plain values — the helper wraps them in `() => value` on the
-        // browser side.
         overrides: {
           'screener.run': RESULTS_FIXTURE,
           'screener.runPreset': RESULTS_FIXTURE,
@@ -91,12 +86,9 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     const dialog = launched.window.getByRole('dialog', { name: 'Market Screener' });
     await expect(dialog).toBeVisible();
 
-    // Header Selects render the current store defaults
-    await expect(dialog.locator('button').filter({ hasText: 'Crypto' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: 'Futures' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: '30m' }).first()).toBeVisible();
 
-    // Close before next test in the suite
     await launched.window.keyboard.press('Escape');
     await expect(launched.window.getByRole('dialog', { name: 'Market Screener' })).toHaveCount(0);
   });
@@ -106,7 +98,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     const dialog = launched.window.getByRole('dialog', { name: 'Market Screener' });
     await expect(dialog).toBeVisible();
 
-    // Wait for the initial screener.run from the open
     await expect.poll(
       () => launched.window.evaluate(() => {
         const counters = (window as unknown as { __mmTrpcCounters?: Map<string, number> }).__mmTrpcCounters;
@@ -115,7 +106,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
       { timeout: 5_000 },
     ).toBeGreaterThanOrEqual(1);
 
-    // Click a preset chip → switches the active query to runPreset
     await dialog.getByRole('button', { name: 'Top Gainers', exact: true }).click();
     await expect.poll(
       () => launched.window.evaluate(() => {
@@ -133,9 +123,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     await openToolsItem(launched.window, 'screener');
     const dialog = launched.window.getByRole('dialog', { name: 'Market Screener' });
     await expect(dialog).toBeVisible();
-
-    // Header is wired (Selects + close are interactive in the packaged app)
-    await expect(dialog.locator('button').filter({ hasText: 'Crypto' }).first()).toBeVisible();
 
     await launched.window.keyboard.press('Escape');
     await expect(launched.window.getByRole('dialog', { name: 'Market Screener' })).toHaveCount(0);

@@ -2,7 +2,7 @@ import { checkEntryLevels, type EntryLevelsRefusal } from '@marketmind/risk';
 import type { PositionSide, TradingSetup } from '@marketmind/types';
 import { BACKTEST_DEFAULTS } from '../../../constants';
 import type { AutoTradingConfig } from '../../../db/schema';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 
 type MinRewardToRisk = Pick<AutoTradingConfig, 'minRiskRewardRatioLong' | 'minRiskRewardRatioShort'>;
 
@@ -11,6 +11,9 @@ export const minRewardToRiskOf = (config: MinRewardToRisk | null, side: Position
   if (configured) return parseFloat(configured);
   return side === 'LONG' ? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_LONG : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_SHORT;
 };
+
+export const isBeyondEntry = ({ direction, entryPrice }: Pick<TradingSetup, 'direction' | 'entryPrice'>, target: number): boolean =>
+  direction === 'LONG' ? target > entryPrice : target < entryPrice;
 
 const REASON_AT_THE_CURRENT_PRICE: Record<EntryLevelsRefusal, string> = {
   STOP_ALREADY_PASSED: 'Invalid SL after slippage',

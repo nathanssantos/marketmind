@@ -5,9 +5,9 @@ import { orders, type Wallet } from '../../db/schema';
 import { getFuturesClient } from '../../exchange';
 import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
-import { logger } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
-import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
+import { logger } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
+import { createStopLossOrder, createTakeProfitOrder } from '../protection/protection-orders';
 
 export type ProtectionLeg = 'STOP_LOSS' | 'TAKE_PROFIT';
 
@@ -23,7 +23,7 @@ export interface EntryProtectionRequest {
   protectionMode: ProtectionMode;
 }
 
-export interface EntryProtectionIds {
+interface EntryProtectionIds {
   stopLossAlgoId: string | null;
   stopLossOrderId: string | null;
   stopLossIsAlgo: boolean;
@@ -77,8 +77,8 @@ const placeAttachedProtection = async (request: EntryProtectionRequest): Promise
   if (request.stopLoss) {
     try {
       const stopLoss = await createStopLossOrder({ ...params, triggerPrice: parseFloat(request.stopLoss) });
-      result.stopLossAlgoId = stopLoss.isAlgoOrder ? stopLoss.algoId ?? null : null;
-      result.stopLossOrderId = stopLoss.isAlgoOrder ? null : stopLoss.orderId ?? null;
+      result.stopLossAlgoId = stopLoss.isAlgoOrder ? stopLoss.algoId : null;
+      result.stopLossOrderId = stopLoss.isAlgoOrder ? null : stopLoss.orderId;
       result.stopLossIsAlgo = stopLoss.isAlgoOrder;
     } catch (error) {
       result.errors.push(legFailure('STOP_LOSS', error));
@@ -88,8 +88,8 @@ const placeAttachedProtection = async (request: EntryProtectionRequest): Promise
   if (request.takeProfit) {
     try {
       const takeProfit = await createTakeProfitOrder({ ...params, triggerPrice: parseFloat(request.takeProfit) });
-      result.takeProfitAlgoId = takeProfit.isAlgoOrder ? takeProfit.algoId ?? null : null;
-      result.takeProfitOrderId = takeProfit.isAlgoOrder ? null : takeProfit.orderId ?? null;
+      result.takeProfitAlgoId = takeProfit.isAlgoOrder ? takeProfit.algoId : null;
+      result.takeProfitOrderId = takeProfit.isAlgoOrder ? null : takeProfit.orderId;
       result.takeProfitIsAlgo = takeProfit.isAlgoOrder;
     } catch (error) {
       result.errors.push(legFailure('TAKE_PROFIT', error));
@@ -106,8 +106,8 @@ const placeIndependentLeg = async (request: EntryProtectionRequest, leg: Protect
     symbol: request.symbol,
     side: closeSide,
     type: ALGO_TYPE_BY_LEG[leg],
-    triggerPrice: formatPriceForBinance(parseFloat(triggerPrice), filters?.tickSize?.toString()),
-    quantity: formatQuantityForBinance(request.quantity, filters?.stepSize?.toString()),
+    triggerPrice: formatPriceForBinance(parseFloat(triggerPrice), filters?.tickSize.toString()),
+    quantity: formatQuantityForBinance(request.quantity, filters?.stepSize.toString()),
     reduceOnly: true,
     workingType: ALGO_ORDER_DEFAULTS.workingType,
     priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
@@ -133,7 +133,7 @@ const placeIndependentLeg = async (request: EntryProtectionRequest, leg: Protect
 
 const placeIndependentProtection = async (request: EntryProtectionRequest): Promise<EntryProtectionResult> => {
   const result: EntryProtectionResult = { ...EMPTY_IDS, errors: [] };
-  const legs: Array<[ProtectionLeg, string | null | undefined]> = [
+  const legs: [ProtectionLeg, string | null | undefined][] = [
     ['STOP_LOSS', request.stopLoss],
     ['TAKE_PROFIT', request.takeProfit],
   ];

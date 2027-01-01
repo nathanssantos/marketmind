@@ -6,6 +6,7 @@ import { emitSocketEvent, setWsConnected, waitForSocket } from './helpers/socket
 
 const SYMBOL = 'BTCUSDT';
 const INTERVAL = '1h';
+const FRAMES_BETWEEN_KLINES = 12;
 
 const mkStreamHealthPayload = (status: 'healthy' | 'degraded', reason?: string) => ({
   symbol: SYMBOL,
@@ -19,6 +20,7 @@ const mkStreamHealthPayload = (status: 'healthy' | 'degraded', reason?: string) 
 const mkKlineUpdatePayload = () => ({
   symbol: SYMBOL,
   interval: INTERVAL,
+  marketType: 'FUTURES' as const,
   openTime: Date.now(),
   closeTime: Date.now() + 60_000,
   open: '50000',
@@ -26,6 +28,10 @@ const mkKlineUpdatePayload = () => ({
   low: '49500',
   close: '50200',
   volume: '10',
+  quoteVolume: '500000',
+  trades: 5,
+  takerBuyBaseVolume: '5',
+  takerBuyQuoteVolume: '250000',
   isClosed: false,
   timestamp: Date.now(),
 });
@@ -64,7 +70,7 @@ test.describe('Stream health dot — backend degradation surfaces in chart heade
 
     for (let i = 0; i < 5; i++) {
       await emitSocketEvent(page, 'kline:update', mkKlineUpdatePayload());
-      await page.waitForTimeout(200);
+      await waitForFrames(page, FRAMES_BETWEEN_KLINES);
     }
     await expect(dot).toBeVisible();
 
@@ -80,10 +86,12 @@ test.describe('Stream health dot — backend degradation surfaces in chart heade
     await expect(dot).toBeVisible();
 
     await emitSocketEvent(page, 'kline:update', mkKlineUpdatePayload());
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the dot has to be there after this time, and no event marks it
     await page.waitForTimeout(800);
     await expect(dot).toBeVisible();
 
     await emitSocketEvent(page, 'stream:health', mkStreamHealthPayload('degraded'));
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the dot has to be there after this time, and no event marks it
     await page.waitForTimeout(2_500);
     await expect(dot).toBeVisible();
   });

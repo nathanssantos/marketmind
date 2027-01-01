@@ -24,9 +24,9 @@ const rendererSocket = vi.hoisted(() => ({
   emitRiskAlert: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -43,9 +43,9 @@ vi.mock('../../services/binance-futures-client', async () => {
   };
 });
 
-vi.mock('../../services/protection-orders', async () => {
-  const actual = await vi.importActual<typeof import('../../services/protection-orders')>(
-    '../../services/protection-orders',
+vi.mock('../../services/protection/protection-orders', async () => {
+  const actual = await vi.importActual<typeof import('../../services/protection/protection-orders')>(
+    '../../services/protection/protection-orders',
   );
   return { ...actual, cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined) };
 });
@@ -54,7 +54,7 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => rendererSocket,
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
@@ -62,11 +62,11 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn().mockResolvedValue({ inserted: 0, linked: 0 }),
 }));
 
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: {} }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: {} }));
 
 const { handleAccountUpdate } = await import('../../services/user-stream/handle-account-events');
 const { handleOrderUpdate } = await import('../../services/user-stream/handle-order-update');
-const { PositionSyncService } = await import('../../services/position-sync');
+const { PositionSyncService } = await import('../../services/position-sync/position-sync');
 const { closeResidualPosition, verifyAlgoFillProcessed } = await import('../../services/user-stream/position-lifecycle');
 
 const SYMBOL = 'BTCUSDT';
@@ -175,7 +175,7 @@ const createUserStreamContext = (wallet: Wallet): UserStreamContext => ({
   withPyramidLock: vi.fn(),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),
@@ -332,7 +332,6 @@ describe('live futures wallet balance after a position closes', () => {
         [
           wallet.id,
           {
-            walletId: wallet.id,
             currentBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE,
             totalWalletBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE,
           },
@@ -371,7 +370,7 @@ describe('live futures wallet balance after a position closes', () => {
       const ctx = createUserStreamContext(wallet);
       await handleAccountUpdate(ctx, wallet.id, accountUpdate(EXCHANGE_BALANCE_AFTER_FULL_CLOSE));
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');
@@ -385,7 +384,7 @@ describe('live futures wallet balance after a position closes', () => {
       const { wallet, executionId } = await createLiveWalletWithOpenLong();
       const ctx = createUserStreamContext(wallet);
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');
@@ -400,7 +399,7 @@ describe('live futures wallet balance after a position closes', () => {
       const { wallet, executionId } = await createLiveWalletWithOpenLong();
       const ctx = createUserStreamContext(wallet);
 
-      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+      await verifyAlgoFillProcessed(ctx, { walletId: wallet.id, executionId, symbol: SYMBOL, side: 'LONG', openedAt: EVENT_TIME, exitReason: 'TAKE_PROFIT' });
 
       const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
       expect(execution?.status).toBe('closed');

@@ -1,15 +1,3 @@
-/**
- * Encoded "close target" strings the chart passes to handleConfirmCloseOrder.
- * Documented as one place so renderer + handler share a single grammar.
- *
- * - `null`              → modal request to close (no-op for handler)
- * - `'ts-disable'`      → disable trailing stop for the active wallet/symbol
- * - `'sltp:<type>:<execId1>,<execId2>,...'`
- *                       → cancel SL or TP across N executions of one position
- * - `'exchange-order-<binanceOrderId>'`   → cancel a manual exchange LIMIT
- * - `'exchange-algo-<binanceAlgoId>'`     → cancel a manual exchange ALGO
- * - `<execId>`          → cancel pending exec OR open the close-position modal
- */
 
 export type CloseTarget =
   | { kind: 'modal-clear' }
@@ -41,12 +29,3 @@ export const parseCloseTarget = (id: string | null): CloseTarget => {
 
   return { kind: 'execution', executionId: id };
 };
-
-/**
- * Inverse of parseCloseTarget for the SL/TP case — used by the renderer to
- * encode a click on a SL or TP price line into a target string.
- */
-export const encodeSltpTarget = (
-  sltpType: 'stopLoss' | 'takeProfit',
-  executionIds: string[],
-): string => `sltp:${sltpType}:${executionIds.join(',')}`;

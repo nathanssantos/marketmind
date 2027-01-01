@@ -35,22 +35,22 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
-import { binanceFuturesUserStreamService, type BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService, type BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { withWriteLock } from '../../services/executions/write-op-mutex';
 
 const placeEntryOrder = (kind: EntryOrderKind): string =>
   kind === 'LIMIT'

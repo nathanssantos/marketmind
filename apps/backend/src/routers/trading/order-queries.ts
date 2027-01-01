@@ -1,16 +1,16 @@
-import { and, count, desc, eq, ilike, notInArray } from 'drizzle-orm';
+import { and, desc, eq, ilike, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, tradeExecutions } from '../../db/schema';
-import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
-import { isPaperWallet } from '../../services/binance-client';
+import { orders } from '../../db/schema';
+import { isPaperWallet } from '../../services/binance/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
 import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
-import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
+import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
-import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
+import { LISTED_ROWS } from '../../constants/listed-rows';
+import { badRequest, internalServerError } from '../../utils/trpc-errors';
 
 export const orderQueriesRouter = router({
   getOrders: protectedProcedure
@@ -19,7 +19,7 @@ export const orderQueriesRouter = router({
         walletId: z.string(),
         symbol: z.string().optional(),
         search: z.string().optional(),
-        limit: z.number().min(1).max(500).default(50),
+        limit: z.number().min(1).max(LISTED_ROWS.MAX).default(LISTED_ROWS.DEFAULT),
         offset: z.number().min(0).default(0),
       })
     )
@@ -42,48 +42,6 @@ export const orderQueriesRouter = router({
         .offset(input.offset);
 
       return userOrders;
-    }),
-
-  getOrdersStats: protectedProcedure
-    .input(z.object({ walletId: z.string() }))
-    .query(async ({ input, ctx }) => {
-      const [ordersCount] = await ctx.db
-        .select({ count: count() })
-        .from(orders)
-        .where(and(eq(orders.userId, ctx.user.id), eq(orders.walletId, input.walletId)));
-      const [executionsCount] = await ctx.db
-        .select({ count: count() })
-        .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.userId, ctx.user.id), eq(tradeExecutions.walletId, input.walletId), isNotAnEntryBeingSent));
-      return {
-        ordersCount: ordersCount?.count ?? 0,
-        executionsCount: executionsCount?.count ?? 0,
-      };
-    }),
-
-  getOrderById: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        orderId: z.string(),
-      })
-    )
-    .query(async ({ input, ctx }) => {
-      const [order] = await ctx.db
-        .select()
-        .from(orders)
-        .where(
-          and(
-            eq(orders.orderId, input.orderId),
-            eq(orders.userId, ctx.user.id),
-            eq(orders.walletId, input.walletId)
-          )
-        )
-        .limit(1);
-
-      if (!order) throw notFound('Order');
-
-      return order;
     }),
 
   syncOrders: protectedProcedure

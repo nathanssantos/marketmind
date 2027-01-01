@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { assert, describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { TRPCError } from '@trpc/server';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestCaller, createAuthenticatedCaller } from '../helpers/test-caller';
@@ -62,52 +62,15 @@ describe('Auth Router Integration', () => {
       ).rejects.toThrow(TRPCError);
     });
 
-    it('should reject registration with short password', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
+    it.each([
+      ['a short password', { email: 'test@example.com', password: 'short' }],
+      ['a password that lacks a symbol', { email: 'nosymbol@example.com', password: 'NoSymbol123' }],
+      ['a password that is on the common-passwords list', { email: 'common@example.com', password: 'Password123' }],
+      ['an invalid email', { email: 'invalid-email', password: 'Test123!@#' }],
+    ])('should reject registration with %s', async (_case, account) => {
+      const caller = createTestCaller(createTestContext());
 
-      await expect(
-        caller.auth.register({
-          email: 'test@example.com',
-          password: 'short',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration when password lacks a symbol', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'nosymbol@example.com',
-          password: 'NoSymbol123',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration when password is on the common-passwords list', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'common@example.com',
-          password: 'Password123',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration with invalid email', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'invalid-email',
-          password: 'Test123!@#',
-        })
-      ).rejects.toThrow();
+      await expect(caller.auth.register(account)).rejects.toThrow();
     });
   });
 
@@ -129,9 +92,8 @@ describe('Auth Router Integration', () => {
       expect(result.userId).toBe(user.id);
       expect(result.sessionId).toBeDefined();
       expect(result.expiresAt).toBeDefined();
-      if (!('requiresTwoFactor' in result) || result.requiresTwoFactor === false) {
-        expect(result.passwordPolicyViolated).toBe(false);
-      }
+      assert(!('requiresTwoFactor' in result) || result.requiresTwoFactor === false);
+      expect(result.passwordPolicyViolated).toBe(false);
 
       expect(ctx.res.setCookie).toHaveBeenCalledWith(
         'session',
@@ -157,9 +119,8 @@ describe('Auth Router Integration', () => {
         password: 'oldweakpw',
       });
 
-      if (!('requiresTwoFactor' in result) || result.requiresTwoFactor === false) {
-        expect(result.passwordPolicyViolated).toBe(true);
-      }
+      assert(!('requiresTwoFactor' in result) || result.requiresTwoFactor === false);
+      expect(result.passwordPolicyViolated).toBe(true);
     });
 
     it('should reject login with wrong password', async () => {
@@ -532,14 +493,10 @@ describe('Auth Router Integration', () => {
       return calls.map((c) => c[0]);
     };
 
-    const assertEmailMaskedAndOriginalNotPresent = (rawEmail: string) => {
+    const loggedTextWithAnEmail = (): string => {
       const payloads = allLoggedPayloads();
-      // At least one payload should have email field
-      const withEmail = payloads.filter((p) => 'email' in p);
-      expect(withEmail.length).toBeGreaterThan(0);
-      // None of the payloads should serialize the raw email anywhere
-      const serialized = JSON.stringify(payloads);
-      expect(serialized).not.toContain(rawEmail);
+      expect(payloads.some((payload) => 'email' in payload)).toBe(true);
+      return JSON.stringify(payloads);
     };
 
     it('register success — email masked in audit log', async () => {
@@ -547,7 +504,7 @@ describe('Auth Router Integration', () => {
       const caller = createTestCaller(ctx);
       const email = 'masktest1@example.com';
       await caller.auth.register({ email, password: 'Test123!@#' });
-      assertEmailMaskedAndOriginalNotPresent(email);
+      expect(loggedTextWithAnEmail()).not.toContain(email);
     });
 
     it('register failure (duplicate) — email masked', async () => {
@@ -558,7 +515,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.register({ email, password: 'AnotherPass123!@#' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent(email);
+      expect(loggedTextWithAnEmail()).not.toContain(email);
     });
 
     it('login success — email masked', async () => {
@@ -566,7 +523,7 @@ describe('Auth Router Integration', () => {
       const ctx = createTestContext();
       const caller = createTestCaller(ctx);
       await caller.auth.login({ email: 'masktest3@example.com', password });
-      assertEmailMaskedAndOriginalNotPresent('masktest3@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('masktest3@example.com');
     });
 
     it('login failure (wrong password) — email masked', async () => {
@@ -576,7 +533,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.login({ email: 'masktest4@example.com', password: 'wrong' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent('masktest4@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('masktest4@example.com');
     });
 
     it('login failure (user not found) — email masked', async () => {
@@ -585,7 +542,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.login({ email: 'nonexistent-mask@example.com', password: 'Test123!@#' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent('nonexistent-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('nonexistent-mask@example.com');
     });
 
     it('changePassword failure (wrong current) — email-related metadata masked', async () => {
@@ -595,10 +552,8 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.changePassword({ currentPassword: 'wrong', newPassword: 'NewPass123!@#' })
       ).rejects.toThrow(TRPCError);
-      // Even though changePassword doesn't pass email metadata, no raw email should leak
       const serialized = JSON.stringify(allLoggedPayloads());
       expect(serialized).not.toContain('cppass@example.com');
-      // suppress unused warning
       void password;
     });
 
@@ -607,16 +562,15 @@ describe('Auth Router Integration', () => {
       const ctx = createTestContext();
       const caller = createTestCaller(ctx);
       await caller.auth.requestPasswordReset({ email: 'reset-mask@example.com' });
-      assertEmailMaskedAndOriginalNotPresent('reset-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('reset-mask@example.com');
     });
 
     it('resendVerificationEmail — email masked', async () => {
       const { user } = await createTestUser({ email: 'resend-mask@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      // emailVerified=false by default → resend allowed
       await caller.auth.resendVerificationEmail();
-      assertEmailMaskedAndOriginalNotPresent('resend-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('resend-mask@example.com');
     });
 
     it('mask preserves first char + domain (a****@example.com pattern)', async () => {
@@ -624,7 +578,6 @@ describe('Auth Router Integration', () => {
       const caller = createTestCaller(ctx);
       await caller.auth.register({ email: 'alice@example.com', password: 'Test123!@#' });
       const serialized = JSON.stringify(allLoggedPayloads());
-      // Should contain a masked form
       expect(serialized).toMatch(/a\*+@example\.com/);
       expect(serialized).not.toContain('alice@example.com');
     });
@@ -635,9 +588,6 @@ describe('Auth Router Integration', () => {
       const { user } = await createTestUser({ email: 'ws@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      // Whitespace passes mime but not content. Min validator requires non-empty;
-      // accept any non-empty string today — confirms boundary by asserting upload succeeds for whitespace
-      // (we deliberately don't add stricter content validation here — would require image parsing)
       await caller.auth.uploadAvatar({ data: '   ', mimeType: 'image/png' });
       const stored = await caller.auth.getAvatar();
       expect(stored?.data).toBe('   ');
@@ -691,32 +641,16 @@ describe('Auth Router Integration', () => {
       expect(me?.avatarColor).toBe('#abcdef');
     });
 
-    it('rejects 3-digit short hex', async () => {
-      const { user } = await createTestUser({ email: 'short@example.com' });
+    it.each([
+      ['3-digit short hex', '#FFF'],
+      ['color name', 'red'],
+      ['invalid hex characters', '#GGGGGG'],
+      ['missing hash prefix', 'FFFFFF'],
+    ])('rejects %s', async (_case, avatarColor) => {
+      const { user } = await createTestUser({ email: 'colour@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: '#FFF' })).rejects.toThrow();
-    });
-
-    it('rejects color name', async () => {
-      const { user } = await createTestUser({ email: 'name@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: 'red' })).rejects.toThrow();
-    });
-
-    it('rejects invalid hex characters', async () => {
-      const { user } = await createTestUser({ email: 'invalid@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: '#GGGGGG' })).rejects.toThrow();
-    });
-
-    it('rejects missing hash prefix', async () => {
-      const { user } = await createTestUser({ email: 'nohash@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: 'FFFFFF' })).rejects.toThrow();
+      await expect(caller.auth.updateProfile({ avatarColor })).rejects.toThrow();
     });
   });
 

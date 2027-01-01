@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { RetryResult } from '../../../utils/retry';
+import type { RetryResult } from '../../binance/retry';
 import type { TradingSetup } from '@marketmind/types';
+import type { Wallet } from '../../../db/schema';
 
 vi.mock('../../../constants', () => ({
   EXIT_REASON: { SL_CREATION_FAILED: 'sl_creation_failed' },
@@ -29,11 +30,11 @@ vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../../utils/retry', () => ({
+vi.mock('../../binance/retry', () => ({
   withRetrySafe: vi.fn(),
 }));
 
-vi.mock('../../auto-trading', () => ({
+vi.mock('../auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn(),
     createTakeProfitOrder: vi.fn(),
@@ -41,11 +42,11 @@ vi.mock('../../auto-trading', () => ({
   },
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelProtectionOrder: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock('../../oco-orders', () => ({
+vi.mock('../../protection/oco-orders', () => ({
   ocoOrderService: { createExitOCO: vi.fn() },
 }));
 
@@ -55,11 +56,11 @@ vi.mock('../../websocket', () => ({
 
 vi.mock('../utils', () => ({ log: vi.fn() }));
 
-import { ProtectionOrderHandler } from '../execution/protection-order-handler';
-import { withRetrySafe } from '../../../utils/retry';
-import { autoTradingService } from '../../auto-trading';
-import { ocoOrderService } from '../../oco-orders';
-import { cancelProtectionOrder } from '../../protection-orders';
+import { ProtectionOrderHandler, type SetupWithStop } from '../execution/protection-order-handler';
+import { withRetrySafe } from '../../binance/retry';
+import { autoTradingService } from '../auto-trading';
+import { ocoOrderService } from '../../protection/oco-orders';
+import { cancelProtectionOrder } from '../../protection/protection-orders';
 import { getWebSocketService } from '../../websocket';
 import { db } from '../../../db';
 import type { ActiveWatcher } from '../types';
@@ -77,7 +78,6 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   symbol: 'BTCUSDT',
   interval: '1h',
   marketType: 'FUTURES',
-  exchange: 'BINANCE',
   enabledStrategies: ['setup_9_1'],
   isManual: false,
   lastProcessedTime: Date.now(),
@@ -85,7 +85,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   ...overrides,
 });
 
-const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
+const createSetup = (overrides: Partial<TradingSetup> = {}): SetupWithStop => ({
   type: 'setup_9_1',
   direction: 'LONG',
   entryPrice: 50000,
@@ -94,13 +94,12 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
   confidence: 0.8,
   riskRewardRatio: 2,
   ...overrides,
-} as TradingSetup);
+} as SetupWithStop);
 
 const createWallet = () => ({
   id: 'w1',
   walletType: 'live' as const,
-  exchange: 'BINANCE',
-} as Parameters<typeof autoTradingService.createStopLossOrder>[0]);
+} as Wallet);
 
 const mockWsService = {
   emitRiskAlert: vi.fn(),
@@ -294,9 +293,7 @@ describe('ProtectionOrderHandler', () => {
       expect(result.takeProfitAlgoId).toBeNull();
       expect(result.stopLossIsAlgo).toBe(false);
       expect(result.takeProfitIsAlgo).toBe(false);
-      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith(
-        wallet, 'BTCUSDT', 0.1, 49000, 52000, 'LONG'
-      );
+      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith({ wallet, symbol: 'BTCUSDT', quantity: 0.1, stopLoss: 49000, takeProfit: 52000, side: 'LONG' });
     });
 
     it('should call OCO with correct direction for SHORT setup', async () => {
@@ -312,9 +309,7 @@ describe('ProtectionOrderHandler', () => {
 
       await handler.placeProtectionOrders(watcher, setup, 48000, wallet, 0.2);
 
-      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith(
-        wallet, 'BTCUSDT', 0.2, 51000, 48000, 'SHORT'
-      );
+      expect(mockOcoOrderService.createExitOCO).toHaveBeenCalledWith({ wallet, symbol: 'BTCUSDT', quantity: 0.2, stopLoss: 51000, takeProfit: 48000, side: 'SHORT' });
     });
 
     it('should fall back to separate orders when OCO returns null', async () => {
@@ -500,14 +495,10 @@ describe('ProtectionOrderHandler', () => {
       const tpFn = mockWithRetrySafe.mock.calls[1]![0];
 
       await slFn();
-      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith(
-        wallet, 'ETHUSDT', 1.5, 3200, 'SHORT', 'SPOT'
-      );
+      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith({ wallet, symbol: 'ETHUSDT', quantity: 1.5, stopLoss: 3200, side: 'SHORT', marketType: 'SPOT' });
 
       await tpFn();
-      expect(mockAutoTradingService.createTakeProfitOrder).toHaveBeenCalledWith(
-        wallet, 'ETHUSDT', 1.5, 2800, 'SHORT', 'SPOT'
-      );
+      expect(mockAutoTradingService.createTakeProfitOrder).toHaveBeenCalledWith({ wallet, symbol: 'ETHUSDT', quantity: 1.5, takeProfit: 2800, side: 'SHORT', marketType: 'SPOT' });
     });
   });
 
@@ -580,9 +571,7 @@ describe('ProtectionOrderHandler', () => {
 
       const slFn = mockWithRetrySafe.mock.calls[0]![0];
       await slFn();
-      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith(
-        wallet, 'SOLUSDT', 10, 180, 'SHORT', 'FUTURES'
-      );
+      expect(mockAutoTradingService.createStopLossOrder).toHaveBeenCalledWith({ wallet, symbol: 'SOLUSDT', quantity: 10, stopLoss: 180, side: 'SHORT', marketType: 'FUTURES' });
     });
   });
 

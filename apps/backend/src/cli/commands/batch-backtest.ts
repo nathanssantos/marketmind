@@ -2,13 +2,13 @@ import type { MarketType } from '@marketmind/types';
 import chalk from 'chalk';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
+import { setTimeout as sleep } from 'timers/promises';
 import { BATCH_BACKTEST_TIMEFRAMES, TRADING_DEFAULTS } from '@marketmind/types';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
+import { chunk } from '../../services/backtesting/parameter-grid';
 import { createStrategyLibrary } from '../../services/pine/strategy-library';
 
-
-const TIMEFRAMES = BATCH_BACKTEST_TIMEFRAMES;
-const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'];
+const DEFAULT_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'];
 
 interface BatchResult {
   strategy: string;
@@ -25,7 +25,7 @@ interface BatchResult {
   errorMessage?: string;
 }
 
-interface BatchOptions {
+export interface BatchOptions {
   start: string;
   end: string;
   capital: string;
@@ -36,8 +36,6 @@ interface BatchOptions {
   intervals?: string;
   marketType: MarketType;
   leverage: string;
-  exchange: 'BINANCE' | 'INTERACTIVE_BROKERS';
-  assetClass: 'CRYPTO' | 'STOCKS';
   useMtfFilter: boolean;
   useBtcCorrelationFilter: boolean;
   useMarketRegimeFilter: boolean;
@@ -48,86 +46,64 @@ interface BatchOptions {
   verbose: boolean;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Combination = Pick<BatchResult, 'strategy' | 'symbol' | 'interval'>;
 
-const runSingleBacktest = async (
-  engine: BacktestEngine,
-  strategy: string,
-  symbol: string,
-  interval: string,
-  startDate: string,
-  endDate: string,
-  capital: number,
-  options: BatchOptions
-): Promise<BatchResult> => {
+const PAUSE_BETWEEN_GROUPS_MS = 100;
+const SLIPPAGE_PERCENT = 0.1;
+
+const STATUS_ICONS: Record<BatchResult['status'], string> = {
+  success: chalk.green('✓'),
+  no_trades: chalk.yellow('○'),
+  error: chalk.red('✗'),
+};
+
+const NO_METRICS = {
+  totalTrades: 0,
+  winRate: 0,
+  profitFactor: 0,
+  totalPnlPercent: 0,
+  sharpeRatio: 0,
+  maxDrawdownPercent: 0,
+  avgTradeDuration: 0,
+};
+
+const runCombination = async (engine: BacktestEngine, combination: Combination, options: BatchOptions): Promise<BatchResult> => {
+  const { strategy, symbol, interval } = combination;
   try {
-    const isFutures = options.marketType === 'FUTURES';
-    const result = await engine.run({
+    const { trades, metrics } = await engine.run({
       symbol,
       interval,
-      startDate,
-      endDate,
-      initialCapital: capital,
-      exchange: options.exchange ?? 'BINANCE',
-      assetClass: options.assetClass ?? 'CRYPTO',
+      startDate: options.start,
+      endDate: options.end,
+      initialCapital: parseFloat(options.capital),
       setupTypes: [strategy],
       useAlgorithmicLevels: true,
-      slippagePercent: 0.1,
+      slippagePercent: SLIPPAGE_PERCENT,
       minRiskRewardRatio: TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO,
       marketType: options.marketType,
       leverage: parseInt(options.leverage, 10),
       useMtfFilter: options.useMtfFilter,
       useBtcCorrelationFilter: options.useBtcCorrelationFilter,
       useMarketRegimeFilter: options.useMarketRegimeFilter,
-      useFundingFilter: isFutures && options.useFundingFilter,
+      useFundingFilter: options.marketType === 'FUTURES' && options.useFundingFilter,
       useConfluenceScoring: options.useConfluenceScoring,
       useMomentumTimingFilter: options.useMomentumTimingFilter,
     });
-
-    if (result.trades.length === 0) {
-      return {
-        strategy,
-        symbol,
-        interval,
-        totalTrades: 0,
-        winRate: 0,
-        profitFactor: 0,
-        totalPnlPercent: 0,
-        sharpeRatio: 0,
-        maxDrawdownPercent: 0,
-        avgTradeDuration: 0,
-        status: 'no_trades',
-      };
-    }
+    if (trades.length === 0) return { ...combination, ...NO_METRICS, status: 'no_trades' };
 
     return {
-      strategy,
-      symbol,
-      interval,
-      totalTrades: result.metrics.totalTrades,
-      winRate: result.metrics.winRate,
-      profitFactor: result.metrics.profitFactor,
-      totalPnlPercent: result.metrics.totalPnlPercent,
-      sharpeRatio: result.metrics.sharpeRatio ?? 0,
-      maxDrawdownPercent: result.metrics.maxDrawdownPercent,
-      avgTradeDuration: result.metrics.avgTradeDuration,
+      ...combination,
+      totalTrades: metrics.totalTrades,
+      winRate: metrics.winRate,
+      profitFactor: metrics.profitFactor,
+      totalPnlPercent: metrics.totalPnlPercent,
+      sharpeRatio: metrics.sharpeRatio ?? 0,
+      maxDrawdownPercent: metrics.maxDrawdownPercent,
+      avgTradeDuration: metrics.avgTradeDuration,
       status: 'success',
     };
   } catch (error) {
-    return {
-      strategy,
-      symbol,
-      interval,
-      totalTrades: 0,
-      winRate: 0,
-      profitFactor: 0,
-      totalPnlPercent: 0,
-      sharpeRatio: 0,
-      maxDrawdownPercent: 0,
-      avgTradeDuration: 0,
-      status: 'error',
-      errorMessage: error instanceof Error ? error.message : String(error),
-    };
+    return { ...combination, ...NO_METRICS, status: 'error', errorMessage: error instanceof Error ? error.message : String(error) };
   }
 };
 
@@ -179,227 +155,195 @@ const generateCSV = (results: BatchResult[]): string => {
   return [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
 };
 
-const generateSummary = (results: BatchResult[]): string => {
-  const successful = results.filter((r) => r.status === 'success');
-  const noTrades = results.filter((r) => r.status === 'no_trades');
-  const errors = results.filter((r) => r.status === 'error');
+const RULE = '─'.repeat(80);
+const BANNER = '═'.repeat(67);
 
-  const byStrategy = new Map<string, BatchResult[]>();
-  for (const r of successful) {
-    const existing = byStrategy.get(r.strategy) ?? [];
-    existing.push(r);
-    byStrategy.set(r.strategy, existing);
-  }
+const averageOf = (results: BatchResult[], pick: (result: BatchResult) => number): number =>
+  results.reduce((sum, result) => sum + pick(result), 0) / results.length;
 
-  const strategyStats = Array.from(byStrategy.entries()).map(([strategy, stratResults]) => {
-    const avgWinRate = stratResults.reduce((sum, r) => sum + r.winRate, 0) / stratResults.length;
-    const avgPF = stratResults.reduce((sum, r) => sum + r.profitFactor, 0) / stratResults.length;
-    const avgPnl = stratResults.reduce((sum, r) => sum + r.totalPnlPercent, 0) / stratResults.length;
-    const totalTrades = stratResults.reduce((sum, r) => sum + r.totalTrades, 0);
-
-    return { strategy, avgWinRate, avgPF, avgPnl, totalTrades, count: stratResults.length };
-  });
-
-  strategyStats.sort((a, b) => b.avgPnl - a.avgPnl);
-
-  let summary = `\n${  chalk.bold.cyan('═══════════════════════════════════════════════════════════════════')  }\n`;
-  summary += `${chalk.bold.cyan('                      BATCH BACKTEST SUMMARY                        ')  }\n`;
-  summary += `${chalk.bold.cyan('═══════════════════════════════════════════════════════════════════')  }\n\n`;
-
-  summary += chalk.bold('Test Results:\n');
-  summary += `  ${chalk.green('✓')} Successful: ${successful.length}\n`;
-  summary += `  ${chalk.yellow('○')} No trades: ${noTrades.length}\n`;
-  summary += `  ${chalk.red('✗')} Errors: ${errors.length}\n`;
-  summary += `  Total: ${results.length}\n\n`;
-
-  summary += chalk.bold('Strategy Rankings (by Avg PnL%):\n');
-  summary += `${'─'.repeat(80)  }\n`;
-  summary += `${chalk.gray(
-    `${'Strategy'.padEnd(30) +
-      'Avg Win%'.padEnd(12) +
-      'Avg PF'.padEnd(10) +
-      'Avg PnL%'.padEnd(12) +
-      'Trades'.padEnd(10) 
-      }Tests`
-  )  }\n`;
-  summary += `${'─'.repeat(80)  }\n`;
-
-  for (const stat of strategyStats) {
-    const pnlColor = stat.avgPnl > 0 ? chalk.green : chalk.red;
-    const pfColor = stat.avgPF > 1 ? chalk.green : chalk.red;
-
-    summary +=
-      `${stat.strategy.padEnd(30) +
-      `${stat.avgWinRate.toFixed(1)}%`.padEnd(12) +
-      pfColor(`${stat.avgPF.toFixed(2)}`.padEnd(10)) +
-      pnlColor(`${stat.avgPnl.toFixed(1)}%`.padEnd(12)) +
-      `${stat.totalTrades}`.padEnd(10) 
-      }${stat.count}\n`;
-  }
-
-  summary += `${'─'.repeat(80)  }\n`;
-
-  if (successful.length > 0) {
-    const bestByPnl = successful.reduce((best, r) => (r.totalPnlPercent > best.totalPnlPercent ? r : best));
-    const bestByWinRate = successful.reduce((best, r) => (r.winRate > best.winRate ? r : best));
-    const bestByPF = successful.reduce((best, r) => (r.profitFactor > best.profitFactor ? r : best));
-
-    summary += `\n${  chalk.bold('Top Performers:\n')}`;
-    summary += `  Best PnL%: ${chalk.green(bestByPnl.strategy)} on ${bestByPnl.symbol}/${bestByPnl.interval} → ${chalk.green(`${bestByPnl.totalPnlPercent.toFixed(1)}%`)}\n`;
-    summary += `  Best Win Rate: ${chalk.green(bestByWinRate.strategy)} on ${bestByWinRate.symbol}/${bestByWinRate.interval} → ${chalk.green(`${bestByWinRate.winRate.toFixed(1)}%`)}\n`;
-    summary += `  Best Profit Factor: ${chalk.green(bestByPF.strategy)} on ${bestByPF.symbol}/${bestByPF.interval} → ${chalk.green(`${bestByPF.profitFactor.toFixed(2)}`)}\n`;
-  }
-
-  return summary;
+const highestBy = (results: BatchResult[], pick: (result: BatchResult) => number): BatchResult | undefined => {
+  let highest: BatchResult | undefined;
+  for (const result of results) if (!highest || pick(result) > pick(highest)) highest = result;
+  return highest;
 };
 
-export const batchBacktestCommand = async (options: BatchOptions): Promise<void> => {
-  const startTime = Date.now();
+const rankStrategies = (results: BatchResult[]) => {
+  const byStrategy = new Map<string, BatchResult[]>();
+  for (const result of results) byStrategy.set(result.strategy, [...(byStrategy.get(result.strategy) ?? []), result]);
 
-  console.log(chalk.bold.cyan('\n═══════════════════════════════════════════════════════════════════'));
-  console.log(chalk.bold.cyan('                   BATCH BACKTEST RUNNER                           '));
-  console.log(chalk.bold.cyan('═══════════════════════════════════════════════════════════════════\n'));
+  return Array.from(byStrategy, ([strategy, runs]) => ({
+    strategy,
+    avgWinRate: averageOf(runs, ({ winRate }) => winRate),
+    avgProfitFactor: averageOf(runs, ({ profitFactor }) => profitFactor),
+    avgPnl: averageOf(runs, ({ totalPnlPercent }) => totalPnlPercent),
+    totalTrades: runs.reduce((sum, run) => sum + run.totalTrades, 0),
+    count: runs.length,
+  })).sort((a, b) => b.avgPnl - a.avgPnl);
+};
 
-  const capital = parseFloat(options.capital);
-  const parallelWorkers = parseInt(options.parallel, 10);
+const describeRanking = ({ strategy, avgWinRate, avgProfitFactor, avgPnl, totalTrades, count }: ReturnType<typeof rankStrategies>[number]): string => {
+  const pnlColor = avgPnl > 0 ? chalk.green : chalk.red;
+  const profitFactorColor = avgProfitFactor > 1 ? chalk.green : chalk.red;
+  return [
+    strategy.padEnd(30),
+    `${avgWinRate.toFixed(1)}%`.padEnd(12),
+    profitFactorColor(avgProfitFactor.toFixed(2).padEnd(10)),
+    pnlColor(`${avgPnl.toFixed(1)}%`.padEnd(12)),
+    totalTrades.toString().padEnd(10),
+    count,
+  ].join('');
+};
 
-  const strategyLoader = createStrategyLibrary();
-  const allStrategies = await strategyLoader.loadAll();
-  const strategyIds = options.includeDisabled
-    ? allStrategies.map((s) => s.metadata.id)
-    : allStrategies.filter((s) => s.metadata.enabled).map((s) => s.metadata.id);
+const describeTopPerformer = (label: string, winner: BatchResult | undefined, format: (winner: BatchResult) => string): string[] => {
+  if (!winner) return [];
+  return [`  ${label}: ${chalk.green(winner.strategy)} on ${winner.symbol}/${winner.interval} → ${chalk.green(format(winner))}`];
+};
 
-  const strategies = options.strategies
-    ? options.strategies.split(',').map((s) => s.trim())
-    : strategyIds;
+const describeTopPerformers = (successful: BatchResult[]): string[] => {
+  if (successful.length === 0) return [];
+  return [
+    '',
+    chalk.bold('Top Performers:'),
+    ...describeTopPerformer('Best PnL%', highestBy(successful, ({ totalPnlPercent }) => totalPnlPercent), ({ totalPnlPercent }) => `${totalPnlPercent.toFixed(1)}%`),
+    ...describeTopPerformer('Best Win Rate', highestBy(successful, ({ winRate }) => winRate), ({ winRate }) => `${winRate.toFixed(1)}%`),
+    ...describeTopPerformer('Best Profit Factor', highestBy(successful, ({ profitFactor }) => profitFactor), ({ profitFactor }) => profitFactor.toFixed(2)),
+  ];
+};
 
-  const symbols = options.symbols
-    ? options.symbols.split(',').map((s) => s.trim())
-    : SYMBOLS;
+const summarize = (results: BatchResult[]): string => {
+  const countOf = (status: BatchResult['status']): number => results.filter((result) => result.status === status).length;
+  const successful = results.filter(({ status }) => status === 'success');
+  const columns = `${'Strategy'.padEnd(30)}${'Avg Win%'.padEnd(12)}${'Avg PF'.padEnd(10)}${'Avg PnL%'.padEnd(12)}${'Trades'.padEnd(10)}Tests`;
 
-  const intervals = options.intervals
-    ? options.intervals.split(',').map((i) => i.trim())
-    : TIMEFRAMES;
+  return [
+    '',
+    chalk.bold.cyan(BANNER),
+    chalk.bold.cyan('                      BATCH BACKTEST SUMMARY                        '),
+    chalk.bold.cyan(BANNER),
+    '',
+    chalk.bold('Test Results:'),
+    `  ${STATUS_ICONS.success} Successful: ${successful.length}`,
+    `  ${STATUS_ICONS.no_trades} No trades: ${countOf('no_trades')}`,
+    `  ${STATUS_ICONS.error} Errors: ${countOf('error')}`,
+    `  Total: ${results.length}`,
+    '',
+    chalk.bold('Strategy Rankings (by Avg PnL%):'),
+    RULE,
+    chalk.gray(columns),
+    RULE,
+    ...rankStrategies(successful).map(describeRanking),
+    RULE,
+    ...describeTopPerformers(successful),
+    '',
+  ].join('\n');
+};
 
+const splitList = (list: string | undefined, fallback: readonly string[]): readonly string[] =>
+  list ? list.split(',').map((item) => item.trim()) : fallback;
+
+const onOrOff = (isOn: boolean): string => (isOn ? chalk.green('ON') : chalk.gray('OFF'));
+
+const describePnl = ({ status, totalPnlPercent }: BatchResult): string => {
+  if (status !== 'success') return chalk.gray('N/A');
+  return totalPnlPercent >= 0 ? chalk.green(`+${totalPnlPercent.toFixed(1)}%`) : chalk.red(`${totalPnlPercent.toFixed(1)}%`);
+};
+
+const printConfiguration = (
+  options: BatchOptions,
+  { strategies, symbols, intervals }: { strategies: readonly string[]; symbols: readonly string[]; intervals: readonly string[] },
+): void => {
   const totalCombinations = strategies.length * symbols.length * intervals.length;
-
-  const exchangeLabel = options.exchange === 'INTERACTIVE_BROKERS' ? 'Interactive Brokers' : 'Binance';
   console.log(chalk.bold('Configuration:'));
   console.log(`  Period: ${options.start} to ${options.end}`);
-  console.log(`  Capital: $${capital.toLocaleString()}`);
-  console.log(`  Exchange: ${chalk.cyan(exchangeLabel)}`);
-  console.log(`  Asset Class: ${chalk.cyan(options.assetClass ?? 'CRYPTO')}`);
+  console.log(`  Capital: $${parseFloat(options.capital).toLocaleString()}`);
   console.log(`  Market Type: ${chalk.cyan(options.marketType)}`);
   console.log(`  Leverage: ${options.leverage}x`);
-  console.log(`  Parallel workers: ${parallelWorkers}`);
+  console.log(`  Parallel workers: ${parseInt(options.parallel, 10)}`);
   console.log(`  Strategies: ${strategies.length}${options.includeDisabled ? ' (including disabled)' : ''}`);
   console.log(`  Symbols: ${symbols.join(', ')}`);
   console.log(`  Intervals: ${intervals.join(', ')}`);
   console.log(`  Total combinations: ${chalk.bold(totalCombinations.toString())}`);
   console.log(chalk.bold('Filters:'));
-  console.log(`  MTF Filter: ${options.useMtfFilter ? chalk.green('ON') : chalk.gray('OFF')}`);
-  console.log(`  BTC Correlation: ${options.useBtcCorrelationFilter ? chalk.green('ON') : chalk.gray('OFF')}`);
-  console.log(`  Market Regime: ${options.useMarketRegimeFilter ? chalk.green('ON') : chalk.gray('OFF')}`);
-  console.log(`  Funding Filter: ${options.useFundingFilter ? chalk.green('ON') : chalk.gray('OFF')}`);
-  console.log(`  Confluence: ${options.useConfluenceScoring ? chalk.green('ON') : chalk.gray('OFF')}`);
-  console.log(`  Momentum Timing: ${options.useMomentumTimingFilter ? chalk.green('ON') : chalk.gray('OFF')}`);
+  console.log(`  MTF Filter: ${onOrOff(options.useMtfFilter)}`);
+  console.log(`  BTC Correlation: ${onOrOff(options.useBtcCorrelationFilter)}`);
+  console.log(`  Market Regime: ${onOrOff(options.useMarketRegimeFilter)}`);
+  console.log(`  Funding Filter: ${onOrOff(options.useFundingFilter)}`);
+  console.log(`  Confluence: ${onOrOff(options.useConfluenceScoring)}`);
+  console.log(`  Momentum Timing: ${onOrOff(options.useMomentumTimingFilter)}`);
   console.log('');
-  const availableStrategies = new Set(allStrategies.map((s) => s.metadata.id));
+};
 
-  const missingStrategies = strategies.filter((s) => !availableStrategies.has(s));
+const saveResults = (results: BatchResult[], output: string): void => {
+  const outputDir = dirname(output);
+  if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+
+  const csvPath = output.endsWith('.csv') ? output : `${output}.csv`;
+  writeFileSync(csvPath, generateCSV(results));
+  console.log(chalk.green(`\n✓ CSV saved to: ${csvPath}`));
+
+  const jsonPath = csvPath.replace('.csv', '.json');
+  writeFileSync(jsonPath, JSON.stringify(results, null, 2));
+  console.log(chalk.green(`✓ JSON saved to: ${jsonPath}`));
+};
+
+const runInGroups = async (combinations: Combination[], options: BatchOptions, startTime: number): Promise<BatchResult[]> => {
+  const engine = new BacktestEngine();
+  let completed = 0;
+
+  const runAndReport = async (combination: Combination): Promise<BatchResult> => {
+    const result = await runCombination(engine, combination, options);
+    completed++;
+    const { strategy, symbol, interval } = combination;
+    const elapsed = Date.now() - startTime;
+    const progress = ((completed / combinations.length) * 100).toFixed(1);
+    const remaining = formatDuration((elapsed / completed) * (combinations.length - completed));
+    console.log(
+      `${STATUS_ICONS[result.status]} [${progress}%] ${strategy.padEnd(28)} ${symbol.padEnd(10)} ${interval.padEnd(4)} → ${describePnl(result).padEnd(15)} (${result.totalTrades} trades) [${formatDuration(elapsed)} / ETA: ${remaining}]`,
+    );
+    return result;
+  };
+
+  const results: BatchResult[] = [];
+  for (const [index, group] of chunk(combinations, parseInt(options.parallel, 10)).entries()) {
+    if (index > 0) await sleep(PAUSE_BETWEEN_GROUPS_MS);
+    results.push(...await Promise.all(group.map(runAndReport)));
+  }
+  return results;
+};
+
+export const batchBacktestCommand = async (options: BatchOptions): Promise<void> => {
+  const startTime = Date.now();
+
+  console.log(chalk.bold.cyan(`\n${BANNER}`));
+  console.log(chalk.bold.cyan('                   BATCH BACKTEST RUNNER                           '));
+  console.log(chalk.bold.cyan(`${BANNER}\n`));
+
+  const library = await createStrategyLibrary().loadAll();
+  const enabledStrategies = library.filter(({ metadata }) => options.includeDisabled || metadata.enabled).map(({ metadata }) => metadata.id);
+  const strategies = splitList(options.strategies, enabledStrategies);
+  const symbols = splitList(options.symbols, DEFAULT_SYMBOLS);
+  const intervals = splitList(options.intervals, BATCH_BACKTEST_TIMEFRAMES);
+  printConfiguration(options, { strategies, symbols, intervals });
+
+  const availableStrategies = new Set(library.map(({ metadata }) => metadata.id));
+  const missingStrategies = strategies.filter((strategy) => !availableStrategies.has(strategy));
   if (missingStrategies.length > 0) {
     console.log(chalk.yellow(`Warning: These strategies were not found: ${missingStrategies.join(', ')}`));
   }
 
-  const validStrategies = strategies.filter((s) => availableStrategies.has(s));
+  const validStrategies = strategies.filter((strategy) => availableStrategies.has(strategy));
   if (validStrategies.length === 0) {
     console.error(chalk.red('No valid strategies found!'));
     process.exit(1);
   }
 
-  const combinations: Array<{ strategy: string; symbol: string; interval: string }> = [];
-  for (const strategy of validStrategies) {
-    for (const symbol of symbols) {
-      for (const interval of intervals) {
-        combinations.push({ strategy, symbol, interval });
-      }
-    }
-  }
-
+  const combinations = validStrategies.flatMap((strategy) =>
+    symbols.flatMap((symbol) => intervals.map((interval): Combination => ({ strategy, symbol, interval }))));
   console.log(chalk.bold(`Running ${combinations.length} backtests...\n`));
 
-  const results: BatchResult[] = [];
-  const engine = new BacktestEngine();
-  let completed = 0;
+  const results = await runInGroups(combinations, options, startTime);
 
-  const processBatch = async (batch: typeof combinations): Promise<BatchResult[]> => {
-    return Promise.all(
-      batch.map(async ({ strategy, symbol, interval }) => {
-        const result = await runSingleBacktest(
-          engine,
-          strategy,
-          symbol,
-          interval,
-          options.start,
-          options.end,
-          capital,
-          options
-        );
-
-        completed++;
-        const progress = ((completed / combinations.length) * 100).toFixed(1);
-        const elapsed = formatDuration(Date.now() - startTime);
-        const remaining = completed > 0
-          ? formatDuration(((Date.now() - startTime) / completed) * (combinations.length - completed))
-          : '?';
-
-        const statusIcon = result.status === 'success'
-          ? chalk.green('✓')
-          : result.status === 'no_trades'
-            ? chalk.yellow('○')
-            : chalk.red('✗');
-
-        const pnlStr = result.status === 'success'
-          ? (result.totalPnlPercent >= 0 ? chalk.green(`+${result.totalPnlPercent.toFixed(1)}%`) : chalk.red(`${result.totalPnlPercent.toFixed(1)}%`))
-          : chalk.gray('N/A');
-
-        console.log(
-          `${statusIcon} [${progress}%] ${strategy.padEnd(28)} ${symbol.padEnd(10)} ${interval.padEnd(4)} → ${pnlStr.padEnd(15)} (${result.totalTrades} trades) [${elapsed} / ETA: ${remaining}]`
-        );
-
-        return result;
-      })
-    );
-  };
-
-  for (let i = 0; i < combinations.length; i += parallelWorkers) {
-    const batch = combinations.slice(i, i + parallelWorkers);
-    const batchResults = await processBatch(batch);
-    results.push(...batchResults);
-
-    if (i + parallelWorkers < combinations.length) {
-      await sleep(100);
-    }
-  }
-
-  const totalTime = Date.now() - startTime;
-  console.log(`\n${chalk.bold('Completed in')} ${formatDuration(totalTime)}`);
-
-  console.log(generateSummary(results));
-
-  if (options.output) {
-    const outputDir = dirname(options.output);
-    if (!existsSync(outputDir)) {
-      mkdirSync(outputDir, { recursive: true });
-    }
-
-    const csvContent = generateCSV(results);
-    const csvPath = options.output.endsWith('.csv') ? options.output : `${options.output}.csv`;
-    writeFileSync(csvPath, csvContent);
-    console.log(chalk.green(`\n✓ CSV saved to: ${csvPath}`));
-
-    const jsonPath = csvPath.replace('.csv', '.json');
-    writeFileSync(jsonPath, JSON.stringify(results, null, 2));
-    console.log(chalk.green(`✓ JSON saved to: ${jsonPath}`));
-  }
+  console.log(`\n${chalk.bold('Completed in')} ${formatDuration(Date.now() - startTime)}`);
+  console.log(summarize(results));
+  if (options.output) saveResults(results, options.output);
 };

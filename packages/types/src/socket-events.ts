@@ -2,6 +2,7 @@ import type { PositionSide } from './direction';
 import type { AggTrade, BookTickerUpdate, DepthUpdate, MarkPriceUpdate, OrderFlowSnapshot } from './orderFlow';
 import type { LiquidityHeatmapBucket, LiquidityHeatmapSnapshot } from './liquidityHeatmap';
 import type { MarketType } from './futures';
+import type { Kline } from './kline';
 import type { NoticeTranslation } from './notices';
 import type { RiskAlertLevel, RiskAlertType } from './trading-config';
 
@@ -48,9 +49,7 @@ export const SERVER_TO_CLIENT_EVENTS = {
   streamReconnected: 'stream:reconnected',
   setupDetected: 'setup-detected',
   signalSuggestion: 'signal-suggestion',
-  sessionScanResult: 'session-scan-result',
   riskAlert: 'risk:alert',
-  riskDailyLossLimit: 'risk:daily-loss-limit',
   riskLiquidationWarning: 'risk:liquidation-warning',
   tradeNotification: 'trade:notification',
   notification: 'notification',
@@ -63,29 +62,47 @@ export const SERVER_TO_CLIENT_EVENTS = {
   liquidityHeatmapSnapshot: 'liquidityHeatmap:snapshot',
   liquidityHeatmapBucket: 'liquidityHeatmap:bucket',
   symbolsActiveUpdated: 'symbols:active:updated',
-  backfillProgress: 'backfill:progress',
   backtestProgress: 'backtest:progress',
   backtestComplete: 'backtest:complete',
   backtestFailed: 'backtest:failed',
 } as const;
 
-export interface PriceUpdatePayload {
+interface OrderPatchPayload {
+  orderId: string;
+  symbol?: string;
+  side?: string;
+  type?: string;
+  status?: string;
+  price?: string | null;
+  avgPrice?: string | null;
+  origQty?: string | null;
+  executedQty?: string | null;
+}
+
+interface EndedTradePayload {
+  id: string;
+  status: 'cancelled' | 'closed';
+}
+
+export type OrderUpdatePayload = OrderPatchPayload | EndedTradePayload;
+
+export interface WalletUpdatePayload {
+  walletId: string;
+  currentBalance?: string | null;
+  totalWalletBalance?: string | null;
+  balances?: { a: string; wb: string; cw?: string }[];
+}
+
+interface PriceUpdatePayload {
   symbol: string;
   price: number;
   timestamp: number;
 }
 
-export interface KlineUpdatePayload {
+export interface KlineUpdatePayload extends Kline {
   symbol: string;
   interval: string;
-  marketType?: MarketType;
-  openTime: number;
-  closeTime: number;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
+  marketType: MarketType;
   isClosed: boolean;
   timestamp: number;
 }
@@ -100,8 +117,6 @@ export interface StreamHealthPayload {
 }
 
 export interface StreamReconnectedPayload {
-  // 'user' = Binance Futures user-stream (orders/positions/balance);
-  // others can be added later (e.g. 'kline').
   source: 'user';
   reason: 'recovered_message' | 'forced_reconnect' | 'listenkey_expired' | 'reconnected';
   down?: { from: number; to: number };
@@ -118,7 +133,7 @@ export interface RiskAlertPayload {
   timestamp: number;
 }
 
-export type TradeNotificationType =
+type TradeNotificationType =
   | 'POSITION_OPENED'
   | 'POSITION_CLOSED'
   | 'POSITION_PYRAMIDED'
@@ -196,12 +211,6 @@ export interface PositionClosedPayload {
   exitPrice?: number;
 }
 
-export interface DailyLossLimitPayload {
-  currentLoss: number;
-  limit: number;
-  percentUsed: number;
-}
-
 export interface LiquidationWarningPayload {
   symbol: string;
   side: PositionSide;
@@ -216,14 +225,6 @@ export interface AppNotificationPayload {
   title: string;
   message: string;
   translation?: NoticeTranslation;
-}
-
-export interface BackfillProgressPayload {
-  completed: number;
-  total: number;
-  currentSymbol: string;
-  status: 'in_progress' | 'completed' | 'error';
-  error?: string;
 }
 
 export type BacktestProgressPhase =
@@ -252,13 +253,7 @@ export interface BacktestFailedPayload {
   error: string;
 }
 
-export interface SessionScanResultPayload {
-  sessionId: string;
-  presetId: string;
-  results: unknown;
-}
-
-export interface LiquidityHeatmapBucketEvent {
+interface LiquidityHeatmapBucketEvent {
   symbol: string;
   bucket: LiquidityHeatmapBucket;
   priceBinSize?: number;
@@ -271,7 +266,7 @@ export interface KlineSubscribePayload {
   marketType?: MarketType;
 }
 
-export type ClientToServerEvents = {
+export interface ClientToServerEvents {
   [CLIENT_TO_SERVER_EVENTS.subscribeOrders]: (walletId: string) => void;
   [CLIENT_TO_SERVER_EVENTS.unsubscribeOrders]: (walletId: string) => void;
   [CLIENT_TO_SERVER_EVENTS.subscribePositions]: (walletId: string) => void;
@@ -299,24 +294,22 @@ export type ClientToServerEvents = {
   [CLIENT_TO_SERVER_EVENTS.unsubscribeLiquidityHeatmap]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics]: (symbol: string) => void;
-};
+}
 
-export type ServerToClientEvents = {
-  [SERVER_TO_CLIENT_EVENTS.orderUpdate]: (order: unknown) => void;
-  [SERVER_TO_CLIENT_EVENTS.orderCreated]: (order: unknown) => void;
+export interface ServerToClientEvents {
+  [SERVER_TO_CLIENT_EVENTS.orderUpdate]: (update: OrderUpdatePayload) => void;
+  [SERVER_TO_CLIENT_EVENTS.orderCreated]: (order: OrderPatchPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.orderCancelled]: (data: { orderId: string }) => void;
   [SERVER_TO_CLIENT_EVENTS.positionUpdate]: (position: unknown) => void;
   [SERVER_TO_CLIENT_EVENTS.positionClosed]: (data: PositionClosedPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.walletUpdate]: (wallet: unknown) => void;
+  [SERVER_TO_CLIENT_EVENTS.walletUpdate]: (update: WalletUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.priceUpdate]: (data: PriceUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.klineUpdate]: (data: KlineUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.streamHealth]: (data: StreamHealthPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.streamReconnected]: (data: StreamReconnectedPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.setupDetected]: (data: SetupDetectedPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.signalSuggestion]: (data: SignalSuggestionPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.sessionScanResult]: (data: SessionScanResultPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.riskAlert]: (data: RiskAlertPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.riskDailyLossLimit]: (data: DailyLossLimitPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.riskLiquidationWarning]: (data: LiquidationWarningPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.tradeNotification]: (data: TradeNotificationPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.notification]: (data: AppNotificationPayload) => void;
@@ -329,11 +322,10 @@ export type ServerToClientEvents = {
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapSnapshot]: (data: LiquidityHeatmapSnapshot) => void;
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapBucket]: (data: LiquidityHeatmapBucketEvent) => void;
   [SERVER_TO_CLIENT_EVENTS.symbolsActiveUpdated]: (symbols: string[]) => void;
-  [SERVER_TO_CLIENT_EVENTS.backfillProgress]: (data: BackfillProgressPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestProgress]: (data: BacktestProgressPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestComplete]: (data: BacktestCompletePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestFailed]: (data: BacktestFailedPayload) => void;
-};
+}
 
 export const ROOMS = {
   orders: (walletId: string): string => `orders:${walletId}`,

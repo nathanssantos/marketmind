@@ -1,7 +1,7 @@
 import { Command } from 'commander';
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 import { INTERVAL_MS, TIME_MS } from '@marketmind/types';
-import { smartBackfillKlines } from '../../src/services/binance-historical.js';
+import { smartBackfillKlines } from '../../src/services/binance/binance-historical.js';
 
 const program = new Command();
 
@@ -20,7 +20,7 @@ const parseList = (value: string): string[] => value.split(',').map((item) => it
 
 const main = async (): Promise<void> => {
   const symbols = parseList(options.symbols).map((symbol) => symbol.toUpperCase());
-  const intervals = parseList(options.intervals) as Interval[];
+  const intervals = parseList(options.intervals) as TimeInterval[];
   const windowMs = Number(options.days) * TIME_MS.DAY;
 
   for (const symbol of symbols) {

@@ -1,6 +1,6 @@
 import type { SimpleBacktestInput } from './backtest-input';
 
-export type FilterFieldKind = 'toggle' | 'number' | 'integer' | 'percent' | 'enum';
+type FilterFieldKind = 'toggle' | 'number' | 'integer' | 'percent' | 'enum';
 
 export type FilterGroup =
   | 'trend'
@@ -18,7 +18,6 @@ export interface FilterFieldDefinition {
   min?: number;
   max?: number;
   step?: number;
-  enumValues?: readonly string[];
 }
 
 export interface FilterDefinition {

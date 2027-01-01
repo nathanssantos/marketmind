@@ -1,19 +1,15 @@
 import { Box, HStack } from '@chakra-ui/react';
-import { IconButton, TooltipWrapper } from '@renderer/components/ui';
 import type { Drawing } from '@marketmind/chart-studies';
-import { DEFAULT_LINE_WIDTH } from '@marketmind/chart-studies';
+import { isFilledShape } from '@marketmind/chart-studies';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBold, LuLock, LuLockOpen, LuMinus, LuSettings, LuTrash2, LuUnderline } from 'react-icons/lu';
+import { LuLock, LuLockOpen, LuSettings, LuTrash2 } from 'react-icons/lu';
 import { DrawingPropertiesDialog } from './DrawingPropertiesDialog';
+import { ColorControls, LineWidthControls, ShapePartControls, TextStyleControls, ToolbarButton, ToolbarSeparator } from './DrawingToolbarControls';
 
 const PROPERTIES_DIALOG_TYPES = new Set<Drawing['type']>(['horizontalLine']);
-
-const COLOR_PRESETS = ['#ffffff', '#ef4444', '#22c55e', '#2196F3', '#eab308', '#f97316', '#a855f7', '#06b6d4'] as const;
-const LINE_WIDTHS = [1, 2, 3] as const;
-const FONT_SIZES = [12, 14, 16, 18, 20, 24] as const;
 
 interface DrawingToolbarProps {
   manager: CanvasManager | null;
@@ -30,9 +26,9 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
 
   const selectedDrawing = useMemo(() => drawings?.find(d => d.id === selectedDrawingId) ?? null, [drawings, selectedDrawingId]);
 
-  const updateDrawing = useCallback((updates: Partial<Drawing>) => {
+  const updateDrawing = useCallback((updates: Partial<Drawing>, gesture?: string): void => {
     if (!selectedDrawingId) return;
-    useDrawingStore.getState().updateDrawing(selectedDrawingId, updates);
+    useDrawingStore.getState().updateDrawing(selectedDrawingId, updates, { gesture });
     manager?.markDirty('overlays');
   }, [selectedDrawingId, manager]);
 
@@ -48,10 +44,6 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
   if (!selectedDrawing || !manager) return null;
 
   const isLocked = selectedDrawing.locked;
-  const isText = selectedDrawing.type === 'text';
-  const textDrawing = isText ? (selectedDrawing) : null;
-  const currentLineWidth = selectedDrawing.lineWidth ?? DEFAULT_LINE_WIDTH;
-  const hasProperties = PROPERTIES_DIALOG_TYPES.has(selectedDrawing.type);
 
   return (
     <Box
@@ -70,145 +62,28 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
       onMouseDown={(e) => e.stopPropagation()}
     >
       <HStack gap={1}>
-        {COLOR_PRESETS.map(color => (
-          <TooltipWrapper key={color} label={t('chart.drawingToolbar.color')} showArrow placement="top">
-            <Box
-              as="button"
-              w="16px"
-              h="16px"
-              borderRadius="full"
-              bg={color}
-              border={selectedDrawing.color === color ? '2px solid' : '1px solid'}
-              borderColor={selectedDrawing.color === color ? 'accent.solid' : 'border'}
-              cursor="pointer"
-              flexShrink={0}
-              onClick={() => !isLocked && updateDrawing({ color })}
-              opacity={isLocked ? 0.4 : 1}
-            />
-          </TooltipWrapper>
-        ))}
+        <ColorControls drawing={selectedDrawing} onUpdate={updateDrawing} />
+        <ToolbarSeparator />
+        <LineWidthControls drawing={selectedDrawing} onUpdate={updateDrawing} />
+        {isFilledShape(selectedDrawing) && <ShapePartControls drawing={selectedDrawing} onUpdate={updateDrawing} />}
+        {selectedDrawing.type === 'text' && <TextStyleControls drawing={selectedDrawing} onUpdate={updateDrawing} />}
+        <ToolbarSeparator />
 
-        <input
-          type="color"
-          value={selectedDrawing.color ?? '#ffffff'}
-          onChange={(e) => !isLocked && updateDrawing({ color: e.target.value })}
-          disabled={isLocked}
-          style={{ width: '20px', height: '20px', padding: 0, border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer', background: 'transparent', opacity: isLocked ? 0.4 : 1 }}
-        />
-
-        <Box w="1px" h="18px" bg="border" mx={0.5} />
-
-        {LINE_WIDTHS.map(lw => (
-          <TooltipWrapper key={lw} label={t(`chart.drawingToolbar.${lw === 1 ? 'thin' : lw === 2 ? 'medium' : 'thick'}`, lw === 1 ? 'Thin' : lw === 2 ? 'Medium' : 'Thick')} showArrow placement="top">
-            <Box
-              as="button"
-              display="flex"
-              alignItems="center"
-              justifyContent="center"
-              w="22px"
-              h="22px"
-              borderRadius="sm"
-              cursor="pointer"
-              bg={currentLineWidth === lw ? 'blue.500/20' : 'transparent'}
-              _hover={{ bg: isLocked ? undefined : 'blue.500/10' }}
-              opacity={isLocked ? 0.4 : 1}
-              onClick={() => !isLocked && updateDrawing({ lineWidth: lw })}
-            >
-              <LuMinus style={{ strokeWidth: lw + 1 }} size={14} />
-            </Box>
-          </TooltipWrapper>
-        ))}
-
-        {isText && textDrawing && (
-          <>
-            <Box w="1px" h="18px" bg="border" mx={0.5} />
-
-            <select
-              value={textDrawing.fontSize}
-              onChange={(e) => !isLocked && updateDrawing({ fontSize: parseInt(e.target.value) })}
-              disabled={isLocked}
-              style={{
-                background: 'transparent',
-                color: 'inherit',
-                border: '1px solid var(--chakra-colors-border)',
-                borderRadius: '4px',
-                padding: '1px 2px',
-                fontSize: '11px',
-                cursor: isLocked ? 'not-allowed' : 'pointer',
-                width: '42px',
-                opacity: isLocked ? 0.4 : 1,
-              }}
-            >
-              {FONT_SIZES.map(fs => (
-                <option key={fs} value={fs}>{fs}</option>
-              ))}
-            </select>
-
-            <TooltipWrapper label={t('chart.drawingToolbar.bold')} showArrow placement="top">
-              <IconButton
-                size="2xs"
-                variant={textDrawing.fontWeight === 'bold' ? 'solid' : 'ghost'}
-                aria-label={t('chart.drawingToolbar.bold')}
-                onClick={() => !isLocked && updateDrawing({ fontWeight: textDrawing.fontWeight === 'bold' ? 'normal' : 'bold' })}
-                disabled={isLocked}
-              >
-                <LuBold />
-              </IconButton>
-            </TooltipWrapper>
-
-            <TooltipWrapper label={t('chart.drawingToolbar.underline')} showArrow placement="top">
-              <IconButton
-                size="2xs"
-                variant={textDrawing.textDecoration === 'underline' ? 'solid' : 'ghost'}
-                aria-label={t('chart.drawingToolbar.underline')}
-                onClick={() => !isLocked && updateDrawing({ textDecoration: textDrawing.textDecoration === 'underline' ? 'none' : 'underline' })}
-                disabled={isLocked}
-              >
-                <LuUnderline />
-              </IconButton>
-            </TooltipWrapper>
-          </>
-        )}
-
-        <Box w="1px" h="18px" bg="border" mx={0.5} />
-
-        {hasProperties && (
-          <TooltipWrapper label={t('chart.drawingToolbar.properties')} showArrow placement="top">
-            <IconButton
-              size="2xs"
-              variant="ghost"
-              aria-label={t('chart.drawingToolbar.properties')}
-              onClick={() => setPropertiesOpen(true)}
-              data-testid="drawing-toolbar-properties"
-            >
-              <LuSettings />
-            </IconButton>
-          </TooltipWrapper>
-        )}
-
-        <TooltipWrapper label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock', isLocked ? 'Unlock' : 'Lock')} showArrow placement="top">
-          <IconButton
-            size="2xs"
-            variant={isLocked ? 'solid' : 'ghost'}
-            aria-label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock', isLocked ? 'Unlock' : 'Lock')}
-            onClick={handleToggleLock}
+        {PROPERTIES_DIALOG_TYPES.has(selectedDrawing.type) && (
+          <ToolbarButton
+            label={t('chart.drawingToolbar.properties')}
+            onClick={() => setPropertiesOpen(true)}
+            data-testid="drawing-toolbar-properties"
           >
-            {isLocked ? <LuLock /> : <LuLockOpen />}
-          </IconButton>
-        </TooltipWrapper>
-
-        <TooltipWrapper label={t('chart.drawingToolbar.delete')} showArrow placement="top">
-          <IconButton
-            size="2xs"
-            variant="ghost"
-            colorPalette="red"
-            aria-label={t('chart.drawingToolbar.delete')}
-            onClick={handleDelete}
-            disabled={isLocked}
-          >
-            <LuTrash2 />
-          </IconButton>
-        </TooltipWrapper>
+            <LuSettings />
+          </ToolbarButton>
+        )}
+        <ToolbarButton label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock')} isActive={isLocked} onClick={handleToggleLock}>
+          {isLocked ? <LuLock /> : <LuLockOpen />}
+        </ToolbarButton>
+        <ToolbarButton label={t('chart.drawingToolbar.delete')} colorPalette="red" onClick={handleDelete} disabled={isLocked}>
+          <LuTrash2 />
+        </ToolbarButton>
       </HStack>
 
       <DrawingPropertiesDialog

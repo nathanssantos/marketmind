@@ -2,7 +2,7 @@ import type { PositionSide } from '@marketmind/types';
 
 export type NativeStrategyId = 'strong-candle-breakout' | 'three-candle-momentum';
 
-export type StrategySignalExitReason = 'stop' | 'target' | 'time' | 'signal';
+type StrategySignalExitReason = 'stop' | 'target' | 'time' | 'signal';
 
 export interface SignalCandle {
   openTime: number;

@@ -99,16 +99,16 @@ vi.mock('../../exchange', async () => {
   };
 });
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => ({
     cancelAlgoOrder: ({ algoId }: { algoId: number }) => fakeExchange.futures.cancelAlgoOrder(String(algoId)),
   }),
 }));
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
-    '../../services/min-notional-filter',
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>(
+    '../../services/auto-trading/min-notional-filter',
   );
   return {
     ...actual,

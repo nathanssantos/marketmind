@@ -2,10 +2,11 @@ import { vi } from 'vitest';
 
 interface ClientOptions {
   api_key?: string;
+  api_secret?: string;
   testnet?: boolean;
 }
 
-export interface BinanceRejection {
+interface BinanceRejection {
   code: number;
   message: string;
 }
@@ -16,7 +17,7 @@ export interface FakeFuturesPosition {
   entryPrice: string;
 }
 
-export interface FakeFuturesOrder {
+interface FakeFuturesOrder {
   symbol: string;
   side: 'BUY' | 'SELL';
   type: string;
@@ -57,7 +58,7 @@ const freshState = (): FakeBinanceState => ({
   keyRejection: null,
   publicRejection: null,
   isSilent: false,
-  keyPermissions: { enableReading: true, enableFutures: true },
+  keyPermissions: { enableReading: true, enableFutures: true, enableSpotAndMarginTrading: true },
   futuresAccountSettings: { canTrade: true, dualSidePosition: false, multiAssetsMargin: false },
   futuresUsdtMarginBalance: '1500.5',
   spotUsdtFree: '320.25',

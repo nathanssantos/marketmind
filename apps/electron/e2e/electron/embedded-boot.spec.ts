@@ -38,6 +38,14 @@ test.describe('embedded stack', () => {
     expect(existsSync(join(userDataDir, 'secrets.json'))).toBe(true);
   });
 
+  test('starts the updater, so the page can read the installed version and ask for an update', async () => {
+    const page = await waitForRendererWindow(app);
+    const installedVersion = await app.evaluate(({ app: electronApp }) => electronApp.getVersion());
+
+    await expect(page.evaluate(() => window.electron?.update.getInfo())).resolves.toMatchObject({ currentVersion: installedVersion });
+    await expect(page.evaluate(() => window.electron?.update.checkForUpdates())).resolves.toEqual({ success: true });
+  });
+
   test('stops PostgreSQL when the app closes', async () => {
     await app.close();
     const pidFile = join(userDataDir, 'data', 'postgres', 'postmaster.pid');

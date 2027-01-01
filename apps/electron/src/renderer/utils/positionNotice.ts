@@ -36,12 +36,12 @@ export const showInFront = (notice: Notice, id: string): void => {
 };
 
 export const showLatestForPosition = (notice: PositionNotice): void => {
-  if (!notice.positionId) return showUntilClosed(notice);
+  if (!notice.positionId) { showUntilClosed(notice); return; }
   showInFront(notice, noticeId(notice.kind, notice.positionId));
 };
 
 export const addLineForPosition = (notice: PositionNotice): void => {
-  if (!notice.positionId) return showUntilClosed(notice);
+  if (!notice.positionId) { showUntilClosed(notice); return; }
   const id = noticeId(notice.kind, notice.positionId);
   const linesOnScreen = toaster.isVisible(id) ? (linesByNotice.get(id) ?? []) : [];
   if (linesOnScreen.includes(notice.description)) return;

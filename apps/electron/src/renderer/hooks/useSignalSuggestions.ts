@@ -1,11 +1,23 @@
 import { useCallback } from 'react';
 import { QUERY_CONFIG } from '@shared/constants';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 import { useMutationWithToast } from './useMutationWithToast';
 import { useSocketEvent, useUserChannelSubscription } from './socket';
 import { usePollingInterval } from './usePollingInterval';
 
-export const useSignalSuggestions = (walletId: string, userId?: string) => {
+type SuggestionOutputs = RouterOutputs['signalSuggestions'];
+
+export interface SignalSuggestions {
+  suggestions: SuggestionOutputs['list'];
+  isLoading: boolean;
+  accept: (id: string, positionSizePercent?: number) => Promise<SuggestionOutputs['accept'] | null>;
+  reject: (id: string) => Promise<SuggestionOutputs['reject'] | null>;
+  isAccepting: boolean;
+  isRejecting: boolean;
+}
+
+export const useSignalSuggestions = (walletId: string, userId?: string): SignalSuggestions => {
   const utils = trpc.useUtils();
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL);
 

@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeWatchers, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { binanceUserStreamService } from '../../services/binance/binance-user-stream';
 import { recordExitOrder } from '../../services/trading/exit-order-record';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -14,8 +14,8 @@ import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeEx
 
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
-vi.mock('../../services/binance-historical', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
+vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-historical')>()),
   smartBackfillKlines: async () => ({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: true }),
   fetchFuturesKlinesFromAPI: async () => [],
   fetchHistoricalKlinesFromAPI: async () => [],
@@ -46,7 +46,6 @@ const createLiveWallet = async (caller: TestCaller, marketType: 'SPOT' | 'FUTURE
     apiSecret: 'secret',
     walletType: 'live',
     marketType,
-    exchange: 'BINANCE',
   });
   const [wallet] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, created.id));
   if (!wallet) throw new Error('Wallet was not stored');
@@ -56,13 +55,18 @@ const createLiveWallet = async (caller: TestCaller, marketType: 'SPOT' | 'FUTURE
 
 const startWatcher = async (wallet: Wallet): Promise<void> => {
   await createTestAutoTradingConfig({ userId: wallet.userId, walletId: wallet.id, isEnabled: true });
-  await autoTradingScheduler.startWatcher(wallet.id, wallet.userId, WATCHED_SYMBOL, WATCHED_INTERVAL, undefined, false, 'FUTURES', true);
+  await autoTradingScheduler.startWatcher({
+    walletId: wallet.id,
+    userId: wallet.userId,
+    symbol: WATCHED_SYMBOL,
+    interval: WATCHED_INTERVAL,
+    marketType: 'FUTURES',
+    isManual: true,
+  });
 };
 
 const storedWatchersOf = async (walletId: string) =>
   getTestDatabase().select().from(activeWatchers).where(eq(activeWatchers.walletId, walletId));
-
-
 
 const makeUndeletable = async (wallet: Wallet, otherWallet: Wallet): Promise<void> => {
   await recordExitOrder({

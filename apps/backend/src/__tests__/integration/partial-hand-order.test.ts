@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { tradeExecutions, type TradeExecution, type User, type Wallet } from '../../db/schema';
 import type { FuturesAccountUpdate, FuturesAlgoOrderUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createFakeFuturesStreamApi, type OrderIssuer } from '../helpers/fake-futures-stream-api';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -37,8 +38,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => ({ ...exchange.client, submitOrder: submitExitOrder }),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
@@ -46,20 +47,20 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),
 }));
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
-import { logger } from '../../services/logger';
-import { OrderSyncService } from '../../services/order-sync';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
+import { logger } from '../../logging/logger';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionMonitorService } from '../../services/position-monitor';
 import { runStartupAudit } from '../../services/startup-audit';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -81,11 +82,6 @@ const OLD_PRICES = { stopLoss: '47000', takeProfit: '55000' } as const;
 const CLOSING_SIDE = { LONG: 'SELL', SHORT: 'BUY' } as const;
 
 const EMPTY = { algoId: null, price: null };
-
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
 
 const oppositeOf = (field: Field): Field => (field === 'stopLoss' ? 'takeProfit' : 'stopLoss');
 
@@ -157,8 +153,8 @@ describe('a stop or target placed by hand for less than the trade', () => {
     binancePriceStreamService.invalidateExecutionCache();
     submitExitOrder.mockRejectedValue(new Error('the test exchange sells nothing'));
     resizesWaiting = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      resizesWaiting.push(() => executeDebouncedSlTpUpdate(stream, executionId, walletId, symbol));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
+      resizesWaiting.push(() => resizeProtection({ ctx: stream, executionId, walletId, symbol }));
     });
     ({ user } = await createAuthenticatedUser());
     wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -301,8 +297,7 @@ describe('a stop or target placed by hand for less than the trade', () => {
     });
 
     const checkAtPrice = async (price: number): Promise<void> => {
-      priceStream.lastPositionCheck.clear();
-      await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+      await deliverFuturesTick({ symbol: SYMBOL, price });
       vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(price);
       await positionMonitorService.checkPosition(await onlyTrade()).catch(() => undefined);
     };

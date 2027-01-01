@@ -45,5 +45,3 @@ export const PANE_LINE_COLORS: Record<string, string> = {
   ultimateOsc: '#673ab7',
 };
 
-export const PANE_ZONE_COLOR = 'rgba(128, 128, 128, 0.7)';
-export const PANE_MIDLINE_COLOR = 'rgba(128, 128, 128, 0.4)';

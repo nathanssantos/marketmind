@@ -3,7 +3,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -16,8 +16,8 @@ const riskAlerts = vi.fn();
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
     validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),
@@ -34,18 +34,18 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import '../../services/auto-trading-scheduler';
+import '../../services/auto-trading/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { logger } from '../../services/logger';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
-import { positionSyncService } from '../../services/position-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { automaticEntryOfOrderStored, claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
-import { takeTurn } from '../../services/write-op-mutex';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { takeTurn } from '../../services/executions/write-op-mutex';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 
 const PRICE = fakeFuturesAccount.MARK_PRICE;
 const STOP_LOSS = 49_000;
@@ -117,7 +117,7 @@ describe('an automatic entry on a live wallet', () => {
     setups = 0;
     resizesAsked = new Set();
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId) => {
       resizesAsked.add(executionId);
     });
     vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(PRICE);
@@ -143,13 +143,18 @@ describe('an automatic entry on a live wallet', () => {
     setups += 1;
     const marketType = wallet.marketType ?? 'FUTURES';
     const watcher = {
-      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType, exchange: 'BINANCE',
+      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType,
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {
       type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit: takeProfit ?? undefined, confidence: 80, riskRewardRatio: 5,
     } as TradingSetup;
-    await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
+    await executor.executeSetupSafe({
+      watcher,
+      setup,
+      cycleKlines: [],
+      logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType),
+    });
   };
 
   const holdAutomaticPosition = async (): Promise<void> => {
@@ -182,7 +187,7 @@ describe('an automatic entry on a live wallet', () => {
   const report = (event: FuturesOrderUpdate): Promise<void> => handleOrderUpdate(stream, wallet.id, event);
 
   const runTheResizesAskedFor = async (): Promise<void> => {
-    for (const executionId of resizesAsked) await executeDebouncedSlTpUpdate(stream, executionId, wallet.id, SYMBOL);
+    for (const executionId of resizesAsked) await resizeProtection({ ctx: stream, executionId, walletId: wallet.id, symbol: SYMBOL });
   };
 
   const whenAnEntryIsAccepted = (action: () => Promise<void>): void => {

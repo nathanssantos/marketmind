@@ -1,61 +1,41 @@
 import { Flex, Stack, Text } from '@chakra-ui/react';
-import { Badge } from '@renderer/components/ui';
 import { trpc } from '@renderer/utils/trpc';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Area, AreaChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
-import {
-  CHART_MARGIN,
-  TOOLTIP_STYLE,
-  formatTooltipDate,
-} from '../../tabs/marketIndicatorUtils';
+import { MARKET_REFRESH } from './constants';
+import { IndicatorBadge, IndicatorBadges } from './IndicatorBadges';
+import { IndicatorHistoryChart } from './IndicatorHistoryChart';
 import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
-const REFRESH_MS = 5 * 60 * 1000;
-
-export const LongShortPanel = () => {
+export const LongShortPanel = (): ReactElement => {
   const { t } = useTranslation();
-  const { data, isLoading } = trpc.autoTrading.getLongShortRatio.useQuery(
-    { symbol: 'BTCUSDT', period: '1h' },
-    { staleTime: REFRESH_MS, refetchInterval: REFRESH_MS },
-  );
-
-  const hasGlobal = !!data?.global;
-  const hasHistory = !!data?.globalHistory && data.globalHistory.length > 0;
+  const { data, isLoading } = trpc.autoTrading.getLongShortRatio.useQuery({ symbol: 'BTCUSDT', period: '1h' }, MARKET_REFRESH);
+  const accounts = data?.global;
 
   return (
     <MarketIndicatorPanelShell
       title={`${t('marketSidebar.indicators.longShortRatio')} (BTC)`}
-      badges={
-        hasGlobal ? (
-          <Flex align="center" gap={2}>
-            <Badge size="xs" px={2} colorPalette="green">Long: {(data.global!.longAccount * 100).toFixed(0)}%</Badge>
-            <Badge size="xs" px={2} colorPalette="red">Short: {(data.global!.shortAccount * 100).toFixed(0)}%</Badge>
-          </Flex>
-        ) : undefined
-      }
+      badges={accounts && (
+        <IndicatorBadges>
+          <IndicatorBadge palette="green">{t('analytics.long')}: {(accounts.longAccount * 100).toFixed(0)}%</IndicatorBadge>
+          <IndicatorBadge palette="red">{t('analytics.short')}: {(accounts.shortAccount * 100).toFixed(0)}%</IndicatorBadge>
+        </IndicatorBadges>
+      )}
       isLoading={isLoading}
-      hasData={hasHistory}
+      hasData={!!data?.globalHistory.length}
     >
       <Stack h="100%" gap={1}>
         <Flex flex={1} minH={0}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data?.globalHistory ?? []} margin={CHART_MARGIN}>
-              <defs>
-                <linearGradient id="lsGradientPanel" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chakra-colors-green-500)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="var(--chakra-colors-green-500)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <YAxis domain={[0, 1]} hide />
-              <ReferenceLine y={0.5} stroke="var(--chakra-colors-gray-500)" strokeDasharray="3 3" strokeOpacity={0.5} />
-              <Tooltip
-                contentStyle={TOOLTIP_STYLE}
-                labelFormatter={formatTooltipDate}
-                formatter={(value) => [`${((value as number) * 100).toFixed(1)}%`, 'Long']}
-              />
-              <Area type="monotone" dataKey="longAccount" stroke="var(--chakra-colors-green-500)" strokeWidth={2} fill="url(#lsGradientPanel)" />
-            </AreaChart>
-          </ResponsiveContainer>
+          <IndicatorHistoryChart
+            id="ls"
+            points={data?.globalHistory}
+            dataKey="longAccount"
+            palette="green"
+            seriesName="Long"
+            formatValue={(value) => `${(value * 100).toFixed(1)}%`}
+            yDomain={[0, 1]}
+            referenceLevels={[{ y: 0.5 }]}
+          />
         </Flex>
         {data?.topTraders && (
           <Text fontSize="2xs" color="fg.muted" flexShrink={0}>
@@ -66,5 +46,3 @@ export const LongShortPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default LongShortPanel;

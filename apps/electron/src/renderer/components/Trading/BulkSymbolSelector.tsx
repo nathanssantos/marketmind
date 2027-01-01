@@ -1,17 +1,47 @@
-import { Box, Flex, Group, HStack, Spinner, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, HStack, Spinner, Stack, Text } from '@chakra-ui/react';
 import type { MarketType } from '@marketmind/types';
 import { Button, Checkbox, CryptoIcon } from '@renderer/components/ui';
 import { useTopCoinsByMarketCap } from '@renderer/hooks/useBackendAutoTrading';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MarketTypeToggle } from './MarketTypeToggle';
+
+const COINS_LISTED = 50;
+
+interface CoinRowProps {
+  symbol: string;
+  rank: number;
+  isSelected: boolean;
+  onToggle: () => void;
+}
+
+const CoinRow = ({ symbol, rank, isSelected, onToggle }: CoinRowProps): ReactElement => (
+  <HStack justify="space-between">
+    <HStack>
+      <Checkbox checked={isSelected} onCheckedChange={onToggle} />
+      <Box
+        bg="bg.muted"
+        px={1.5}
+        py={0.5}
+        borderRadius="sm"
+        minW="32px"
+        textAlign="center"
+      >
+        <Text fontSize="xs" fontWeight="bold" color="fg.muted">
+          #{rank}
+        </Text>
+      </Box>
+      <CryptoIcon symbol={symbol} size={16} />
+      <Text fontSize="sm" fontFamily="mono">{symbol}</Text>
+    </HStack>
+  </HStack>
+);
 
 interface BulkSymbolSelectorProps {
   selectedSymbols: string[];
   onSymbolsChange: (symbols: string[]) => void;
   marketType: MarketType;
   onMarketTypeChange: (marketType: MarketType) => void;
-  limit?: number;
-  showMarketTypeToggle?: boolean;
-  maxHeight?: string;
 }
 
 export const BulkSymbolSelector = ({
@@ -19,67 +49,37 @@ export const BulkSymbolSelector = ({
   onSymbolsChange,
   marketType,
   onMarketTypeChange,
-  limit = 100,
-  showMarketTypeToggle = true,
-  maxHeight = '300px',
-}: BulkSymbolSelectorProps) => {
+}: BulkSymbolSelectorProps): ReactElement => {
   const { t } = useTranslation();
-  const { topCoins, isLoadingTopCoins } = useTopCoinsByMarketCap(marketType, limit);
+  const { topCoins, isLoadingTopCoins } = useTopCoinsByMarketCap(marketType, COINS_LISTED);
 
-  const handleSymbolToggle = (symbol: string) => {
+  const toggleSymbol = (symbol: string): void => {
     onSymbolsChange(
       selectedSymbols.includes(symbol)
-        ? selectedSymbols.filter((s) => s !== symbol)
-        : [...selectedSymbols, symbol]
+        ? selectedSymbols.filter((selected) => selected !== symbol)
+        : [...selectedSymbols, symbol],
     );
-  };
-
-  const handleSelectAll = () => {
-    onSymbolsChange(topCoins.map((coin) => coin.binanceSymbol));
-  };
-
-  const handleDeselectAll = () => {
-    onSymbolsChange([]);
-  };
-
-  const handleMarketTypeChange = (newMarketType: MarketType) => {
-    onMarketTypeChange(newMarketType);
-    onSymbolsChange([]);
   };
 
   return (
     <Stack gap={4}>
-      {showMarketTypeToggle && (
-        <Group attached>
-          <Button
-            size="sm"
-            variant={marketType === 'SPOT' ? 'solid' : 'outline'}
-            onClick={() => handleMarketTypeChange('SPOT')}
-            flex={1}
-          >
-            Spot
-          </Button>
-          <Button
-            size="sm"
-            variant={marketType === 'FUTURES' ? 'solid' : 'outline'}
-            onClick={() => handleMarketTypeChange('FUTURES')}
-            flex={1}
-          >
-            Futures
-          </Button>
-        </Group>
-      )}
+      <MarketTypeToggle size="sm" value={marketType} onChange={onMarketTypeChange} />
 
       <Box>
         <Flex justify="space-between" align="center" mb={2}>
           <Text fontSize="sm" fontWeight="medium">
-            {t('tradingProfiles.watchers.topSymbols', { count: limit })}
+            {t('tradingProfiles.watchers.topSymbols', { count: COINS_LISTED })}
           </Text>
           <HStack gap={2}>
-            <Button size="xs" variant="ghost" onClick={handleSelectAll} disabled={isLoadingTopCoins}>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => onSymbolsChange(topCoins.map(({ binanceSymbol }) => binanceSymbol))}
+              disabled={isLoadingTopCoins}
+            >
               {t('tradingProfiles.watchers.selectAll')}
             </Button>
-            <Button size="xs" variant="ghost" onClick={handleDeselectAll} disabled={isLoadingTopCoins}>
+            <Button size="xs" variant="ghost" onClick={() => onSymbolsChange([])} disabled={isLoadingTopCoins}>
               {t('tradingProfiles.watchers.deselectAll')}
             </Button>
           </HStack>
@@ -90,37 +90,16 @@ export const BulkSymbolSelector = ({
             <Spinner size="sm" />
           </Flex>
         ) : (
-          <Box
-            borderWidth="1px"
-            borderRadius="md"
-            p={3}
-            maxH={maxHeight}
-            overflowY="auto"
-          >
+          <Box borderWidth="1px" borderRadius="md" p={3} maxH="200px" overflowY="auto">
             <Stack gap={2}>
-              {topCoins.map((coin) => (
-                <HStack key={coin.binanceSymbol} justify="space-between">
-                  <HStack>
-                    <Checkbox
-                      checked={selectedSymbols.includes(coin.binanceSymbol)}
-                      onCheckedChange={() => handleSymbolToggle(coin.binanceSymbol)}
-                    />
-                    <Box
-                      bg="bg.muted"
-                      px={1.5}
-                      py={0.5}
-                      borderRadius="sm"
-                      minW="32px"
-                      textAlign="center"
-                    >
-                      <Text fontSize="xs" fontWeight="bold" color="fg.muted">
-                        #{coin.marketCapRank}
-                      </Text>
-                    </Box>
-                    <CryptoIcon symbol={coin.binanceSymbol} size={16} />
-                    <Text fontSize="sm" fontFamily="mono">{coin.binanceSymbol}</Text>
-                  </HStack>
-                </HStack>
+              {topCoins.map(({ binanceSymbol, marketCapRank }) => (
+                <CoinRow
+                  key={binanceSymbol}
+                  symbol={binanceSymbol}
+                  rank={marketCapRank}
+                  isSelected={selectedSymbols.includes(binanceSymbol)}
+                  onToggle={() => toggleSymbol(binanceSymbol)}
+                />
               ))}
             </Stack>
           </Box>

@@ -1,95 +1,61 @@
 import chalk from 'chalk';
-import ora from 'ora';
+import { readFile } from 'fs/promises';
 import path from 'path';
-import { ResultManager, type OptimizationSummary } from '../../services/backtesting/ResultManager';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { ResultManager, type SavedBacktestResult, type SavedResult } from '../../services/backtesting/ResultManager';
+import { exitWithFailure } from '../utils/failure';
+import { BacktestLogger } from '../utils/logger';
+import { startSpinner } from '../utils/spinner';
 import { validateFilePath, ValidationError } from '../utils/validators';
 
-interface ExportOptions {
+export interface ExportOptions {
   output?: string;
   verbose: boolean;
 }
 
-export async function exportCommand(inputFile: string, options: ExportOptions) {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+const PREVIEW_LINES = 10;
+
+const isValidation = (result: SavedResult): result is SavedBacktestResult => result.type === 'validation';
+
+const outputPathFor = (inputFile: string, requested: string | undefined): string => {
+  if (requested) return requested;
+  return path.join(path.dirname(inputFile), '../comparisons', `${path.basename(inputFile, '.json')}.csv`);
+};
+
+const printPreview = async (outputPath: string): Promise<void> => {
+  console.log(chalk.cyan.bold('CSV PREVIEW:'));
+  console.log(chalk.gray('(First few lines)'));
+  console.log('');
+
+  const lines = (await readFile(outputPath, 'utf-8')).split('\n');
+  for (const line of lines.slice(0, PREVIEW_LINES)) console.log(chalk.gray(line));
+  if (lines.length > PREVIEW_LINES) console.log(chalk.gray('...'));
+  console.log('');
+};
+
+export const exportCommand = async (inputFile: string, { output, verbose }: ExportOptions): Promise<void> => {
+  const logger = new BacktestLogger();
 
   try {
-    if (!inputFile) {
-      throw new ValidationError('No input file specified. Usage: export <input-file> --output <output-file>');
-    }
-
+    if (!inputFile) throw new ValidationError('No input file specified. Usage: export <input-file> --output <output-file>');
     await validateFilePath(inputFile);
 
-    logger.header(`EXPORT TO CSV`, {
-      'Input': inputFile,
-    });
+    logger.header('EXPORT TO CSV', { Input: inputFile });
 
-    const spinner = ora({
-      text: chalk.cyan('Loading result...'),
-      color: 'cyan',
-    }).start();
-
+    const loading = startSpinner('Loading result...');
     const resultManager = new ResultManager();
     const result = await resultManager.load(inputFile);
+    loading.succeed(chalk.green('Result loaded'));
 
-    spinner.succeed(chalk.green('Result loaded'));
-
-    let outputPath: string;
-    if (options.output) {
-      outputPath = options.output;
-    } else {
-      const inputBasename = path.basename(inputFile, '.json');
-      outputPath = path.join(
-        path.dirname(inputFile),
-        '../comparisons',
-        `${inputBasename}.csv`
-      );
-    }
-
-    const exportSpinner = ora({
-      text: chalk.cyan('Exporting to CSV...'),
-      color: 'cyan',
-    }).start();
-
-    if ('type' in result && result.type === 'validation') {
-      await resultManager.exportToCSV(result, outputPath);
-    } else {
-      await resultManager.exportOptimizationToCSV(result as OptimizationSummary, outputPath);
-    }
-
-    exportSpinner.succeed(chalk.green(`Exported to: ${outputPath}`));
+    const outputPath = outputPathFor(inputFile, output);
+    const exporting = startSpinner('Exporting to CSV...');
+    if (isValidation(result)) await resultManager.exportToCSV(result, outputPath);
+    else await resultManager.exportOptimizationToCSV(result, outputPath);
+    exporting.succeed(chalk.green(`Exported to: ${outputPath}`));
     console.log('');
 
-    if (options.verbose) {
-      console.log(chalk.cyan.bold('CSV PREVIEW:'));
-      console.log(chalk.gray('(First few lines)'));
-      console.log('');
-
-      const fs = await import('fs/promises');
-      const content = await fs.readFile(outputPath, 'utf-8');
-      const lines = content.split('\n').slice(0, 10);
-      for (const line of lines) {
-        console.log(chalk.gray(line));
-      }
-
-      if (content.split('\n').length > 10) {
-        console.log(chalk.gray('...'));
-      }
-      console.log('');
-    }
-
+    if (verbose) await printPreview(outputPath);
     logger.success('Export completed successfully');
-
   } catch (error) {
-    if (error instanceof ValidationError) {
-      logger.error(`Validation failed: ${error.message}`);
-      process.exit(1);
-    } else if (error instanceof Error) {
-      logger.error(`Export failed: ${error.message}`);
-      if (options.verbose) {
-        console.error(error.stack);
-      }
-      process.exit(1);
-    }
+    exitWithFailure(error, { action: 'Export', logger, verbose });
   }
-}
+};

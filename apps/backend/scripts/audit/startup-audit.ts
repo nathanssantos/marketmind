@@ -54,7 +54,6 @@ if (onlyIdx !== -1 && args[onlyIdx + 1]) {
 }
 
 const parseNumberFlag = (name: string): number | undefined => {
-  // Supports both `--name=N` and `--name N` styles.
   const eq = args.find((a) => a.startsWith(`${name}=`));
   if (eq) return Number.parseInt(eq.split('=')[1] ?? '', 10) || undefined;
   const idx = args.indexOf(name);
@@ -67,7 +66,7 @@ const feesDays = parseNumberFlag('--fees-days');
 const feesRateMs = parseNumberFlag('--fees-rate-ms');
 
 async function main() {
-  console.log('\n' + '='.repeat(80));
+  console.log(`\n${  '='.repeat(80)}`);
   console.log('  STARTUP AUDIT — Binance Sync');
   if (dryRun) console.log('  MODE: DRY RUN (no writes)');
   if (walletId) console.log(`  WALLET: ${walletId}`);
@@ -107,10 +106,10 @@ async function main() {
     totalWarnings += s.warnings.length;
   }
 
-  console.log('\n' + '='.repeat(80));
+  console.log(`\n${  '='.repeat(80)}`);
   console.log(`  SUMMARY: ${totalFixed} fixed, ${totalWarnings} warnings across ${summaries.length} wallet(s)`);
   if (dryRun) console.log('  (dry run — no changes written)');
-  console.log('='.repeat(80) + '\n');
+  console.log(`${'='.repeat(80)  }\n`);
 
   process.exit(hasErrors ? 1 : 0);
 }

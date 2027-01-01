@@ -3,6 +3,7 @@ import { Callout, PanelHeader } from '@renderer/components/ui';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatWalletCurrencyWithSign } from '@renderer/utils/currencyFormatter';
+import { pnlColor } from '@renderer/utils/pnlColor';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from '@renderer/components/Trading/TradingTable';
 
 interface BreakdownRow {
@@ -22,8 +23,6 @@ interface BreakdownTableProps {
   maxRows?: number;
   showAvgPnL?: boolean;
 }
-
-const colorForPnl = (pnl: number) => (pnl > 0 ? 'trading.profit' : pnl < 0 ? 'trading.loss' : 'fg.muted');
 
 export const BreakdownTable = memo(({
   title,
@@ -61,20 +60,20 @@ export const BreakdownTable = memo(({
       <PanelHeader title={title} />
       <TradingTable columns={columns} minW="auto">
         {visible.map((row) => {
-          const pnlColor = colorForPnl(row.totalPnL);
+          const rowColor = pnlColor(row.totalPnL);
           return (
             <TradingTableRow key={row.label}>
               <TradingTableCell sticky>{row.label}</TradingTableCell>
               <TradingTableCell textAlign="right">{row.trades}</TradingTableCell>
               <TradingTableCell textAlign="right">{row.winRate.toFixed(1)}%</TradingTableCell>
               <TradingTableCell textAlign="right">
-                <Text as="span" color={pnlColor} fontWeight="medium">
+                <Text as="span" color={rowColor} fontWeight="medium">
                   {formatWalletCurrencyWithSign(row.totalPnL, currency)}
                 </Text>
               </TradingTableCell>
               {showAvgPnL && (
                 <TradingTableCell textAlign="right">
-                  <Text as="span" color={pnlColor}>
+                  <Text as="span" color={rowColor}>
                     {row.avgPnL !== undefined ? formatWalletCurrencyWithSign(row.avgPnL, currency) : '–'}
                   </Text>
                 </TradingTableCell>
@@ -85,7 +84,7 @@ export const BreakdownTable = memo(({
       </TradingTable>
       {truncated && (
         <Text fontSize="2xs" color="fg.muted" textAlign="end">
-          +{rows.length - maxRows} more
+          {t('analytics.moreRows', { count: rows.length - maxRows })}
         </Text>
       )}
     </Stack>

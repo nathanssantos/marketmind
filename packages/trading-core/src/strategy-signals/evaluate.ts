@@ -7,7 +7,7 @@ import type { ArmingLevel, DirectedSignalLevels, SignalCandle, StrategySignal, S
 
 interface EvaluateOptions {
   candles: SignalCandle[];
-  formingCandle?: SignalCandle | undefined;
+  formingCandle?: SignalCandle;
 }
 
 interface DirectionalSeries {
@@ -37,7 +37,7 @@ const candidatesOf = (definition: StrategySignalDefinition, series: SignalSeries
       stop: entry - risk,
       target: definition.targetR === null ? null : entry + definition.targetR * risk,
     });
-    return [{ index, levelsAt }];
+    return [{ index, close: candle.close, levelsAt }];
   });
 
 const signalsOf = (
@@ -55,8 +55,8 @@ const signalsOf = (
 
 export const signalLevelsAtClose = (definition: StrategySignalDefinition, candles: SignalCandle[]): DirectedSignalLevels[] =>
   bothDirections(candles).flatMap(({ direction, series }) =>
-    candidatesOf(definition, series, candles.length).map(({ index, levelsAt }) => {
-      const { stop, target } = levelsAt(series.candles[index]!.close);
+    candidatesOf(definition, series, candles.length).map(({ index, close, levelsAt }) => {
+      const { stop, target } = levelsAt(close);
       const priceOf = signedPriceFor(direction);
       return { index, direction, stopLoss: priceOf(stop), takeProfit: target === null ? null : priceOf(target) };
     }),

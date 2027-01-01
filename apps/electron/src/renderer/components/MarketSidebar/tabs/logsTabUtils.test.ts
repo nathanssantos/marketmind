@@ -55,13 +55,13 @@ describe('isScrolledToBottom', () => {
   });
 
   it('returns true when within the default 50px threshold', () => {
-    expect(isScrolledToBottom(870, 1000, 100)).toBe(true); // 30px above bottom
-    expect(isScrolledToBottom(851, 1000, 100)).toBe(true); // 49px above bottom
+    expect(isScrolledToBottom(870, 1000, 100)).toBe(true);
+    expect(isScrolledToBottom(851, 1000, 100)).toBe(true);
   });
 
   it('returns false beyond the threshold', () => {
-    expect(isScrolledToBottom(850, 1000, 100)).toBe(false); // exactly 50px above bottom
-    expect(isScrolledToBottom(500, 1000, 100)).toBe(false); // way up
+    expect(isScrolledToBottom(850, 1000, 100)).toBe(false);
+    expect(isScrolledToBottom(500, 1000, 100)).toBe(false);
   });
 
   it('respects a custom threshold', () => {

@@ -1,90 +1,17 @@
-import type { Kline, MarketEvent } from '@marketmind/types';
-import { getCalendarService } from '@renderer/services/calendar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { TIME_MS, type Kline, type MarketEvent } from '@marketmind/types';
+import { listMarketSessionEvents } from '@renderer/services/calendar';
+import { useMemo } from 'react';
 
-const REFETCH_DEBOUNCE_MS = 500;
-const PAST_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
-const FUTURE_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const PAST_DAYS = 60;
+const FUTURE_DAYS = 30;
+const NO_EVENTS: MarketEvent[] = [];
 
-export interface UseMarketEventsProps {
-  klines: Kline[];
-  enabled?: boolean;
-}
+export const useMarketEvents = (klines: Kline[], isEnabled: boolean): MarketEvent[] => {
+  const lastOpenTime = klines.at(-1)?.openTime;
+  const lastDay = lastOpenTime === undefined ? null : Math.floor(lastOpenTime / TIME_MS.DAY);
 
-export interface UseMarketEventsReturn {
-  events: MarketEvent[];
-  loading: boolean;
-  error: Error | null;
-  refetch: () => void;
-}
-
-export const useMarketEvents = ({
-  klines,
-  enabled = true,
-}: UseMarketEventsProps): UseMarketEventsReturn => {
-  const [events, setEvents] = useState<MarketEvent[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const fetchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const lastFetchRangeRef = useRef<{ start: number; end: number } | null>(null);
-
-  const fetchEvents = useCallback(async (startTime: number, endTime: number): Promise<void> => {
-    if (!enabled) return;
-
-    const isSameRange =
-      lastFetchRangeRef.current?.start === startTime &&
-      lastFetchRangeRef.current.end === endTime;
-
-    if (isSameRange) return;
-
-    lastFetchRangeRef.current = { start: startTime, end: endTime };
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const service = getCalendarService();
-      const fetchedEvents = await service.getEventsForRange(startTime, endTime);
-      setEvents(fetchedEvents);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Failed to fetch events'));
-      setEvents([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled || klines.length === 0) {
-      setEvents([]);
-      return;
-    }
-
-    const now = Date.now();
-    const startTime = now - PAST_DAYS_MS;
-    const endTime = now + FUTURE_DAYS_MS;
-
-    if (fetchTimeoutRef.current) clearTimeout(fetchTimeoutRef.current);
-
-    fetchTimeoutRef.current = setTimeout(() => {
-      void fetchEvents(startTime, endTime);
-    }, REFETCH_DEBOUNCE_MS);
-
-    return () => {
-      if (fetchTimeoutRef.current) clearTimeout(fetchTimeoutRef.current);
-    };
-  }, [klines.length, enabled, fetchEvents]);
-
-  const refetch = useCallback((): void => {
-    lastFetchRangeRef.current = null;
-    if (klines.length === 0) return;
-
-    const now = Date.now();
-    const startTime = now - PAST_DAYS_MS;
-    const endTime = now + FUTURE_DAYS_MS;
-
-    void fetchEvents(startTime, endTime);
-  }, [klines.length, fetchEvents]);
-
-  return { events, loading, error, refetch };
+  return useMemo(() => {
+    if (!isEnabled || lastDay === null) return NO_EVENTS;
+    return listMarketSessionEvents((lastDay - PAST_DAYS) * TIME_MS.DAY, (lastDay + 1 + FUTURE_DAYS) * TIME_MS.DAY);
+  }, [isEnabled, lastDay]);
 };

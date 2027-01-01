@@ -1,17 +1,16 @@
-import { Badge, CreateActionButton, EmptyState, FormSection, IconButton, LoadingSpinner } from '@renderer/components/ui';
-import { Box, Flex, Grid, Portal, Stack, Text } from '@chakra-ui/react';
-import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
+import { Badge, CreateActionButton, EmptyState, FormSection, LoadingSpinner } from '@renderer/components/ui';
+import { Flex, Grid, Stack, Text } from '@chakra-ui/react';
 import type { TradingProfile } from '@marketmind/types';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
 import { useDisclosure } from '@renderer/hooks';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BsThreeDotsVertical } from 'react-icons/bs';
-import { LuCopy, LuPencil, LuStar, LuTrash2, LuUpload } from 'react-icons/lu';
+import { LuUpload } from 'react-icons/lu';
 import { ImportProfileDialog } from './ImportProfileDialog';
+import { ProfileCard } from './ProfileCard';
 import { ProfileEditorDialog } from './ProfileEditorDialog';
 
-export const TradingProfilesManager = () => {
+export const TradingProfilesManager = (): ReactElement => {
   const { t } = useTranslation();
   const {
     profiles,
@@ -61,15 +60,17 @@ export const TradingProfilesManager = () => {
         }
       />
 
-      {isLoadingProfiles ? (
-        <LoadingSpinner />
-      ) : profiles.length === 0 ? (
+      {isLoadingProfiles && <LoadingSpinner />}
+
+      {!isLoadingProfiles && profiles.length === 0 && (
         <EmptyState
           dashed
           title={t('tradingProfiles.empty')}
           action={{ label: t('tradingProfiles.createFirst'), onClick: createDialog.open }}
         />
-      ) : (
+      )}
+
+      {!isLoadingProfiles && profiles.length > 0 && (
         <Grid templateColumns="repeat(auto-fill, minmax(300px, 1fr))" gap={4}>
           {profiles.map((profile) => (
             <ProfileCard
@@ -101,138 +102,5 @@ export const TradingProfilesManager = () => {
         onClose={importDialog.close}
       />
     </Stack>
-  );
-};
-
-interface ProfileCardProps {
-  profile: TradingProfile;
-  onEdit: () => void;
-  onDelete: () => void;
-  onDuplicate: () => void;
-  isDeleting?: boolean;
-}
-
-const ProfileCard = ({ profile, onEdit, onDelete, onDuplicate, isDeleting = false }: ProfileCardProps) => {
-  const { t } = useTranslation();
-
-  return (
-    <Box
-      p={4}
-      bg="bg.muted"
-      borderRadius="md"
-      position="relative"
-    >
-      <Flex justify="space-between" align="flex-start" mb={3}>
-        <Flex align="center" gap={2}>
-          {profile.isDefault && (
-            <Box color="yellow.fg" aria-label={t('tradingProfiles.defaultMarker')}>
-              <LuStar size={14} />
-            </Box>
-          )}
-          <Text fontWeight="bold" fontSize="md">
-            {profile.name}
-          </Text>
-        </Flex>
-        <MenuRoot id={`profile-menu-${profile.id}`} positioning={{ placement: 'bottom-end' }}>
-          <MenuTrigger asChild>
-            <IconButton
-              size="2xs"
-              variant="ghost"
-              aria-label="Profile options"
-              onClick={(e) => e.stopPropagation()}
-              disabled={isDeleting}
-            >
-              <BsThreeDotsVertical />
-            </IconButton>
-          </MenuTrigger>
-          <Portal>
-            <MenuPositioner>
-              <MenuContent
-                bg="bg.panel"
-                borderColor="border"
-                shadow="lg"
-                minW="180px"
-                zIndex={99999}
-                p={0}
-              >
-                <MenuItem
-                  value="edit"
-                  onClick={onEdit}
-                  px={4}
-                  py={2.5}
-                  _hover={{ bg: 'bg.muted' }}
-                >
-                  <LuPencil />
-                  <Text>{t('common.edit')}</Text>
-                </MenuItem>
-                <MenuItem
-                  value="duplicate"
-                  onClick={onDuplicate}
-                  px={4}
-                  py={2.5}
-                  _hover={{ bg: 'bg.muted' }}
-                >
-                  <LuCopy />
-                  <Text>{t('common.duplicate')}</Text>
-                </MenuItem>
-                <MenuItem
-                  value="delete"
-                  onClick={onDelete}
-                  color="red.fg"
-                  px={4}
-                  py={2.5}
-                  _hover={{ bg: 'bg.muted' }}
-                  disabled={isDeleting}
-                >
-                  <LuTrash2 />
-                  <Text>{t('common.delete')}</Text>
-                </MenuItem>
-              </MenuContent>
-            </MenuPositioner>
-          </Portal>
-        </MenuRoot>
-      </Flex>
-
-      {profile.description && (
-        <Text fontSize="sm" color="fg.muted" mb={3}>
-          {profile.description}
-        </Text>
-      )}
-
-      <Stack gap={2} fontSize="xs">
-        <Box>
-          <Text color="fg.muted" mb={1}>
-            {t('tradingProfiles.enabledSetups')}:
-          </Text>
-          <Flex flexWrap="wrap" gap={1}>
-            {profile.enabledSetupTypes.slice(0, 4).map((setup) => (
-              <Badge key={setup} size="sm" colorPalette="blue" variant="subtle">
-                {t(`tradingProfiles.setups.${setup}`, setup)}
-              </Badge>
-            ))}
-            {profile.enabledSetupTypes.length > 4 && (
-              <Badge size="sm" colorPalette="gray" variant="subtle">
-                +{profile.enabledSetupTypes.length - 4}
-              </Badge>
-            )}
-          </Flex>
-        </Box>
-
-        {(profile.maxPositionSize ?? profile.maxConcurrentPositions) && (
-          <Flex gap={4} mt={1}>
-            {profile.maxPositionSize && (
-              <Text color="fg.muted">
-                {t('tradingProfiles.maxPosition')}: {profile.maxPositionSize}%
-              </Text>
-            )}
-            {profile.maxConcurrentPositions && (
-              <Text color="fg.muted">
-                {t('tradingProfiles.maxConcurrent')}: {profile.maxConcurrentPositions}
-              </Text>
-            )}
-          </Flex>
-        )}
-      </Stack>
-    </Box>
   );
 };

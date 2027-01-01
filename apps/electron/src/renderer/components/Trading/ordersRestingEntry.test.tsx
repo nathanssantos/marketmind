@@ -21,7 +21,6 @@ vi.mock('@chakra-ui/react', async (importOriginal) => {
   const Plain = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return { ...await importOriginal<typeof import('@chakra-ui/react')>(), Box: Plain, Flex: Plain, Group: Plain, Stack: Plain, Text: Plain };
 });
-vi.mock('@chakra-ui/react/field', () => ({ Field: { Root: ({ children }: { children?: ReactNode }) => <div>{children}</div> } }));
 vi.mock('@renderer/components/ui', () => {
   const Nothing = () => null;
   return {
@@ -37,12 +36,11 @@ vi.mock('@renderer/utils/trpc', () => ({
     trading: {
       getOrders: { useQuery: () => ({ data: orders, isLoading: false }) },
       getTradeExecutions: { useQuery: () => ({ data: trades, isLoading: false }) },
-      getOrdersStats: { useQuery: () => ({ data: undefined }) },
     },
   },
 }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: wallet, wallets: [wallet] }) }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => undefined }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>

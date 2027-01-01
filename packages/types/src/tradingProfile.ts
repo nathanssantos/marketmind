@@ -62,7 +62,7 @@ export interface ProfileConfigOverrides {
   useObvCheckShort?: boolean | null;
 }
 
-export type ConfluenceConditionOp =
+type ConfluenceConditionOp =
   | 'gt'
   | 'lt'
   | 'between'
@@ -89,7 +89,7 @@ export interface ConfluenceConditionDto {
   order: number;
 }
 
-export const CONFLUENCE_TIMEFRAME_WEIGHTS: Record<string, number> = {
+const CONFLUENCE_TIMEFRAME_WEIGHTS: Record<string, number> = {
   current: 1,
   '1m': 0.5,
   '5m': 0.75,
@@ -143,18 +143,6 @@ export interface UpdateTradingProfileInput extends Partial<ProfileConfigOverride
   maxPositionSize?: number | null;
   maxConcurrentPositions?: number | null;
   isDefault?: boolean;
-}
-
-export interface WatcherWithProfile {
-  id: string;
-  symbol: string;
-  interval: string;
-  walletId: string;
-  profileId?: string | null;
-  profileName?: string | null;
-  enabledSetupTypes: string[];
-  startedAt: Date;
-  createdAt: Date;
 }
 
 export const PROFILE_CONFIG_KEYS: (keyof ProfileConfigOverrides)[] = [

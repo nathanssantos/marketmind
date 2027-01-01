@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
-import { describe, expect, it } from 'vitest';
-import { checkMomentumTiming, MOMENTUM_TIMING_FILTER } from '../utils/filters';
+import { assert, describe, expect, it } from 'vitest';
+import { checkMomentumTiming, MOMENTUM_TIMING_FILTER } from '../services/filters';
 
 const createKline = (
   open: number,
@@ -206,9 +206,8 @@ describe('checkMomentumTiming', () => {
       const klines = createBullishKlines();
       const result = await checkMomentumTiming(klines, 'LONG');
 
-      if (result.mfiValue !== null) {
-        expect(result.reason).toContain('MFI');
-      }
+      assert(result.mfiValue !== null);
+      expect(result.reason).toContain('MFI');
     });
   });
 });

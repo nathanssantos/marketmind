@@ -16,7 +16,7 @@ vi.mock('../../websocket', () => ({
   getWebSocketService: vi.fn(() => null),
 }));
 
-vi.mock('../../auto-trading-log-buffer', () => ({
+vi.mock('../auto-trading-log-buffer', () => ({
   autoTradingLogBuffer: {
     addLog: vi.fn(() => ({
       id: 'log-1',
@@ -36,52 +36,19 @@ vi.mock('../../indicator-engine', () => ({
   detectSetups: vi.fn(() => Promise.resolve([])),
 }));
 
-import { getIntervalMs, emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
+import { emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
 import { getWebSocketService } from '../../websocket';
 import { detectSetups } from '../../indicator-engine';
 import type { ActiveWatcher } from '../types';
-import type { WatcherResult, WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherResult, WatcherLogBuffer } from '../watcher-batch-logger';
 
 const mockedDetectSetups = vi.mocked(detectSetups);
-
-describe('getIntervalMs', () => {
-  it('parses minute intervals', () => {
-    expect(getIntervalMs('1m')).toBe(60_000);
-    expect(getIntervalMs('5m')).toBe(300_000);
-    expect(getIntervalMs('15m')).toBe(900_000);
-    expect(getIntervalMs('30m')).toBe(1_800_000);
-  });
-
-  it('parses hour intervals', () => {
-    expect(getIntervalMs('1h')).toBe(3_600_000);
-    expect(getIntervalMs('4h')).toBe(14_400_000);
-  });
-
-  it('parses day intervals', () => {
-    expect(getIntervalMs('1d')).toBe(86_400_000);
-  });
-
-  it('parses week intervals', () => {
-    expect(getIntervalMs('1w')).toBe(604_800_000);
-  });
-
-  it('returns default 4h for invalid format', () => {
-    expect(getIntervalMs('abc')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('1x')).toBe(4 * 3_600_000);
-  });
-
-  it('returns default 4h for missing number', () => {
-    expect(getIntervalMs('m')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('h')).toBe(4 * 3_600_000);
-  });
-});
 
 describe('emitLogsToWebSocket', () => {
   it('does nothing when websocket service is null', () => {
     vi.mocked(getWebSocketService).mockReturnValue(null);
 
-    emitLogsToWebSocket([], new Map());
+    expect(() => emitLogsToWebSocket([], new Map())).not.toThrow();
   });
 
   it('does nothing when watcher not found in map', () => {
@@ -182,14 +149,14 @@ describe('runSetupDetection', () => {
   it('returns empty array when detectSetups returns no results', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(result).toEqual([]);
   });
@@ -216,14 +183,14 @@ describe('runSetupDetection', () => {
 
     const logBuffer = makeLogBuffer();
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [{ metadata: { id: 'test-strat', name: 'Test Strategy' } }] as never[],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [{ metadata: { id: 'test-strat', name: 'Test Strategy' } }] as never[],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
       logBuffer,
-    );
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]!.type).toBe('test-strat');
@@ -244,14 +211,14 @@ describe('runSetupDetection', () => {
       } as never,
     ]);
 
-    const result = await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    const result = await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(result).toEqual([]);
   });
@@ -270,14 +237,14 @@ describe('runSetupDetection', () => {
 
     const logBuffer = makeLogBuffer();
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [{ metadata: { id: 'rejected-strat', name: 'Rejected Strategy' } }] as never[],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [{ metadata: { id: 'rejected-strat', name: 'Rejected Strategy' } }] as never[],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
       logBuffer,
-    );
+    });
 
     expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({
       setupType: 'Rejected Strategy',
@@ -290,14 +257,14 @@ describe('runSetupDetection', () => {
   it('uses TRADING_DEFAULTS for minRR when effectiveConfig is null', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
@@ -309,14 +276,14 @@ describe('runSetupDetection', () => {
   it('passes directionMode when not auto', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'long_only',
-      { interval: '4h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'long_only',
+      watcher: { interval: '4h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
@@ -328,14 +295,14 @@ describe('runSetupDetection', () => {
   it('passes undefined directionMode when auto', async () => {
     mockedDetectSetups.mockResolvedValue([]);
 
-    await runSetupDetection(
-      [makeKline('100')] as never[],
-      [],
-      null,
-      'auto',
-      { interval: '1h' } as ActiveWatcher,
-      makeLogBuffer(),
-    );
+    await runSetupDetection({
+      closedKlines: [makeKline('100')] as never[],
+      filteredStrategies: [],
+      effectiveConfig: null,
+      directionMode: 'auto',
+      watcher: { interval: '1h' } as ActiveWatcher,
+      logBuffer: makeLogBuffer(),
+    });
 
     expect(mockedDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({

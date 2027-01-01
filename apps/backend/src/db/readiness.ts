@@ -1,7 +1,8 @@
+import { sleep } from '@marketmind/utils';
 import { sql } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { env } from '../env';
-import { logger } from '../services/logger';
+import { logger } from '../logging/logger';
 import { db } from './client';
 
 const DEFAULT_POSTGRES_PORT = '5432';
@@ -27,8 +28,6 @@ export class DatabaseUnreachableError extends Error {
   }
 }
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const assertDatabaseReachable = async (options: DatabaseReadinessOptions = {}): Promise<void> => {
   const attempts = options.attempts ?? STARTUP_CONFIG.DATABASE_READY_ATTEMPTS;
   const retryMs = options.retryMs ?? STARTUP_CONFIG.DATABASE_READY_RETRY_MS;
@@ -43,7 +42,7 @@ export const assertDatabaseReachable = async (options: DatabaseReadinessOptions 
       lastError = error;
       if (attempt === attempts) break;
       logger.warn({ target, attempt, attempts }, 'PostgreSQL not reachable yet, retrying');
-      await wait(retryMs);
+      await sleep(retryMs);
     }
   }
 

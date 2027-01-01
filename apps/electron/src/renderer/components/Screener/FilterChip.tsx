@@ -1,5 +1,6 @@
 import type { ScreenerFilterCondition } from '@marketmind/types';
 import { Flex, HStack, Text } from '@chakra-ui/react';
+import type { TFunction } from 'i18next';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuX } from 'react-icons/lu';
@@ -11,18 +12,12 @@ interface FilterChipProps {
   onClearAll: () => void;
 }
 
-const formatCondition = (cond: ScreenerFilterCondition): string => {
-  const indicator = cond.indicator.replace(/_/g, ' ');
-  switch (cond.operator) {
-    case 'ABOVE': return `${indicator} > ${cond.compareIndicator ?? cond.value ?? ''}`;
-    case 'BELOW': return `${indicator} < ${cond.compareIndicator ?? cond.value ?? ''}`;
-    case 'BETWEEN': return `${indicator} ${cond.value ?? ''}-${cond.valueMax ?? ''}`;
-    case 'CROSSES_ABOVE': return `${indicator} crosses above ${cond.value ?? ''}`;
-    case 'CROSSES_BELOW': return `${indicator} crosses below ${cond.value ?? ''}`;
-    case 'INCREASING': return `${indicator} increasing`;
-    case 'DECREASING': return `${indicator} decreasing`;
-    default: return indicator;
-  }
+const conditionText = ({ indicator, operator, value, valueMax, compareIndicator }: ScreenerFilterCondition, t: TFunction): string => {
+  const name = indicator.replaceAll('_', ' ');
+  if (operator === 'ABOVE') return `${name} > ${compareIndicator ?? value ?? ''}`;
+  if (operator === 'BELOW') return `${name} < ${compareIndicator ?? value ?? ''}`;
+  if (operator === 'BETWEEN') return `${name} ${value ?? ''}-${valueMax ?? ''}`;
+  return t(`screener.conditions.${operator}`, { indicator: name, value: value ?? '' });
 };
 
 export const FilterChip = memo(({ filters, onRemove, onClearAll }: FilterChipProps) => {
@@ -42,7 +37,7 @@ export const FilterChip = memo(({ filters, onRemove, onClearAll }: FilterChipPro
           gap={1}
           fontSize="2xs"
         >
-          <Text>{formatCondition(filter)}</Text>
+          <Text>{conditionText(filter, t)}</Text>
           <IconButton
             size="2xs"
             variant="ghost"

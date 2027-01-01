@@ -1,9 +1,9 @@
 import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+vi.mock('../../../logging/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
-import { BinanceIpBannedError, BinanceNetworkOutageError } from '../../binance-api-cache';
+import { BinanceIpBannedError, BinanceNetworkOutageError } from '../../binance/binance-api-cache';
 import {
   SUBMIT_OUTCOME_LOOKUP,
   SubmitOutcomeUnreadError,

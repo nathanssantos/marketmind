@@ -1,7 +1,8 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { MARKET_SESSIONS } from '@shared/constants/marketSessions';
 import { describe, expect, it, vi } from 'vitest';
-import { mergeORBZones, orbColorForSession, ORB_PALETTE_COLORS, renderORB, type ORBZone } from './renderORB';
+import { mergeORBZones, type ORBZone } from './orbZones';
+import { renderORB } from './renderORB';
 import type { GenericRendererCtx, GenericRendererInput } from './types';
 
 const makeZone = (overrides: Partial<ORBZone>): ORBZone => ({
@@ -35,7 +36,6 @@ describe('mergeORBZones', () => {
       makeZone({ sessionId: 'asx', shortName: 'ASX', color: '#EF4444' }),
     ]);
 
-    // One color drives both the fill and the label in the renderer.
     expect(merged[0]!.color).toBe('#3B82F6');
   });
 
@@ -68,31 +68,19 @@ describe('mergeORBZones', () => {
   });
 });
 
-describe('orbColorForSession', () => {
-  it('never returns red or green so ORB cannot be confused with FVG', () => {
-    const forbidden = new Set(['#ef4444', '#22c55e', '#16a34a', '#ff0000', '#00ff00']);
-    for (const color of ORB_PALETTE_COLORS) {
-      expect(forbidden.has(color.toLowerCase())).toBe(false);
-    }
-  });
-
-  it('is deterministic per session id', () => {
-    expect(orbColorForSession('tse')).toBe(orbColorForSession('tse'));
-    expect(ORB_PALETTE_COLORS).toContain(orbColorForSession('nyse'));
-  });
-});
-
 describe('opening range on the chart', () => {
   const MINUTE_MS = 60_000;
   const CANDLE_MS = 5 * MINUTE_MS;
   const OPEN_AT = Date.UTC(2026, 0, 5, 14, 30);
-  const [sessionId] = Object.values(MARKET_SESSIONS).map(({ id }) => id);
+  const sessionId = MARKET_SESSIONS[0]!.id;
 
   const kline = (index: number, high: number, low: number): Kline => ({
     openTime: OPEN_AT + index * CANDLE_MS, closeTime: OPEN_AT + (index + 1) * CANDLE_MS - 1, open: '95', high: String(high), low: String(low), close: '95',
     volume: '1', quoteVolume: '1', trades: 1, takerBuyBaseVolume: '1', takerBuyQuoteVolume: '1',
   });
-  const event = (type: 'market_open' | 'market_close', timestamp: number) => ({ id: `${type}-${timestamp}`, type, timestamp, metadata: { sessionId } }) as unknown as MarketEvent;
+  const event = (type: 'market_open' | 'market_close', timestamp: number): MarketEvent => ({
+    type, timestamp, sessionId, flag: 'us',
+  });
 
   const paintedBands = (klines: Kline[], marketEvents: MarketEvent[]) => {
     const fillRect = vi.fn();

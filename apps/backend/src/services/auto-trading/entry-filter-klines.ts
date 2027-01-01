@@ -1,10 +1,10 @@
 import { getPreviousOpenTime, type Kline, type TimeInterval } from '@marketmind/types';
 import { KLINE_FILL_MAX_WAIT_MS } from '../../constants';
 import { serializeError } from '../../utils/errors';
-import { newestClosedOpenTimeOf } from '../newest-closed-candle';
-import { prefetchKlines } from '../kline-prefetch';
-import { logger } from '../logger';
-import { StoredCandleRepair, type StoredSeries } from '../stored-candle-repair';
+import { newestClosedOpenTimeOf } from '../klines/newest-closed-candle';
+import { prefetchKlines } from '../klines/kline-prefetch';
+import { logger } from '../../logging/logger';
+import { StoredCandleRepair, type StoredSeries } from '../klines/stored-candle-repair';
 
 const storedCandles = new StoredCandleRepair(Number.POSITIVE_INFINITY);
 

@@ -57,14 +57,13 @@ vi.mock('@renderer/utils/trpc', () => ({
     trading: {
       getOrders: { useQuery: () => ({ data: backend.orders, isLoading: false }) },
       getTradeExecutions: { useQuery: () => ({ data: backend.trades, isLoading: false }) },
-      getOrdersStats: { useQuery: () => ({ data: undefined }) },
     },
   },
 }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({
   useActiveWallet: () => ({ activeWallet: backend.wallet, wallets: [backend.wallet] }),
 }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => undefined }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) => selector(uiState),

@@ -23,8 +23,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => futures.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([
       [SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }],
@@ -33,7 +33,7 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   }),
 }));
 
-import { createStopLossOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { createStopLossOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection/protection-orders';
 
 const spotWallet = { id: 'wallet-spot', userId: 'user-1', walletType: 'live', marketType: 'SPOT', exchange: 'BINANCE' } as Wallet;
 const futuresWallet = { id: 'wallet-futures', userId: 'user-1', walletType: 'live', marketType: 'FUTURES', exchange: 'BINANCE' } as Wallet;

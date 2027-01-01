@@ -6,9 +6,6 @@ on:
   pull_request:
     branches: [main, develop]
 
-env:
-  NODE_VERSION: '24'
-
 jobs:
   # Job 1: Lint and Type Check
   lint:
@@ -20,43 +17,46 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        # --ignore-scripts: lint + type-check never execute native modules,
-        # so skip node-gyp rebuilds of cpu-features/ssh2 (transitive via
-        # @stoqey/ib) that intermittently hang this job on the runner.
-        # No workspace package has a postinstall/prepare, so nothing else
-        # depends on lifecycle scripts here.
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+          install-flags: --ignore-scripts
 
       - name: Lint
         run: pnpm run lint
+
+      - name: Unused code
+        run: pnpm run lint:unused
+
+      - name: Import cycles
+        run: pnpm run lint:cycles
+
+      - name: Repeated code
+        run: pnpm run lint:duplicates
 
       - name: Audit forbidden shade literals
         run: pnpm run lint:shades
 
       - name: Audit dialog rules (DialogShell, FormSection, etc.)
-        run: pnpm run lint:dialogs:strict
+        run: pnpm run lint:dialogs
 
       - name: Audit panel rules (RecordRow, no bare loading text)
-        run: pnpm run lint:panels:strict
+        run: pnpm run lint:panels
+
+      - name: Audit i18n keys (every used key has a text, every locale has the same keys)
+        run: pnpm run lint:i18n:coverage
+
+      - name: Audit dialog i18n keys (only the keys of the convention)
+        run: pnpm run lint:i18n:dialogs
 
       - name: Type check (Frontend)
         run: pnpm --filter @marketmind/electron type-check
 
       - name: Type check (Backend)
         run: pnpm --filter @marketmind/backend type-check
+
+      - name: Type check (Packages)
+        run: pnpm --filter "./packages/*" type-check && pnpm type-check:package-tests
 
   # Job 2: Unit Tests (+ coverage artifact)
   test:
@@ -84,20 +84,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Run shared package tests
+        run: pnpm --filter "./packages/*" test
 
       - name: Run backend unit tests
         run: pnpm --filter @marketmind/backend test:unit -- --coverage
@@ -106,9 +97,6 @@ jobs:
           NODE_ENV: test
           ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
           SESSION_SECRET: "test_session_secret_please_ignore_0000000000"
-
-      - name: Run backend contract tests
-        run: pnpm --filter @marketmind/backend test:contract
 
       - name: Run frontend unit tests
         run: pnpm --filter @marketmind/electron test:unit -- --coverage
@@ -124,6 +112,26 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: lint
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Run backend integration tests
+        run: pnpm --filter @marketmind/backend test:integration
+        env:
+          NODE_ENV: test
+          ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+          SESSION_SECRET: "test_session_secret_please_ignore_0000000000"
+
   # Job 3: Browser Tests (Playwright-backed vitest)
   browser-tests:
     name: Browser Tests
@@ -135,20 +143,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Playwright browsers
         run: pnpm --filter @marketmind/electron exec playwright install --with-deps chromium
@@ -168,23 +164,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Playwright browsers
         run: pnpm --filter @marketmind/electron exec playwright install --with-deps chromium
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
 
       - name: Run E2E tests (parallel)
         run: pnpm --filter @marketmind/electron exec playwright test --project=chromium
@@ -216,20 +200,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Build backend
         run: pnpm --filter @marketmind/backend build
@@ -240,6 +212,5 @@ jobs:
           name: backend-dist
           path: |
             apps/backend/dist
-            packages/types/dist
-            packages/indicators/dist
+            packages/*/dist
           retention-days: 7

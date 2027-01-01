@@ -1,16 +1,33 @@
-import type { BacktestConfig, BacktestResult } from '@marketmind/types';
+import type { BacktestResult } from '@marketmind/types';
 import chalk from 'chalk';
-import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
+import { startSpinner } from '../utils/spinner';
+
+interface ExpectedRange {
+  min: number;
+  max: number;
+}
 
 interface BenchmarkSpec {
   name: string;
   strategy: string;
   symbol: string;
   interval: string;
-  expectedWinRate: { min: number; max: number };
-  expectedProfitFactor: { min: number; max: number };
+  expectedWinRate: ExpectedRange;
+  expectedProfitFactor: ExpectedRange;
   source: string;
+}
+
+type BenchmarkOutcome =
+  | { spec: BenchmarkSpec; error: string }
+  | { spec: BenchmarkSpec; metrics: BacktestResult['metrics'] };
+
+export interface BenchmarkOptions {
+  start: string;
+  end: string;
+  capital: string;
+  verbose: boolean;
+  strategy?: string;
 }
 
 const BENCHMARKS: BenchmarkSpec[] = [
@@ -25,139 +42,115 @@ const BENCHMARKS: BenchmarkSpec[] = [
   },
 ];
 
-interface BenchmarkResult {
-  spec: BenchmarkSpec;
-  result: BacktestResult | null;
-  error?: string;
-  passed: boolean;
-  winRatePassed: boolean;
-  profitFactorPassed: boolean;
+const BANNER = '═'.repeat(60);
+
+const printBanner = (title: string): void => {
+  console.log(chalk.cyan.bold(`\n${BANNER}`));
+  console.log(chalk.cyan.bold(title));
+  console.log(chalk.cyan.bold(`${BANNER}\n`));
+};
+
+const isWithin = (value: number, { min, max }: ExpectedRange): boolean => value >= min && value <= max;
+
+const hasPassed = (outcome: BenchmarkOutcome): boolean =>
+  'metrics' in outcome &&
+  isWithin(outcome.metrics.winRate, outcome.spec.expectedWinRate) &&
+  isWithin(outcome.metrics.profitFactor, outcome.spec.expectedProfitFactor);
+
+const runBenchmark = async (engine: BacktestEngine, spec: BenchmarkSpec, { start, end, capital }: BenchmarkOptions): Promise<BenchmarkOutcome> => {
+  const spinner = startSpinner(`Testing ${spec.name}...`);
+  try {
+    const { metrics } = await engine.run({
+      symbol: spec.symbol,
+      interval: spec.interval,
+      startDate: start,
+      endDate: end,
+      initialCapital: parseFloat(capital),
+      setupTypes: [spec.strategy],
+      useAlgorithmicLevels: true,
+    });
+    const outcome = { spec, metrics };
+    if (hasPassed(outcome)) spinner.succeed(chalk.green(`${spec.name}: PASSED`));
+    else spinner.warn(chalk.yellow(`${spec.name}: DEVIATION`));
+    return outcome;
+  } catch (error) {
+    spinner.fail(chalk.red(`${spec.name}: ERROR`));
+    return { spec, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+};
+
+interface PrintedMeasure {
+  label: string;
+  text: string;
+  isExpected: boolean;
+  expected: string;
 }
 
-interface BenchmarkOptions {
-  start: string;
-  end: string;
-  capital: string;
-  verbose: boolean;
-  strategy?: string;
-}
+const printMeasure = ({ label, text, isExpected, expected }: PrintedMeasure): void => {
+  const color = isExpected ? chalk.green : chalk.yellow;
+  console.log('  ', chalk.gray(`${label}:`), color(text), chalk.gray(`(expected ${expected})`));
+};
 
-export async function benchmarkCommand(options: BenchmarkOptions) {
-  console.log(chalk.cyan.bold('\n════════════════════════════════════════════════════════════'));
-  console.log(chalk.cyan.bold('             BACKTEST BENCHMARK VALIDATION SUITE'));
-  console.log(chalk.cyan.bold('════════════════════════════════════════════════════════════\n'));
-
-  const capital = parseFloat(options.capital);
-  const results: BenchmarkResult[] = [];
-  const engine = new BacktestEngine();
-
-  const benchmarksToRun = options.strategy
-    ? BENCHMARKS.filter(b => b.strategy === options.strategy)
-    : BENCHMARKS;
-
-  if (benchmarksToRun.length === 0 && options.strategy) {
-    console.log(chalk.red(`Strategy "${options.strategy}" not found in benchmarks.`));
-    console.log(chalk.gray('Available benchmarks:'));
-    BENCHMARKS.forEach(b => console.log(chalk.gray(`  - ${b.strategy}`)));
+const printOutcome = (outcome: BenchmarkOutcome): void => {
+  const { spec } = outcome;
+  console.log(`${hasPassed(outcome) ? chalk.green('✓ PASS') : chalk.yellow('! DEVIATION')} ${chalk.bold(spec.name)}`);
+  if ('error' in outcome) {
+    console.log(chalk.red(`   Error: ${outcome.error}`));
     return;
   }
 
-  for (const spec of benchmarksToRun) {
-    const spinner = ora({
-      text: chalk.cyan(`Testing ${spec.name}...`),
-      color: 'cyan',
-    }).start();
+  const { totalTrades, winRate, profitFactor } = outcome.metrics;
+  const { expectedWinRate, expectedProfitFactor } = spec;
+  console.log(`   ${chalk.gray('Trades:')} ${totalTrades}`);
+  printMeasure({
+    label: 'Win Rate',
+    text: `${winRate.toFixed(2)}%`,
+    isExpected: isWithin(winRate, expectedWinRate),
+    expected: `${expectedWinRate.min}-${expectedWinRate.max}%`,
+  });
+  printMeasure({
+    label: 'Profit Factor',
+    text: profitFactor.toFixed(2),
+    isExpected: isWithin(profitFactor, expectedProfitFactor),
+    expected: `${expectedProfitFactor.min}-${expectedProfitFactor.max}`,
+  });
+  console.log(`   ${chalk.gray('Source:')} ${spec.source}`);
+  console.log('');
+};
 
-    try {
-      const config: BacktestConfig = {
-        symbol: spec.symbol,
-        interval: spec.interval,
-        startDate: options.start,
-        endDate: options.end,
-        initialCapital: capital,
-        setupTypes: [spec.strategy],
-        useAlgorithmicLevels: true,
-      };
-
-      const result = await engine.run(config);
-
-      const winRatePassed = result.metrics.winRate >= spec.expectedWinRate.min &&
-                           result.metrics.winRate <= spec.expectedWinRate.max;
-      const profitFactorPassed = result.metrics.profitFactor >= spec.expectedProfitFactor.min &&
-                                 result.metrics.profitFactor <= spec.expectedProfitFactor.max;
-      const passed = winRatePassed && profitFactorPassed;
-
-      results.push({
-        spec,
-        result,
-        passed,
-        winRatePassed,
-        profitFactorPassed,
-      });
-
-      if (passed) {
-        spinner.succeed(chalk.green(`${spec.name}: PASSED`));
-      } else {
-        spinner.warn(chalk.yellow(`${spec.name}: DEVIATION`));
-      }
-
-    } catch (error) {
-      spinner.fail(chalk.red(`${spec.name}: ERROR`));
-      results.push({
-        spec,
-        result: null,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        passed: false,
-        winRatePassed: false,
-        profitFactorPassed: false,
-      });
-    }
-  }
-
-  console.log(chalk.cyan.bold('\n════════════════════════════════════════════════════════════'));
-  console.log(chalk.cyan.bold('                       RESULTS SUMMARY'));
-  console.log(chalk.cyan.bold('════════════════════════════════════════════════════════════\n'));
-
-  console.log(chalk.gray(`Period: ${options.start} → ${options.end}`));
-  console.log(chalk.gray(`Capital: $${capital.toLocaleString()}\n`));
-
-  const passedCount = results.filter(r => r.passed).length;
-  const totalCount = results.length;
-
-  console.log(`${chalk.bold('Overall:')} ${passedCount}/${totalCount} benchmarks passed\n`);
-
-  for (const r of results) {
-    const status = r.passed ? chalk.green('✓ PASS') : chalk.yellow('! DEVIATION');
-    console.log(`${status} ${chalk.bold(r.spec.name)}`);
-
-    if (r.error) {
-      console.log(chalk.red(`   Error: ${r.error}`));
-      continue;
-    }
-
-    if (r.result) {
-      const wr = r.result.metrics.winRate;
-      const pf = r.result.metrics.profitFactor;
-      const trades = r.result.metrics.totalTrades;
-
-      const wrColor = r.winRatePassed ? chalk.green : chalk.yellow;
-      const pfColor = r.profitFactorPassed ? chalk.green : chalk.yellow;
-
-      console.log(`   ${chalk.gray('Trades:')} ${trades}`);
-      console.log(`   ${chalk.gray('Win Rate:')} ${wrColor(`${wr.toFixed(2)  }%`)} ${chalk.gray(`(expected ${r.spec.expectedWinRate.min}-${r.spec.expectedWinRate.max}%)`)}`);
-      console.log(`   ${chalk.gray('Profit Factor:')} ${pfColor(pf.toFixed(2))} ${chalk.gray(`(expected ${r.spec.expectedProfitFactor.min}-${r.spec.expectedProfitFactor.max})`)}`);
-      console.log(`   ${chalk.gray('Source:')} ${r.spec.source}`);
-    }
-    console.log('');
-  }
-
-  console.log(chalk.cyan.bold('════════════════════════════════════════════════════════════'));
-
+const printConclusion = (passedCount: number, totalCount: number): void => {
+  console.log(chalk.cyan.bold(BANNER));
   if (passedCount === totalCount) {
     console.log(chalk.green.bold('\n✓ All benchmarks passed! System validation successful.\n'));
-  } else {
-    console.log(chalk.yellow.bold(`\n! ${totalCount - passedCount} benchmark(s) show deviation from expected values.`));
-    console.log(chalk.gray('Note: Crypto markets behave differently from equities (benchmark sources).\n'));
-    console.log(chalk.gray('Tolerances applied: Win Rate ±5%, Profit Factor ±0.3\n'));
+    return;
   }
-}
+  console.log(chalk.yellow.bold(`\n! ${totalCount - passedCount} benchmark(s) show deviation from expected values.`));
+  console.log(chalk.gray('Note: Crypto markets behave differently from equities (benchmark sources).\n'));
+  console.log(chalk.gray('Tolerances applied: Win Rate ±5%, Profit Factor ±0.3\n'));
+};
+
+export const benchmarkCommand = async (options: BenchmarkOptions): Promise<void> => {
+  printBanner('             BACKTEST BENCHMARK VALIDATION SUITE');
+
+  const { strategy } = options;
+  const benchmarks = strategy ? BENCHMARKS.filter((benchmark) => benchmark.strategy === strategy) : BENCHMARKS;
+  if (benchmarks.length === 0) {
+    console.log(chalk.red(`Strategy "${strategy}" not found in benchmarks.`));
+    console.log(chalk.gray('Available benchmarks:'));
+    for (const benchmark of BENCHMARKS) console.log(chalk.gray(`  - ${benchmark.strategy}`));
+    return;
+  }
+
+  const engine = new BacktestEngine();
+  const outcomes: BenchmarkOutcome[] = [];
+  for (const spec of benchmarks) outcomes.push(await runBenchmark(engine, spec, options));
+
+  printBanner('                       RESULTS SUMMARY');
+  console.log(chalk.gray(`Period: ${options.start} → ${options.end}`));
+  console.log(chalk.gray(`Capital: $${parseFloat(options.capital).toLocaleString()}\n`));
+
+  const passedCount = outcomes.filter(hasPassed).length;
+  console.log(`${chalk.bold('Overall:')} ${passedCount}/${outcomes.length} benchmarks passed\n`);
+  for (const outcome of outcomes) printOutcome(outcome);
+  printConclusion(passedCount, outcomes.length);
+};

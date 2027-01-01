@@ -29,19 +29,19 @@ vi.mock('../../../db/schema', () => ({
   wallets: { id: 'id' },
 }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
@@ -76,7 +76,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   withPyramidLock: vi.fn(),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),
@@ -147,9 +147,7 @@ describe('handleAccountUpdate', () => {
 
     await handleAccountUpdate(ctx, 'wallet-1', event);
 
-    expect(mockEmitWalletUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
-      reason: 'DEPOSIT',
-    }));
+    expect(mockEmitWalletUpdate).toHaveBeenCalledWith('wallet-1', { balances: [expect.objectContaining({ a: 'USDT', wb: '5000' })] });
   });
 
   it('routes DEPOSIT/WITHDRAW/TRANSFER reasons through applyTransferDelta (not direct update)', async () => {
@@ -229,7 +227,6 @@ describe('handleMarginCall', () => {
   });
 
   it('should emit risk alert for each position at risk', async () => {
-    const ctx = createMockCtx();
     const event: FuturesMarginCall = {
       e: 'MARGIN_CALL',
       E: Date.now(),
@@ -240,7 +237,7 @@ describe('handleMarginCall', () => {
       ],
     };
 
-    await handleMarginCall(ctx, 'wallet-1', event);
+    await handleMarginCall('wallet-1', event);
 
     expect(mockEmitRiskAlert).toHaveBeenCalledTimes(2);
     expect(mockEmitRiskAlert).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
@@ -251,7 +248,6 @@ describe('handleMarginCall', () => {
   });
 
   it('should handle empty positions array', async () => {
-    const ctx = createMockCtx();
     const event: FuturesMarginCall = {
       e: 'MARGIN_CALL',
       E: Date.now(),
@@ -259,7 +255,7 @@ describe('handleMarginCall', () => {
       p: [],
     };
 
-    await handleMarginCall(ctx, 'wallet-1', event);
+    await handleMarginCall('wallet-1', event);
 
     expect(mockEmitRiskAlert).not.toHaveBeenCalled();
   });
@@ -283,7 +279,6 @@ describe('handleConfigUpdate', () => {
   });
 
   it('should update leverage on open executions when ac event received', () => {
-    const ctx = createMockCtx();
     const event: FuturesAccountConfigUpdate = {
       e: 'ACCOUNT_CONFIG_UPDATE',
       E: Date.now(),
@@ -291,13 +286,12 @@ describe('handleConfigUpdate', () => {
       ac: { s: 'BTCUSDT', l: 20 },
     };
 
-    handleConfigUpdate(ctx, 'wallet-1', event);
+    handleConfigUpdate('wallet-1', event);
 
     expect(mockDbUpdate).toHaveBeenCalled();
   });
 
   it('should handle multi-asset mode update (ai event)', () => {
-    const ctx = createMockCtx();
     const event: FuturesAccountConfigUpdate = {
       e: 'ACCOUNT_CONFIG_UPDATE',
       E: Date.now(),
@@ -305,7 +299,7 @@ describe('handleConfigUpdate', () => {
       ai: { j: true },
     };
 
-    handleConfigUpdate(ctx, 'wallet-1', event);
+    handleConfigUpdate('wallet-1', event);
 
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@ import { STRATEGY_SIGNAL_DEFINITIONS, STRATEGY_SIGNAL_INTERVAL, type StrategySig
 import { INTERVAL_MS, type SetupDetectedPayload } from '@marketmind/types';
 import { db } from '../../db';
 import { serializeError } from '../../utils/errors';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { STRATEGY_SIGNALS_CONFIG } from './constants';
 import { getStrategySignals } from './signals';

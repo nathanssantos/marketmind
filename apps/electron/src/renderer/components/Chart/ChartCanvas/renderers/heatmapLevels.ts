@@ -23,7 +23,7 @@ const columnsByBuckets = new WeakMap<LiquidityHeatmapBucket[], Map<string, Known
 const keepLargest = (target: QuantityByPrice, quantities: Record<string, number>): void => {
   for (const key in quantities) {
     const price = Number(key);
-    const quantity = quantities[key]!;
+    const quantity = quantities[key] ?? 0;
     if (quantity > (target.get(price) ?? 0)) target.set(price, quantity);
   }
 };
@@ -53,9 +53,10 @@ const knownColumnsOf = (buckets: LiquidityHeatmapBucket[]): Map<string, KnownCol
 };
 
 const levelsOfRange = (buckets: LiquidityHeatmapBucket[], from: number, to: number, key: string): HeatmapLevels => {
+  const first = buckets[from];
+  const last = buckets[to - 1];
+  if (to <= from || !first || !last) return NO_LEVELS;
   const columns = knownColumnsOf(buckets);
-  const first = buckets[from]!;
-  const last = buckets[to - 1]!;
   const beforeLast = to - from > 1 ? buckets[to - 2] : undefined;
   const count = to - from;
   const known = columns.get(key);
@@ -68,6 +69,8 @@ const levelsOfRange = (buckets: LiquidityHeatmapBucket[], from: number, to: numb
   return levels;
 };
 
+const startOf = (buckets: LiquidityHeatmapBucket[], index: number): number => buckets[index]?.time ?? Infinity;
+
 export const heatmapLevelsBetween = (
   buckets: LiquidityHeatmapBucket[],
   openTime: number,
@@ -75,9 +78,9 @@ export const heatmapLevelsBetween = (
   searchStart: number,
 ): HeatmapLevels & { nextSearchStart: number } => {
   let from = searchStart;
-  while (from < buckets.length && buckets[from]!.time + HEATMAP_BUCKET_DURATION_MS <= openTime) from += 1;
+  while (startOf(buckets, from) + HEATMAP_BUCKET_DURATION_MS <= openTime) from += 1;
   let to = from;
-  while (to < buckets.length && buckets[to]!.time < closeTime) to += 1;
-  const levels = to > from ? levelsOfRange(buckets, from, to, `${openTime}:${closeTime}`) : NO_LEVELS;
+  while (startOf(buckets, to) < closeTime) to += 1;
+  const levels = levelsOfRange(buckets, from, to, `${openTime}:${closeTime}`);
   return { ...levels, nextSearchStart: Math.max(from, to - 1) };
 };

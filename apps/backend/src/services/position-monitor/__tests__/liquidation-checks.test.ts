@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockGetMarkPrice = vi.fn().mockResolvedValue(null);
 
-vi.mock('../../binance-futures-data', () => ({
+vi.mock('../../binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: (...args: unknown[]) => mockGetMarkPrice(...args),
   })),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

@@ -1,13 +1,14 @@
+import { sleep } from '@marketmind/utils';
 import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { getPosition } from '../binance-futures-client';
-import { submitFuturesOrder } from '../binance-futures-orders';
-import { logger, serializeError } from '../logger';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { getPosition } from '../binance/binance-futures-client';
+import { submitFuturesOrder } from '../binance/binance-futures-orders';
+import { logger, serializeError } from '../../logging/logger';
 import { generateFuturesClientOrderId, isSubmitOutcomeUnknown } from '../trading/submit-outcome-recovery';
 import { getWebSocketService } from '../websocket';
 import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification } from './emit-position-toast';
@@ -82,7 +83,7 @@ const isSaleFilledOnTheExchange = async ({ apiClient, symbol }: Leftover, client
     } catch (error) {
       logger.warn({ symbol, clientOrderId, attempt, error: serializeError(error) }, '[FuturesUserStream] Leftover sale not found by its client id');
     }
-    await new Promise((resolve) => setTimeout(resolve, LOOKUP_DELAY_MS));
+    await sleep(LOOKUP_DELAY_MS);
   }
   return isReportedFilledByClientId.get(clientOrderId) ?? false;
 };

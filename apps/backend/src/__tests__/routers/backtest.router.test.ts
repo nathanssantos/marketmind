@@ -37,7 +37,7 @@ vi.mock('../../services/backtesting/BacktestEngine', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -47,14 +47,9 @@ vi.mock('../../services/logger', () => ({
 }));
 
 const flushBackground = async (): Promise<void> => {
-  // Wait for every tracked in-flight run + the persistTerminalRun chain
-  // inside it to settle. Awaits the actual promises rather than guessing
-  // a tick count, which is much more reliable under load.
   const { inFlightRuns } = await import('../../routers/backtest/shared');
   const tracked = Array.from(inFlightRuns.values());
   await Promise.allSettled(tracked);
-  // Microtask flush so any synchronous follow-on (cache writes inside
-  // catch handlers, etc.) lands before the test continues.
   await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
@@ -102,14 +97,6 @@ describe('Backtest Router', () => {
 
       await expect(
         caller.backtest.getResult({ id: 'test-id' })
-      ).rejects.toThrow('UNAUTHORIZED');
-    });
-
-    it('should reject unauthenticated access to delete', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.backtest.delete({ id: 'test-id' })
       ).rejects.toThrow('UNAUTHORIZED');
     });
   });
@@ -339,7 +326,6 @@ describe('Backtest Router', () => {
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
-      // Run one to completion (mock resolves immediately).
       const completed = await caller.backtest.run({
         symbol: 'BTCUSDT', interval: '1h',
         startDate: '2024-01-01', endDate: '2024-01-31',
@@ -347,7 +333,6 @@ describe('Backtest Router', () => {
       });
       await flushBackground();
 
-      // Sanity: completed row exists and is COMPLETED
       const fetched = await caller.backtest.getResult({ id: completed.backtestId }) as { status: string };
       expect(fetched.status).toBe('COMPLETED');
 
@@ -359,7 +344,6 @@ describe('Backtest Router', () => {
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
-      // Make the engine pend so the run stays in RUNNING state.
       let resolveEngineRef: ((v: typeof DEFAULT_BACKTEST_RESULT) => void) | undefined;
       engineRunMock.mockImplementationOnce(
         () => new Promise<typeof DEFAULT_BACKTEST_RESULT>((resolve) => {
@@ -380,7 +364,6 @@ describe('Backtest Router', () => {
       expect(found?.interval).toBe('15m');
       expect(found?.startTime).toEqual(expect.any(String));
 
-      // Let the engine finish so cleanup can proceed.
       if (resolveEngineRef) resolveEngineRef(DEFAULT_BACKTEST_RESULT);
       await flushBackground();
     });
@@ -407,39 +390,6 @@ describe('Backtest Router', () => {
       expect(cached.status).toBe('FAILED');
       expect(cached.error).toContain('synthetic engine failure');
       expect(cached.duration).toEqual(expect.any(Number));
-    });
-  });
-
-  describe('delete', () => {
-    it('should delete backtest result', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const runResult = await caller.backtest.run({
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        startDate: '2024-01-01',
-        endDate: '2024-01-31',
-        initialCapital: 10000,
-      });
-
-      await flushBackground();
-
-      const deleteResult = await caller.backtest.delete({ id: runResult.backtestId });
-      expect(deleteResult.success).toBe(true);
-
-      await expect(
-        caller.backtest.getResult({ id: runResult.backtestId })
-      ).rejects.toThrow('Backtest result not found');
-    });
-
-    it('should throw NOT_FOUND for non-existent result', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.backtest.delete({ id: 'non-existent-id' })
-      ).rejects.toThrow('Backtest result not found');
     });
   });
 
@@ -548,30 +498,40 @@ describe('Backtest Router', () => {
       const u2List = await c2.backtest.list();
       expect(u2List.find((r) => r.id === r1.backtestId)).toBeUndefined();
 
-      // u2 also can't getResult u1's run.
       await expect(c2.backtest.getResult({ id: r1.backtestId }))
         .rejects.toThrow('Backtest result not found');
     });
+  });
 
-    it('delete removes both cache + DB row', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-      const { backtestRuns } = await import('../../db/schema');
-      const { getTestDatabase } = await import('../helpers/test-db');
-      const { eq } = await import('drizzle-orm');
+  describe('runs in memory of two users', () => {
+    const INPUT = { symbol: 'BTCUSDT', interval: '1h', startDate: '2024-01-01', endDate: '2024-01-31', initialCapital: 10000 };
 
-      const run = await caller.backtest.run({
-        symbol: 'BTCUSDT', interval: '1h',
-        startDate: '2024-01-01', endDate: '2024-01-31',
-        initialCapital: 10000,
+    it('shows a running and a finished backtest only to who started it', async () => {
+      const { user: owner, session: ownerSession } = await createAuthenticatedUser({ email: 'owner@test.com' });
+      const { user: other, session: otherSession } = await createAuthenticatedUser({ email: 'other@test.com' });
+      const ownerCaller = createAuthenticatedCaller(owner, ownerSession);
+      const otherCaller = createAuthenticatedCaller(other, otherSession);
+
+      const pendingRuns: ((result: typeof DEFAULT_BACKTEST_RESULT) => void)[] = [];
+      engineRunMock.mockReturnValueOnce(new Promise((resolve) => { pendingRuns.push(resolve); }));
+      const { backtestId: id } = await ownerCaller.backtest.run(INPUT);
+
+      const idsSeenBy = async (caller: typeof ownerCaller): Promise<{ active: string[]; listed: string[] }> => ({
+        active: (await caller.backtest.getActiveRuns()).map((run) => run.id),
+        listed: (await caller.backtest.list()).map((run) => run.id),
       });
+
+      expect(await idsSeenBy(ownerCaller)).toEqual({ active: [id], listed: [id] });
+      expect(await idsSeenBy(otherCaller)).toEqual({ active: [], listed: [] });
+      await expect(otherCaller.backtest.getResult({ id })).rejects.toThrow('Backtest result not found');
+
+      for (const finish of pendingRuns) finish(DEFAULT_BACKTEST_RESULT);
       await flushBackground();
 
-      await caller.backtest.delete({ id: run.backtestId });
-
-      const db = getTestDatabase();
-      const rows = await db.select().from(backtestRuns).where(eq(backtestRuns.id, run.backtestId));
-      expect(rows).toHaveLength(0);
+      expect(await idsSeenBy(ownerCaller)).toEqual({ active: [], listed: [id] });
+      expect(await idsSeenBy(otherCaller)).toEqual({ active: [], listed: [] });
+      await expect(otherCaller.backtest.getResult({ id })).rejects.toThrow('Backtest result not found');
+      expect((await ownerCaller.backtest.getResult({ id })).status).toBe('COMPLETED');
     });
   });
 

@@ -1,15 +1,16 @@
+import { sleep } from '@marketmind/utils';
 import type { FuturesOrder } from '@marketmind/types';
 import type { USDMClient } from 'binance';
-import { guardBinanceCall } from '../binance-api-cache';
+import { guardBinanceCall } from '../binance/binance-api-cache';
 import {
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   getOpenAlgoOrders,
   getOpenOrders,
   getPosition,
-} from '../binance-futures-client';
-import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
+} from '../binance/binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
 import { isFuturesClientOrderIdIssuedByTheApp } from './submit-outcome-recovery';
 
 export const EXCHANGE_SETTLEMENT = {
@@ -19,7 +20,7 @@ export const EXCHANGE_SETTLEMENT = {
 
 const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set(['FILLED', 'CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED']);
 
-const waitForNextRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, EXCHANGE_SETTLEMENT.READ_INTERVAL_MS));
+const waitForNextRead = (): Promise<void> => sleep(EXCHANGE_SETTLEMENT.READ_INTERVAL_MS);
 
 type SentOrder = Pick<FuturesOrder, 'orderId' | 'status' | 'executedQty'>;
 

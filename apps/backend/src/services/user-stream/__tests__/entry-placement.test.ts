@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { logger } from '../../logger';
+import { logger } from '../../../logging/logger';
 import { ENTRY_PLACEMENT_WAIT_MS, runEntryPlacement, waitForEntryPlacement } from '../entry-placement';
 
 const EXECUTION_ID = 'execution-1';

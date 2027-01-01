@@ -1,15 +1,14 @@
-import type { Order } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { ORDER_LINE_LAYOUT } from '@shared/constants';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawInfoTag } from '../../orderLineDrawing';
+import { drawInfoTag } from '../../infoTag';
 import { useOrderDragHandler } from '../../useOrderDragHandler';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
-import { mapExecutionToOrder } from '../chartOrderHelpers';
+import type { BackendExecution } from '../../orderLineTypes';
+import { mapExecutionToOrder } from '../../executionToOrder';
 import { renderDragPreview } from '../chartPreviewRenderers';
 
-vi.mock('../../orderLineDrawing', () => ({ drawInfoTag: vi.fn() }));
+vi.mock('../../infoTag', () => ({ drawInfoTag: vi.fn() }));
 
 const CHART_HEIGHT = 400;
 const TOP_PRICE = 1000;
@@ -21,24 +20,24 @@ const entry = (id: string, entryPrice: string, quantity: string): BackendExecuti
 } as BackendExecution);
 
 const labelWhileDraggingTheTargetTo = (price: number): { text: string; y: number } => {
-  const orders: Order[] = [entry('a', '900', '1'), entry('b', '700', '3')].map((execution) => mapExecutionToOrder(execution, 'w1'));
+  const orders = [entry('a', '900', '1'), entry('b', '700', '3')].map((execution) => mapExecutionToOrder(execution, 'w1'));
   const { result } = renderHook(() => useOrderDragHandler({
     orders, updateOrder: vi.fn(), priceToY, yToPrice, getPriceAreaHeight: () => CHART_HEIGHT, enabled: true, getOrderAtPosition: () => null,
   }));
-  act(() => { result.current.handleSLTPMouseDown(10, priceToY(900), { orderId: 'a', type: 'takeProfit', price: 900 }); });
+  act(() => { result.current.handleSLTPMouseDown(priceToY(900), { orderId: 'a', type: 'takeProfit', price: 900 }); });
   act(() => result.current.handleMouseMove(priceToY(price)));
   const context = new Proxy({}, { get: () => () => undefined, set: () => true });
   const manager = { getContext: () => context, getDimensions: () => ({ chartWidth: 800, chartHeight: CHART_HEIGHT }), priceToY, isFlipped: () => false };
-  renderDragPreview(manager as unknown as CanvasManager, result.current, (key) => key, 'black', 'white');
-  const [, text, y] = vi.mocked(drawInfoTag).mock.calls[0]!;
+  renderDragPreview(manager as unknown as CanvasManager, result.current, { background: 'black', text: 'white' });
+  const [{ text, y }] = vi.mocked(drawInfoTag).mock.calls[0]!;
   return { text, y };
 };
 
 describe('the label of a dragged target', () => {
   beforeEach(() => vi.mocked(drawInfoTag).mockClear());
 
-  it('shows the result from the average entry of the position, with its leverage', () => {
-    expect(labelWhileDraggingTheTargetTo(825).text).toBe('TP 825.00 (+50.00%)');
+  it('shows the net result from the average entry of the position, with its leverage', () => {
+    expect(labelWhileDraggingTheTargetTo(825).text).toBe('TP 825.00 (+49.47%)');
   });
 
   it('stays whole at the edges of the price area', () => {

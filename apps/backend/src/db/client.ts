@@ -2,7 +2,7 @@ import { serializeError } from '../utils/errors';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { env } from '../env';
-import { logger } from '../services/logger';
+import { logger } from '../logging/logger';
 import * as schema from './schema';
 
 const { Pool } = pg;
@@ -35,12 +35,12 @@ const createDb = (): DatabaseType => {
   return dbInstance;
 };
 
-export const db: DatabaseType = new Proxy({} as DatabaseType, {
+export const db: DatabaseType = new Proxy<Partial<DatabaseType>>({}, {
   get(_, prop) {
-    const instance = dbInstance ?? createDb();
-    return (instance as unknown as Record<string | symbol, unknown>)[prop];
+    const value: unknown = Reflect.get(dbInstance ?? createDb(), prop);
+    return value;
   },
-});
+}) as DatabaseType;
 
 export const setTestDatabase = (testDb: DatabaseType): void => {
   dbInstance = testDb;

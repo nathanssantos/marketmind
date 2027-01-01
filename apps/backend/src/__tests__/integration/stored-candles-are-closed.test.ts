@@ -2,12 +2,10 @@ import { INTERVAL_MS } from '@marketmind/types';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
-import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
-import { smartBackfillIBKlines } from '../../services/ib-historical';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { fillGap } from '../../services/kline-maintenance/gap-detection';
 import { checkAfterReconnection } from '../../services/kline-maintenance/reconnection-validator';
-import { prefetchKlines } from '../../services/kline-prefetch';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 
 vi.mock('binance', async () => {
@@ -149,19 +147,6 @@ describe('candles stored from an exchange answer', () => {
 
     expect(result).toMatchObject({ success: true, downloaded: 0 });
     expect(await storedFrom(PAIR.symbol)).toHaveLength(STORED_CANDLES);
-  });
-
-  it('end at the last closed candle for an Interactive Brokers symbol', async () => {
-    vi.spyOn(IBKlineStream.prototype, 'getHistoricalData').mockResolvedValue(
-      [LAST_CLOSED_OPEN_TIME, FORMING_OPEN_TIME].map((openTime) => ({
-        openTime, closeTime: openTime + CANDLE_MS - 1, open: '100', high: '101', low: '99', close: '100', volume: '7',
-        quoteVolume: '0', trades: 0, takerBuyBaseVolume: '0', takerBuyQuoteVolume: '0',
-      })),
-    );
-
-    await smartBackfillIBKlines('AAPL', PAIR.interval, STORED_CANDLES);
-
-    expect((await storedFrom('AAPL')).map((candle) => candle.openTime)).toEqual([LAST_CLOSED_OPEN_TIME]);
   });
 });
 

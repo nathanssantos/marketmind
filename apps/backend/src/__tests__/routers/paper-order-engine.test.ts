@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, wallets } from '../../db/schema';
-import { priceCache } from '../../services/price-cache';
+import { priceCache } from '../../services/market-data/price-cache';
 import { checkPaperPendingOrders } from '../../services/trading/paper-order-engine';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -188,6 +188,20 @@ describe('Paper order engine', () => {
       expect(parseFloat(position!.partialClosePnl!)).toBeCloseTo(realized, 6);
       expect(parseFloat(position!.entryFee!)).toBeCloseTo(50_000 * 0.06 * FUTURES_TAKER_FEE_RATE, 8);
       expect(await balance()).toBeCloseTo(INITIAL_BALANCE + realized, 6);
+    });
+
+    it('ends with a balance that moved by the result of the whole trade, closed in two parts', async () => {
+      const { place, executionsWithStatus, balance } = await setup();
+      await place({ side: 'BUY', quantity: '0.1' });
+
+      setMarketPrice(51_000);
+      await place({ side: 'SELL', quantity: '0.04' });
+      await place({ side: 'SELL', quantity: '0.06' });
+
+      const [closed] = await executionsWithStatus('closed');
+      const wholeResult = 0.1 * 1_000 - (50_000 + 51_000) * 0.1 * FUTURES_TAKER_FEE_RATE;
+      expect(parseFloat(closed!.pnl!)).toBeCloseTo(wholeResult, 6);
+      expect(await balance()).toBeCloseTo(INITIAL_BALANCE + wholeResult, 6);
     });
 
     it('flips to the opposite side when the opposite order is larger than the position', async () => {

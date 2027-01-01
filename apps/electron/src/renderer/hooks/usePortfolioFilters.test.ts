@@ -2,7 +2,6 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PortfolioPosition } from '@renderer/components/Trading/portfolioTypes';
 import {
-  calculateStats,
   filterPositions,
   sortPositions,
   usePortfolioFilters,
@@ -21,6 +20,7 @@ const makePosition = (overrides: Partial<PortfolioPosition> = {}): PortfolioPosi
   status: 'open',
   count: 1,
   leverage: 1,
+  entryFee: 0,
   marketType: 'FUTURES',
   ...overrides,
 });
@@ -100,7 +100,6 @@ describe('sortPositions', () => {
   });
 
   it('exposure-desc orders by avgPrice × quantity (notional) descending', () => {
-    // BTC: 50_000 × 1 = 50_000; AAVE: 100 × 5 = 500; XRP: 0.5 × 1000 = 500
     const ids = sortPositions(positions, 'exposure-desc').map((p) => p.id);
     expect(ids[0]).toBe('a');
   });
@@ -112,60 +111,14 @@ describe('sortPositions', () => {
   });
 });
 
-describe('calculateStats', () => {
-  it('totals PnL across positions', () => {
-    const positions = [
-      makePosition({ pnl: 100, avgPrice: 100, quantity: 1, leverage: 1 }),
-      makePosition({ pnl: -50, avgPrice: 200, quantity: 0.5, leverage: 1 }),
-      makePosition({ pnl: 25, avgPrice: 50, quantity: 2, leverage: 1 }),
-    ];
-    const stats = calculateStats(positions);
-    expect(stats.totalPnL).toBe(75);
-    expect(stats.profitableCount).toBe(2);
-    expect(stats.losingCount).toBe(1);
-  });
-
-  it('totalPnLPercent uses margin (= notional / leverage) as denominator', () => {
-    const positions = [
-      makePosition({ pnl: 100, avgPrice: 100, quantity: 10, leverage: 10 }),
-    ];
-    // notional = 100 × 10 = 1000; margin = 1000 / 10 = 100; pnl/margin = 100/100 = 100%
-    const stats = calculateStats(positions);
-    expect(stats.totalPnLPercent).toBeCloseTo(100, 1);
-  });
-
-  it('returns 0% when there are no positions (no division by zero)', () => {
-    const stats = calculateStats([]);
-    expect(stats.totalPnL).toBe(0);
-    expect(stats.totalPnLPercent).toBe(0);
-    expect(stats.profitableCount).toBe(0);
-    expect(stats.losingCount).toBe(0);
-    expect(stats.totalExposure).toBe(0);
-  });
-});
-
 describe('usePortfolioFilters hook', () => {
-  it('memoizes the filter+sort pipeline and exposes stats', () => {
+  it('filters first and then sorts', () => {
     const positions = [
-      makePosition({ id: 'a', side: 'LONG', pnl: 100, openedAt: new Date('2026-04-26T08:00:00Z') }),
-      makePosition({ id: 'b', side: 'SHORT', pnl: -30, openedAt: new Date('2026-04-26T10:00:00Z') }),
+      makePosition({ symbol: 'A', pnl: -5 }),
+      makePosition({ symbol: 'B', pnl: 10 }),
+      makePosition({ symbol: 'C', pnl: -20 }),
     ];
-    const { result } = renderHook(() => usePortfolioFilters(positions, 'all', 'newest'));
-    expect(result.current.positions.map((p) => p.id)).toEqual(['b', 'a']);
-    expect(result.current.stats.totalPnL).toBe(70);
-    expect(result.current.stats.profitableCount).toBe(1);
-    expect(result.current.stats.losingCount).toBe(1);
-  });
-
-  it('filter applies before stats — losing-only stats reflect the filtered subset', () => {
-    const positions = [
-      makePosition({ id: 'a', side: 'LONG', pnl: 100 }),
-      makePosition({ id: 'b', side: 'SHORT', pnl: -30 }),
-    ];
-    const { result } = renderHook(() => usePortfolioFilters(positions, 'losing', 'newest'));
-    expect(result.current.positions).toHaveLength(1);
-    expect(result.current.stats.totalPnL).toBe(-30);
-    expect(result.current.stats.profitableCount).toBe(0);
-    expect(result.current.stats.losingCount).toBe(1);
+    const { result } = renderHook(() => usePortfolioFilters(positions, 'losing', 'pnl-asc'));
+    expect(result.current.map(({ symbol }) => symbol)).toEqual(['C', 'A']);
   });
 });

@@ -1,39 +1,33 @@
+import { TIME_MS } from '@marketmind/types';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { LISTED_ROWS } from '../constants/listed-rows';
 import { mcpTradingAudit, wallets } from '../db/schema';
 import { protectedProcedure, router } from '../trpc';
+import { firstRowOf } from '../utils/first-row';
 import { forbidden, notFound, tooManyRequests } from '../utils/trpc-errors';
 
 const auditStatusSchema = z.enum(['success', 'failure', 'denied', 'rate_limited']);
 
 export const MCP_WRITES_PER_HOUR = 30;
-const ONE_HOUR_MS = 60 * 60 * 1000;
+const TOOL_NAME_LENGTH_MAX = 64;
+const IDEMPOTENCY_KEY_LENGTH_MAX = 255;
 
-/**
- * MCP-side endpoints. Owns:
- * - audit log writes from any MCP server (mcp-trading, future mcp-app
- *   write surfaces) so every agent action lands in one searchable
- *   table.
- * - audit log reads scoped to the calling user, used by the future
- *   "AI Agent Activity" panel in Settings → Security.
- *
- * Write tools land in follow-up PRs; this router is the foundation.
- */
+const toolName = z.string().min(1).max(TOOL_NAME_LENGTH_MAX);
+
 export const mcpRouter = router({
   recordAudit: protectedProcedure
     .input(z.object({
       walletId: z.string().nullable().optional(),
-      tool: z.string().min(1).max(64),
+      tool: toolName,
       status: auditStatusSchema,
       inputJson: z.string().nullable().optional(),
       resultJson: z.string().nullable().optional(),
       errorMessage: z.string().nullable().optional(),
-      idempotencyKey: z.string().max(255).nullable().optional(),
+      idempotencyKey: z.string().max(IDEMPOTENCY_KEY_LENGTH_MAX).nullable().optional(),
       durationMs: z.number().int().nonnegative().nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      // Verify wallet ownership when one is supplied — never let the
-      // calling user log against a wallet they don't own.
       if (input.walletId) {
         const owned = await ctx.db.query.wallets.findFirst({
           where: and(
@@ -46,9 +40,6 @@ export const mcpRouter = router({
         }
       }
 
-      // Idempotency: if the same (user, key) was already logged, return
-      // the existing row instead of inserting a duplicate. Lets agents
-      // safely retry transient failures without polluting the trail.
       if (input.idempotencyKey) {
         const existing = await ctx.db.query.mcpTradingAudit.findFirst({
           where: and(
@@ -61,7 +52,7 @@ export const mcpRouter = router({
         }
       }
 
-      const [row] = await ctx.db.insert(mcpTradingAudit).values({
+      const rows = await ctx.db.insert(mcpTradingAudit).values({
         userId: ctx.user.id,
         walletId: input.walletId ?? null,
         tool: input.tool,
@@ -73,22 +64,13 @@ export const mcpRouter = router({
         durationMs: input.durationMs ?? null,
       }).returning({ id: mcpTradingAudit.id });
 
-      return { id: row!.id, deduped: false as const };
+      return { id: firstRowOf(rows).id, deduped: false as const };
     }),
 
-  /**
-   * Hard-gate for MCP write tools. Every write tool in
-   * @marketmind/mcp-trading must call this before touching the
-   * exchange — when wallet.agentTradingEnabled is false, this throws
-   * FORBIDDEN and writes a `denied` audit row so the user can see the
-   * blocked attempt in Settings → Security → AI Agent Activity. The
-   * accident-prevention gate the user explicitly asked for: an MCP
-   * client cannot place an order on a wallet whose toggle is off.
-   */
   assertWriteAllowed: protectedProcedure
     .input(z.object({
       walletId: z.string(),
-      tool: z.string().min(1).max(64),
+      tool: toolName,
     }))
     .mutation(async ({ ctx, input }) => {
       const wallet = await ctx.db.query.wallets.findFirst({
@@ -108,13 +90,7 @@ export const mcpRouter = router({
         throw forbidden('agent trading is disabled for this wallet');
       }
 
-      // Rate limit: at most MCP_WRITES_PER_HOUR successful writes in
-      // the last hour, scoped to (user, wallet). Counts only 'success'
-      // rows so a flurry of failures doesn't lock the wallet out.
-      // When exceeded, throw TOO_MANY_REQUESTS and write a
-      // 'rate_limited' audit row so the user can see in Settings →
-      // Security → AI Agent Activity that the throttle fired.
-      const since = new Date(Date.now() - ONE_HOUR_MS);
+      const since = new Date(Date.now() - TIME_MS.HOUR);
       const counts = await ctx.db
         .select({ count: sql<number>`count(*)::int` })
         .from(mcpTradingAudit)
@@ -143,7 +119,7 @@ export const mcpRouter = router({
 
   listAudit: protectedProcedure
     .input(z.object({
-      limit: z.number().int().min(1).max(500).default(100),
+      limit: z.number().int().min(1).max(LISTED_ROWS.MAX).default(100),
       walletId: z.string().nullable().optional(),
     }).default({ limit: 100 }))
     .query(async ({ ctx, input }) => {

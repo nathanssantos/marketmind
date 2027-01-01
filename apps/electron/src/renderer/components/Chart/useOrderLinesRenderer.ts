@@ -1,287 +1,203 @@
-import type { Order, TradingSetup } from '@marketmind/types';
-import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import type { Order } from '@marketmind/types';
+import { getKlineClose } from '@marketmind/types';
+import { getOrderId, isOrderActive, isOrderPending } from '@marketmind/utils';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import { getKlineClose, getOrderId, isOrderActive, isOrderPending } from '@shared/utils';
-import { ORDER_LINE_ANIMATION } from '@shared/constants';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { ORDER_LINE_LAYOUT } from '@shared/constants';
 import type { RefObject } from 'react';
 import { useMemo, useRef } from 'react';
-import { useOrderFlashStore } from '@renderer/store/orderFlashStore';
-
-import type {
-  BackendExecution,
-  OrderCloseButton,
-  OrderHitbox,
-  PartOfTag,
-  PositionActionsButton,
-  ScreenBox,
-  SLTPHitbox,
-  SLTPCloseButton,
-  SlTpButtonHitbox,
-  TrailingStopCloseButton,
-  TrailingStopLine,
-  GroupedPosition,
-} from './orderLineTypes';
+import { chartOrderOf } from './executionToOrder';
 import {
-  getClickedOrderId as hitTestGetClickedOrderId,
-  getClickedPositionActions as hitTestGetClickedPositionActions,
-  getOrderAtPosition as hitTestGetOrderAtPosition,
-  getHoveredOrder as hitTestGetHoveredOrder,
-  getSLTPAtPosition as hitTestGetSLTPAtPosition,
-  getSlTpButtonAtPosition as hitTestGetSlTpButtonAtPosition,
+  getClickedOrderId as clickedOrderIdAt,
+  getClickedPositionActions as clickedPositionActionsAt,
+  getHoveredOrder as orderAt,
+  getOrderAtPosition as clickableOrderAt,
+  getSLTPAtPosition as exitAt,
+  getSlTpButtonAtPosition as slTpButtonAt,
   partsOfTopTagAt,
+  type ExitButton,
+  type GrabbedExit,
+  type PositionActionsAnchor,
 } from './orderLineHitTest';
-import type { RenderContext } from './orderLineRenderSections';
-import {
-  groupActivePositions,
-  renderPendingOrders,
-  renderHoveredPendingOrder,
-  renderPositions,
-  renderHoveredPosition,
-  renderPositionSLTP,
-  renderPendingSetups,
-  renderTrailingStops,
-  renderLiquidationLines,
-  renderPriceTags,
-} from './orderLineRenderSections';
+import type { BackendExecution, ExecutionOrder, PartOfTag, TrailingStopLine } from './orderLineTypes';
+import { isLoadingSince, orderFlashAlpha } from './orderMarks';
+import { groupActivePositions } from './positionGrouping';
+import { noClickableAreas, type ClickableAreas, type RenderContext } from './renderContext';
+import { renderLiquidationLines } from './renderLiquidationLines';
+import { renderHoveredPendingOrder, renderPendingOrders } from './renderPendingOrders';
+import { renderHoveredPosition, renderPositions } from './renderPositions';
+import { renderPriceTags } from './renderPriceTags';
+import { renderPositionSLTP } from './renderSLTP';
+import { renderTrailingStops } from './renderTrailingStops';
 import { peekPriceTagBufferSize } from './utils/priceTagBuffer';
 
-export type { BackendExecution, TrailingStopLine } from './orderLineTypes';
-export type { PendingSetup } from './orderLineTypes';
+const BREAKEVEN_TAKER_RATE = 0.0004;
+const FALLBACK_TAG_BACKGROUND = 'rgba(26, 32, 44, 0.95)';
+const FALLBACK_TAG_TEXT = '#ffffff';
+const CURRENT_PRICE_TAG_HEIGHT = ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.TIMER_HEIGHT;
+const CURRENT_PRICE_TAG_CENTER_OFFSET = (CURRENT_PRICE_TAG_HEIGHT - ORDER_LINE_LAYOUT.LABEL_HEIGHT) / 2;
 
-export const useOrderLinesRenderer = (
-  manager: CanvasManager | null,
-  hasTradingEnabled: boolean,
-  hoveredOrderIdRef: RefObject<string | null>,
-  backendExecutions: BackendExecution[] = [],
-  pendingSetupsRef?: RefObject<TradingSetup[]>,
-  showProfitLossAreas: boolean = true,
-  orderLoadingMapRef?: RefObject<Map<string, number>>,
-  orderFlashMapRef?: RefObject<Map<string, number>>,
-  trailingStopLines: TrailingStopLine[] = [],
-  draggedOrderIdRef?: RefObject<string | null>,
-  colors?: ChartThemeColors,
-  showCurrentPriceTimer: boolean = true,
-  stackPriceTags: boolean = true,
-  showBreakevenLines: boolean = false,
-  breakevenTakerRate: number = 0.0004,
-) => {
-  const activeOrders = useMemo((): Order[] => {
-    return backendExecutions
-      .filter(exec => exec.status === 'open' || exec.status === 'pending')
-      .map(exec => {
-        const openedTime = exec.openedAt
-          ? (typeof exec.openedAt === 'string' ? new Date(exec.openedAt).getTime() : exec.openedAt.getTime())
-          : null;
-        const validOpenedTime = openedTime && openedTime > 1000000000000 ? openedTime : null;
-        const openedAtTime = validOpenedTime ?? Date.now();
-        return {
-          id: exec.id,
-          symbol: exec.symbol,
-          orderId: '0',
-          orderListId: '-1',
-          clientOrderId: exec.id,
-          price: exec.entryPrice,
-          origQty: exec.quantity,
-          executedQty: exec.status === 'pending' ? '0' : exec.quantity,
-          cummulativeQuoteQty: '0',
-          status: exec.status === 'pending' ? 'NEW' as const : 'FILLED' as const,
-          timeInForce: 'GTC' as const,
-          type: (exec.entryOrderType ?? (exec.status === 'pending' ? 'LIMIT' : 'MARKET')) as Order['type'],
-          side: exec.side === 'LONG' ? 'BUY' : 'SELL',
-          time: openedAtTime,
-          updateTime: Date.now(),
-          isWorking: true,
-          origQuoteOrderQty: '0',
-          entryPrice: parseFloat(exec.entryPrice),
-          quantity: parseFloat(exec.quantity),
-          orderDirection: exec.side === 'LONG' ? 'long' : 'short',
-          stopLoss: exec.stopLoss ? parseFloat(exec.stopLoss) : undefined,
-          takeProfit: exec.takeProfit ? parseFloat(exec.takeProfit) : undefined,
-          isAutoTrade: !!exec.setupType,
-          walletId: '',
-          setupType: exec.setupType ?? undefined,
-          isPendingLimitOrder: exec.status === 'pending',
-          leverage: exec.leverage ?? 1,
-          liquidationPrice: exec.liquidationPrice ? parseFloat(exec.liquidationPrice) : undefined,
-          breakevenPrice: exec.breakevenPrice ? parseFloat(exec.breakevenPrice) : undefined,
-        } as Order;
-      });
-  }, [backendExecutions]);
+export interface UseOrderLinesRendererParams {
+  manager: CanvasManager | null;
+  hasTradingEnabled: boolean;
+  hoveredOrderIdRef: RefObject<string | null>;
+  executions?: BackendExecution[];
+  showProfitLossAreas?: boolean;
+  orderLoadingMapRef?: RefObject<Map<string, number>>;
+  orderFlashMapRef?: RefObject<Map<string, number>>;
+  trailingStopLines?: TrailingStopLine[];
+  draggedOrderIdRef?: RefObject<string | null>;
+  colors?: ChartThemeColors;
+  stackPriceTags?: boolean;
+  showBreakevenLines?: boolean;
+}
 
-  const closeButtonsRef = useRef<PartOfTag<OrderCloseButton>[]>([]);
-  const actionsButtonsRef = useRef<PartOfTag<PositionActionsButton>[]>([]);
-  const orderHitboxesRef = useRef<PartOfTag<OrderHitbox>[]>([]);
-  const sltpHitboxesRef = useRef<PartOfTag<SLTPHitbox>[]>([]);
-  const sltpCloseButtonsRef = useRef<PartOfTag<SLTPCloseButton>[]>([]);
-  const slTpButtonHitboxesRef = useRef<PartOfTag<SlTpButtonHitbox>[]>([]);
-  const tsCloseButtonsRef = useRef<PartOfTag<TrailingStopCloseButton>[]>([]);
-  const tagsInDrawOrderRef = useRef<ScreenBox[]>([]);
+export interface OrderLinesRenderer {
+  renderOrderLines: () => boolean;
+  forgetClickableAreas: () => void;
+  getClickedOrderId: (x: number, y: number) => string | null;
+  getClickedPositionActions: (x: number, y: number) => PositionActionsAnchor | null;
+  getOrderAtPosition: (x: number, y: number) => Order | null;
+  getHoveredOrder: (x: number, y: number) => Order | null;
+  getSLTPAtPosition: (x: number, y: number) => GrabbedExit | null;
+  getSlTpButtonAtPosition: (x: number, y: number) => ExitButton | null;
+}
+
+const NO_EXECUTIONS: BackendExecution[] = [];
+const NO_TRAILING_STOPS: TrailingStopLine[] = [];
+
+export const useOrderLinesRenderer = ({
+  manager,
+  hasTradingEnabled,
+  hoveredOrderIdRef,
+  executions = NO_EXECUTIONS,
+  showProfitLossAreas = true,
+  orderLoadingMapRef,
+  orderFlashMapRef,
+  trailingStopLines = NO_TRAILING_STOPS,
+  draggedOrderIdRef,
+  colors,
+  stackPriceTags = true,
+  showBreakevenLines = false,
+}: UseOrderLinesRendererParams): OrderLinesRenderer => {
+  const activeOrders = useMemo(
+    (): ExecutionOrder[] => executions.filter(({ status }) => status === 'open' || status === 'pending').map(chartOrderOf),
+    [executions],
+  );
+
+  const clickableAreasRef = useRef<ClickableAreas>(noClickableAreas());
 
   const forgetClickableAreas = (): void => {
-    closeButtonsRef.current = [];
-    actionsButtonsRef.current = [];
-    orderHitboxesRef.current = [];
-    sltpHitboxesRef.current = [];
-    sltpCloseButtonsRef.current = [];
-    slTpButtonHitboxesRef.current = [];
-    tsCloseButtonsRef.current = [];
-    tagsInDrawOrderRef.current = [];
+    clickableAreasRef.current = noClickableAreas();
   };
 
-  const renderOrderLines = (): boolean => {
-    forgetClickableAreas();
-    const pendingSetups = pendingSetupsRef?.current ?? [];
-    const hasOrders = activeOrders.length > 0;
-    const hasPendingSetups = pendingSetups.filter(s => s.visible).length > 0;
-    if (!manager) return false;
-    const hasBufferedIndicatorTags = peekPriceTagBufferSize(manager) > 0;
-    if (!hasOrders && !hasPendingSetups && !hasBufferedIndicatorTags) return false;
-    if (!hasTradingEnabled && activeOrders.length === 0 && !hasPendingSetups && !hasBufferedIndicatorTags) return false;
-
-    const ctx = manager.getContext();
-    const dimensions = manager.getDimensions();
-    const klines = manager.getKlines();
-    if (!ctx || !dimensions || !klines.length) return false;
+  const createRenderContext = (chart: CanvasManager): RenderContext | null => {
+    const ctx = chart.getContext();
+    const dimensions = chart.getDimensions();
+    const klines = chart.getKlines();
+    const lastKline = klines.at(-1);
+    if (!ctx || !dimensions || !lastKline) return null;
 
     const { chartWidth, chartHeight } = dimensions;
-    const lastKline = klines[klines.length - 1];
-    if (!lastKline) return false;
-
     const currentPrice = getKlineClose(lastKline);
-    const currentPriceY = manager.priceToY(currentPrice);
-    const currentPriceTagInBounds = currentPriceY >= 0 && currentPriceY <= chartHeight;
-    const currentPriceTagHeight = showCurrentPriceTimer ? 18 + 16 : 18;
+    const currentPriceY = chart.priceToY(currentPrice);
+    const isCurrentPriceVisible = currentPriceY >= 0 && currentPriceY <= chartHeight;
     const now = performance.now();
-
-    const flashStoreState = useOrderFlashStore.getState();
-    const flashMap = flashStoreState.flashes;
+    const textColor = colors?.text ?? FALLBACK_TAG_TEXT;
 
     const rc: RenderContext = {
+      ...clickableAreasRef.current,
       ctx,
-      manager,
+      manager: chart,
       chartWidth,
       chartHeight,
       klines,
       currentPrice,
       now,
-      isOrderLoading: (orderId: string) => {
-        const loadingSince = orderLoadingMapRef?.current?.get(orderId);
-        return loadingSince !== undefined && Date.now() - loadingSince < ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS;
-      },
-      getFlashAlpha: (orderId: string) => {
-        const localFlashTime = orderFlashMapRef?.current?.get(orderId);
-        const storeFlashTime = flashMap.get(orderId);
-        const flashTime = Math.max(localFlashTime ?? 0, storeFlashTime ?? 0) || 0;
-        if (!flashTime) return 0;
-        const elapsed = now - flashTime;
-        if (elapsed >= ORDER_LINE_ANIMATION.FLASH_DURATION_MS) {
-          orderFlashMapRef?.current?.delete(orderId);
-          if (storeFlashTime) flashStoreState.clearFlash(orderId);
-          return 0;
-        }
-        rc.needsAnimation = true;
-        return (1 - elapsed / ORDER_LINE_ANIMATION.FLASH_DURATION_MS) * 0.6;
+      isOrderLoading: (orderId) => isLoadingSince(orderLoadingMapRef?.current.get(orderId)),
+      getFlashAlpha: (orderId) => {
+        const alpha = orderFlashAlpha(orderId, now, orderFlashMapRef?.current);
+        if (alpha > 0) rc.needsAnimation = true;
+        return alpha;
       },
       priceTags: [],
-      tagsInDrawOrder: tagsInDrawOrderRef.current,
-      closeButtons: closeButtonsRef.current,
-      actionsButtons: actionsButtonsRef.current,
-      orderHitboxes: orderHitboxesRef.current,
-      sltpHitboxes: sltpHitboxesRef.current,
-      sltpCloseButtons: sltpCloseButtonsRef.current,
-      slTpButtonHitboxes: slTpButtonHitboxesRef.current,
-      tsCloseButtons: tsCloseButtonsRef.current,
       needsAnimation: false,
       showProfitLossAreas,
-      infoTagBg: colors?.background ?? 'rgba(26, 32, 44, 0.95)',
-      infoTagText: colors?.text ?? '#ffffff',
-      currentPriceTag: stackPriceTags && currentPriceTagInBounds
-        ? { y: currentPriceY + currentPriceTagHeight / 2 - 9, height: currentPriceTagHeight }
+      infoTagBg: colors?.background ?? FALLBACK_TAG_BACKGROUND,
+      infoTagText: textColor,
+      currentPriceTag: stackPriceTags && isCurrentPriceVisible
+        ? { y: currentPriceY + CURRENT_PRICE_TAG_CENTER_OFFSET, height: CURRENT_PRICE_TAG_HEIGHT }
         : null,
       stackPriceTags,
       showBreakevenLines,
-      breakevenTakerRate,
-      breakevenLineColor: colors?.text ?? '#ffffff',
+      breakevenTakerRate: BREAKEVEN_TAKER_RATE,
+      breakevenLineColor: textColor,
     };
+    return rc;
+  };
 
-    const pendingOrders = activeOrders.filter((order) => isOrderPending(order));
-    const activeOrdersList = activeOrders.filter((order) => isOrderActive(order));
+  const renderOrderLines = (): boolean => {
+    forgetClickableAreas();
+    if (!manager) return false;
+
+    const hasSomethingToDraw = activeOrders.length > 0
+      || peekPriceTagBufferSize(manager) > 0;
+    if (!hasSomethingToDraw) return false;
+
+    const rc = createRenderContext(manager);
+    if (!rc) return false;
 
     const hoveredOrderId = hoveredOrderIdRef.current;
-    const pendingOrdersToRender = hoveredOrderId
-      ? pendingOrders.filter(o => getOrderId(o) !== hoveredOrderId)
-      : pendingOrders;
-    const hoveredPendingOrder = hoveredOrderId
-      ? pendingOrders.find(o => getOrderId(o) === hoveredOrderId)
-      : null;
+    const pendingOrders = activeOrders.filter(isOrderPending);
+    const hoveredPendingOrder = hoveredOrderId ? pendingOrders.find((order) => getOrderId(order) === hoveredOrderId) : undefined;
+    const positions = groupActivePositions(activeOrders.filter(isOrderActive), rc.currentPrice);
+    const hoveredPosition = hoveredOrderId ? positions.find(({ orderIds }) => orderIds.includes(hoveredOrderId)) : undefined;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, chartWidth, chartHeight);
-    ctx.clip();
+    rc.ctx.save();
+    rc.ctx.beginPath();
+    rc.ctx.rect(0, 0, rc.chartWidth, rc.chartHeight);
+    rc.ctx.clip();
 
-    const groupedPositions = groupActivePositions(activeOrdersList, currentPrice);
+    renderPendingOrders(rc, hoveredPendingOrder ? pendingOrders.filter((order) => getOrderId(order) !== hoveredOrderId) : pendingOrders);
+    renderPositions(rc, hoveredPosition ? positions.filter((position) => position !== hoveredPosition) : positions);
 
-    renderPendingOrders(rc, pendingOrdersToRender);
+    const isHoveredOrderDragged = hoveredPendingOrder && draggedOrderIdRef?.current === getOrderId(hoveredPendingOrder);
+    if (hoveredPendingOrder && !isHoveredOrderDragged) renderHoveredPendingOrder(rc, hoveredPendingOrder);
+    if (hoveredPosition) renderHoveredPosition(rc, hoveredPosition);
 
-    let hoveredPosition: GroupedPosition | null = null;
-    const positionsToRender: GroupedPosition[] = [];
-    const allPositions: GroupedPosition[] = [];
+    renderPositionSLTP(rc, positions);
 
-    groupedPositions.forEach((position) => {
-      allPositions.push(position);
-      const isHovered = hoveredOrderId && position.orderIds.includes(hoveredOrderId);
-      if (isHovered) {
-        hoveredPosition = position;
-      } else {
-        positionsToRender.push(position);
-      }
-    });
-
-    renderPositions(rc, positionsToRender);
-
-    const isDraggedOrder = hoveredPendingOrder && draggedOrderIdRef?.current === getOrderId(hoveredPendingOrder);
-    if (hoveredPendingOrder && !isDraggedOrder) {
-      renderHoveredPendingOrder(rc, hoveredPendingOrder);
-    }
-
-    if (hoveredPosition) {
-      renderHoveredPosition(rc, hoveredPosition);
-    }
-
-    renderPositionSLTP(rc, allPositions);
-    renderPendingSetups(rc, pendingSetups);
-
-    ctx.restore();
+    rc.ctx.restore();
 
     renderTrailingStops(rc, trailingStopLines);
-
-    renderLiquidationLines(rc, allPositions);
+    renderLiquidationLines(rc, positions);
     renderPriceTags(rc);
 
     return rc.needsAnimation;
   };
 
-  const onTopAt = <T,>(x: number, y: number, partsRef: RefObject<PartOfTag<T>[]>): PartOfTag<T>[] =>
-    partsOfTopTagAt(x, y, tagsInDrawOrderRef.current, partsRef.current);
+  const onTopAt = <T,>(x: number, y: number, parts: PartOfTag<T>[]): PartOfTag<T>[] =>
+    partsOfTopTagAt(x, y, clickableAreasRef.current.tagsInDrawOrder, parts);
 
-  const getClickedOrderId = (x: number, y: number): string | null =>
-    hitTestGetClickedOrderId(x, y, onTopAt(x, y, tsCloseButtonsRef), onTopAt(x, y, sltpCloseButtonsRef), onTopAt(x, y, closeButtonsRef));
+  const getClickedOrderId = (x: number, y: number): string | null => {
+    const { tsCloseButtons, sltpCloseButtons, closeButtons } = clickableAreasRef.current;
+    return clickedOrderIdAt(x, y, onTopAt(x, y, tsCloseButtons), onTopAt(x, y, sltpCloseButtons), onTopAt(x, y, closeButtons));
+  };
 
-  const getClickedPositionActions = (x: number, y: number) =>
-    hitTestGetClickedPositionActions(x, y, onTopAt(x, y, actionsButtonsRef));
-
-  const getOrderAtPosition = (x: number, y: number): Order | null =>
-    hitTestGetOrderAtPosition(x, y, manager, hasTradingEnabled, onTopAt(x, y, orderHitboxesRef));
+  const getClickedPositionActions = (x: number, y: number): PositionActionsAnchor | null =>
+    clickedPositionActionsAt(x, y, onTopAt(x, y, clickableAreasRef.current.actionsButtons));
 
   const getHoveredOrder = (x: number, y: number): Order | null =>
-    hitTestGetHoveredOrder(x, y, onTopAt(x, y, orderHitboxesRef));
+    orderAt(x, y, onTopAt(x, y, clickableAreasRef.current.orderHitboxes));
 
-  const getSLTPAtPosition = (x: number, y: number): { orderId: string; type: 'stopLoss' | 'takeProfit'; price: number } | null =>
-    hitTestGetSLTPAtPosition(x, y, onTopAt(x, y, sltpHitboxesRef));
+  const getOrderAtPosition = (x: number, y: number): Order | null =>
+    clickableOrderAt({ x, y, manager, hasTradingEnabled, orderHitboxes: onTopAt(x, y, clickableAreasRef.current.orderHitboxes) });
 
-  const getSlTpButtonAtPosition = (x: number, y: number): { executionId: string; type: 'stopLoss' | 'takeProfit' } | null =>
-    hitTestGetSlTpButtonAtPosition(x, y, onTopAt(x, y, slTpButtonHitboxesRef));
+  const getSLTPAtPosition = (x: number, y: number): GrabbedExit | null =>
+    exitAt(x, y, onTopAt(x, y, clickableAreasRef.current.sltpHitboxes));
+
+  const getSlTpButtonAtPosition = (x: number, y: number): ExitButton | null =>
+    slTpButtonAt(x, y, onTopAt(x, y, clickableAreasRef.current.slTpButtonHitboxes));
 
   return { renderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition };
 };

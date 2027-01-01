@@ -1,11 +1,9 @@
 import { index, pgTable, serial, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
 export const userLayouts = pgTable('user_layouts', {
   id: serial('id').primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' })
+  userId: userIdColumn()
     .unique(),
   data: text().notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
@@ -16,33 +14,29 @@ export const userLayoutsHistory = pgTable(
   'user_layouts_history',
   {
     id: serial('id').primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     data: text().notNull(),
     snapshotAt: timestamp('snapshot_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userSnapshotIdx: index('user_layouts_history_user_snapshot_idx').on(t.userId, t.snapshotAt),
-  }),
+  (t) => [
+    index('user_layouts_history_user_snapshot_idx').on(t.userId, t.snapshotAt),
+  ],
 );
 
 export const userLayoutsAudit = pgTable(
   'user_layouts_audit',
   {
     id: serial('id').primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     prevDataHash: varchar('prev_data_hash', { length: 64 }),
     newDataHash: varchar('new_data_hash', { length: 64 }).notNull(),
     source: varchar('source', { length: 64 }).notNull().default('renderer'),
     clientVersion: varchar('client_version', { length: 20 }),
     ts: timestamp('ts', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userTsIdx: index('user_layouts_audit_user_ts_idx').on(t.userId, t.ts),
-  }),
+  (t) => [
+    index('user_layouts_audit_user_ts_idx').on(t.userId, t.ts),
+  ],
 );
 
 export type UserLayout = typeof userLayouts.$inferSelect;

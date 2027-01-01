@@ -33,7 +33,6 @@ import {
   LuMagnet,
 } from 'react-icons/lu';
 
-
 interface ChartToolButtonProps {
   active: boolean;
   label: string;
@@ -41,13 +40,6 @@ interface ChartToolButtonProps {
   onClick: () => void;
 }
 
-/**
- * Canonical button for the vertical chart-tools toolbar. Tooltip placed
- * right-side (vertical-toolbar convention) + ToggleIconButton at size=2xs.
- * Used by `DrawingToolButton` (drawing tool selection) and the bottom-rail
- * toggles (magnet, tooltip, market events, flip) so all 26 buttons share
- * the same shape.
- */
 const ChartToolButton = memo(({ active, label, icon, onClick }: ChartToolButtonProps) => (
   <TooltipWrapper label={label} showArrow placement="right">
     <ToggleIconButton

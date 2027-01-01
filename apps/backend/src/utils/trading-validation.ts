@@ -21,7 +21,7 @@ export const assertFuturesWallet = (wallet: { marketType: MarketType | null }): 
   if (wallet.marketType === 'SPOT') throw badRequest('Spot wallets cannot trade futures');
 };
 
-export const LIVE_SPOT_ORDERS_OFF = 'Live stock wallets and automatic trading on live spot wallets are turned off in this version. Use the exchange or the broker instead.';
+export const LIVE_SPOT_ORDERS_OFF = 'Spot orders on a live futures wallet and automatic trading on live spot wallets are turned off in this version. Use the exchange instead.';
 
 export const SETUP_EXECUTION_IS_PAPER_ONLY = 'A setup can only be opened this way on a paper wallet. On a live wallet the robot opens it with an order on the exchange.';
 

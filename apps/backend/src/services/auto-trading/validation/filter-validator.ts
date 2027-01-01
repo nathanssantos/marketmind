@@ -1,7 +1,6 @@
-import type { Interval, Kline, TradingSetup } from '@marketmind/types';
-import { evaluateEntryFilters, type EntryFilterCheck } from '../../../utils/filters';
-import type { PineStrategy } from '../../pine/types';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { TimeInterval, Kline, TradingSetup } from '@marketmind/types';
+import { evaluateEntryFilters, type EntryFilterCheck } from '../../filters';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher, FilterValidatorConfig, FilterValidatorDeps, FilterValidationResult } from '../types';
 import { checkEntryConditions } from './entry-conditions';
 
@@ -15,20 +14,21 @@ const logCheck = (logBuffer: WatcherLogBuffer, { displayName, status, reason, sh
 
 const detailsOf = ({ reason, details }: EntryFilterCheck): Record<string, unknown> => ({ reason, ...details });
 
+interface FiltersToValidate {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  config: FilterValidatorConfig;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+}
+
 export class FilterValidator {
   constructor(private deps: FilterValidatorDeps) {}
 
-  async validateFilters(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    config: FilterValidatorConfig,
-    cycleKlines: Kline[],
-    _strategies: PineStrategy[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<FilterValidationResult> {
-    const { symbol, interval, marketType, exchange } = watcher;
-    const getHigherKlines = (higherInterval: Interval): Promise<Kline[]> =>
-      this.deps.getHtfKlines({ symbol, interval: higherInterval, marketType, exchange });
+  async validateFilters({ watcher, setup, config, cycleKlines, logBuffer }: FiltersToValidate): Promise<FilterValidationResult> {
+    const { symbol, interval, marketType } = watcher;
+    const getHigherKlines = (higherInterval: TimeInterval): Promise<Kline[]> =>
+      this.deps.getHtfKlines({ symbol, interval: higherInterval, marketType });
     const { passed, checks, filterResults, rejection, rejectionReason } = await evaluateEntryFilters({
       config,
       klines: cycleKlines,
@@ -37,7 +37,6 @@ export class FilterValidator {
       symbol,
       interval,
       marketType,
-      exchange,
       sources: {
         getBtcKlines: () => this.deps.getBtcKlines(interval, marketType),
         getHigherKlines,
@@ -52,7 +51,7 @@ export class FilterValidator {
       watcher,
       direction: setup.direction,
       klines: cycleKlines,
-      getKlines: (timeframe) => (timeframe === interval ? Promise.resolve(cycleKlines) : getHigherKlines(timeframe as Interval)),
+      getKlines: (timeframe) => (timeframe === interval ? Promise.resolve(cycleKlines) : getHigherKlines(timeframe as TimeInterval)),
     });
     if (!entryConditions) return { passed, filterResults };
 

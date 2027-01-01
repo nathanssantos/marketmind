@@ -1,5 +1,5 @@
 import type { EmergencyStopProblem } from '@marketmind/types';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { automaticEntriesInProgress } from './automatic-entry-claims';
 
 const LONGEST_WAIT_FOR_ENTRIES_MS = 10_000;

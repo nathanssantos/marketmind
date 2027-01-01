@@ -29,6 +29,7 @@ import { usePreferencesStore } from '@renderer/store/preferencesStore';
 import { useStrategyStore } from '@renderer/store/strategyStore';
 import { LayersTogglePopover } from './LayersTogglePopover';
 import { StrategyTogglePopover } from './StrategyTogglePopover';
+import { chartLayerFlagsOf } from '../../../tests/chartLayerFlags';
 
 const PANEL_ID = 'panel-1';
 
@@ -69,7 +70,7 @@ describe('StrategyTogglePopover', () => {
     fireEvent.click(await findSwitch('strong-candle-breakout'));
 
     await waitFor(() => expect(enabledIds()).toEqual(['strong-candle-breakout']));
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(true);
+    expect(chartLayerFlagsOf(PANEL_ID).setupMarkers).toBe(true);
     expect(save).toHaveBeenCalledWith('chart', 'strategiesByPanel', { [PANEL_ID]: ['strong-candle-breakout'] });
   });
 
@@ -80,7 +81,7 @@ describe('StrategyTogglePopover', () => {
     fireEvent.click(await findSwitch('hull-ma-trend'));
 
     await waitFor(() => expect(enabledIds()).toEqual([]));
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(false);
+    expect(chartLayerFlagsOf(PANEL_ID).setupMarkers).toBe(false);
   });
 
   it.each([null, undefined])('keeps the toolbar on screen when the server sends no list (%s)', (data) => {
@@ -100,6 +101,6 @@ describe('strategies layer', () => {
   it('has its own switch in the layers menu', async () => {
     open('layers');
     fireEvent.click(await findSwitch('chart.layers.setupMarkers'));
-    await waitFor(() => expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(false));
+    await waitFor(() => expect(chartLayerFlagsOf(PANEL_ID).setupMarkers).toBe(false));
   });
 });

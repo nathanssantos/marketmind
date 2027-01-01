@@ -1,5 +1,8 @@
-import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { fetchUsdtBrlRate } = vi.hoisted(() => ({ fetchUsdtBrlRate: vi.fn() }));
+vi.mock('../services/exchangeRateService', () => ({ fetchUsdtBrlRate }));
+
 import { convertUsdtToBrl, useCurrencyStore } from './currencyStore';
 
 describe('currencyStore', () => {
@@ -18,39 +21,21 @@ describe('currencyStore', () => {
   });
 
   describe('useCurrencyStore', () => {
-    it('should have default values', () => {
-      const { result } = renderHook(() => useCurrencyStore());
+    beforeEach(() => useCurrencyStore.setState({ usdtBrlRate: 6, showBrlValues: true }));
 
-      expect(result.current.usdtBrlRate).toBe(6.0);
-      expect(result.current.showBrlValues).toBe(true);
-      expect(result.current.isLoading).toBe(false);
+    it('reads the saved choice of showing values in reais', () => {
+      useCurrencyStore.getState().hydrate({ showBrlValues: false });
+      expect(useCurrencyStore.getState().showBrlValues).toBe(false);
     });
 
-    it('should toggle showBrlValues', () => {
-      const { result } = renderHook(() => useCurrencyStore());
+    it('asks for the rate once while a request is on its way', async () => {
+      fetchUsdtBrlRate.mockResolvedValue(5.75);
+      const { refreshRate } = useCurrencyStore.getState();
 
-      act(() => {
-        result.current.setShowBrlValues(false);
-      });
+      await Promise.all([refreshRate(), refreshRate()]);
 
-      expect(result.current.showBrlValues).toBe(false);
-
-      act(() => {
-        result.current.setShowBrlValues(true);
-      });
-
-      expect(result.current.showBrlValues).toBe(true);
-    });
-
-    it('should update rate manually', () => {
-      const { result } = renderHook(() => useCurrencyStore());
-
-      act(() => {
-        result.current.setUsdtBrlRate(5.75);
-      });
-
-      expect(result.current.usdtBrlRate).toBe(5.75);
-      expect(result.current.lastUpdated).not.toBeNull();
+      expect(fetchUsdtBrlRate).toHaveBeenCalledOnce();
+      expect(useCurrencyStore.getState().usdtBrlRate).toBe(5.75);
     });
   });
 });

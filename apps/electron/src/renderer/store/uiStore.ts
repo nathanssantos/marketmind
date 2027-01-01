@@ -1,27 +1,23 @@
 import { create } from 'zustand';
-import { usePreferencesStore } from './preferencesStore';
+import { savePreferenceOnceHydrated } from './savePreference';
 
 export type OrdersFilterOption = 'all' | 'pending' | 'active' | 'filled' | 'closed' | 'cancelled' | 'expired';
 export type OrdersSortOption = 'newest' | 'oldest' | 'symbol-asc' | 'symbol-desc' | 'quantity-desc' | 'quantity-asc' | 'pnl-desc' | 'pnl-asc' | 'price-desc' | 'price-asc';
 export type AnalyticsPeriod = 'day' | 'week' | 'month' | 'all';
 export type PortfolioFilterOption = 'all' | 'long' | 'short' | 'profitable' | 'losing';
 export type PortfolioSortOption = 'newest' | 'oldest' | 'pnl-desc' | 'pnl-asc' | 'size-desc' | 'size-asc' | 'symbol-asc' | 'symbol-desc' | 'exposure-desc' | 'exposure-asc';
-export type ViewMode = 'cards' | 'table';
-export type TableSortDirection = 'asc' | 'desc';
+type ViewMode = 'cards' | 'table';
+type TableSortDirection = 'asc' | 'desc';
 
-const syncUI = (key: string, value: unknown) => {
-  const prefs = usePreferencesStore.getState();
-  if (!prefs.isHydrated) return;
-  prefs.set('ui', key, value);
-};
+const saveUI = (key: string, value: unknown): void => savePreferenceOnceHydrated('ui', key, value);
 
 const HYDRATE_KEYS = [
   'activeWalletId',
-  'ordersFilterStatus', 'ordersSortBy', 'performancePeriod', 'setupStatsPeriod',
+  'ordersFilterStatus', 'ordersSortBy', 'performancePeriod',
   'portfolioFilterOption', 'portfolioSortBy', 'ordersViewMode', 'portfolioViewMode',
   'ordersTableSortKey', 'ordersTableSortDirection', 'portfolioTableSortKey', 'portfolioTableSortDirection',
   'watchersTableSortKey', 'watchersTableSortDirection', 'showEventRow', 'enableShiftAltOrderEntry',
-  'isAnalyticsOpen', 'trailingStopPanelExpanded',
+  'isAnalyticsOpen',
 ] as const;
 
 interface UIState {
@@ -38,9 +34,6 @@ interface UIState {
 
   performancePeriod: AnalyticsPeriod;
   setPerformancePeriod: (period: AnalyticsPeriod) => void;
-
-  setupStatsPeriod: AnalyticsPeriod;
-  setSetupStatsPeriod: (period: AnalyticsPeriod) => void;
 
   portfolioFilterOption: PortfolioFilterOption;
   setPortfolioFilterOption: (filter: PortfolioFilterOption) => void;
@@ -76,18 +69,9 @@ interface UIState {
   setAnalyticsOpen: (open: boolean) => void;
   toggleAnalytics: () => void;
 
-  trailingStopPanelExpanded: boolean;
-  setTrailingStopPanelExpanded: (expanded: boolean) => void;
-  toggleTrailingStopPanel: () => void;
-
   isOrdersDialogOpen: boolean;
   setOrdersDialogOpen: (open: boolean) => void;
 
-  // Standalone dialogs that graduated out of Settings (per the v1.6
-  // "Settings is for prefs, not records" rule). Exposed in the store so
-  // MCP screenshot tooling and E2E tests can open them without
-  // depending on header/sidebar UI structure that drifts faster than
-  // the gallery script does.
   isWalletsDialogOpen: boolean;
   setWalletsDialogOpen: (open: boolean) => void;
 
@@ -106,76 +90,65 @@ export const useUIStore = create<UIState>()(
     },
 
     activeWalletId: null,
-    setActiveWalletId: (id) => { set({ activeWalletId: id }); syncUI('activeWalletId', id); },
+    setActiveWalletId: (id) => { set({ activeWalletId: id }); saveUI('activeWalletId', id); },
 
     ordersFilterStatus: 'closed',
-    setOrdersFilterStatus: (filter) => { set({ ordersFilterStatus: filter }); syncUI('ordersFilterStatus', filter); },
+    setOrdersFilterStatus: (filter) => { set({ ordersFilterStatus: filter }); saveUI('ordersFilterStatus', filter); },
 
     ordersSortBy: 'newest',
-    setOrdersSortBy: (sort) => { set({ ordersSortBy: sort }); syncUI('ordersSortBy', sort); },
+    setOrdersSortBy: (sort) => { set({ ordersSortBy: sort }); saveUI('ordersSortBy', sort); },
 
     performancePeriod: 'all',
-    setPerformancePeriod: (period) => { set({ performancePeriod: period }); syncUI('performancePeriod', period); },
-
-    setupStatsPeriod: 'all',
-    setSetupStatsPeriod: (period) => { set({ setupStatsPeriod: period }); syncUI('setupStatsPeriod', period); },
+    setPerformancePeriod: (period) => { set({ performancePeriod: period }); saveUI('performancePeriod', period); },
 
     portfolioFilterOption: 'all',
-    setPortfolioFilterOption: (filter) => { set({ portfolioFilterOption: filter }); syncUI('portfolioFilterOption', filter); },
+    setPortfolioFilterOption: (filter) => { set({ portfolioFilterOption: filter }); saveUI('portfolioFilterOption', filter); },
 
     portfolioSortBy: 'newest',
-    setPortfolioSortBy: (sort) => { set({ portfolioSortBy: sort }); syncUI('portfolioSortBy', sort); },
+    setPortfolioSortBy: (sort) => { set({ portfolioSortBy: sort }); saveUI('portfolioSortBy', sort); },
 
     ordersViewMode: 'table',
-    setOrdersViewMode: (mode) => { set({ ordersViewMode: mode }); syncUI('ordersViewMode', mode); },
+    setOrdersViewMode: (mode) => { set({ ordersViewMode: mode }); saveUI('ordersViewMode', mode); },
 
     portfolioViewMode: 'table',
-    setPortfolioViewMode: (mode) => { set({ portfolioViewMode: mode }); syncUI('portfolioViewMode', mode); },
+    setPortfolioViewMode: (mode) => { set({ portfolioViewMode: mode }); saveUI('portfolioViewMode', mode); },
 
     ordersTableSortKey: 'createdAt',
     ordersTableSortDirection: 'desc',
     setOrdersTableSort: (key, direction) => {
       set({ ordersTableSortKey: key, ordersTableSortDirection: direction });
-      syncUI('ordersTableSortKey', key);
-      syncUI('ordersTableSortDirection', direction);
+      saveUI('ordersTableSortKey', key);
+      saveUI('ordersTableSortDirection', direction);
     },
 
     portfolioTableSortKey: 'pnl',
     portfolioTableSortDirection: 'desc',
     setPortfolioTableSort: (key, direction) => {
       set({ portfolioTableSortKey: key, portfolioTableSortDirection: direction });
-      syncUI('portfolioTableSortKey', key);
-      syncUI('portfolioTableSortDirection', direction);
+      saveUI('portfolioTableSortKey', key);
+      saveUI('portfolioTableSortDirection', direction);
     },
 
     watchersTableSortKey: 'symbol',
     watchersTableSortDirection: 'asc',
     setWatchersTableSort: (key, direction) => {
       set({ watchersTableSortKey: key, watchersTableSortDirection: direction });
-      syncUI('watchersTableSortKey', key);
-      syncUI('watchersTableSortDirection', direction);
+      saveUI('watchersTableSortKey', key);
+      saveUI('watchersTableSortDirection', direction);
     },
 
     showEventRow: false,
-    setShowEventRow: (show) => { set({ showEventRow: show }); syncUI('showEventRow', show); },
+    setShowEventRow: (show) => { set({ showEventRow: show }); saveUI('showEventRow', show); },
 
     enableShiftAltOrderEntry: true,
-    setEnableShiftAltOrderEntry: (enabled) => { set({ enableShiftAltOrderEntry: enabled }); syncUI('enableShiftAltOrderEntry', enabled); },
+    setEnableShiftAltOrderEntry: (enabled) => { set({ enableShiftAltOrderEntry: enabled }); saveUI('enableShiftAltOrderEntry', enabled); },
 
     isAnalyticsOpen: false,
-    setAnalyticsOpen: (open) => { set({ isAnalyticsOpen: open }); syncUI('isAnalyticsOpen', open); },
+    setAnalyticsOpen: (open) => { set({ isAnalyticsOpen: open }); saveUI('isAnalyticsOpen', open); },
     toggleAnalytics: () => set((state) => {
       const val = !state.isAnalyticsOpen;
-      syncUI('isAnalyticsOpen', val);
+      saveUI('isAnalyticsOpen', val);
       return { isAnalyticsOpen: val };
-    }),
-
-    trailingStopPanelExpanded: false,
-    setTrailingStopPanelExpanded: (expanded) => { set({ trailingStopPanelExpanded: expanded }); syncUI('trailingStopPanelExpanded', expanded); },
-    toggleTrailingStopPanel: () => set((state) => {
-      const val = !state.trailingStopPanelExpanded;
-      syncUI('trailingStopPanelExpanded', val);
-      return { trailingStopPanelExpanded: val };
     }),
 
     isOrdersDialogOpen: false,

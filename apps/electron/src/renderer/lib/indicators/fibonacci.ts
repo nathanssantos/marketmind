@@ -1,15 +1,10 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineHigh, getKlineLow } from '@marketmind/types';
 import {
-  FIBONACCI_RETRACEMENT_LEVELS,
   calculateFibonacciRetracement as fibCalcRetracement,
 } from '@marketmind/fibonacci';
 
-export { FIBONACCI_RETRACEMENT_LEVELS } from '@marketmind/fibonacci';
-
-export const FIBONACCI_LEVELS = FIBONACCI_RETRACEMENT_LEVELS;
-
-export interface FibonacciLevel {
+interface FibonacciLevel {
   level: number;
   price: number;
   label: string;
@@ -24,22 +19,20 @@ export interface FibonacciResult {
 
 export const calculateAutoFibonacci = (
   klines: Kline[],
-  lookback: number = 50,
+  lookback = 50,
 ): FibonacciResult | null => {
-  if (klines.length < lookback) {
-    return null;
-  }
+  if (klines.length === 0 || klines.length < lookback) return null;
 
   const recentKlines = klines.slice(-lookback);
 
   let highestIndex = 0;
   let lowestIndex = 0;
-  let highestValue = getKlineHigh(recentKlines[0]!);
-  let lowestValue = getKlineLow(recentKlines[0]!);
+  let highestValue = -Infinity;
+  let lowestValue = Infinity;
 
-  for (let i = 1; i < recentKlines.length; i++) {
-    const high = getKlineHigh(recentKlines[i]!);
-    const low = getKlineLow(recentKlines[i]!);
+  recentKlines.forEach((kline, i) => {
+    const high = getKlineHigh(kline);
+    const low = getKlineLow(kline);
 
     if (high > highestValue) {
       highestValue = high;
@@ -50,7 +43,7 @@ export const calculateAutoFibonacci = (
       lowestValue = low;
       lowestIndex = i;
     }
-  }
+  });
 
   const direction = highestIndex > lowestIndex ? 'up' : 'down';
   const levels = fibCalcRetracement(highestValue, lowestValue, direction);

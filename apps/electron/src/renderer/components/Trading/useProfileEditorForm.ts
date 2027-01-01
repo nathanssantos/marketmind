@@ -1,13 +1,75 @@
 import type { ConfluenceConditionDto, TradingProfile } from '@marketmind/types';
-import { buildCreateInput, buildUpdateInput, useAvailableSetups } from '@renderer/hooks/useProfileEditor';
+import {
+  buildCreateInput,
+  buildUpdateInput,
+  useAvailableSetups,
+  type AvailableSetup,
+  type ProfileEditorState,
+} from '@renderer/hooks/useProfileEditor';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
 import { trpc } from '@renderer/utils/trpc';
-import { useCallback, useEffect, useState } from 'react';
-import { SETTINGS_OF_OVERRIDE } from './profileEditorConstants';
-import { extractConfigOverrides } from './profileEditorUtils';
-import type { ProfileOverrideActions } from './profileEditorUtils';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { useCallback, useState } from 'react';
+import { extractConfigOverrides, type ProfileOverrideActions, type ProfileOverrides } from './profileOverrides';
+import { useProfileOverrides } from './useProfileOverrides';
 
-export const useProfileEditorForm = (profile: TradingProfile | null, isOpen: boolean, onClose: () => void) => {
+const TEMPLATE_STALE_MS = 300_000;
+
+export type ProfileDraft = Omit<ProfileEditorState, 'configOverrides'> & {
+  confluenceConditions: ConfluenceConditionDto[];
+};
+
+const EMPTY_DRAFT: ProfileDraft = {
+  name: '',
+  description: '',
+  enabledSetupTypes: [],
+  maxPositionSize: undefined,
+  maxConcurrentPositions: undefined,
+  isDefault: false,
+  overridePositionSize: false,
+  overrideConcurrentPositions: false,
+  confluenceConditions: [],
+};
+
+const draftOfProfile = (profile: TradingProfile): ProfileDraft => {
+  const maxPositionSize = profile.maxPositionSize ?? undefined;
+  const maxConcurrentPositions = profile.maxConcurrentPositions ?? undefined;
+  return {
+    name: profile.name,
+    description: profile.description ?? '',
+    enabledSetupTypes: profile.enabledSetupTypes,
+    maxPositionSize,
+    maxConcurrentPositions,
+    isDefault: profile.isDefault,
+    overridePositionSize: maxPositionSize !== undefined,
+    overrideConcurrentPositions: maxConcurrentPositions !== undefined,
+    confluenceConditions: profile.confluenceConditions,
+  };
+};
+
+const toggled = (setupTypes: string[], setupId: string): string[] =>
+  (setupTypes.includes(setupId) ? setupTypes.filter((id) => id !== setupId) : [...setupTypes, setupId]);
+
+export interface ProfileEditorForm {
+  draft: ProfileDraft;
+  changeDraft: (changes: Partial<ProfileDraft>) => void;
+  overrideActions: ProfileOverrideActions;
+  availableSetups: AvailableSetup[];
+  isLoadingSetups: boolean;
+  areAllSetupsEnabled: boolean;
+  handleToggleSetup: (setupId: string) => void;
+  handleToggleAll: () => void;
+  isEditing: boolean;
+  isSubmitting: boolean;
+  canSubmit: boolean;
+  handleSubmit: () => Promise<void>;
+}
+
+export const useProfileEditorForm = (
+  profile: TradingProfile | null,
+  isOpen: boolean,
+  onClose: () => void,
+): ProfileEditorForm => {
   const {
     createProfile,
     updateProfile,
@@ -19,140 +81,74 @@ export const useProfileEditorForm = (profile: TradingProfile | null, isOpen: boo
   const { setups: availableSetups, isLoading: isLoadingSetups } = useAvailableSetups();
   const { data: defaultConfluenceTemplate } = trpc.tradingProfiles.getDefaultConfluenceTemplate.useQuery(undefined, {
     enabled: isOpen && profile === null,
-    staleTime: 5 * 60 * 1000,
+    staleTime: TEMPLATE_STALE_MS,
   });
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [enabledSetupTypes, setEnabledSetupTypes] = useState<string[]>([]);
-  const [maxPositionSize, setMaxPositionSize] = useState<number | undefined>(undefined);
-  const [maxConcurrentPositions, setMaxConcurrentPositions] = useState<number | undefined>(undefined);
-  const [isDefault, setIsDefault] = useState(false);
-  const [overridePositionSize, setOverridePositionSize] = useState(false);
-  const [overrideConcurrentPositions, setOverrideConcurrentPositions] = useState(false);
-  const [co, setCo] = useState<Record<string, unknown>>({});
-  const [confluenceConditions, setConfluenceConditions] = useState<ConfluenceConditionDto[]>([]);
+  const storedDraft = (): ProfileDraft => (profile
+    ? draftOfProfile(profile)
+    : {
+        ...EMPTY_DRAFT,
+        enabledSetupTypes: availableSetups.map(({ id }) => id),
+        confluenceConditions: defaultConfluenceTemplate ?? [],
+      });
+  const storedOverrides = (): ProfileOverrides => (profile ? extractConfigOverrides(profile) : {});
+  const [draft, setDraft] = useState(storedDraft);
+  const [configOverrides, setConfigOverrides] = useState(storedOverrides);
+  useOnChange([profile, isOpen, defaultConfluenceTemplate, availableSetups], () => {
+    setDraft(storedDraft());
+    setConfigOverrides(storedOverrides());
+  });
+  const overrideActions = useProfileOverrides(configOverrides, setConfigOverrides);
 
+  const { name, enabledSetupTypes, confluenceConditions } = draft;
   const isEditing = profile !== null;
 
-  useEffect(() => {
-    if (profile) {
-      setName(profile.name);
-      setDescription(profile.description ?? '');
-      setEnabledSetupTypes(profile.enabledSetupTypes);
-      setMaxPositionSize(profile.maxPositionSize ?? undefined);
-      setMaxConcurrentPositions(profile.maxConcurrentPositions ?? undefined);
-      setIsDefault(profile.isDefault);
-      setOverridePositionSize(profile.maxPositionSize !== null && profile.maxPositionSize !== undefined);
-      setOverrideConcurrentPositions(profile.maxConcurrentPositions !== null && profile.maxConcurrentPositions !== undefined);
-      setCo(extractConfigOverrides(profile));
-      setConfluenceConditions(profile.confluenceConditions ?? []);
-    } else {
-      setName('');
-      setDescription('');
-      setEnabledSetupTypes(availableSetups.map((s) => s.id));
-      setMaxPositionSize(undefined);
-      setMaxConcurrentPositions(undefined);
-      setIsDefault(false);
-      setOverridePositionSize(false);
-      setOverrideConcurrentPositions(false);
-      setCo({});
-      setConfluenceConditions(defaultConfluenceTemplate ?? []);
-    }
-  }, [profile, isOpen, defaultConfluenceTemplate, availableSetups]);
-
-  const isActive = useCallback((key: string) => co[key] !== undefined, [co]);
-
-  const setOv = useCallback((key: string, value: unknown) => {
-    setCo((prev) => ({ ...prev, [key]: value }));
+  const changeDraft = useCallback((changes: Partial<ProfileDraft>) => {
+    setDraft((current) => ({ ...current, ...changes }));
   }, []);
-
-  const clearOv = useCallback((key: string) => {
-    setCo((prev) => {
-      const cleared = [key, ...(SETTINGS_OF_OVERRIDE[key] ?? [])];
-      return Object.fromEntries(Object.entries(prev).filter(([name]) => !cleared.includes(name)));
-    });
-  }, []);
-
-  const tog = useCallback((key: string, defaultValue: unknown) => (checked: boolean) => {
-    if (checked) setOv(key, defaultValue);
-    else clearOv(key);
-  }, [setOv, clearOv]);
-
-  const ovCount = useCallback((keys: string[]) => {
-    return keys.filter((k) => co[k] !== undefined).length;
-  }, [co]);
 
   const handleToggleSetup = useCallback((setupId: string) => {
-    setEnabledSetupTypes((prev) =>
-      prev.includes(setupId) ? prev.filter((id) => id !== setupId) : [...prev, setupId]
-    );
+    setDraft((current) => ({ ...current, enabledSetupTypes: toggled(current.enabledSetupTypes, setupId) }));
   }, []);
 
   const handleToggleAll = useCallback(() => {
-    setEnabledSetupTypes((prev) => {
-      const allEnabled = availableSetups.every((s) => prev.includes(s.id));
-      return allEnabled ? [] : availableSetups.map((s) => s.id);
+    setDraft((current) => {
+      const areAllEnabled = availableSetups.every(({ id }) => current.enabledSetupTypes.includes(id));
+      return { ...current, enabledSetupTypes: areAllEnabled ? [] : availableSetups.map(({ id }) => id) };
     });
   }, [availableSetups]);
 
-  const handleSubmit = async () => {
-    if (isEditing && (!name.trim() || enabledSetupTypes.length === 0)) return;
+  const isComplete = name.trim().length > 0 && enabledSetupTypes.length > 0;
 
-    const editorState = {
-      name,
-      description,
-      enabledSetupTypes,
-      maxPositionSize,
-      maxConcurrentPositions,
-      isDefault,
-      overridePositionSize,
-      overrideConcurrentPositions,
-      configOverrides: co,
-    };
+  const handleSubmit = async (): Promise<void> => {
+    if (isEditing && !isComplete) return;
 
+    const editorState = { ...draft, configOverrides };
     if (profile) {
       await updateProfile(profile.id, buildUpdateInput(editorState));
       await updateConfluence(profile.id, confluenceConditions);
     } else {
       const created = await createProfile(buildCreateInput(editorState));
-      if (confluenceConditions.length > 0 && created?.id) {
-        await updateConfluence(created.id, confluenceConditions);
-      }
+      if (confluenceConditions.length > 0) await updateConfluence(created.id, confluenceConditions);
     }
 
     onClose();
   };
 
   const isSubmitting = isCreatingProfile || isUpdatingProfile || isUpdatingConfluence;
-  const canSubmit = isEditing
-    ? name.trim().length > 0 && enabledSetupTypes.length > 0 && !isSubmitting
-    : confluenceConditions.length > 0 && !isSubmitting;
-  const allSetupsEnabled = availableSetups.length > 0 && availableSetups.every((s) => enabledSetupTypes.includes(s.id));
-  const enabledCount = enabledSetupTypes.length;
-
-  const overrideActions: ProfileOverrideActions = { co, isActive, setOv, clearOv, tog, ovCount };
 
   return {
-    name, setName,
-    description, setDescription,
-    enabledSetupTypes,
-    maxPositionSize, setMaxPositionSize,
-    maxConcurrentPositions, setMaxConcurrentPositions,
-    isDefault, setIsDefault,
-    confluenceConditions, setConfluenceConditions,
-    overridePositionSize, setOverridePositionSize,
-    overrideConcurrentPositions, setOverrideConcurrentPositions,
-    isEditing,
-    isSubmitting,
-    canSubmit,
-    allSetupsEnabled,
-    enabledCount,
+    draft,
+    changeDraft,
+    overrideActions,
     availableSetups,
     isLoadingSetups,
+    areAllSetupsEnabled: availableSetups.length > 0 && availableSetups.every(({ id }) => enabledSetupTypes.includes(id)),
     handleToggleSetup,
     handleToggleAll,
+    isEditing,
+    isSubmitting,
+    canSubmit: !isSubmitting && (isEditing ? isComplete : confluenceConditions.length > 0),
     handleSubmit,
-    overrideActions,
   };
 };

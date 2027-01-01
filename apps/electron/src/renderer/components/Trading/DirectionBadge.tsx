@@ -1,27 +1,29 @@
-import { Flex } from '@chakra-ui/react';
-import { Badge } from '@renderer/components/ui';
-import type { DirectionMode } from '@renderer/components/Trading/WatcherManager/WatchersList';
-import type { BtcTrendStatus } from '@renderer/components/Trading/WatcherManager/QuickStartSection';
+import { Badge, type DirectionMode } from '@renderer/components/ui';
+import type { RouterOutputs } from '@renderer/services/trpc';
+import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+
+export type BtcTrendStatus = Pick<RouterOutputs['autoTrading']['getBtcTrendStatus'], 'trend' | 'canLong' | 'canShort'>;
 
 interface DirectionBadgeProps {
   directionMode: DirectionMode;
   btcTrendStatus?: BtcTrendStatus;
   showBtcTrend: boolean;
-  skippedTrendCount?: number;
-  isIB?: boolean;
 }
+
+const TREND_PALETTES: Partial<Record<string, string>> = { BULLISH: 'green', BEARISH: 'red' };
 
 export const DirectionBadge = ({
   directionMode,
   btcTrendStatus,
   showBtcTrend,
-  skippedTrendCount = 0,
-  isIB,
-}: DirectionBadgeProps) => {
+}: DirectionBadgeProps): ReactElement | null => {
+  const { t } = useTranslation();
+
   if (directionMode === 'long_only') {
     return (
       <Badge colorPalette="green" size="sm">
-        LONG ONLY (SHORT blocked)
+        {t('tradingProfiles.directionBadge.longOnly')}
       </Badge>
     );
   }
@@ -29,30 +31,18 @@ export const DirectionBadge = ({
   if (directionMode === 'short_only') {
     return (
       <Badge colorPalette="red" size="sm">
-        SHORT ONLY (LONG blocked)
+        {t('tradingProfiles.directionBadge.shortOnly')}
       </Badge>
     );
   }
 
-  if (isIB || !showBtcTrend || !btcTrendStatus) return null;
-
-  const trendPalette =
-    btcTrendStatus.trend === 'BULLISH' ? 'green'
-      : btcTrendStatus.trend === 'BEARISH' ? 'red'
-      : 'gray';
+  if (!showBtcTrend || !btcTrendStatus) return null;
 
   return (
-    <Flex gap={2} align="center">
-      <Badge colorPalette={trendPalette} size="sm">
-        BTC: {btcTrendStatus.trend}
-        {!btcTrendStatus.canLong && ' (LONG blocked)'}
-        {!btcTrendStatus.canShort && ' (SHORT blocked)'}
-      </Badge>
-      {skippedTrendCount > 0 && (
-        <Badge colorPalette="orange" size="sm">
-          {skippedTrendCount} filtered
-        </Badge>
-      )}
-    </Flex>
+    <Badge colorPalette={TREND_PALETTES[btcTrendStatus.trend] ?? 'gray'} size="sm">
+      BTC: {t(`tradingProfiles.directionBadge.trends.${btcTrendStatus.trend}`)}
+      {!btcTrendStatus.canLong && ` ${t('tradingProfiles.directionBadge.longBlocked')}`}
+      {!btcTrendStatus.canShort && ` ${t('tradingProfiles.directionBadge.shortBlocked')}`}
+    </Badge>
   );
 };

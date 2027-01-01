@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2024",
     "module": "ESNext",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2024", "DOM"],
     "moduleResolution": "bundler",
     "strict": true,
     "esModuleInterop": true,
@@ -18,7 +18,6 @@
     "allowUnusedLabels": false,
     "allowUnreachableCode": false,
     "noImplicitOverride": true,
-    "useUnknownInCatchVariables": true,
-    "forceConsistentCasingInFileNames": true
+    "useUnknownInCatchVariables": true
   }
 }

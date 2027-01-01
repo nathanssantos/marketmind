@@ -1,30 +1,11 @@
 import { z } from 'zod';
-import { protectedProcedure, publicProcedure, router } from '../trpc';
+import { protectedProcedure, router } from '../trpc';
 import {
   fetchAllFees,
-  clearFeeCache,
-  getBacktestFee,
-} from '../services/fee-service';
-import { runIncomeSyncOnce } from '../services/income-events';
+} from '../services/wallets/fee-service';
 import { walletQueries } from '../services/database/walletQueries';
-import { BINANCE_FEES } from '@marketmind/types';
 
 export const feesRouter = router({
-  defaults: publicProcedure.query(() => ({
-    spot: {
-      maker: BINANCE_FEES.SPOT.VIP_0.maker,
-      taker: BINANCE_FEES.SPOT.VIP_0.taker,
-      makerPercent: BINANCE_FEES.SPOT.VIP_0.maker * 100,
-      takerPercent: BINANCE_FEES.SPOT.VIP_0.taker * 100,
-    },
-    futures: {
-      maker: BINANCE_FEES.FUTURES.VIP_0.maker,
-      taker: BINANCE_FEES.FUTURES.VIP_0.taker,
-      makerPercent: BINANCE_FEES.FUTURES.VIP_0.maker * 100,
-      takerPercent: BINANCE_FEES.FUTURES.VIP_0.taker * 100,
-    },
-    bnbDiscount: BINANCE_FEES.BNB_DISCOUNT * 100,
-  })),
 
   forWallet: protectedProcedure
     .input(z.object({ walletId: z.string() }))
@@ -51,67 +32,4 @@ export const feesRouter = router({
         lastUpdated: fees.lastUpdated.toISOString(),
       };
     }),
-
-  refreshForWallet: protectedProcedure
-    .input(z.object({ walletId: z.string() }))
-    .mutation(async ({ input, ctx }) => {
-      const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-
-      clearFeeCache(wallet.id);
-
-      const fees = await fetchAllFees(wallet);
-
-      return {
-        spot: {
-          maker: fees.spot.maker,
-          taker: fees.spot.taker,
-          makerPercent: fees.spot.maker * 100,
-          takerPercent: fees.spot.taker * 100,
-        },
-        futures: {
-          maker: fees.futures.maker,
-          taker: fees.futures.taker,
-          makerPercent: fees.futures.maker * 100,
-          takerPercent: fees.futures.taker * 100,
-        },
-        vipLevel: fees.vipLevel,
-        hasBnbDiscount: fees.hasBnbDiscount,
-        lastUpdated: fees.lastUpdated.toISOString(),
-      };
-    }),
-
-  forBacktest: publicProcedure
-    .input(
-      z.object({
-        marketType: z.enum(['SPOT', 'FUTURES']),
-        useBnbDiscount: z.boolean().default(false),
-        vipLevel: z.number().min(0).max(9).default(0),
-      })
-    )
-    .query(({ input }) => {
-      const makerFee = getBacktestFee(input.marketType, 'MAKER', input.useBnbDiscount, input.vipLevel);
-      const takerFee = getBacktestFee(input.marketType, 'TAKER', input.useBnbDiscount, input.vipLevel);
-
-      return {
-        maker: makerFee,
-        taker: takerFee,
-        makerPercent: makerFee * 100,
-        takerPercent: takerFee * 100,
-        marketType: input.marketType,
-        useBnbDiscount: input.useBnbDiscount,
-        vipLevel: input.vipLevel,
-      };
-    }),
-
-  syncIncome: protectedProcedure.mutation(async () => {
-    const results = await runIncomeSyncOnce();
-    return {
-      walletsProcessed: results.length,
-      totalInserted: results.reduce((sum, r) => sum + r.inserted, 0),
-      totalLinked: results.reduce((sum, r) => sum + r.linked, 0),
-      totalDeposits: results.reduce((sum, r) => sum + r.totalDeposits, 0),
-      totalWithdrawals: results.reduce((sum, r) => sum + r.totalWithdrawals, 0),
-      errors: results.flatMap((r) => r.errors),
-    };
-  }),
 });

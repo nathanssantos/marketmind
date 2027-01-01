@@ -18,8 +18,8 @@ const exchange = {
 };
 const algoOrderBook = createFakeFuturesExchange();
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: vi.fn(() => exchange),
 }));
 
@@ -28,7 +28,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: vi.fn().mockResolvedValue(new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]])),
   })),
@@ -46,18 +46,18 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { OrderSyncService } from '../../services/order-sync';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_ORDER_ID = 912345670000;

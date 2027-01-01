@@ -1,13 +1,15 @@
+import { sleep } from '@marketmind/utils';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../../src/db';
 import { wallets } from '../../src/db/schema';
 import { eq } from 'drizzle-orm';
-import { isPaperWallet } from '../../src/services/binance-client';
+import { isPaperWallet } from '../../src/services/binance/binance-client';
+import { ensureDir, OUTPUT_DIR } from '../../src/utils/runtime-dirs';
 import { syncWalletIncome } from '../../src/services/income-events';
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-const PROGRESS_FILE = path.resolve(process.cwd(), '/tmp/backfill-income-progress.json');
+const PROGRESS_FILE = path.join(ensureDir(OUTPUT_DIR), 'backfill-income-progress.json');
 
 interface Progress {
   [walletId: string]: { lastWindowEnd: number; status: 'done' | 'partial' };
@@ -67,7 +69,7 @@ async function main() {
         throw e;
       }
       cursor = windowEnd;
-      await new Promise((r) => setTimeout(r, 400));
+      await sleep(400);
     }
 
     console.log(`[backfill] ${wallet.name} done: ${windowsProcessed} windows, ${totalInserted} inserted`);

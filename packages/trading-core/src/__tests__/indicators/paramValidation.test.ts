@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildIndicatorParamSchema,
-  sanitizeIndicatorParams,
-  validateIndicatorParams,
-} from '../../indicators/paramValidation';
+import { sanitizeIndicatorParams } from '../../indicators/paramValidation';
 
 describe('sanitizeIndicatorParams', () => {
   it('fills missing keys with catalog defaults', () => {
@@ -49,38 +45,5 @@ describe('sanitizeIndicatorParams', () => {
     const b = sanitizeIndicatorParams('rsi', undefined);
     expect(a.params['period']).toBeDefined();
     expect(b.params['period']).toBeDefined();
-  });
-});
-
-describe('validateIndicatorParams', () => {
-  it('returns sanitized params when valid', () => {
-    const out = validateIndicatorParams('rsi', { period: 14 });
-    expect(out['period']).toBe(14);
-  });
-
-  it('throws when unknown keys are present', () => {
-    expect(() => validateIndicatorParams('rsi', { kPeriod: 10 })).toThrow(/Unknown param/);
-  });
-
-  it('throws when type cannot be coerced', () => {
-    expect(() => validateIndicatorParams('rsi', { period: 'not-a-number' })).toThrow();
-  });
-});
-
-describe('buildIndicatorParamSchema', () => {
-  it('parses valid input', () => {
-    const schema = buildIndicatorParamSchema('rsi');
-    const result = schema.safeParse({ period: 14 });
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data['period']).toBe(14);
-  });
-
-  it('reports unknown key issues via Zod', () => {
-    const schema = buildIndicatorParamSchema('rsi');
-    const result = schema.safeParse({ period: 14, kPeriod: 10 });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.some((i) => i.path[0] === 'kPeriod')).toBe(true);
-    }
   });
 });

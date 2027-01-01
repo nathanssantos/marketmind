@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { shallow } from 'zustand/shallow';
 import type { MarketType } from '@marketmind/types';
 import { DEFAULT_PAN_MULTIPLIER } from '../services/liveStreamPolicies';
 import { isPanActive } from './panActivityStore';
@@ -8,36 +9,31 @@ import { isPanActive } from './panActivityStore';
 interface PriceEntry {
   price: number;
   timestamp: number;
-  source: 'chart' | 'websocket' | 'api';
 }
 
-export interface DailyOpenEntry {
+interface DailyOpenEntry {
   open: number;
   lastPrice: number;
   openTime: number;
   updatedAt: number;
 }
 
-export const dailyOpenKey = (symbol: string, marketType: MarketType): string =>
+const dailyOpenKey = (symbol: string, marketType: MarketType): string =>
   `${symbol}:${marketType}`;
 
 interface PriceState {
   prices: Record<string, PriceEntry>;
   dailyOpen: Record<string, DailyOpenEntry>;
-  updatePrice: (symbol: string, price: number, source: PriceEntry['source']) => void;
-  updatePriceBatch: (updates: Map<string, number>) => void;
-  setDailyOpen: (symbol: string, marketType: MarketType, entry: Omit<DailyOpenEntry, 'updatedAt'>) => void;
+  updatePrice: (symbol: string, price: number) => void;
   setDailyOpenBatch: (
     marketType: MarketType,
-    entries: Array<{ symbol: string; open: number; lastPrice: number; openTime: number }>,
+    entries: { symbol: string; open: number; lastPrice: number; openTime: number }[],
   ) => void;
   getPrice: (symbol: string) => number | null;
-  getPriceEntry: (symbol: string) => PriceEntry | null;
-  cleanupStaleSymbols: () => void;
 }
 
 const MAX_PRICE_SYMBOLS = 500;
-const STALE_CLEANUP_THRESHOLD_MS = 5 * 60 * 1000;
+const STALE_CLEANUP_THRESHOLD_MS = 300_000;
 
 const symbolListeners = new Map<string, Set<(price: number) => void>>();
 
@@ -47,17 +43,12 @@ const fanout = (symbol: string, price: number): void => {
   for (const cb of listeners) {
     try {
       cb(price);
-    } catch {
-      // best-effort
+    } catch (error) {
+      console.warn(`[prices] a listener of ${symbol} threw`, error);
     }
   }
 };
 
-/**
- * Per-symbol subscribe API. Only fires when *this* symbol's price changes.
- * Avoids the broad `usePriceStore.subscribe` pattern that wakes every consumer
- * on every tick.
- */
 export const subscribeToPrice = (symbol: string, cb: (price: number) => void): () => void => {
   let set = symbolListeners.get(symbol);
   if (!set) {
@@ -73,21 +64,18 @@ export const subscribeToPrice = (symbol: string, cb: (price: number) => void): (
   };
 };
 
+const pricesWorthKeeping = (prices: Record<string, PriceEntry>): Record<string, PriceEntry> => {
+  const now = Date.now();
+  const entries = Object.entries(prices);
+  const kept = entries.length <= MAX_PRICE_SYMBOLS
+    ? entries.filter(([, { timestamp }]) => now - timestamp < STALE_CLEANUP_THRESHOLD_MS)
+    : entries.toSorted(([, a], [, b]) => b.timestamp - a.timestamp).slice(0, MAX_PRICE_SYMBOLS);
+  return Object.fromEntries(kept);
+};
+
 export const usePriceStore = create<PriceState>()(immer((set, get) => ({
   prices: {},
   dailyOpen: {},
-
-  setDailyOpen: (symbol, marketType, entry) => {
-    const now = Date.now();
-    set((state) => {
-      state.dailyOpen[dailyOpenKey(symbol, marketType)] = {
-        open: entry.open,
-        lastPrice: entry.lastPrice,
-        openTime: entry.openTime,
-        updatedAt: now,
-      };
-    });
-  },
 
   setDailyOpenBatch: (marketType, entries) => {
     const now = Date.now();
@@ -98,234 +86,106 @@ export const usePriceStore = create<PriceState>()(immer((set, get) => ({
     });
   },
 
-  updatePrice: (symbol, price, source) => {
+  updatePrice: (symbol, price) => {
     const now = Date.now();
     const current = get().prices[symbol];
     if (current && current.timestamp >= now && current.price === price) return;
+    if (!current && Object.keys(get().prices).length >= MAX_PRICE_SYMBOLS) set({ prices: pricesWorthKeeping(get().prices) });
     set((state) => {
-      const symbolCount = Object.keys(state.prices).length;
-      if (!current && symbolCount >= MAX_PRICE_SYMBOLS) get().cleanupStaleSymbols();
-      state.prices[symbol] = { price, timestamp: now, source };
+      state.prices[symbol] = { price, timestamp: now };
     });
     fanout(symbol, price);
   },
 
-  updatePriceBatch: (updates) => {
-    const now = Date.now();
-    const changed: Array<[string, number]> = [];
-    set((state) => {
-      for (const [symbol, price] of updates) {
-        const current = state.prices[symbol];
-        if (current?.price === price) continue;
-        state.prices[symbol] = { price, timestamp: now, source: 'websocket' };
-        changed.push([symbol, price]);
-      }
-    });
-    for (const [symbol, price] of changed) fanout(symbol, price);
-  },
-
-  getPrice: (symbol) => {
-    const entry = get().prices[symbol];
-    return entry ? entry.price : null;
-  },
-
-  getPriceEntry: (symbol) => {
-    return get().prices[symbol] ?? null;
-  },
-
-  cleanupStaleSymbols: () => {
-    const now = Date.now();
-    const currentPrices = get().prices;
-    const entries = Object.entries(currentPrices);
-
-    if (entries.length <= MAX_PRICE_SYMBOLS) {
-      set((state) => {
-        for (const [sym, entry] of entries) {
-          if (now - entry.timestamp >= STALE_CLEANUP_THRESHOLD_MS) {
-            delete state.prices[sym];
-          }
-        }
-      });
-      return;
-    }
-
-    const sorted = entries.sort((a, b) => b[1].timestamp - a[1].timestamp);
-    const toRemove = sorted.slice(MAX_PRICE_SYMBOLS).map(([sym]) => sym);
-    set((state) => {
-      for (const sym of toRemove) {
-        delete state.prices[sym];
-      }
-    });
-  },
+  getPrice: (symbol) => get().prices[symbol]?.price ?? null,
 })));
 
-const LIVE_PRICE_THROTTLE_MS = 250;
+const PRICE_THROTTLE_MS = 250;
+
+const throttleWhilePanning = (): number => (isPanActive() ? PRICE_THROTTLE_MS * DEFAULT_PAN_MULTIPLIER : PRICE_THROTTLE_MS);
+
+interface ThrottledPriceSubscription {
+  symbols: string[];
+  onChange: () => void;
+  throttleMs: () => number;
+}
+
+const subscribeToPricesThrottled = ({ symbols, onChange, throttleMs }: ThrottledPriceSubscription): (() => void) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const schedule = (): void => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      onChange();
+    }, throttleMs());
+  };
+
+  const unsubscribes = symbols.map((symbol) => subscribeToPrice(symbol, schedule));
+  return () => {
+    for (const unsubscribe of unsubscribes) unsubscribe();
+    if (timer !== null) clearTimeout(timer);
+  };
+};
+
+const currentPriceOf = (symbol: string): number | null => usePriceStore.getState().prices[symbol]?.price ?? null;
 
 export const useFastPriceForSymbol = (symbol: string): number | null => {
-  const [price, setPrice] = useState<number | null>(
-    () => usePriceStore.getState().prices[symbol]?.price ?? null,
-  );
-  const lastPriceRef = useRef<number | null>(price);
+  const [price, setPrice] = useState(() => currentPriceOf(symbol));
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let pending = false;
-
-    const run = () => {
-      timer = null;
-      pending = false;
-      const next = usePriceStore.getState().prices[symbol]?.price ?? null;
-      if (next === lastPriceRef.current) return;
-      lastPriceRef.current = next;
-      setPrice(next);
-    };
-
-    const schedule = () => {
-      if (pending) return;
-      pending = true;
-      timer = setTimeout(run, LIVE_PRICE_THROTTLE_MS);
-    };
-
-    run();
-    const unsub = subscribeToPrice(symbol, schedule);
-
-    return () => {
-      unsub();
-      if (timer !== null) clearTimeout(timer);
-    };
+    const refresh = (): void => setPrice(currentPriceOf(symbol));
+    refresh();
+    return subscribeToPricesThrottled({ symbols: [symbol], onChange: refresh, throttleMs: () => PRICE_THROTTLE_MS });
   }, [symbol]);
 
   return price;
 };
 
-const DAILY_CHANGE_THROTTLE_MS = 250;
+const roundToCents = (value: number): number => Math.round(value * 100) / 100;
 
-const computeDailyChangePct = (symbol: string, marketType: MarketType): number | null => {
-  const state = usePriceStore.getState();
-  const entry = state.dailyOpen[dailyOpenKey(symbol, marketType)];
+const dailyChangePctOf = (symbol: string, marketType: MarketType): number | null => {
+  const entry = usePriceStore.getState().dailyOpen[dailyOpenKey(symbol, marketType)];
   if (!entry || entry.open <= 0) return null;
-  const livePrice = state.prices[symbol]?.price ?? entry.lastPrice;
-  if (typeof livePrice !== 'number' || !Number.isFinite(livePrice)) return null;
-  const pct = ((livePrice - entry.open) / entry.open) * 100;
-  if (!Number.isFinite(pct)) return null;
-  return Math.round(pct * 100) / 100;
+  const changePct = (((currentPriceOf(symbol) ?? entry.lastPrice) - entry.open) / entry.open) * 100;
+  return Number.isFinite(changePct) ? roundToCents(changePct) : null;
 };
 
 export const useDailyChangePct = (symbol: string, marketType: MarketType): number | null => {
-  // Subscribe (narrowly) to the dailyOpen entry: this re-renders only when this
-  // symbol's daily snapshot is set or rolls over, not on every store mutation.
   const dailyEntry = usePriceStore((s) => s.dailyOpen[dailyOpenKey(symbol, marketType)]);
-  const [pct, setPct] = useState<number | null>(() => computeDailyChangePct(symbol, marketType));
-  const lastPctRef = useRef<number | null>(pct);
+  const [changePct, setChangePct] = useState(() => dailyChangePctOf(symbol, marketType));
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let pending = false;
-
-    const run = (): void => {
-      timer = null;
-      pending = false;
-      const next = computeDailyChangePct(symbol, marketType);
-      if (next === lastPctRef.current) return;
-      lastPctRef.current = next;
-      setPct(next);
-    };
-
-    const schedule = (): void => {
-      if (pending) return;
-      pending = true;
-      timer = setTimeout(run, getEffectiveThrottle(DAILY_CHANGE_THROTTLE_MS));
-    };
-
-    run();
-    const unsub = subscribeToPrice(symbol, schedule);
-
-    return () => {
-      unsub();
-      if (timer !== null) clearTimeout(timer);
-    };
+    const refresh = (): void => setChangePct(dailyChangePctOf(symbol, marketType));
+    refresh();
+    return subscribeToPricesThrottled({ symbols: [symbol], onChange: refresh, throttleMs: throttleWhilePanning });
   }, [symbol, marketType, dailyEntry]);
 
-  return pct;
+  return changePct;
 };
 
-const SIDEBAR_PRICE_UPDATE_THROTTLE_MS = 250;
+const pricesOf = (symbols: string[]): Record<string, number> =>
+  Object.fromEntries(
+    symbols.flatMap((symbol) => {
+      const price = currentPriceOf(symbol);
+      return price === null ? [] : [[symbol, price]];
+    }),
+  );
 
-// Stretch the throttle window when any chart is mid-pan. Same idea as
-// `LIVE_STREAM_POLICIES.panMultiplier` — keeping the React tree quiet
-// while the user is actively dragging the canvas. Imperative read
-// (no subscription) so this lookup is cheap inside the per-tick
-// throttle decision. Multiplier shared with the registry's default.
-const getEffectiveThrottle = (baseMs: number): number =>
-  isPanActive() ? baseMs * DEFAULT_PAN_MULTIPLIER : baseMs;
+const NO_PRICES: Record<string, number> = {};
 
 export const usePricesForSymbols = (symbols: string[]): Record<string, number> => {
-  const joinedSymbols = symbols.join(',');
-  const symbolsKey = useMemo(
-    () => (joinedSymbols ? joinedSymbols.split(',').sort().join(',') : ''),
-    [joinedSymbols],
-  );
-  const [prices, setPrices] = useState<Record<string, number>>({});
-  const lastPricesRef = useRef<Record<string, number>>({});
+  const joinedSymbols = [...symbols].sort((a, b) => a.localeCompare(b)).join(',');
+  const [prices, setPrices] = useState(NO_PRICES);
 
   useEffect(() => {
-    if (!symbolsKey) {
-      setPrices({});
-      lastPricesRef.current = {};
-      return;
-    }
-
-    const currentSymbols = symbolsKey.split(',');
-    let throttleTimeout: ReturnType<typeof setTimeout> | null = null;
-    let pendingUpdate = false;
-
-    const getCurrentPrices = (): Record<string, number> => {
-      const state = usePriceStore.getState();
-      const result: Record<string, number> = {};
-      for (const symbol of currentSymbols) {
-        const entry = state.prices[symbol];
-        if (entry) result[symbol] = entry.price;
-      }
-      return result;
-    };
-
-    const initial = getCurrentPrices();
-    lastPricesRef.current = initial;
-    setPrices(initial);
-
-    const processUpdate = (): void => {
-      const state = usePriceStore.getState();
-      const newPrices: Record<string, number> = {};
-      let hasChanged = false;
-
-      for (const symbol of currentSymbols) {
-        const entry = state.prices[symbol];
-        const newPrice = entry?.price ?? 0;
-        newPrices[symbol] = newPrice;
-        if (lastPricesRef.current[symbol] !== newPrice) hasChanged = true;
-      }
-
-      if (hasChanged) {
-        lastPricesRef.current = newPrices;
-        setPrices(newPrices);
-      }
-      pendingUpdate = false;
-    };
-
-    const schedule = (): void => {
-      if (pendingUpdate) return;
-      pendingUpdate = true;
-      if (throttleTimeout) clearTimeout(throttleTimeout);
-      throttleTimeout = setTimeout(processUpdate, getEffectiveThrottle(SIDEBAR_PRICE_UPDATE_THROTTLE_MS));
-    };
-
-    const unsubs = currentSymbols.map((sym) => subscribeToPrice(sym, schedule));
-
-    return () => {
-      for (const u of unsubs) u();
-      if (throttleTimeout) clearTimeout(throttleTimeout);
-    };
-  }, [symbolsKey]);
+    const watched = joinedSymbols ? joinedSymbols.split(',') : [];
+    const refresh = (): void => setPrices((current) => {
+      const latest = pricesOf(watched);
+      return shallow(current, latest) ? current : latest;
+    });
+    refresh();
+    return subscribeToPricesThrottled({ symbols: watched, onChange: refresh, throttleMs: throttleWhilePanning });
+  }, [joinedSymbols]);
 
   return prices;
 };

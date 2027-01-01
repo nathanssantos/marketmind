@@ -5,6 +5,79 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.32.0] - 2027-01-01
+
+Results you can trust and a cleaner app. The result of a trade and of the day now take off every fee and the funding, and drawings stay where you put them.
+
+### On update
+
+- **Install this version by hand** — in versions up to 1.31.0 the updater did not start, so the app never warns about a new version. Download the installer from this page once. From this version on, the app finds the next ones.
+- **Interactive Brokers and stocks are gone** — the app trades on Binance only, spot and futures.
+- **No database change.**
+
+### Changed
+
+- **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a very narrow panel they take two, aligned to the left.
+- **The Fibonacci drawing marks the golden zone** — 38.2% is now gold, like 161.8%, and a second gold line without a label closes the zone at 35%. Drawings already saved show it too.
+- **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
+- **The ticket says why the order button is off in a tooltip** — pass the mouse over the button. Before, a line below it moved the ticket.
+- **Shorter names in the ticket** — Cancel Orders is now Cancel, Grid Orders is now Grid, and on futures the sides are now Long and Short.
+- **The strategies layer starts off on every chart** — it turns on when you choose a strategy for that chart, like the candle patterns layer.
+- **A drawing can lose its border or its background** — select a rectangle, ellipse, area, price range or channel and use the two new buttons in its toolbar. One of the two always stays. A drawing without background lets the click through and is selected by its border.
+- **The background of the area and the price range follows the colour you choose** — before, only the border did.
+- **A spot wallet can use the key of the futures wallet** — in Create New Wallet, choose Live Trading and Spot, then the wallet that has the key. It works the other way too. One key opens one wallet for each market.
+- **The form texts are translated** — about 130 texts that were always in English now follow the chosen language.
+- **Trailing stop percentages of a profile use the same ranges as the wallet** — activation from 50% to 200%, distance from 10% to 80%, offset from 0% to 10%.
+- **Backtests use the options you choose** — position size, VIP level, BNB discount and your own stop and target. A trade also closes on the exit signal of its strategy. Results of runs with other options than the default can change.
+- **The backtest command line refuses options that did nothing** — see `docs/backtesting/CLI.md`. Results go to `apps/backend/output/`.
+- **From source, the app needs Node.js 24 or 26** — Node.js 25 is out of support.
+- **Stricter checks on every change** — one ESLint configuration for the whole repository, plus unused code (knip) and repeated code (jscpd). `pnpm analyze` runs them all.
+
+### Removed
+
+- **Interactive Brokers and stocks are gone** — the connection, the stock wallets, the Stocks choice in the symbol search and in the screener, and the stock states of the ticket. The app trades on Binance, spot and futures. Create New Wallet no longer asks for the exchange.
+- **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
+- **The economic calendar is gone** — it never loaded an event. The market session flags on the chart stay.
+- **Code nobody used** — server routes, screens, texts, scripts and settings with no way to reach them.
+
+### Fixed
+
+- **Today's P&L follows every execution** — the entry fee and the result of a partial close enter the panel, the calendar and the Analytics figures about a second after the order executes. Before, they waited for the position to close.
+- **P&L vs Balance uses the current balance** — before, it divided by the money deposited.
+- **A conditional order that only reduces a position stays on the chart** — it disappeared after a few seconds and still executed. Its line now stays until it executes, and its X cancels it.
+- **The chart warns before a click that reduces the position** — with Shift or Option pressed, the price line says that the order reduces the short or the long.
+- **Drawings stay on their bars** — a drawing moved to other bars when it was coloured, dragged or pasted after older bars loaded, when it went past the last bar, or when it was older than the loaded bars. The pencil also lost its shape after a reload.
+- **A point lands on the bar under the mouse** — without the magnet it could land one bar to the right.
+- **Undo works on drawings as expected** — a drag is one step, and undo covers the first colour and a pasted drawing.
+- **Drawing shortcuts work on every chart of the layout** — undo, redo, delete, copy and paste answered on one chart only.
+- **Easier to select a drawing** — a line inside a rectangle can be selected, rays and channels along their whole length, and the empty corner of an ellipse is not clickable. The first point of a pitchfork can be dragged.
+- **The last change to a drawing is saved when you leave the chart** — and a drawing deleted right after it was made does not come back.
+- **A text drawing shows its line breaks.**
+- **A new live spot wallet needs a key that can trade spot** — before, the wallet was created and Binance refused the first order. The message says which option to turn on.
+- **The API Secret field takes a private key of several lines** — the line breaks lost when pasting are put back.
+- **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.
+- **Funding that arrives after a close enters the result of the trade** — before, only the weekly check added it.
+- **The stop and target labels on the chart show the net result** — the percent takes off the fees and the funding already paid, so it matches the result after the close.
+- **Today's P&L, the calendar and the Analytics cards count each result once** — they read the exchange statement, and add a closed trade only while its result is not there yet. The equity curve and the drawdown use the same numbers.
+- **The drawdown reads a close, its fee and its funding as one step** — before, the order of these entries could change the number.
+- **Analytics percentages use the balance at the start of the period** — in the calendar, for a week and for a month. The days of a period are calendar days. With no loss, the profit factor shows ∞.
+- **A paper trade closed in parts credits the balance once** — the last close added the earlier parts again. The paper Emergency Stop now closes at the current price, with its result.
+- **Closing a trade by hand takes off its funding and its real entry fee** — on the screen and in the stored result.
+- **The orders list shows the stored result** — gross, fees, funding and net come from the trade itself, for buys and sells. The cards show the exit price and the funding, an order that did not fill has no fill date, and the total counts each order once.
+- **The open position result takes off the funding already paid** — in the panel, and in what the stop and the target would give.
+- **Starting, stopping or rotating watchers says why it was refused** — the dialog stays open with your choices.
+- **Cancel all and reverse hide the orders of their own symbol only** — before, orders of the other charts left the screen for a moment.
+- **Changing the symbol does not flash the last candle of the previous one.**
+- **Two chart settings changed quickly are both saved.**
+- **The Portfolio total counts every position with a filter on.**
+- **The screener compares an indicator at two periods** — EMA 9 with EMA 21, for example. The funding filter works on futures, and a result opens in its own market.
+- **The robot's symbol rotation checks the trend strength with the BTC filter off.**
+- **The e-mail verification page sends the code once.**
+- **A field with an error is red again.**
+- **The installed app shows the right creation time of an order** — before, it was off by your time zone. Orders created before this version keep the old time.
+
 ## [1.31.0] - 2026-12-30
 
 Live spot release. A Binance spot wallet trades from the app again, with its stop and target resting on the exchange. **This was tested on a simulated account, not on the real exchange: start with a small order.**

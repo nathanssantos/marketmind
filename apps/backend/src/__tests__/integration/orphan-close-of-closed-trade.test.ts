@@ -16,13 +16,13 @@ const emitPositionClosed = vi.fn();
 const emitOrderUpdate = vi.fn();
 const refreshWalletBalance = vi.fn();
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => exchange,
 }));
 
-vi.mock('../../services/wallet-snapshot', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/wallet-snapshot')>()),
+vi.mock('../../services/wallets/wallet-snapshot', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/wallets/wallet-snapshot')>()),
   syncAndBroadcastLiveWalletSnapshot: async () => {
     refreshWalletBalance();
     return null;
@@ -39,7 +39,7 @@ vi.mock('../../services/websocket', () => ({
   }),
 }));
 
-import { PositionSyncService } from '../../services/position-sync';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 
 const SYMBOL = 'BTCUSDT';

@@ -1,20 +1,19 @@
 import { and, eq } from 'drizzle-orm';
-import type { MarketType } from '@marketmind/types';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { badRequest, conflict, notFound } from '../../utils/trpc-errors';
-import { isPaperWallet } from '../binance-client';
-import type { ProtectionOrderField } from '../execution-manager';
+import { isPaperWallet } from '../binance/binance-client';
+import type { ProtectionOrderField } from '../executions/execution-manager';
 import { changeSpotProtection } from '../spot/spot-protection';
-import { isLiveBinanceSpotWallet } from '../wallet-snapshot';
-import { updateStopLossOrder, updateTakeProfitOrder } from '../protection-orders';
+import { isLiveBinanceSpotWallet } from '../wallets/wallet-snapshot';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../protection/protection-orders';
 import { linkedOrderOf, placedLegOf } from '../user-stream/placed-protection-leg';
 import { linkPlacedLegs, type PlacedLeg } from '../user-stream/protection-link-write';
 import type { LinkedOrder } from '../user-stream/protection-orders-in-place';
 
 const MAX_TRIES = 3;
 
-export const TRADE_KEEPS_CHANGING = 'The trade changed while this was being saved. Check its stop and target and try again.';
+const TRADE_KEEPS_CHANGING = 'The trade changed while this was being saved. Check its stop and target and try again.';
 
 export interface OwnExecution {
   executionId: string;
@@ -53,7 +52,7 @@ const placeAtThePrice = async ({ wallet, field, price }: LegMovedByHand, executi
     side: execution.side,
     quantity: parseFloat(execution.quantity),
     triggerPrice: price,
-    marketType: execution.marketType as MarketType,
+    marketType: execution.marketType ?? 'FUTURES',
     currentAlgoId: linked.algoId,
     currentOrderId: linked.orderId,
     currentTriggerPrice: execution[field],

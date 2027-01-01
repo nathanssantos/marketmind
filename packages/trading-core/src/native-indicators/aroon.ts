@@ -1,5 +1,6 @@
 import type { Kline } from '@marketmind/types';
-import { getKlineHigh, getKlineLow } from '@marketmind/types';
+import { readCandleColumns } from './candleColumns';
+import { barsSinceHighestSeries, barsSinceLowestSeries, combineSeries, mapSeries, withNulls, type NumberSeries } from './series';
 
 const DEFAULT_AROON_PERIOD = 25;
 
@@ -9,58 +10,18 @@ export interface AroonResult {
   oscillator: (number | null)[];
 }
 
-export const calculateAroon = (
-  klines: Kline[],
-  period: number = DEFAULT_AROON_PERIOD,
-): AroonResult => {
-  if (klines.length === 0 || period <= 0) {
-    return { aroonUp: [], aroonDown: [], oscillator: [] };
-  }
+export const calculateAroon = (klines: Kline[], period: number = DEFAULT_AROON_PERIOD): AroonResult => {
+  if (period <= 0) return { aroonUp: [], aroonDown: [], oscillator: [] };
 
-  const aroonUp: (number | null)[] = [];
-  const aroonDown: (number | null)[] = [];
-  const oscillator: (number | null)[] = [];
+  const { high, low } = readCandleColumns(klines);
+  const freshness = (barsSinceExtreme: NumberSeries): NumberSeries =>
+    mapSeries(barsSinceExtreme, (bars) => ((period - bars) / period) * 100);
+  const up = freshness(barsSinceHighestSeries(high, period + 1));
+  const down = freshness(barsSinceLowestSeries(low, period + 1));
 
-  for (let i = 0; i < klines.length; i++) {
-    if (i < period) {
-      aroonUp.push(null);
-      aroonDown.push(null);
-      oscillator.push(null);
-      continue;
-    }
-
-    let highestIndex = i - period;
-    let lowestIndex = i - period;
-    const firstKline = klines[i - period]!;
-    let highestValue = getKlineHigh(firstKline);
-    let lowestValue = getKlineLow(firstKline);
-
-    for (let j = i - period + 1; j <= i; j++) {
-      const kline = klines[j]!;
-      const high = getKlineHigh(kline);
-      const low = getKlineLow(kline);
-
-      if (high >= highestValue) {
-        highestValue = high;
-        highestIndex = j;
-      }
-
-      if (low <= lowestValue) {
-        lowestValue = low;
-        lowestIndex = j;
-      }
-    }
-
-    const daysSinceHigh = i - highestIndex;
-    const daysSinceLow = i - lowestIndex;
-
-    const up = ((period - daysSinceHigh) / period) * 100;
-    const down = ((period - daysSinceLow) / period) * 100;
-
-    aroonUp.push(up);
-    aroonDown.push(down);
-    oscillator.push(up - down);
-  }
-
-  return { aroonUp, aroonDown, oscillator };
+  return {
+    aroonUp: withNulls(up),
+    aroonDown: withNulls(down),
+    oscillator: withNulls(combineSeries(up, down, (rising, falling) => rising - falling)),
+  };
 };

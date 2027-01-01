@@ -1,4 +1,3 @@
-import type { PositionSide } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
@@ -7,7 +6,7 @@ import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 
-vi.mock('../../services/price-cache', () => ({
+vi.mock('../../services/market-data/price-cache', () => ({
   priceCache: {
     fetchPrice: vi.fn().mockResolvedValue(50000),
   },
@@ -23,11 +22,12 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
-import { OpportunityCostManagerService } from '../../services/opportunity-cost-manager';
-import { calculatePriceMovementPercent, calculateProfitPercent } from '../../services/opportunity-cost-types';
-import { logger } from '../../services/logger';
-import { priceCache } from '../../services/price-cache';
+import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-types';
+import { checkStaleTrade } from '../../services/auto-trading/stale-trade-check';
+import { OpportunityCostManagerService } from '../../services/auto-trading/opportunity-cost-manager';
+import { calculatePriceMovementPercent, calculateProfitPercent } from '../../services/auto-trading/opportunity-cost-types';
+import { logger } from '../../logging/logger';
+import { priceCache } from '../../services/market-data/price-cache';
 
 describe('OpportunityCostManagerService', () => {
   beforeAll(async () => {
@@ -45,27 +45,27 @@ describe('OpportunityCostManagerService', () => {
 
   describe('calculatePriceMovementPercent', () => {
     it('should calculate price movement for LONG with upward movement', () => {
-      const result = calculatePriceMovementPercent(100, 110, 95, 'LONG');
+      const result = calculatePriceMovementPercent(100, 110, 95);
       expect(result).toBe(10);
     });
 
     it('should calculate price movement for LONG with downward movement being greater', () => {
-      const result = calculatePriceMovementPercent(100, 102, 85, 'LONG');
+      const result = calculatePriceMovementPercent(100, 102, 85);
       expect(result).toBe(15);
     });
 
     it('should calculate price movement for SHORT with downward movement', () => {
-      const result = calculatePriceMovementPercent(100, 105, 90, 'SHORT');
+      const result = calculatePriceMovementPercent(100, 105, 90);
       expect(result).toBe(10);
     });
 
     it('should calculate price movement for SHORT with upward movement being greater', () => {
-      const result = calculatePriceMovementPercent(100, 115, 98, 'SHORT');
+      const result = calculatePriceMovementPercent(100, 115, 98);
       expect(result).toBe(15);
     });
 
     it('should return 0 when entry price is 0', () => {
-      const result = calculatePriceMovementPercent(0, 110, 90, 'LONG');
+      const result = calculatePriceMovementPercent(0, 110, 90);
       expect(result).toBe(0);
     });
   });
@@ -97,144 +97,8 @@ describe('OpportunityCostManagerService', () => {
     });
   });
 
-  describe('calculateTightenedStop', () => {
-    it('should calculate tightened stop for LONG position', () => {
-      const service = new OpportunityCostManagerService();
-      const calculateTightenedStop = (service as unknown as {
-        calculateTightenedStop: (
-          execution: { entryPrice: string; stopLoss: string; barsInTrade: number; side: PositionSide },
-          config: OpportunityCostConfig,
-          currentPrice: number,
-          profitPercent: number
-        ) => number;
-      }).calculateTightenedStop.bind(service);
-
-      const execution = {
-        entryPrice: '50000',
-        stopLoss: '48000',
-        barsInTrade: 15,
-        side: 'LONG' as const,
-      };
-
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'TIGHTEN_STOP',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
-      const result = calculateTightenedStop(execution, config, 52000, 4);
-      expect(result).toBeGreaterThan(48000);
-      expect(result).toBeLessThanOrEqual(52000);
-    });
-
-    it('should calculate tightened stop for SHORT position', () => {
-      const service = new OpportunityCostManagerService();
-      const calculateTightenedStop = (service as unknown as {
-        calculateTightenedStop: (
-          execution: { entryPrice: string; stopLoss: string; barsInTrade: number; side: PositionSide },
-          config: OpportunityCostConfig,
-          currentPrice: number,
-          profitPercent: number
-        ) => number;
-      }).calculateTightenedStop.bind(service);
-
-      const execution = {
-        entryPrice: '50000',
-        stopLoss: '52000',
-        barsInTrade: 15,
-        side: 'SHORT' as const,
-      };
-
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'TIGHTEN_STOP',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
-      const result = calculateTightenedStop(execution, config, 48000, 4);
-      expect(result).toBeLessThan(52000);
-      expect(result).toBeGreaterThanOrEqual(48000);
-    });
-
-    it('should respect max lock percent (80%)', () => {
-      const service = new OpportunityCostManagerService();
-      const calculateTightenedStop = (service as unknown as {
-        calculateTightenedStop: (
-          execution: { entryPrice: string; stopLoss: string; barsInTrade: number; side: PositionSide },
-          config: OpportunityCostConfig,
-          currentPrice: number,
-          profitPercent: number
-        ) => number;
-      }).calculateTightenedStop.bind(service);
-
-      const execution = {
-        entryPrice: '50000',
-        stopLoss: '48000',
-        barsInTrade: 100,
-        side: 'LONG' as const,
-      };
-
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'TIGHTEN_STOP',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
-      const result = calculateTightenedStop(execution, config, 55000, 10);
-      const maxLockAmount = (55000 - 50000) * 0.8;
-      const expectedMaxStop = 50000 + maxLockAmount;
-      expect(result).toBeLessThanOrEqual(expectedMaxStop);
-    });
-
-    it('should not move stop backwards for LONG', () => {
-      const service = new OpportunityCostManagerService();
-      const calculateTightenedStop = (service as unknown as {
-        calculateTightenedStop: (
-          execution: { entryPrice: string; stopLoss: string; barsInTrade: number; side: PositionSide },
-          config: OpportunityCostConfig,
-          currentPrice: number,
-          profitPercent: number
-        ) => number;
-      }).calculateTightenedStop.bind(service);
-
-      const execution = {
-        entryPrice: '50000',
-        stopLoss: '51000',
-        barsInTrade: 11,
-        side: 'LONG' as const,
-      };
-
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'TIGHTEN_STOP',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
-      const result = calculateTightenedStop(execution, config, 52000, 4);
-      expect(result).toBeGreaterThanOrEqual(51000);
-    });
-  });
-
-  describe('checkPosition', () => {
-    it('should detect stale trade when bars exceed max and movement is low', async () => {
-      const service = new OpportunityCostManagerService();
-
+  describe('checkStaleTrade', () => {
+    it('should detect stale trade when bars exceed max and movement is low', () => {
       const execution = {
         id: 'test-exec-1',
         symbol: 'BTCUSDT',
@@ -256,16 +120,14 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 50100);
+      const result = checkStaleTrade(execution as never, config, 50100);
 
       expect(result.isStale).toBe(true);
       expect(result.recommendedAction).toBe('ALERT');
       expect(result.priceMovementPercent).toBeLessThan(0.5);
     });
 
-    it('should not detect stale trade when price movement is significant', async () => {
-      const service = new OpportunityCostManagerService();
-
+    it('should not detect stale trade when price movement is significant', () => {
       const execution = {
         id: 'test-exec-2',
         symbol: 'BTCUSDT',
@@ -287,15 +149,13 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 51000);
+      const result = checkStaleTrade(execution as never, config, 51000);
 
       expect(result.isStale).toBe(false);
       expect(result.priceMovementPercent).toBeGreaterThan(0.5);
     });
 
-    it('should recommend TIGHTEN for stale trade in profit with TIGHTEN_STOP action', async () => {
-      const service = new OpportunityCostManagerService();
-
+    it('should recommend TIGHTEN for stale trade in profit with TIGHTEN_STOP action', () => {
       const execution = {
         id: 'test-exec-3',
         symbol: 'BTCUSDT',
@@ -317,16 +177,14 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 51000);
+      const result = checkStaleTrade(execution as never, config, 51000);
 
       expect(result.isStale).toBe(true);
       expect(result.recommendedAction).toBe('TIGHTEN');
       expect(result.newStopLoss).toBeDefined();
     });
 
-    it('should recommend ALERT for stale trade in loss with TIGHTEN_STOP action', async () => {
-      const service = new OpportunityCostManagerService();
-
+    it('should recommend ALERT for stale trade in loss with TIGHTEN_STOP action', () => {
       const execution = {
         id: 'test-exec-4',
         symbol: 'BTCUSDT',
@@ -348,16 +206,14 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 49500);
+      const result = checkStaleTrade(execution as never, config, 49500);
 
       expect(result.isStale).toBe(true);
       expect(result.recommendedAction).toBe('ALERT');
       expect(result.newStopLoss).toBeUndefined();
     });
 
-    it('should recommend CLOSE for stale trade with AUTO_CLOSE action', async () => {
-      const service = new OpportunityCostManagerService();
-
+    it('should recommend CLOSE for stale trade with AUTO_CLOSE action', () => {
       const execution = {
         id: 'test-exec-5',
         symbol: 'BTCUSDT',
@@ -379,15 +235,13 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 50100);
+      const result = checkStaleTrade(execution as never, config, 50100);
 
       expect(result.isStale).toBe(true);
       expect(result.recommendedAction).toBe('CLOSE');
     });
 
-    it('should recommend time-based tightening when not stale but in profit', async () => {
-      const service = new OpportunityCostManagerService();
-
+    it('should recommend time-based tightening when not stale but in profit', () => {
       const execution = {
         id: 'test-exec-6',
         symbol: 'BTCUSDT',
@@ -409,7 +263,7 @@ describe('OpportunityCostManagerService', () => {
         timeTightenPercentPerBar: 5,
       };
 
-      const result = await service.checkPosition(execution as never, config, 52000);
+      const result = checkStaleTrade(execution as never, config, 52000);
 
       expect(result.isStale).toBe(false);
       expect(result.recommendedAction).toBe('TIGHTEN');
@@ -504,7 +358,7 @@ describe('OpportunityCostManagerService', () => {
       const service = new OpportunityCostManagerService();
       const results = await service.checkAllPositions();
 
-      expect(results.length).toBe(1);
+      expect(results).toHaveLength(1);
       expect(results[0]!.symbol).toBe('BTCUSDT');
       expect(results[0]!.isStale).toBe(true);
     });
@@ -537,16 +391,6 @@ describe('OpportunityCostManagerService', () => {
         .where(eq(tradeExecutions.id, executionId))
         .then(rows => rows[0]))!;
 
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'AUTO_CLOSE',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
       const check: StaleTradeCheck = {
         executionId,
         symbol: 'BTCUSDT',
@@ -561,7 +405,7 @@ describe('OpportunityCostManagerService', () => {
       };
 
       const service = new OpportunityCostManagerService();
-      await service.handleStalePosition(execution, config, check, 51000);
+      await service.handleStalePosition(execution, check, 51000);
 
       const [updatedExecution] = await db
         .select()
@@ -601,16 +445,6 @@ describe('OpportunityCostManagerService', () => {
         .where(eq(tradeExecutions.id, executionId))
         .then(rows => rows[0]))!;
 
-      const config: OpportunityCostConfig = {
-        opportunityCostEnabled: true,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: 0.5,
-        staleTradeAction: 'TIGHTEN_STOP',
-        timeBasedStopTighteningEnabled: true,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: 5,
-      };
-
       const check: StaleTradeCheck = {
         executionId,
         symbol: 'BTCUSDT',
@@ -626,7 +460,7 @@ describe('OpportunityCostManagerService', () => {
       };
 
       const service = new OpportunityCostManagerService();
-      await service.handleStalePosition(execution, config, check, 51000);
+      await service.handleStalePosition(execution, check, 51000);
 
       const [updatedExecution] = await db
         .select()

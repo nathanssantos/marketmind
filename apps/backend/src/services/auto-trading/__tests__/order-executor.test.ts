@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Kline, MarketType, PositionSide, TradingSetup } from '@marketmind/types';
+import { assert, describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Kline, MarketType, TradingSetup } from '@marketmind/types';
 
 const {
   mockDbSelect,
@@ -109,8 +109,8 @@ vi.mock('../../../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-vi.mock('../../../lib/indicators', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../lib/indicators')>();
+vi.mock('@marketmind/trading-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@marketmind/trading-core')>();
   return {
     ...actual,
     calculateFibonacciProjection: vi.fn(),
@@ -162,7 +162,6 @@ vi.mock('../../../constants', () => ({
     MIN_RISK_REWARD_RATIO_SHORT: 1.0,
   },
   TIME_MS: { HOUR: 3_600_000, MINUTE: 60_000, SECOND: 1000 },
-  UNIT_MS: { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 },
   AUTO_TRADING_RETRY: {
     MAX_RETRIES: 3,
     INITIAL_DELAY_MS: 1000,
@@ -181,7 +180,7 @@ vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../auto-trading', () => ({
+vi.mock('../auto-trading', () => ({
   autoTradingService: mockAutoTradingService,
 }));
 
@@ -189,7 +188,7 @@ vi.mock('../../../exchange', () => ({
   getFuturesClient: (...args: unknown[]) => ({ getPosition: async () => null, ...mockGetFuturesClient(...args) }),
 }));
 
-vi.mock('../../cooldown', () => ({
+vi.mock('../cooldown', () => ({
   cooldownService: mockCooldownService,
 }));
 
@@ -197,11 +196,11 @@ vi.mock('../../position-monitor', () => ({
   positionMonitorService: mockPositionMonitorService,
 }));
 
-vi.mock('../../pyramiding', () => ({
+vi.mock('../../pyramiding/pyramiding', () => ({
   pyramidingService: mockPyramidingService,
 }));
 
-vi.mock('../../risk-manager', () => ({
+vi.mock('../../executions/risk-manager', () => ({
   riskManagerService: mockRiskManagerService,
 }));
 
@@ -211,7 +210,7 @@ vi.mock('../../database/walletQueries', async (importOriginal) => ({
   isAutoTradingEnabled: async () => true,
 }));
 
-vi.mock('../../wallet-lock', () => ({
+vi.mock('../../wallets/wallet-lock', () => ({
   walletLockService: { acquire: vi.fn().mockResolvedValue(mockRelease) },
 }));
 
@@ -227,7 +226,7 @@ vi.mock('../execution/protection-order-handler', () => ({
   protectionOrderHandler: mockProtectionOrderHandler,
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
   updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
@@ -241,12 +240,12 @@ vi.mock('../../trading/automatic-entry-record', () => ({
 
 vi.mock('../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: mockLogger,
 }));
 
@@ -258,8 +257,11 @@ vi.mock('../validation/filter-validator', () => {
 });
 
 import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-executor';
-import { calculateFibonacciProjection } from '../../../lib/indicators';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import { validateRiskReward } from '../validation/execution-validator';
+import { calculateFibonacciTakeProfit, getAdxBasedFibonacciLevel } from '../validation/fibonacci-calculator';
+
+import { calculateFibonacciProjection } from '@marketmind/trading-core';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { tradeExecutions, type AutoTradingConfig } from '../../../db/schema';
 
@@ -372,7 +374,6 @@ const setupDbForPaperTrading = (
     id: 'w1',
     walletType: 'paper',
     isActive: true,
-    exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
   };
@@ -394,7 +395,6 @@ const setupDbForLiveTrading = (
     id: 'w1',
     walletType: 'live',
     isActive: true,
-    exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
   };
@@ -448,34 +448,16 @@ describe('OrderExecutor', () => {
     logBuffer = createLogBuffer();
   });
 
-  describe('getIntervalMs (private, tested via public interface)', () => {
-    it('should parse interval strings correctly', () => {
-      const getIntervalMs = (executor as any).getIntervalMs.bind(executor);
-
-      expect(getIntervalMs('1m')).toBe(60_000);
-      expect(getIntervalMs('5m')).toBe(300_000);
-      expect(getIntervalMs('1h')).toBe(3_600_000);
-      expect(getIntervalMs('4h')).toBe(14_400_000);
-      expect(getIntervalMs('1d')).toBe(86_400_000);
-      expect(getIntervalMs('1w')).toBe(604_800_000);
-    });
-
-    it('should return default for invalid intervals', () => {
-      const getIntervalMs = (executor as any).getIntervalMs.bind(executor);
-
-      expect(getIntervalMs('invalid')).toBe(4 * 3_600_000);
-      expect(getIntervalMs('')).toBe(4 * 3_600_000);
-      expect(getIntervalMs('1x')).toBe(4 * 3_600_000);
-    });
-  });
-
   describe('calculateFibonacciTakeProfit', () => {
     it('should return null when projection fails', async () => {
       vi.mocked(calculateFibonacciProjection).mockReturnValue(null);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2',
+        interval: '1h',
+      });
 
       expect(result).toBeNull();
     });
@@ -483,9 +465,12 @@ describe('OrderExecutor', () => {
     it('should return null when projection has no levels', async () => {
       vi.mocked(calculateFibonacciProjection).mockReturnValue({ levels: [] } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2',
+        interval: '1h',
+      });
 
       expect(result).toBeNull();
     });
@@ -499,9 +484,12 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2',
+        interval: '1h',
+      });
 
       expect(result).toBe(120);
     });
@@ -514,9 +502,12 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2.618', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2.618',
+        interval: '1h',
+      });
 
       expect(result).toBe(115);
     });
@@ -526,9 +517,12 @@ describe('OrderExecutor', () => {
         levels: [{ level: 1.0, price: 105 }],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2.618', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2.618',
+        interval: '1h',
+      });
 
       expect(result).toBeNull();
     });
@@ -542,9 +536,12 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', 'auto', '1h',
-      );
+      const result = await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: 'auto',
+        interval: '1h',
+      });
 
       expect(result).toBe(115);
     });
@@ -554,9 +551,13 @@ describe('OrderExecutor', () => {
         levels: [{ level: 2.0, price: 120 }],
       } as never);
 
-      await executor.calculateFibonacciTakeProfit(
-        createKlines(50), 100, 'LONG', '2', '1h', 'extended',
-      );
+      await calculateFibonacciTakeProfit({
+        klines: createKlines(50),
+        direction: 'LONG',
+        fibonacciTargetLevel: '2',
+        interval: '1h',
+        swingRange: 'extended',
+      });
 
       expect(calculateFibonacciProjection).toHaveBeenCalledWith(
         expect.any(Array), 49, 336, 'LONG', 'extended',
@@ -564,47 +565,44 @@ describe('OrderExecutor', () => {
     });
   });
 
-  describe('getAdxBasedFibonacciLevel (private)', () => {
-    const getLevel = (klines: Kline[], dir: PositionSide): Promise<number> =>
-      (executor as any).getAdxBasedFibonacciLevel(klines, dir);
-
+  describe('getAdxBasedFibonacciLevel', () => {
     it('should return default 1.272 when insufficient klines', async () => {
-      expect(await getLevel(createKlines(20), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(20))).toBe(1.272);
     });
 
     it('should return default 1.272 when ADX is null', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [null], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.272);
     });
 
     it('should return 2.0 for very strong ADX (>= 40)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [45], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(2.0);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(2.0);
     });
 
     it('should return 1.618 for strong ADX (>= 30)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [35], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.618);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.618);
     });
 
     it('should return 1.382 for moderate ADX (>= 20)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [25], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.382);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.382);
     });
 
     it('should return 1.272 for weak ADX (< 20)', async () => {
       mockOrderExecComputeMulti.mockResolvedValue({ adx: [15], plusDI: [], minusDI: [] });
-      expect(await getLevel(createKlines(50), 'LONG')).toBe(1.272);
+      expect(await getAdxBasedFibonacciLevel(createKlines(50))).toBe(1.272);
     });
   });
 
-  describe('validateRiskReward (private)', () => {
+  describe('validateRiskReward', () => {
     const validate = (
       setup: TradingSetup,
       tp: number | undefined,
       mode = 'default',
       config: Record<string, unknown> | null = null,
-    ) => (executor as any).validateRiskReward(setup, tp, mode, config, logBuffer);
+    ) => validateRiskReward(setup, tp, mode, config as never, logBuffer);
 
     it('should fail when stopLoss is missing', () => {
       const setup = createSetup({ stopLoss: undefined });
@@ -660,13 +658,12 @@ describe('OrderExecutor', () => {
     it('should return the id of the trade it opened', async () => {
       setupDbForPaperTrading();
 
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
+      const result = await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(result).toMatch(/^exec-/);
     });
@@ -674,13 +671,12 @@ describe('OrderExecutor', () => {
     it('should return false when execution throws', async () => {
       vi.mocked(deps.getCachedConfig).mockRejectedValue(new Error('config fail'));
 
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
+      const result = await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(result).toBeNull();
       expect(logBuffer.error).toHaveBeenCalled();
@@ -691,8 +687,18 @@ describe('OrderExecutor', () => {
         () => new Promise((resolve) => setTimeout(() => resolve(null), 100)),
       );
 
-      const p1 = executor.executeSetupSafe(createWatcher(), createSetup(), [], createKlines(50), logBuffer);
-      const p2 = executor.executeSetupSafe(createWatcher(), createSetup(), [], createKlines(50), createLogBuffer());
+      const p1 = executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
+        logBuffer,
+      });
+      const p2 = executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
+        logBuffer: createLogBuffer(),
+      });
 
       const [r1, r2] = await Promise.all([p1, p2]);
 
@@ -705,13 +711,7 @@ describe('OrderExecutor', () => {
     it('should return early when config is null', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(null);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.completeSetupValidation).not.toHaveBeenCalledWith(
         'executed', expect.anything(), expect.anything(),
@@ -722,13 +722,7 @@ describe('OrderExecutor', () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(createDefaultConfig({ isEnabled: false }));
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.warn).toHaveBeenCalledWith('!', 'Auto-trading disabled during execution');
     });
@@ -743,13 +737,7 @@ describe('OrderExecutor', () => {
         }),
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.error).toHaveBeenCalledWith('✗', 'Wallet not found', expect.anything());
     });
@@ -764,13 +752,7 @@ describe('OrderExecutor', () => {
         reason: 'Recent trade',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Cooldown active' }),
@@ -786,13 +768,7 @@ describe('OrderExecutor', () => {
         reason: null,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Cooldown active' }),
@@ -807,13 +783,12 @@ describe('OrderExecutor', () => {
         createDefaultConfig({ directionMode: 'long_only' }),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'SHORT', entryPrice: 100, stopLoss: 105, takeProfit: 90 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'SHORT', entryPrice: 100, stopLoss: 105, takeProfit: 90 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Direction mode: long_only' }),
@@ -827,13 +802,12 @@ describe('OrderExecutor', () => {
         createDefaultConfig({ directionMode: 'short_only' }),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Direction mode: short_only' }),
@@ -847,13 +821,12 @@ describe('OrderExecutor', () => {
         createDefaultConfig({ directionMode: 'auto' }),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addValidationCheck).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Direction Mode', passed: true }),
@@ -871,13 +844,7 @@ describe('OrderExecutor', () => {
         rejectionDetails: { volume: 50 },
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Volume too low' }),
@@ -899,13 +866,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading({}, [existingPosition]);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Opposite position exists' }),
@@ -926,13 +892,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading({}, [manualPosition]);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Manual position exists on symbol' }),
@@ -951,13 +916,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading({}, [manualPosition]);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).not.toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Manual position exists on symbol' }),
@@ -985,13 +949,12 @@ describe('OrderExecutor', () => {
       );
       setupForPyramiding();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Pyramiding disabled' }),
@@ -1011,13 +974,12 @@ describe('OrderExecutor', () => {
         mode: 'static',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Max entries reached' }),
@@ -1039,13 +1001,12 @@ describe('OrderExecutor', () => {
         adjustedScaleFactor: 0.8,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG' }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addValidationCheck).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Pyramiding', passed: true }),
@@ -1062,13 +1023,7 @@ describe('OrderExecutor', () => {
         reason: 'Insufficient balance',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Zero quantity from sizing' }),
@@ -1084,13 +1039,7 @@ describe('OrderExecutor', () => {
         reason: 'Error',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Zero quantity from sizing' }),
@@ -1106,13 +1055,7 @@ describe('OrderExecutor', () => {
         reason: 'Exceeds daily loss limit',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Risk validation failed' }),
@@ -1130,13 +1073,7 @@ describe('OrderExecutor', () => {
         reason: 'Exceeded',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockRelease).toHaveBeenCalled();
     });
@@ -1156,13 +1093,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.log).toHaveBeenCalledWith(
         '>',
@@ -1183,13 +1119,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Fibonacci target invalid for direction' }),
@@ -1209,13 +1144,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'SHORT', entryPrice: 100, stopLoss: 105 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'SHORT', entryPrice: 100, stopLoss: 105 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'Fibonacci target invalid for direction' }),
@@ -1230,13 +1164,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'No clear trend structure (ranging market)' }),
@@ -1261,13 +1194,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.log).toHaveBeenCalledWith(
         '>',
@@ -1285,13 +1217,12 @@ describe('OrderExecutor', () => {
         sizePercent: 10,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockDbInsert).toHaveBeenCalled();
       expect(logBuffer.addTradeExecution).toHaveBeenCalledWith(
@@ -1312,13 +1243,7 @@ describe('OrderExecutor', () => {
     it('should emit websocket position update after trade creation', async () => {
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockWsService.emitPositionUpdate).toHaveBeenCalledWith(
         'w1',
@@ -1333,13 +1258,7 @@ describe('OrderExecutor', () => {
     it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
     });
@@ -1356,13 +1275,7 @@ describe('OrderExecutor', () => {
         return { values: vi.fn().mockRejectedValue(new Error('DB insert failed')) };
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.error).toHaveBeenCalledWith(
         '✗',
@@ -1382,18 +1295,17 @@ describe('OrderExecutor', () => {
         createDefaultConfig({ minRiskRewardRatioLong: '1.5' }),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({
           direction: 'LONG',
           entryPrice: 100,
           stopLoss: 95,
           takeProfit: 110,
         }),
-        [],
-        createKlines(50),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'R:R too low after slippage' }));
       expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
@@ -1415,13 +1327,7 @@ describe('OrderExecutor', () => {
         takeProfit: 110,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        setup,
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup, cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Invalid SL after slippage' }));
       expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
@@ -1432,13 +1338,12 @@ describe('OrderExecutor', () => {
     it('should configure futures leverage and margin type for FUTURES market', async () => {
       setupDbForLiveTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.setFuturesLeverage).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'w1' }),
@@ -1458,13 +1363,12 @@ describe('OrderExecutor', () => {
         new Error('No need to change leverage'),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalled();
     });
@@ -1475,13 +1379,12 @@ describe('OrderExecutor', () => {
         new Error('Network timeout'),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.executeBinanceOrder).not.toHaveBeenCalled();
     });
@@ -1495,13 +1398,12 @@ describe('OrderExecutor', () => {
         status: 'EXPIRED',
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockDbInsert).toHaveBeenCalledTimes(1);
     });
@@ -1517,13 +1419,12 @@ describe('OrderExecutor', () => {
       };
       mockGetFuturesClient.mockReturnValue(mockClient);
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockClient.getOrderEntryFee).toHaveBeenCalledWith('ETHUSDT', 12345);
     });
@@ -1536,13 +1437,12 @@ describe('OrderExecutor', () => {
       };
       mockGetFuturesClient.mockReturnValue(mockClient);
 
-      const result = await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      const result = await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(result).toMatch(/^exec-/);
     });
@@ -1553,13 +1453,12 @@ describe('OrderExecutor', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup({ stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup({ stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockProtectionOrderHandler.placeProtectionOrders).toHaveBeenCalledWith(
         expect.objectContaining({ symbol: 'ETHUSDT' }),
@@ -1586,13 +1485,12 @@ describe('OrderExecutor', () => {
         orderListId: null,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup({ stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup({ stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockProtectionOrderHandler.handleFailedProtection).toHaveBeenCalled();
     });
@@ -1614,13 +1512,12 @@ describe('OrderExecutor', () => {
       });
       mockProtectionOrderHandler.handleFailedProtection.mockResolvedValue({ shouldReturn: true });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup({ stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup({ stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockProtectionOrderHandler.handleFailedProtection).toHaveBeenCalled();
     });
@@ -1631,13 +1528,12 @@ describe('OrderExecutor', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup({ stopLoss: 95, takeProfit: undefined }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup({ stopLoss: 95, takeProfit: undefined }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockProtectionOrderHandler.placeSingleStopLoss).toHaveBeenCalled();
     });
@@ -1654,13 +1550,12 @@ describe('OrderExecutor', () => {
         stopLossIsAlgo: false,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup({ stopLoss: 95, takeProfit: undefined }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup({ stopLoss: 95, takeProfit: undefined }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockProtectionOrderHandler.handleFailedProtection).toHaveBeenCalled();
     });
@@ -1671,13 +1566,12 @@ describe('OrderExecutor', () => {
         new Error('Insufficient margin'),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockDbInsert).toHaveBeenCalledTimes(1);
       expect(mockProtectionOrderHandler.placeProtectionOrders).not.toHaveBeenCalled();
@@ -1697,13 +1591,12 @@ describe('OrderExecutor', () => {
         sizePercent: 10,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalledWith(
         expect.anything(),
@@ -1723,13 +1616,12 @@ describe('OrderExecutor', () => {
         sizePercent: 10,
       });
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'SPOT' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'SPOT' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalledWith(
         expect.anything(),
@@ -1744,13 +1636,12 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       mockPositionMonitorService.getCurrentPrice.mockResolvedValue(101.5);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 115 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 115 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockPositionMonitorService.getCurrentPrice).toHaveBeenCalledWith('ETHUSDT', 'FUTURES');
     });
@@ -1759,13 +1650,12 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       mockPositionMonitorService.getCurrentPrice.mockResolvedValue(null);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ entryPrice: 100, stopLoss: 85, takeProfit: 125 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ entryPrice: 100, stopLoss: 85, takeProfit: 125 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.addTradeExecution).toHaveBeenCalled();
     });
@@ -1774,44 +1664,14 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       mockPositionMonitorService.getCurrentPrice.mockRejectedValue(new Error('Network error'));
 
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 120 }),
-        [],
-        createKlines(50),
+      const result = await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 120 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(result).toMatch(/^exec-/);
-    });
-  });
-
-  describe('executePaperOrder - limit orders', () => {
-    it('should create pending order for unfilled LONG limit', async () => {
-      setupDbForPaperTrading();
-      vi.mocked(deps.getCachedConfig).mockResolvedValue(
-        createDefaultConfig({ useLimitOrders: true }),
-      );
-      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(102);
-
-      const setup = createSetup({
-        direction: 'LONG',
-        entryPrice: 100,
-        stopLoss: 90,
-        takeProfit: 115,
-        limitEntryPrice: 98,
-        expirationBars: 3,
-      } as any);
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        setup,
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(typeof logBuffer.addTradeExecution === 'function').toBe(true);
     });
   });
 
@@ -1820,13 +1680,7 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       mockRiskManagerService.validateNewPosition.mockRejectedValue(new Error('unexpected'));
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockRelease).toHaveBeenCalled();
     });
@@ -1842,25 +1696,16 @@ describe('OrderExecutor', () => {
         }),
       );
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockFilterValidator.validateFilters).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
         expect.objectContaining({
-          useBtcCorrelationFilter: true,
-          useFundingFilter: true,
-          useMtfFilter: true,
+          config: expect.objectContaining({
+            useBtcCorrelationFilter: true,
+            useFundingFilter: true,
+            useMtfFilter: true,
+          }),
         }),
-        expect.anything(),
-        expect.anything(),
-        expect.anything(),
       );
     });
 
@@ -1868,13 +1713,7 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 8 });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockRiskManagerService.validateNewPosition).toHaveBeenCalledWith(
         expect.objectContaining({ walletId: 'w1', config: expect.objectContaining({ maxConcurrentPositions: 5 }) }),
@@ -1885,13 +1724,7 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 0 });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
         expect.objectContaining({ walletId: 'w1', symbol: 'ETHUSDT', direction: 'LONG', activeWatchersCount: undefined, marketType: 'FUTURES' }),
@@ -1902,13 +1735,7 @@ describe('OrderExecutor', () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 3 });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
         expect.objectContaining({ activeWatchersCount: 3 }),
@@ -1927,13 +1754,7 @@ describe('OrderExecutor', () => {
         return { values: vi.fn().mockRejectedValue(new Error('unexpected DB error')) };
       });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(logBuffer.error).toHaveBeenCalled();
     });
@@ -1955,13 +1776,7 @@ describe('OrderExecutor', () => {
         fibonacciProjection: { swingLow: 90, swingHigh: 110 },
       } as any);
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        setup,
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup, cycleKlines: createKlines(50), logBuffer });
 
       expect(mockDbInsert).toHaveBeenCalled();
     });
@@ -1979,13 +1794,12 @@ describe('OrderExecutor', () => {
       };
       mockGetFuturesClient.mockReturnValue(mockClient);
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockClient.getOrderEntryFee).toHaveBeenCalled();
     });
@@ -1998,13 +1812,12 @@ describe('OrderExecutor', () => {
       };
       mockGetFuturesClient.mockReturnValue(mockClient);
 
-      const result = await executor.executeSetupSafe(
-        createWatcher({ marketType: 'FUTURES' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      const result = await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'FUTURES' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(result).toMatch(/^exec-/);
     });
@@ -2014,13 +1827,12 @@ describe('OrderExecutor', () => {
     it('should skip futures leverage/margin config for SPOT', async () => {
       setupDbForLiveTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher({ marketType: 'SPOT' as MarketType }),
-        createSetup(),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher({ marketType: 'SPOT' as MarketType }),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockAutoTradingService.setFuturesLeverage).not.toHaveBeenCalled();
       expect(mockAutoTradingService.setFuturesMarginType).not.toHaveBeenCalled();
@@ -2033,7 +1845,7 @@ describe('OrderExecutor', () => {
       tp: number | undefined,
       mode = 'default',
       config: Record<string, unknown> | null = null,
-    ) => (executor as any).validateRiskReward(setup, tp, mode, config, logBuffer);
+    ) => validateRiskReward(setup, tp, mode, config as never, logBuffer);
 
     it('should use BACKTEST_DEFAULTS when config has no R:R ratios', () => {
       const setup = createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 });
@@ -2071,13 +1883,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 90 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 90 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(calculateFibonacciProjection).toHaveBeenCalledWith(
         expect.any(Array), expect.any(Number), 336, 'LONG', 'extended',
@@ -2097,8 +1908,8 @@ describe('OrderExecutor', () => {
 
       const duplicate = expect.stringContaining('already in progress');
       await Promise.all([
-        executor.executeSetupSafe(createWatcher(), setup1, [], createKlines(50), logBuffer1),
-        executor.executeSetupSafe(createWatcher(), setup2, [], createKlines(50), logBuffer2),
+        executor.executeSetupSafe({ watcher: createWatcher(), setup: setup1, cycleKlines: createKlines(50), logBuffer: logBuffer1 }),
+        executor.executeSetupSafe({ watcher: createWatcher(), setup: setup2, cycleKlines: createKlines(50), logBuffer: logBuffer2 }),
       ]);
 
       expect(logBuffer1.log).not.toHaveBeenCalledWith('~', duplicate, expect.anything());
@@ -2108,13 +1919,19 @@ describe('OrderExecutor', () => {
     it('should allow execution after previous setup completes', async () => {
       setupDbForPaperTrading();
 
-      const result1 = await executor.executeSetupSafe(
-        createWatcher(), createSetup(), [], createKlines(50), logBuffer,
-      );
+      const result1 = await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
+        logBuffer,
+      });
 
-      const result2 = await executor.executeSetupSafe(
-        createWatcher(), createSetup(), [], createKlines(50), createLogBuffer(),
-      );
+      const result2 = await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup(),
+        cycleKlines: createKlines(50),
+        logBuffer: createLogBuffer(),
+      });
 
       expect(result1).toMatch(/^exec-/);
       expect(result2).toMatch(/^exec-/);
@@ -2125,13 +1942,7 @@ describe('OrderExecutor', () => {
     it('should not send an exchange order for a paper wallet', async () => {
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockAutoTradingService.executeBinanceOrder).not.toHaveBeenCalled();
     });
@@ -2139,13 +1950,7 @@ describe('OrderExecutor', () => {
     it('should send an exchange order for a live wallet', async () => {
       setupDbForLiveTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalled();
     });
@@ -2153,13 +1958,7 @@ describe('OrderExecutor', () => {
     it('should send an exchange order for a testnet wallet', async () => {
       setupDbForLiveTrading({ walletType: 'testnet' });
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
+      await executor.executeSetupSafe({ watcher: createWatcher(), setup: createSetup(), cycleKlines: createKlines(50), logBuffer });
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalled();
     });
@@ -2181,13 +1980,12 @@ describe('OrderExecutor', () => {
 
       setupDbForPaperTrading();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 90 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 90 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(logBuffer.log).toHaveBeenCalledWith(
         '>',
@@ -2236,7 +2034,6 @@ describe('OrderExecutor', () => {
         id: 'w1',
         walletType: 'paper',
         isActive: true,
-        exchange: 'BINANCE',
         currentBalance: '10000',
         ...walletOverrides,
       };
@@ -2287,13 +2084,12 @@ describe('OrderExecutor', () => {
       );
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       const oldQty = parseFloat(PRIMARY_QTY);
       const oldPrice = parseFloat(PRIMARY_ENTRY_PRICE);
@@ -2303,14 +2099,13 @@ describe('OrderExecutor', () => {
       expect(mockDbUpdate).toHaveBeenCalled();
       const updateSetCalls = mockDbUpdate.mock.results;
       const firstUpdateSet = updateSetCalls[0]?.value?.set;
-      if (firstUpdateSet) {
-        expect(firstUpdateSet).toHaveBeenCalledWith(
-          expect.objectContaining({
-            entryPrice: expectedAvgPrice.toString(),
-            quantity: expectedTotalQty.toString(),
-          }),
-        );
-      }
+      assert(firstUpdateSet);
+      expect(firstUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entryPrice: expectedAvgPrice.toString(),
+          quantity: expectedTotalQty.toString(),
+        }),
+      );
     });
 
     it('should delete duplicate execution row after merge', async () => {
@@ -2319,13 +2114,12 @@ describe('OrderExecutor', () => {
       );
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockDbDelete).toHaveBeenCalled();
     });
@@ -2336,13 +2130,12 @@ describe('OrderExecutor', () => {
       );
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       const oldQty = parseFloat(PRIMARY_QTY);
       const expectedTotalQty = oldQty + ADDED_QTY;
@@ -2384,25 +2177,23 @@ describe('OrderExecutor', () => {
 
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockDbUpdate).toHaveBeenCalled();
       const updateSetCalls = mockDbUpdate.mock.results;
       const firstUpdateSet = updateSetCalls[0]?.value?.set;
-      if (firstUpdateSet) {
-        expect(firstUpdateSet).toHaveBeenCalledWith(
-          expect.objectContaining({
-            entryPrice: exchangePrice.toString(),
-            quantity: exchangeQty.toString(),
-          }),
-        );
-      }
+      assert(firstUpdateSet);
+      expect(firstUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entryPrice: exchangePrice.toString(),
+          quantity: exchangeQty.toString(),
+        }),
+      );
 
       expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: exchangeQty }),
@@ -2417,13 +2208,12 @@ describe('OrderExecutor', () => {
       mockGetPosition.mockRejectedValue(new Error('Network error'));
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       const oldQty = parseFloat(PRIMARY_QTY);
       const expectedTotalQty = oldQty + ADDED_QTY;
@@ -2447,13 +2237,12 @@ describe('OrderExecutor', () => {
         takeProfitAlgoId: null,
       }));
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockCancelProtectionOrder).not.toHaveBeenCalled();
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
@@ -2466,13 +2255,12 @@ describe('OrderExecutor', () => {
       );
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       expect(mockWsService.emitPositionUpdate).toHaveBeenCalledWith(
         'w1',
@@ -2505,13 +2293,12 @@ describe('OrderExecutor', () => {
       );
       setupDbForPyramidMerge();
 
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
-        [],
-        createKlines(50),
+      await executor.executeSetupSafe({
+        watcher: createWatcher(),
+        setup: createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95, takeProfit: 110 }),
+        cycleKlines: createKlines(50),
         logBuffer,
-      );
+      });
 
       const updateCalls = mockDbUpdate.mock.results;
       const hasSlTpUpdate = updateCalls.some((result) => {

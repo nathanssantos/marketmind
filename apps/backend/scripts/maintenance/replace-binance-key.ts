@@ -13,7 +13,7 @@ import {
   createBinanceFuturesClient,
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
-} from '../../src/services/binance-client';
+} from '../../src/services/binance/binance-client';
 import {
   encryptedKeyFor,
   generateOwnKeyPair,
@@ -23,7 +23,7 @@ import {
   storedWalletKeySchema,
   storeWalletKey,
   type KeyReport,
-} from '../../src/services/wallet-key-replacement';
+} from '../../src/services/wallets/wallet-key-replacement';
 
 const KEY_DIR = join(homedir(), '.marketmind');
 const PRIVATE_KEY_FILE = join(KEY_DIR, 'binance-private-key.pem');

@@ -38,7 +38,7 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { handleUntrackedReduceFill } from '../../services/user-stream/handle-untracked-fill';
 import { verifyAlgoFillProcessed } from '../../services/user-stream/position-lifecycle';
@@ -115,7 +115,14 @@ describe('protection orders of an entry closed outside the exit fill handler', (
     const { entry } = await openProtectedLiveEntry();
     api.recordClosingTrade({ side: 'SELL', price: STOP_PRICE, quantity: QUANTITY, realizedPnl: REALIZED_LOSS, commission: EXIT_FEE });
 
-    await verifyAlgoFillProcessed(stream, entry.walletId, entry.id, SYMBOL, 'LONG', Date.now() - OPENED_BEFORE_THE_CLOSE_MS, 'STOP_LOSS');
+    await verifyAlgoFillProcessed(stream, {
+      walletId: entry.walletId,
+      executionId: entry.id,
+      symbol: SYMBOL,
+      side: 'LONG',
+      openedAt: Date.now() - OPENED_BEFORE_THE_CLOSE_MS,
+      exitReason: 'STOP_LOSS',
+    });
     await settledProtectionCancels();
 
     expect((await readExecution(entry.id)).status).toBe('closed');

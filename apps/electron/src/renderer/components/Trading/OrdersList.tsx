@@ -1,141 +1,43 @@
-import { Flex, Group, Stack } from '@chakra-ui/react';
-import { Button, Callout, EmptyState, IconButton, Select } from '@renderer/components/ui';
-import { Field as ChakraField } from '@chakra-ui/react/field';
-import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { Box, Flex, Stack } from '@chakra-ui/react';
+import { Button, Callout, Select } from '@renderer/components/ui';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
-import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
-import { getOrderId } from '@shared/utils';
+import { walletCurrencyOf } from '@renderer/utils/walletAmounts';
+import { useUIStore, type OrdersSortOption } from '@renderer/store/uiStore';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
-import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
-import { OrderCard } from './OrderCard';
-import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
-import { OrdersTableContent } from './OrdersTableContent';
+import { listOrders } from './orderHelpers';
+import { OrdersStatusSelect } from './OrdersStatusSelect';
+import { OrdersView } from './OrdersView';
 import { useOrderRowActions } from './useOrderRowActions';
+import { ViewModeToggle } from './ViewModeToggle';
 
 const OrdersListComponent = () => {
   if (perfMonitor.isEnabled()) perfMonitor.recordComponentRender('OrdersList');
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
-  const { activeWallet: rawActiveWallet, wallets: backendWallets } = useActiveWallet();
-  const activeWalletId = rawActiveWallet?.id;
+  const { activeWallet } = useActiveWallet();
+  const activeWalletId = activeWallet?.id;
   const {
-    orders: backendOrdersData,
+    orders: storedOrders,
     tradeExecutions,
-    cancelOrder: cancelBackendOrder,
-    closeExecution,
-  } = useBackendTrading(activeWalletId ?? '', undefined, 'FUTURES', { skipPrices: true });
+    cancelOrder: sendCancel,
+    closeExecution: sendClose,
+  } = useBackendTrading(activeWalletId ?? '');
 
-  const orders: Order[] = useMemo(() => {
-    const ordersFromApi = backendOrdersData.map((o): Order => ({
-      symbol: o.symbol,
-      orderId: o.orderId,
-      orderListId: '0',
-      clientOrderId: '',
-      price: o.price ?? '0',
-      origQty: o.origQty ?? '0',
-      executedQty: o.executedQty ?? '0',
-      cummulativeQuoteQty: '0',
-      status: (o.status || 'NEW') as OrderStatus,
-      timeInForce: (o.timeInForce ?? 'GTC') as TimeInForce,
-      type: (o.type || 'LIMIT') as OrderType,
-      side: o.side,
-      time: typeof o.time === 'number' ? o.time : Date.now(),
-      updateTime: typeof o.updateTime === 'number' ? o.updateTime : Date.now(),
-      isWorking: o.status === 'NEW' || o.status === 'PARTIALLY_FILLED',
-      origQuoteOrderQty: '0',
-      id: o.orderId,
-      walletId: o.walletId,
-      orderDirection: o.side === 'BUY' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(o.price ?? '0'),
-      quantity: parseFloat(o.origQty ?? '0'),
-      createdAt: new Date(o.createdAt),
-      marketType: o.marketType ?? 'FUTURES',
-    }));
-
-    const ordersFromExecutions = tradeExecutions.map((e): Order => ({
-      symbol: e.symbol,
-      ...orderStateOfTrade(e),
-      orderListId: '0',
-      clientOrderId: e.id,
-      price: e.entryPrice,
-      origQty: e.quantity,
-      cummulativeQuoteQty: '0',
-      timeInForce: 'GTC',
-      side: e.side === 'LONG' ? 'BUY' : 'SELL',
-      time: new Date(e.openedAt).getTime(),
-      updateTime: new Date(e.openedAt).getTime(),
-      origQuoteOrderQty: '0',
-      id: e.id,
-      walletId: e.walletId,
-      orderDirection: e.side === 'LONG' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(e.entryPrice),
-      quantity: parseFloat(e.quantity),
-      createdAt: new Date(e.createdAt),
-      stopLoss: e.stopLoss ? parseFloat(e.stopLoss) : undefined,
-      takeProfit: e.takeProfit ? parseFloat(e.takeProfit) : undefined,
-      pnl: e.pnl ?? undefined,
-      pnlPercent: e.pnlPercent ?? undefined,
-      // Surface the actual exit price so the table can show what the
-      // position closed at — without it the "Current Price" column
-      // displays the live ticker for every closed trade, making the
-      // displayed P&L look mismatched against the prices on screen.
-      exitPrice: e.exitPrice ? parseFloat(e.exitPrice) : undefined,
-      // Surface entry/exit fees so OrderCard can break them out.
-      // Important for the user to see what was actually paid in fees,
-      // since on small wins/losses fees can dominate the net P&L.
-      entryFee: isEntryFeeInQuoteAsset(e) ? (e.entryFee ?? undefined) : undefined,
-      exitFee: e.exitFee ?? undefined,
-      totalFees: e.fees ?? undefined,
-      closedAt: e.closedAt ? new Date(e.closedAt) : undefined,
-      setupType: e.setupType ?? undefined,
-      marketType: e.marketType ?? 'FUTURES',
-
-      isAutoTrade: !!e.setupType,
-    }));
-
-    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions);
-  }, [backendOrdersData, tradeExecutions]);
-
-  const wallets = backendWallets.map((w) => ({
-    id: w.id,
-    name: w.name,
-    balance: parseFloat(w.currentBalance ?? '0'),
-    initialBalance: parseFloat(w.initialBalance ?? '0'),
-    currency: (w.currency ?? 'USDT') as WalletCurrency,
-    createdAt: new Date(w.createdAt),
-    performance: [],
-    makerCommission: 0,
-    takerCommission: 0,
-    buyerCommission: 0,
-    sellerCommission: 0,
-    commissionRates: { maker: '0', taker: '0', buyer: '0', seller: '0' },
-    canTrade: true,
-    canWithdraw: true,
-    canDeposit: true,
-    brokered: false,
-    requireSelfTradePrevention: false,
-    preventSor: false,
-    updateTime: Date.now(),
-    accountType: 'SPOT' as const,
-    balances: [],
-    permissions: ['SPOT'],
-  }));
-
+  const orders = useMemo(() => listOrders(storedOrders, tradeExecutions), [storedOrders, tradeExecutions]);
   const { cancelOrder, requestClose, closeDialog } = useOrderRowActions({
     orders,
     tradeExecutions,
-    wallet: rawActiveWallet,
-    sendCancel: cancelBackendOrder,
-    sendClose: closeExecution,
+    wallet: activeWallet,
+    sendCancel,
+    sendClose,
   });
 
   const {
@@ -156,16 +58,11 @@ const OrdersListComponent = () => {
     setOrdersDialogOpen: s.setOrdersDialogOpen,
   })));
 
-  const activeWallet = wallets.find((w) => w.id === activeWalletId);
-  const walletOrders = activeWallet
-    ? orders.filter((o) => o.walletId === activeWallet.id)
-    : [];
-
+  const walletOrders = useMemo(() => orders.filter((o) => o.walletId === activeWalletId), [orders, activeWalletId]);
   const filteredOrders = useOrdersFilters(walletOrders, filterStatus, sortBy);
 
   return (
     <Stack gap={2}>
-
       {!activeWallet ? (
         <Callout tone="warning" compact>
           {t('trading.orders.noWallet')}
@@ -173,26 +70,12 @@ const OrdersListComponent = () => {
       ) : (
         <>
           <Flex gap={2} align="center">
-            <ChakraField.Root flex={1}>
-              <Select
-                size="xs"
-                value={filterStatus}
-                onChange={(value) => setFilterStatus(value as OrdersFilterOption)}
-                options={[
-                  { value: 'all', label: t('trading.orders.allStatuses') },
-                  { value: 'pending', label: t('trading.orders.statusPending') },
-                  { value: 'active', label: t('trading.orders.statusActive') },
-                  { value: 'filled', label: t('trading.orders.statusFilled') },
-                  { value: 'closed', label: t('trading.orders.statusClosed') },
-                  { value: 'cancelled', label: t('trading.orders.statusCancelled') },
-                  { value: 'expired', label: t('trading.orders.statusExpired') },
-                ]}
-                usePortal
-              />
-            </ChakraField.Root>
+            <Box flex={1}>
+              <OrdersStatusSelect value={filterStatus} onChange={setFilterStatus} usePortal />
+            </Box>
 
             {viewMode === 'cards' && (
-              <ChakraField.Root flex={1}>
+              <Box flex={1}>
                 <Select
                   size="xs"
                   value={sortBy}
@@ -211,57 +94,25 @@ const OrdersListComponent = () => {
                   ]}
                   usePortal
                 />
-              </ChakraField.Root>
+              </Box>
             )}
 
-            <Group attached>
-              <IconButton
-                aria-label={t('trading.viewMode.cards')}
-                size="2xs"
-                variant={viewMode === 'cards' ? 'solid' : 'outline'}
-                onClick={() => setViewMode('cards')}
-              >
-                <BsGrid />
-              </IconButton>
-              <IconButton
-                aria-label={t('trading.viewMode.table')}
-                size="2xs"
-                variant={viewMode === 'table' ? 'solid' : 'outline'}
-                onClick={() => setViewMode('table')}
-              >
-                <BsTable />
-              </IconButton>
-            </Group>
+            <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
 
             <Button size="2xs" variant="outline" onClick={() => setOrdersDialogOpen(true)}>
               {t('trading.orders.viewAll')}
             </Button>
           </Flex>
 
-          {filteredOrders.length === 0 ? (
-            <EmptyState size="sm" title={t('trading.orders.empty')} />
-          ) : viewMode === 'table' ? (
-            <OrdersTableContent
-              orders={filteredOrders}
-              currency={activeWallet.currency}
-              onCancel={cancelOrder}
-              onClose={requestClose}
-              onNavigateToSymbol={globalActions?.navigateToSymbol}
-            />
-          ) : (
-            <Stack gap={2}>
-              {filteredOrders.map((order) => (
-                <OrderCard
-                  key={getOrderId(order)}
-                  order={order}
-                  currency={activeWallet.currency}
-                  onCancel={cancelOrder}
-                  onClose={requestClose}
-                  onNavigateToSymbol={globalActions?.navigateToSymbol}
-                />
-              ))}
-            </Stack>
-          )}
+          <OrdersView
+            orders={filteredOrders}
+            currency={walletCurrencyOf(activeWallet)}
+            viewMode={viewMode}
+            emptyTitle={t('trading.orders.empty')}
+            onCancel={cancelOrder}
+            onClose={requestClose}
+            onNavigateToSymbol={globalActions?.navigateToSymbol}
+          />
         </>
       )}
       <CloseTradeDialog {...closeDialog} />

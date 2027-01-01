@@ -4,11 +4,9 @@ import {
   calculateWeightedAvgPrice,
   calculateTotalExposure,
   calculateBaseSize,
-  roundQuantity,
-  calculatePyramidProfitPercent,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
-} from '../../services/pyramiding';
+} from '../../services/pyramiding/pyramiding';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 import { tradeExecutions, autoTradingConfig } from '../../db/schema';
@@ -77,47 +75,6 @@ describe('Pyramiding - Pure Utility Functions', () => {
     });
   });
 
-  describe('roundQuantity', () => {
-    it('should round quantities less than 1 to 5 decimal places', () => {
-      expect(roundQuantity(0.123456789)).toBe(0.12345);
-    });
-
-    it('should round quantities between 1 and 10 to 3 decimal places', () => {
-      expect(roundQuantity(5.123456789)).toBe(5.123);
-    });
-
-    it('should round quantities >= 10 to 2 decimal places', () => {
-      expect(roundQuantity(15.6789)).toBe(15.67);
-    });
-
-    it('should floor, not round', () => {
-      expect(roundQuantity(0.99999)).toBe(0.99999);
-      expect(roundQuantity(9.9999)).toBe(9.999);
-    });
-  });
-
-  describe('calculatePyramidProfitPercent', () => {
-    it('should calculate profit for LONG position', () => {
-      const profit = calculatePyramidProfitPercent(100, 110, 'LONG');
-      expect(profit).toBe(0.1);
-    });
-
-    it('should calculate loss for LONG position', () => {
-      const profit = calculatePyramidProfitPercent(100, 90, 'LONG');
-      expect(profit).toBe(-0.1);
-    });
-
-    it('should calculate profit for SHORT position', () => {
-      const profit = calculatePyramidProfitPercent(100, 90, 'SHORT');
-      expect(profit).toBe(0.1);
-    });
-
-    it('should calculate loss for SHORT position', () => {
-      const profit = calculatePyramidProfitPercent(100, 110, 'SHORT');
-      expect(profit).toBe(-0.1);
-    });
-  });
-
 });
 
 describe('PyramidingService', () => {
@@ -171,13 +128,13 @@ describe('PyramidingService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50000,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('No existing position');
@@ -214,13 +171,13 @@ describe('PyramidingService', () => {
         });
       }
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        55000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 55000,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('Maximum entries reached');
@@ -255,13 +212,13 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50100
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50100,
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('not in sufficient profit');
@@ -295,14 +252,14 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        50600,
-        { profitThreshold: 0.01, minDistance: 0.02 }
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 50600,
+        config: { profitThreshold: 0.01, minDistance: 0.02 },
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('Too close to last entry');
@@ -336,70 +293,18 @@ describe('PyramidingService', () => {
         openedAt: new Date(),
       });
 
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        52000
-      );
+      const result = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 52000,
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.reason).toContain('eligible for pyramid entry');
       expect(result.suggestedSize).toBeGreaterThan(0);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);
-    });
-  });
-
-  describe('getExposureSummary', () => {
-    it('should return zeros for empty executions', () => {
-      const summary = pyramidingService.getExposureSummary([], 50000, 10000);
-
-      expect(summary.totalQuantity).toBe(0);
-      expect(summary.avgEntryPrice).toBe(0);
-      expect(summary.totalExposure).toBe(0);
-      expect(summary.exposurePercent).toBe(0);
-      expect(summary.unrealizedPnL).toBe(0);
-    });
-
-    it('should calculate exposure summary correctly for LONG', () => {
-      const executions = [
-        {
-          id: 'exec-1',
-          userId: 'user-1',
-          walletId: 'wallet-1',
-          symbol: 'BTCUSDT',
-          side: 'LONG' as const,
-          entryPrice: '50000',
-          quantity: '0.1',
-          status: 'open' as const,
-          openedAt: new Date(),
-        },
-        {
-          id: 'exec-2',
-          userId: 'user-1',
-          walletId: 'wallet-1',
-          symbol: 'BTCUSDT',
-          side: 'LONG' as const,
-          entryPrice: '52000',
-          quantity: '0.1',
-          status: 'open' as const,
-          openedAt: new Date(),
-        },
-      ];
-
-      const summary = pyramidingService.getExposureSummary(
-        executions as Parameters<typeof pyramidingService.getExposureSummary>[0],
-        53000,
-        10000
-      );
-
-      expect(summary.totalQuantity).toBe(0.2);
-      expect(summary.avgEntryPrice).toBe(51000);
-      expect(summary.totalExposure).toBe(10200);
-      expect(summary.exposurePercent).toBe(102);
-      expect(summary.unrealizedPnL).toBe(400);
-      expect(summary.unrealizedPnLPercent).toBeCloseTo(3.92, 1);
     });
   });
 });

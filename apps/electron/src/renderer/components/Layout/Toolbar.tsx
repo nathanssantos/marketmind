@@ -6,7 +6,7 @@ import {
   LuSettings,
   LuSquareArrowOutUpRight,
 } from 'react-icons/lu';
-import { useGlobalActionsOptional } from '../../context/GlobalActionsContext';
+import { useGlobalActions } from '../../context/GlobalActionsContext';
 import { useChartWindows } from '../../hooks/useChartWindows';
 import { TimeframeSelector, type Timeframe } from '../Chart/TimeframeSelector';
 import { IndicatorTogglePopover } from './IndicatorTogglePopover';
@@ -15,14 +15,14 @@ import { LayersTogglePopover } from './LayersTogglePopover';
 import { StrategyTogglePopover } from './StrategyTogglePopover';
 import { ToolsPopover } from './ToolsPopover';
 import type { MarketType } from '@marketmind/types';
-import { SymbolSelector } from '../SymbolSelector';
+import { SymbolSelector } from '../SymbolSelector/SymbolSelector';
 import { UserAvatar } from '../UserAvatar';
 import { WalletSelector } from '../WalletSelector';
 
 export interface ToolbarProps {
   symbol: string;
-  marketType?: MarketType;
-  onMarketTypeChange?: (marketType: MarketType) => void;
+  marketType: MarketType;
+  onMarketTypeChange: (marketType: MarketType) => void;
   timeframe: Timeframe;
   showNewWindowButton?: boolean;
   showSidebarButtons?: boolean;
@@ -44,7 +44,7 @@ export const Toolbar = memo(({
 }: ToolbarProps) => {
   const { t } = useTranslation();
   const { openChartWindow } = useChartWindows();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const handleOpenNewWindow = (): void => {
     void openChartWindow(symbol, timeframe);
@@ -95,7 +95,6 @@ export const Toolbar = memo(({
           marketType={marketType}
           onMarketTypeChange={onMarketTypeChange}
           onChange={onSymbolChange}
-          showMarketTypeToggle
         />
 
         <Box w="1px" h="22px" bg="border" flexShrink={0} />

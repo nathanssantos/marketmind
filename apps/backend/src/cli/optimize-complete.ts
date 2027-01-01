@@ -6,10 +6,21 @@ import {
   ENABLED_SETUPS,
   DEFAULT_BACKTEST_PARAMS,
   VOLUME_FILTER_CONFIG,
-  formatCurrency,
   formatPercent,
-  calculateDirectionalMetrics,
+  cliArgument,
 } from './shared-backtest-config';
+import {
+  byPnl,
+  comparedRunOf,
+  countColumn,
+  dollars,
+  dollarsColumn,
+  percentColumn,
+  printTable,
+  profitFactorColumn,
+  profitFactorText,
+  signedDollars,
+} from './utils/comparison-report';
 
 interface FilterCombination {
   name: string;
@@ -31,20 +42,25 @@ interface OptimizationResult {
   filteredStats: Record<string, number>;
 }
 
+const BASELINE_NAME = 'Baseline (none)';
 const TIMEFRAMES = BACKTEST_TIMEFRAMES.filter(tf => ['30m', '1h', '2h', '4h', '6h', '8h'].includes(tf));
 
+const FILTER_SWITCHES = [
+  { key: 'useTrendFilter', name: 'TrendEMA' },
+  { key: 'useMtfFilter', name: 'MTF' },
+  { key: 'useMarketRegimeFilter', name: 'MarketRegime' },
+  { key: 'useMomentumTimingFilter', name: 'MomentumTiming' },
+  { key: 'useVolumeFilter', name: 'Volume' },
+  { key: 'useStochasticFilter', name: 'Stochastic' },
+  { key: 'useAdxFilter', name: 'ADX' },
+  { key: 'useFundingFilter', name: 'Funding' },
+  { key: 'useConfluenceScoring', name: 'Confluence' },
+] as const satisfies readonly { key: keyof MultiWatcherBacktestConfig; name: string }[];
+
+const FILTERS_OFF: Partial<MultiWatcherBacktestConfig> = Object.fromEntries(FILTER_SWITCHES.map(({ key }) => [key, false]));
+
 const FILTER_COMBINATIONS: FilterCombination[] = [
-  { name: 'Baseline (none)', filters: {
-    useTrendFilter: false,
-    useMtfFilter: false,
-    useMarketRegimeFilter: false,
-    useMomentumTimingFilter: false,
-    useVolumeFilter: false,
-    useStochasticFilter: false,
-    useAdxFilter: false,
-    useFundingFilter: false,
-    useConfluenceScoring: false,
-  }},
+  { name: BASELINE_NAME, filters: FILTERS_OFF },
   { name: 'TrendEMA only', filters: { useTrendFilter: true, trendFilterPeriod: 21 }},
   { name: 'MTF only', filters: { useMtfFilter: true }},
   { name: 'MarketRegime only', filters: { useMarketRegimeFilter: true }},
@@ -67,20 +83,23 @@ const FILTER_COMBINATIONS: FilterCombination[] = [
   { name: 'All Basic Filters', filters: { useTrendFilter: true, useMtfFilter: true, useMarketRegimeFilter: true, useVolumeFilter: true, useMomentumTimingFilter: true, volumeFilterConfig: VOLUME_FILTER_CONFIG }},
 ];
 
-const parseCliArgs = () => {
-  const symbolArg = process.argv.find(arg => arg.startsWith('--symbol='));
-  const startDateArg = process.argv.find(arg => arg.startsWith('--start='));
-  const endDateArg = process.argv.find(arg => arg.startsWith('--end='));
-  const timeframesArg = process.argv.find(arg => arg.startsWith('--timeframes='));
-  const validateOnly = process.argv.includes('--validate-only');
+const parseCliArgs = () => ({
+  symbol: cliArgument('symbol') ?? 'BTCUSDT',
+  startDate: cliArgument('start') ?? '2025-01-01',
+  endDate: cliArgument('end') ?? '2026-01-01',
+  timeframes: cliArgument('timeframes')?.split(',') ?? TIMEFRAMES,
+  validateOnly: process.argv.includes('--validate-only'),
+});
 
-  return {
-    symbol: symbolArg ? symbolArg.split('=')[1]! : 'BTCUSDT',
-    startDate: startDateArg ? startDateArg.split('=')[1]! : '2025-01-01',
-    endDate: endDateArg ? endDateArg.split('=')[1]! : '2026-01-01',
-    timeframes: timeframesArg ? timeframesArg.split('=')[1]!.split(',') : TIMEFRAMES,
-    validateOnly,
-  };
+const summaryOfFilters = (filteredStats: Record<string, number>): string =>
+  Object.entries(filteredStats)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name}=${count}`)
+    .join(', ');
+
+const betterDirection = ({ longPnl, shortPnl }: { longPnl: number; shortPnl: number }): string => {
+  if (longPnl === shortPnl) return 'EQUAL';
+  return longPnl > shortPnl ? 'LONG' : 'SHORT';
 };
 
 const createBaseConfig = (): Omit<MultiWatcherBacktestConfig, 'watchers' | 'startDate' | 'endDate'> => ({
@@ -93,16 +112,8 @@ const createBaseConfig = (): Omit<MultiWatcherBacktestConfig, 'watchers' | 'star
   leverage: DEFAULT_BACKTEST_PARAMS.leverage,
   useCooldown: true,
   cooldownMinutes: DEFAULT_BACKTEST_PARAMS.cooldownMinutes,
-  useTrendFilter: false,
-  useMtfFilter: false,
-  useMarketRegimeFilter: false,
-  useMomentumTimingFilter: false,
-  useVolumeFilter: false,
-  useStochasticFilter: false,
-  useAdxFilter: false,
-  useFundingFilter: false,
+  ...FILTERS_OFF,
   useBtcCorrelationFilter: false,
-  useConfluenceScoring: false,
   trendFilterPeriod: FILTER_DEFAULTS.trendFilterPeriod,
   tpCalculationMode: 'fibonacci',
   fibonacciTargetLevel: 'auto',
@@ -131,7 +142,7 @@ async function runOptimization() {
   console.log(`  Timeframes: ${args.timeframes.join(', ')}`);
   console.log(`  Filter Combinations: ${FILTER_COMBINATIONS.length}`);
   console.log(`  Total Tests: ${args.timeframes.length * FILTER_COMBINATIONS.length}`);
-  console.log(`  Capital: $${formatCurrency(DEFAULT_BACKTEST_PARAMS.initialCapital)}`);
+  console.log(`  Capital: ${dollars(DEFAULT_BACKTEST_PARAMS.initialCapital)}`);
   console.log(`  Leverage: ${DEFAULT_BACKTEST_PARAMS.leverage}x`);
   console.log(`  Setups: ${ENABLED_SETUPS.length}`);
 
@@ -161,46 +172,20 @@ async function runOptimization() {
         endDate: args.endDate,
       };
 
-      console.log(`   Filters enabled: ${getEnabledFiltersString(config)}`);
+      console.log(`   Filters enabled: ${enabledFilterNames(config)}`);
 
       try {
-        const engine = new MultiWatcherBacktestEngine(config);
-        const result = await engine.run();
-
-        const longTrades = result.trades.filter(t => t.side === 'LONG');
-        const shortTrades = result.trades.filter(t => t.side === 'SHORT');
-        const longMetrics = calculateDirectionalMetrics(longTrades);
-        const shortMetrics = calculateDirectionalMetrics(shortTrades);
-
+        const result = await new MultiWatcherBacktestEngine(config).run();
+        const { pnl, pnlPct: pnlPercent, trades, winRate, profitFactor, maxDrawdown, long, short } = comparedRunOf(result);
         const filteredStats = extractFilteredStats(result.watcherStats);
-
         results.push({
-          rank: 0,
-          timeframe,
-          filterComboName: combo.name,
-          pnl: result.metrics.totalPnl,
-          pnlPercent: result.metrics.totalPnlPercent,
-          trades: result.metrics.totalTrades,
-          winRate: result.metrics.winRate,
-          profitFactor: result.metrics.profitFactor,
-          maxDrawdown: result.metrics.maxDrawdownPercent,
-          longPnl: longMetrics.pnl,
-          shortPnl: shortMetrics.pnl,
-          filteredStats,
+          rank: 0, timeframe, filterComboName: combo.name, pnl, pnlPercent, trades, winRate, profitFactor, maxDrawdown, longPnl: long.pnl, shortPnl: short.pnl, filteredStats,
         });
 
-        console.log(`   ✓ P&L: $${formatCurrency(result.metrics.totalPnl)} | WR: ${formatPercent(result.metrics.winRate)} | Trades: ${result.metrics.totalTrades}`);
-        console.log(`     LONG: $${formatCurrency(longMetrics.pnl)} | SHORT: $${formatCurrency(shortMetrics.pnl)}`);
-
-        if (Object.keys(filteredStats).length > 0) {
-          const filterSummary = Object.entries(filteredStats)
-            .filter(([, count]) => count > 0)
-            .map(([name, count]) => `${name}=${count}`)
-            .join(', ');
-          if (filterSummary) {
-            console.log(`     Filtered: ${filterSummary}`);
-          }
-        }
+        console.log(`   ✓ P&L: ${dollars(pnl)} | WR: ${formatPercent(winRate)} | Trades: ${trades}`);
+        console.log(`     LONG: ${dollars(long.pnl)} | SHORT: ${dollars(short.pnl)}`);
+        const filterSummary = summaryOfFilters(filteredStats);
+        if (filterSummary) console.log(`     Filtered: ${filterSummary}`);
       } catch (error) {
         console.error(`   ✗ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
@@ -213,21 +198,10 @@ async function runOptimization() {
   process.exit(0);
 }
 
-function getEnabledFiltersString(config: MultiWatcherBacktestConfig): string {
-  const enabled: string[] = [];
-  if (config.useTrendFilter) enabled.push('TrendEMA');
-  if (config.useMtfFilter) enabled.push('MTF');
-  if (config.useMarketRegimeFilter) enabled.push('MarketRegime');
-  if (config.useMomentumTimingFilter) enabled.push('MomentumTiming');
-  if (config.useVolumeFilter) enabled.push('Volume');
-  if (config.useStochasticFilter) enabled.push('Stochastic');
-  if (config.useAdxFilter) enabled.push('ADX');
-  if (config.useFundingFilter) enabled.push('Funding');
-  if (config.useConfluenceScoring) enabled.push('Confluence');
-  return enabled.length > 0 ? enabled.join(', ') : 'none';
-}
+const enabledFilterNames = (config: Partial<MultiWatcherBacktestConfig>): string =>
+  FILTER_SWITCHES.filter(({ key }) => config[key]).map(({ name }) => name).join(', ') || 'none';
 
-function extractFilteredStats(watcherStats: Array<{ tradesSkipped: number; skippedReasons?: Record<string, number> }>): Record<string, number> {
+function extractFilteredStats(watcherStats: { tradesSkipped: number; skippedReasons?: Record<string, number> }[]): Record<string, number> {
   const stats: Record<string, number> = {};
   for (const ws of watcherStats) {
     if (ws.skippedReasons) {
@@ -241,29 +215,19 @@ function extractFilteredStats(watcherStats: Array<{ tradesSkipped: number; skipp
 }
 
 function printResults(results: OptimizationResult[]) {
-  const sorted = [...results].sort((a, b) => b.pnl - a.pnl);
+  const sorted = results.toSorted(byPnl);
   sorted.forEach((r, i) => { r.rank = i + 1; });
 
   logSection('TOP 20 BEST CONFIGURATIONS');
   console.log('');
-  console.log('Rank  Timeframe  Config                              P&L         P&L%    Trades   WR%     PF    MaxDD');
-  console.log('─'.repeat(110));
-
-  for (const r of sorted.slice(0, 20)) {
-    const rankStr = `#${r.rank}`.padStart(4);
-    const tfStr = r.timeframe.padEnd(9);
-    const nameStr = r.filterComboName.slice(0, 30).padEnd(30);
-    const pnlStr = `$${formatCurrency(r.pnl)}`.padStart(12);
-    const pnlPctStr = formatPercent(r.pnlPercent).padStart(8);
-    const tradesStr = String(r.trades).padStart(6);
-    const wrStr = formatPercent(r.winRate).padStart(7);
-    const pfStr = r.profitFactor === Infinity ? '  ∞' : r.profitFactor.toFixed(2).padStart(5);
-    const ddStr = formatPercent(r.maxDrawdown).padStart(7);
-
-    console.log(`${rankStr}  ${tfStr}  ${nameStr}  ${pnlStr} ${pnlPctStr} ${tradesStr} ${wrStr} ${pfStr} ${ddStr}`);
-  }
-
-  console.log('─'.repeat(110));
+  printTable({
+    header: 'Rank  Timeframe  Config                              P&L         P&L%    Trades   WR%     PF    MaxDD',
+    width: 110,
+    rows: sorted.slice(0, 20).map(({ rank, timeframe, filterComboName, pnl, pnlPercent, trades, winRate, profitFactor, maxDrawdown }) => [
+      `#${rank}`.padStart(4), '', timeframe.padEnd(9), '', filterComboName.slice(0, 30).padEnd(30), '',
+      dollarsColumn(pnl), percentColumn(pnlPercent), countColumn(trades), percentColumn(winRate, 7), profitFactorColumn(profitFactor, 5), percentColumn(maxDrawdown, 7),
+    ].join(' ')),
+  });
 
   logSection('BEST BY TIMEFRAME');
   console.log('');
@@ -272,29 +236,22 @@ function printResults(results: OptimizationResult[]) {
     const tfResults = sorted.filter(r => r.timeframe === tf);
     const best = tfResults[0];
     if (best) {
-      console.log(`  ${tf.padEnd(5)}: ${best.filterComboName.padEnd(30)} P&L: $${formatCurrency(best.pnl)} | WR: ${formatPercent(best.winRate)} | Trades: ${best.trades}`);
+      console.log(`  ${tf.padEnd(5)}: ${best.filterComboName.padEnd(30)} P&L: ${dollars(best.pnl)} | WR: ${formatPercent(best.winRate)} | Trades: ${best.trades}`);
     }
   }
 
   logSection('LONG vs SHORT ANALYSIS');
   console.log('');
-  console.log('Config                              LONG P&L     SHORT P&L    Better Direction');
-  console.log('─'.repeat(90));
-
-  const topConfigs = sorted.slice(0, 10);
-  for (const r of topConfigs) {
-    const nameStr = r.filterComboName.slice(0, 30).padEnd(30);
-    const longStr = `$${formatCurrency(r.longPnl)}`.padStart(12);
-    const shortStr = `$${formatCurrency(r.shortPnl)}`.padStart(12);
-    const better = r.longPnl > r.shortPnl ? 'LONG' : r.shortPnl > r.longPnl ? 'SHORT' : 'EQUAL';
-    console.log(`  ${nameStr}  ${longStr}   ${shortStr}   ${better}`);
-  }
-
-  console.log('─'.repeat(90));
+  printTable({
+    header: 'Config                              LONG P&L     SHORT P&L    Better Direction',
+    width: 90,
+    rows: sorted.slice(0, 10).map((result) =>
+      `  ${result.filterComboName.slice(0, 30).padEnd(30)}  ${dollarsColumn(result.longPnl)}   ${dollarsColumn(result.shortPnl)}   ${betterDirection(result)}`),
+  });
 }
 
 function printRecommendation(results: OptimizationResult[]) {
-  const sorted = [...results].sort((a, b) => b.pnl - a.pnl);
+  const sorted = results.toSorted(byPnl);
   const best = sorted[0];
 
   if (!best) {
@@ -308,58 +265,38 @@ function printRecommendation(results: OptimizationResult[]) {
   console.log(`  Filters: ${best.filterComboName}`);
   console.log('');
   console.log('  Expected Performance:');
-  console.log(`    P&L: $${formatCurrency(best.pnl)} (${formatPercent(best.pnlPercent)})`);
+  console.log(`    P&L: ${dollars(best.pnl)} (${formatPercent(best.pnlPercent)})`);
   console.log(`    Win Rate: ${formatPercent(best.winRate)}`);
-  console.log(`    Profit Factor: ${best.profitFactor.toFixed(2)}`);
+  console.log(`    Profit Factor: ${profitFactorText(best.profitFactor)}`);
   console.log(`    Max Drawdown: ${formatPercent(best.maxDrawdown)}`);
   console.log(`    Total Trades: ${best.trades}`);
   console.log('');
   console.log('  Directional Performance:');
-  console.log(`    LONG: $${formatCurrency(best.longPnl)}`);
-  console.log(`    SHORT: $${formatCurrency(best.shortPnl)}`);
+  console.log(`    LONG: ${dollars(best.longPnl)}`);
+  console.log(`    SHORT: ${dollars(best.shortPnl)}`);
 
-  const baseline = results.find(r => r.filterComboName === 'Baseline (none)' && r.timeframe === best.timeframe);
+  const baseline = results.find(r => r.filterComboName === BASELINE_NAME && r.timeframe === best.timeframe);
   if (baseline && baseline.pnl !== best.pnl) {
     const improvement = best.pnl - baseline.pnl;
     console.log('');
     console.log(`  vs Baseline (no filters):`);
-    console.log(`    Improvement: ${improvement >= 0 ? '+' : ''}$${formatCurrency(improvement)}`);
+    console.log(`    Improvement: ${signedDollars(improvement)}`);
   }
 
   console.log('');
   console.log('  Config to apply in auto-trading:');
   console.log(`    interval: '${best.timeframe}'`);
 
-  const configLines = getFilterConfigFromName(best.filterComboName);
-  for (const line of configLines) {
-    console.log(`    ${line}`);
-  }
+  for (const line of filterConfigLines(best.filterComboName)) console.log(`    ${line}`);
 
   console.log(`\n${  '═'.repeat(80)}`);
 }
 
-function getFilterConfigFromName(name: string): string[] {
-  const combo = FILTER_COMBINATIONS.find(c => c.name === name);
+function filterConfigLines(comboName: string): string[] {
+  const combo = FILTER_COMBINATIONS.find(({ name }) => name === comboName);
   if (!combo) return ['// Unknown configuration'];
-
-  const lines: string[] = [];
-  const filters = combo.filters;
-
-  if (filters.useTrendFilter) lines.push('useTrendFilter: true,');
-  if (filters.useMtfFilter) lines.push('useMtfFilter: true,');
-  if (filters.useMarketRegimeFilter) lines.push('useMarketRegimeFilter: true,');
-  if (filters.useMomentumTimingFilter) lines.push('useMomentumTimingFilter: true,');
-  if (filters.useVolumeFilter) lines.push('useVolumeFilter: true,');
-  if (filters.useStochasticFilter) lines.push('useStochasticFilter: true,');
-  if (filters.useAdxFilter) lines.push('useAdxFilter: true,');
-  if (filters.useFundingFilter) lines.push('useFundingFilter: true,');
-  if (filters.useConfluenceScoring) lines.push('useConfluenceScoring: true,');
-
-  if (lines.length === 0) {
-    lines.push('// All filters disabled (baseline)');
-  }
-
-  return lines;
+  const lines = FILTER_SWITCHES.filter(({ key }) => combo.filters[key]).map(({ key }) => `${key}: true,`);
+  return lines.length > 0 ? lines : ['// All filters disabled (baseline)'];
 }
 
 runOptimization().catch(console.error);

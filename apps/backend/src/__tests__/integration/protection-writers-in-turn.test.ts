@@ -10,8 +10,8 @@ import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } f
 const exchange = createFakeFuturesExchange();
 const turns = vi.hoisted(() => ({ onAsked: (): void => undefined }));
 
-vi.mock('../../services/protection-turn', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/protection-turn')>();
+vi.mock('../../services/protection/protection-turn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/protection/protection-turn')>();
   return {
     ...actual,
     withProtectionTurn: <T>(executionId: string, work: () => Promise<T>): Promise<T> => {
@@ -27,8 +27,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
@@ -41,12 +41,11 @@ vi.mock('../../services/websocket', () => {
   return { getWebSocketService: () => webSocketService };
 });
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { cancelAllProtectionOrders } from '../../services/protection-orders';
-import { positionMonitorService } from '../../services/position-monitor';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
-import type { ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
-import { closeExecutionAndBroadcast } from '../../services/wallet-broadcast';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
+import type { ProtectionResizeOutcome, ProtectionResizeRequest } from '../../services/user-stream/resize-protection';
+import { closeExecutionAndBroadcast } from '../../services/wallets/wallet-broadcast';
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '100';
@@ -141,12 +140,12 @@ describe('changes of the stop and target of one live trade at the same time', ()
   const growPosition = () => getTestDatabase().update(tradeExecutions).set({ quantity: GROWN_SIZE }).where(eq(tradeExecutions.id, execution.id));
 
   const resize = (): Promise<ProtectionResizeOutcome> =>
-    (stream as unknown as { resizeProtection: (...args: unknown[]) => Promise<ProtectionResizeOutcome> })
-      .resizeProtection(execution.id, wallet.id, SYMBOL, {}, ['STOP_LOSS', 'TAKE_PROFIT']);
+    (stream as unknown as { resizeProtectionInTurn: (request: ProtectionResizeRequest) => Promise<ProtectionResizeOutcome> })
+      .resizeProtectionInTurn({ executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
 
   const moveByHand = ({ field }: Leg, price: number) => caller.trading.updateTradeExecutionSLTP({ id: execution.id, [field]: price });
 
-  const trail = () => applyStopLossUpdate(execution, TRAILED_STOP, STOP.level);
+  const trail = () => applyStopLossUpdate({ execution, newStopLoss: TRAILED_STOP, oldStopLoss: STOP.level });
 
   const close = async (asRead: TradeExecution) => {
     const { stopLossAlgoId, takeProfitAlgoId } = asRead;
@@ -319,20 +318,6 @@ describe('changes of the stop and target of one live trade at the same time', ()
     await moving.settled;
     answer.release();
     await Promise.all([trailing, moving.change]);
-
-    await expectOneOrderPerLeg({ stopLoss: HAND.stopLoss }, SIZE);
-  });
-
-  it('a hand move that starts while a missing stop is being added wins', async () => {
-    await caller.trading.cancelIndividualProtectionOrder({ executionIds: [execution.id], type: 'stopLoss' });
-    vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(Number(ENTRY_PRICE));
-    const answer = holdNextAnswer(STOP.orderType);
-    const adding = caller.autoTrading.recoverUnprotectedPosition({ executionId: execution.id });
-    await answer.reached;
-    const moving = finishedOrWaitingItsTurn(() => moveByHand(STOP, HAND.stopLoss));
-    await moving.settled;
-    answer.release();
-    await Promise.all([adding, moving.change]);
 
     await expectOneOrderPerLeg({ stopLoss: HAND.stopLoss }, SIZE);
   });

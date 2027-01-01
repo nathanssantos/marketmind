@@ -44,7 +44,7 @@ export const Callout = ({ tone = 'info', title, icon, children, compact = false 
             </Text>
           )}
           {children && (
-            <Text fontSize={MM.font.hint.size} color="fg.muted" lineHeight={MM.lineHeight.hint} mt={title ? 0.5 : 0}>
+            <Text as="div" fontSize={MM.font.hint.size} color="fg.muted" lineHeight={MM.lineHeight.hint} mt={title ? 0.5 : 0}>
               {children}
             </Text>
           )}

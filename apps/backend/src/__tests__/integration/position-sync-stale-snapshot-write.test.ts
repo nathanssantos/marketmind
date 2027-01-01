@@ -18,9 +18,9 @@ const rendererSocket = vi.hoisted(() => ({
   emitPositionClosed: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -34,9 +34,9 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => rendererSocket,
 }));
 
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: {} }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: {} }));
 
-const { PositionSyncService } = await import('../../services/position-sync');
+const { PositionSyncService } = await import('../../services/position-sync/position-sync');
 
 const TRACKED_SYMBOL = 'BTCUSDT';
 const ORPHANED_SYMBOL = 'ETHUSDT';

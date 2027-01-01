@@ -19,9 +19,7 @@ export const ORDER_BOOK = {
   WALL_THRESHOLD_MULTIPLIER: 3,
   DEFAULT_DEPTH_LIMIT: 20,
   IMBALANCE_NEUTRAL_THRESHOLD: 0.2,
-  MAX_WALLS_RETURNED: 3,
-  BATCH_DELAY_MS: 100,
-  VALID_LIMITS: [5, 10, 20, 50, 100, 500, 1000, 5000] as const,
+  MAX_WALLS_COUNTED: 3,
 } as const;
 
 export const ADX_TREND = {
@@ -33,8 +31,8 @@ export const ADX_TREND = {
 
 export const INDICATOR_HISTORY = {
   DEFAULT_DAYS: 31,
-  MAX_RECORDS: 1000,
   RETENTION_DAYS: 90,
+  MAX_RECORDS: 1000,
 } as const;
 
 export const ROTATION_FILTERS = {
@@ -53,7 +51,6 @@ export const ROTATION_FILTERS = {
   DIRECTION_PENALTY: 0.5,
   HYSTERESIS_THRESHOLD: 10,
   MIN_BTC_KLINES: 30,
-  BTC_DEPRIORITIZE_RANK: 5,
 } as const;
 
 export const BTC_KLINE_QUERY = {
@@ -61,9 +58,3 @@ export const BTC_KLINE_QUERY = {
   LIMIT: 100,
 } as const;
 
-export type IndicatorCacheConfig = typeof INDICATOR_CACHE;
-export type AltcoinSeasonConfig = typeof ALTCOIN_SEASON;
-export type OrderBookConfig = typeof ORDER_BOOK;
-export type AdxTrendConfig = typeof ADX_TREND;
-export type IndicatorHistoryConfig = typeof INDICATOR_HISTORY;
-export type RotationFiltersConfig = typeof ROTATION_FILTERS;

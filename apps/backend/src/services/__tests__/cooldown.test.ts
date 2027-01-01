@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db';
 import { tradeCooldowns } from '../../db/schema';
-import { CooldownService } from '../cooldown';
+import { CooldownService } from '../auto-trading/cooldown';
+
+const { mockSelect } = vi.hoisted(() => {
+  const ordered = { limit: async () => [] };
+  const filtered = { orderBy: () => ordered };
+  const table = { where: () => filtered };
+  return { mockSelect: vi.fn(() => ({ from: () => table })) };
+});
 
 vi.mock('../../db', () => ({
   db: {
@@ -13,11 +20,11 @@ vi.mock('../../db', () => ({
     },
     insert: vi.fn(),
     delete: vi.fn(),
-    select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) })),
+    select: mockSelect,
   },
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -141,8 +148,6 @@ describe('CooldownService', () => {
       expect(result).toEqual({ inCooldown: true, reason: 'Cooldown could not be read' });
     });
   });
-
-
 
   describe('cleanupExpired', () => {
     it('should delete expired cooldowns', async () => {

@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useChartInteraction } from '../useChartInteraction';
+import type { ChartCursor } from '../useCursorManager';
 
 const makeMouseEvent = (overrides: Partial<MouseEvent & { button?: number }> = {}): React.MouseEvent<HTMLCanvasElement> => {
   return {
@@ -25,13 +26,13 @@ const makeCanvas = (): HTMLCanvasElement => {
 };
 
 const makeManagerMock = () => ({
-  getDimensions: () => ({ width: 800, height: 600, chartWidth: 760, chartHeight: 520, volumeHeight: 0 }),
+  getDimensions: () => ({ width: 800, height: 600, chartWidth: 760, chartHeight: 520 }),
   indexToX: () => 400,
   yToPrice: () => 50000,
   markDirty: vi.fn(),
 });
 
-const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnType<typeof vi.fn>) => {
+const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: () => void) => {
   const canvasRef = createRef<HTMLCanvasElement>();
   Object.defineProperty(canvasRef, 'current', { value: makeCanvas(), writable: true });
 
@@ -46,9 +47,7 @@ const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnTy
     altPressed: false,
     mousePositionRef: { current: null },
     orderPreviewRef: { current: null },
-    hoveredMAIndexRef: { current: undefined },
     hoveredOrderIdRef: { current: null },
-    lastHoveredOrderRef: { current: null },
     setHoveredKline: vi.fn(),
     setOrderToClose: vi.fn(),
     getHoveredOrder: vi.fn(() => null),
@@ -74,7 +73,7 @@ const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnTy
     },
     cursorManager: {
       setCursor: vi.fn(),
-      getCursor: vi.fn(() => 'crosshair'),
+      getCursor: vi.fn((): ChartCursor => 'crosshair'),
     },
     handleMouseMove: vi.fn(),
     handleMouseDown: innerHandleMouseDown,
@@ -86,9 +85,6 @@ const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnTy
 describe('useChartInteraction — drawing / pan regression', () => {
   it('does not fall through to pan handler while a multi-point drawing is in progress', () => {
     const innerHandleMouseDown = vi.fn();
-    // Drawing's handleMouseDown returns true to claim the click — covers the
-    // case where a phase-aware drawing handler (e.g. channel placing-third
-    // finalize) processes the mousedown.
     const props = makeBaseProps(true, innerHandleMouseDown);
     props.drawingInteraction!.handleMouseDown = vi.fn(() => true);
 
@@ -96,9 +92,7 @@ describe('useChartInteraction — drawing / pan regression', () => {
 
     result.current.handleCanvasMouseDown(makeMouseEvent({ clientX: 200, clientY: 200 }));
 
-    // Drawing handler MUST be called so it can finalize / advance phase.
     expect(props.drawingInteraction!.handleMouseDown).toHaveBeenCalledTimes(1);
-    // Pan must NOT receive the click — the drawing claimed it.
     expect(innerHandleMouseDown).not.toHaveBeenCalled();
   });
 
@@ -135,6 +129,24 @@ describe('useChartInteraction — drawing / pan regression', () => {
 
     expect(props.drawingInteraction!.handleMouseUp).not.toHaveBeenCalled();
     expect(props.handleMouseUp).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useChartInteraction — the cursor over a drawing', () => {
+  const cursorAfterMovingOver = (isOverDrawing: boolean) => {
+    const props = makeBaseProps(false, vi.fn());
+    props.drawingInteraction!.handleMouseMove = vi.fn(() => isOverDrawing);
+    const { result } = renderHook(() => useChartInteraction(props));
+    result.current.handleCanvasMouseMove(makeMouseEvent());
+    return props.cursorManager.setCursor.mock.lastCall;
+  };
+
+  it('stays as a hand while the drawing can be grabbed', () => {
+    expect(cursorAfterMovingOver(true)).toEqual(['grab']);
+  });
+
+  it('is a crosshair away from the drawings', () => {
+    expect(cursorAfterMovingOver(false)).toEqual(['crosshair']);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { PatternDefinition } from '@marketmind/trading-core';
+import type { MutationHandle } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
 export interface UserPattern {
@@ -11,16 +12,23 @@ export interface UserPattern {
   updatedAt: string | Date;
 }
 
-/**
- * Wraps the userPatterns tRPC procedures. Mutations invalidate the list so
- * the popover and renderer pick up changes without a manual refetch.
- */
-export const useUserPatterns = () => {
+const PATTERNS_STALE_TIME_MS = 300_000;
+
+export interface UserPatterns {
+  patterns: UserPattern[];
+  isLoading: boolean;
+  create: MutationHandle<'userPatterns', 'create'>;
+  update: MutationHandle<'userPatterns', 'update'>;
+  duplicate: MutationHandle<'userPatterns', 'duplicate'>;
+  remove: MutationHandle<'userPatterns', 'delete'>;
+}
+
+export const useUserPatterns = (): UserPatterns => {
   const utils = trpc.useUtils();
   const invalidate = (): Promise<void> => utils.userPatterns.list.invalidate();
 
   const list = trpc.userPatterns.list.useQuery(undefined, {
-    staleTime: 5 * 60 * 1000,
+    staleTime: PATTERNS_STALE_TIME_MS,
     retry: 1,
   });
 
@@ -28,13 +36,10 @@ export const useUserPatterns = () => {
   const update = trpc.userPatterns.update.useMutation({ onSuccess: invalidate });
   const duplicate = trpc.userPatterns.duplicate.useMutation({ onSuccess: invalidate });
   const remove = trpc.userPatterns.delete.useMutation({ onSuccess: invalidate });
-  const reset = trpc.userPatterns.reset.useMutation({ onSuccess: invalidate });
 
   return {
-    patterns: (list.data ?? []) as UserPattern[],
+    patterns: list.data ?? [],
     isLoading: list.isLoading,
-    isError: list.isError,
-    refetch: list.refetch,
-    create, update, duplicate, remove, reset,
+    create, update, duplicate, remove,
   };
 };

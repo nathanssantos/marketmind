@@ -8,7 +8,7 @@ const { providerProps, walletList } = vi.hoisted(() => ({
 }));
 
 vi.mock('../hooks/useBackendWallet', () => ({ useBackendWallet: () => walletList }));
-vi.mock('./OptimisticOrderOverridesContext', () => ({
+vi.mock('./OptimisticOrderOverridesProvider', () => ({
   OptimisticOrderOverridesProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('./RealtimeTradingSyncContext', () => ({

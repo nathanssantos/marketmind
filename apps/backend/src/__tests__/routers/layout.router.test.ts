@@ -33,10 +33,6 @@ const DEFAULT_LAYOUT = JSON.stringify({
   ],
 });
 
-// v2 default layout shape: trading / autotrading / scalping replaced
-// the old single / dual / quad presets in v1.10. The overwrite-protection
-// guard accepts both id sets so existing users + fresh installs both
-// trip the same check.
 const DEFAULT_LAYOUT_V2 = JSON.stringify({
   symbolTabs: [
     { id: 'default', symbol: 'BTCUSDT', marketType: 'FUTURES', activeLayoutId: 'trading', order: 0 },

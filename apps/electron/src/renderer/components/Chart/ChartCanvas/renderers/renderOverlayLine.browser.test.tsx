@@ -59,10 +59,6 @@ describe('renderOverlayLine — right-axis price tag', () => {
     end: 10,
     klineWidth: 60,
     klineSpacing: 8,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 100,
-    priceMax: 110,
   };
 
   beforeEach(() => {
@@ -72,7 +68,7 @@ describe('renderOverlayLine — right-axis price tag', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
     ctx2d = canvas.getContext('2d')!;
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
     clearPriceTagBuffer(manager);
@@ -124,8 +120,6 @@ describe('renderOverlayLine — right-axis price tag', () => {
     const queued = drainPriceTagBuffer(manager);
     expect(queued).toHaveLength(1);
     expect(queued[0]!.fillColor).toBe(RED);
-    // ctx2d is referenced to keep the canvas alive; pixel sampling is no
-    // longer needed because the tag is queued, not drawn directly here.
     expect(ctx2d).toBeDefined();
   });
 });

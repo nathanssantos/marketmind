@@ -6,17 +6,17 @@ import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../h
 import { tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 
 const SYMBOL = 'BTCUSDT';

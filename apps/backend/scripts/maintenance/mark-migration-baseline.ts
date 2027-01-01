@@ -1,9 +1,11 @@
+import { sql } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { env } from '../../src/env';
 import { MIGRATIONS_DIR } from '../../src/utils/runtime-dirs';
 
-const MIGRATIONS_TABLE = '"drizzle"."__drizzle_migrations"';
+const MIGRATIONS_TABLE = sql`"drizzle"."__drizzle_migrations"`;
 
 const main = async (): Promise<void> => {
   const [baseline] = readMigrationFiles({ migrationsFolder: MIGRATIONS_DIR });
@@ -11,23 +13,16 @@ const main = async (): Promise<void> => {
 
   const client = new pg.Client({ connectionString: env.DATABASE_URL });
   await client.connect();
+  const db = drizzle(client);
   try {
-    await client.query('CREATE SCHEMA IF NOT EXISTS "drizzle"');
-    await client.query(
-      `CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`,
-    );
-    const existing = await client.query<{ count: string }>(
-      `SELECT count(*)::text AS count FROM ${MIGRATIONS_TABLE} WHERE hash = $1`,
-      [baseline.hash],
-    );
-    if (existing.rows[0]?.count !== '0') {
+    await db.execute(sql`CREATE SCHEMA IF NOT EXISTS "drizzle"`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`);
+    const recorded = await db.execute(sql`SELECT 1 FROM ${MIGRATIONS_TABLE} WHERE hash = ${baseline.hash}`);
+    if (recorded.rows.length > 0) {
       console.log(`Baseline ${baseline.folderMillis} is already recorded as applied.`);
       return;
     }
-    await client.query(`INSERT INTO ${MIGRATIONS_TABLE} (hash, created_at) VALUES ($1, $2)`, [
-      baseline.hash,
-      baseline.folderMillis,
-    ]);
+    await db.execute(sql`INSERT INTO ${MIGRATIONS_TABLE} (hash, created_at) VALUES (${baseline.hash}, ${baseline.folderMillis})`);
     console.log(`Recorded baseline ${baseline.folderMillis} as applied. Future migrations run with pnpm db:migrate.`);
   } finally {
     await client.end();

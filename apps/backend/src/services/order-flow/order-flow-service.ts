@@ -1,6 +1,5 @@
-import type { VolumeProfile } from '@marketmind/types';
-import { binanceAggTradeStreamService } from '../binance-agg-trade-stream';
-import { binanceDepthStreamService } from '../binance-depth-stream';
+import { binanceAggTradeStreamService } from '../binance/binance-agg-trade-stream';
+import { binanceDepthStreamService } from '../binance/binance-depth-stream';
 import { getWebSocketService } from '../websocket';
 import { MetricsComputer } from './metrics-computer';
 
@@ -21,10 +20,6 @@ export class OrderFlowService {
 
   isWatching(symbol: string): boolean {
     return this.metricsComputer.isRunning(symbol);
-  }
-
-  getVolumeProfile(symbol: string): VolumeProfile | null {
-    return this.metricsComputer.getVolumeProfile(symbol);
   }
 
   stop(): void {

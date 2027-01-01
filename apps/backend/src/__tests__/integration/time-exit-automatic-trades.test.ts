@@ -4,9 +4,9 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { autoTradingConfig, klines, tradeExecutions } from '../../db/schema';
-import { AutoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { OpportunityCostManagerService } from '../../services/opportunity-cost-manager';
-import { priceCache } from '../../services/price-cache';
+import { AutoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
+import { OpportunityCostManagerService } from '../../services/auto-trading/opportunity-cost-manager';
+import { priceCache } from '../../services/market-data/price-cache';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 

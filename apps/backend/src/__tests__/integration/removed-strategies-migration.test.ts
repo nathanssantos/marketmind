@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeWatchers, autoTradingConfig, tradingProfiles } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradingProfile, createTestWallet } from '../helpers/test-fixtures';
@@ -13,8 +13,8 @@ vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: async () => ({ subscribe: async () => undefined, unsubscribe: () => undefined }),
 }));
 
-vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/kline-prefetch')>()),
+vi.mock('../../services/klines/kline-prefetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/klines/kline-prefetch')>()),
   prefetchKlines: async () => ({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
 }));
 

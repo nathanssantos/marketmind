@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { LEVERAGE_LIMITS } from '../../constants/leverage';
 import { preconditionFailed } from '../../utils/trpc-errors';
-import { binanceApiCache, guardBinanceCall } from '../../services/binance-api-cache';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { binanceApiCache, guardBinanceCall } from '../../services/binance/binance-api-cache';
+import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   createBinanceFuturesClient,
   getConfiguredLeverage,
@@ -10,14 +11,11 @@ import {
   LeverageUnavailableError,
   setLeverage,
   setMarginType,
-} from '../../services/binance-futures-client';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
+} from '../../services/binance/binance-futures-client';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
 import { assertFuturesWallet } from '../../utils/trading-validation';
-
-const isCustomSymbol = (symbol: string | undefined): boolean =>
-  symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
 
 export const accountConfigRouter = router({
   setLeverage: protectedProcedure
@@ -25,7 +23,7 @@ export const accountConfigRouter = router({
       z.object({
         walletId: z.string(),
         symbol: z.string(),
-        leverage: z.number().min(1).max(125),
+        leverage: z.number().min(LEVERAGE_LIMITS.MIN).max(LEVERAGE_LIMITS.MAX),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -85,26 +83,16 @@ export const accountConfigRouter = router({
   getSymbolLeverage: protectedProcedure
     .input(z.object({ walletId: z.string(), symbol: z.string() }))
     .query(async ({ input, ctx }) => {
-      // Custom symbols (POLITIFI etc.) aren't tradeable — Binance has no
-      // leverage record for them and a real call returns -1121 "Invalid
-      // symbol". Mirror the paper-wallet short-circuit so the renderer's
-      // standing leverage query doesn't repeatedly hit the exchange.
       if (isCustomSymbol(input.symbol)) return { leverage: 1 };
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       if (isPaperWallet(wallet)) return { leverage: 1 };
 
-      // Cache only on positive (>0) results — never poison the cache
-      // with a fallback / loading-state value that could be served to
-      // the order-sizing path.
-      const cached = binanceApiCache.get<{ leverage: number }>('SYMBOL_LEVERAGE', input.walletId, input.symbol);
+      const cached = binanceApiCache.get('SYMBOL_LEVERAGE', input.walletId, input.symbol);
       if (cached && cached.leverage > 0) return cached;
 
       try {
         const client = createBinanceFuturesClient(wallet);
         const leverage = await getConfiguredLeverage(client, input.symbol);
-        // getConfiguredLeverage now throws LeverageUnavailableError when
-        // it can't determine the value — so a returned `leverage` here
-        // is always genuine. Safe to cache.
         const result = { leverage };
         binanceApiCache.set('SYMBOL_LEVERAGE', input.walletId, result, input.symbol);
         return result;
@@ -124,8 +112,6 @@ export const accountConfigRouter = router({
       })
     )
     .query(async ({ input, ctx }) => {
-      // Custom symbols aren't tradeable — return the paper-wallet synthetic
-      // bracket so callers expecting an array don't crash.
       if (isCustomSymbol(input.symbol)) {
         return [
           { bracket: 1, initialLeverage: 1, notionalCap: 0, notionalFloor: 0, maintMarginRatio: 0, cum: 0 },

@@ -1,15 +1,18 @@
 const BINANCE_TICKER_URL = 'https://api.binance.com/api/v3/ticker/price';
+const EUR_RATES_URL = 'https://open.er-api.com/v6/latest/EUR';
 const CACHE_TTL_MS = 60000;
+const UNKNOWN_PAIR_RATE = 1;
 
-const BINANCE_PAIRS: Record<string, string> = {
+const BINANCE_SYMBOL_BY_PAIR: Partial<Record<string, string>> = {
   'USDT:BRL': 'USDTBRL',
+  'USD:BRL': 'USDTBRL',
   'BTC:USDT': 'BTCUSDT',
   'ETH:USDT': 'ETHUSDT',
   'BTC:BRL': 'BTCBRL',
   'ETH:BRL': 'ETHBRL',
 };
 
-const FALLBACK_RATES: Record<string, number> = {
+const FALLBACK_RATES: Partial<Record<string, number>> = {
   'USDT:BRL': 6.0,
   'USD:BRL': 6.0,
   'EUR:BRL': 6.5,
@@ -24,74 +27,69 @@ interface CachedRate {
 
 const rateCache = new Map<string, CachedRate>();
 
-const makePairKey = (from: string, to: string): string => `${from}:${to}`;
+const pairKeyOf = (from: string, to: string): string => `${from}:${to}`;
 
-const fetchBinanceRate = async (symbol: string): Promise<number> => {
-  const response = await fetch(`${BINANCE_TICKER_URL}?symbol=${symbol}`);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const fetchJson = async (url: string): Promise<Record<string, unknown>> => {
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data = await response.json();
-  const rate = parseFloat(data.price);
+  const body: unknown = await response.json();
+  if (!isRecord(body)) throw new Error('Invalid response');
+  return body;
+};
+
+const requirePositiveRate = (rate: number): number => {
   if (isNaN(rate) || rate <= 0) throw new Error('Invalid rate');
   return rate;
+};
+
+const fetchBinanceRate = async (symbol: string): Promise<number> => {
+  const { price } = await fetchJson(`${BINANCE_TICKER_URL}?symbol=${symbol}`);
+  return requirePositiveRate(parseFloat(String(price)));
+};
+
+const fetchEurUsdRate = async (): Promise<number> => {
+  try {
+    const { rates } = await fetchJson(EUR_RATES_URL);
+    return requirePositiveRate(isRecord(rates) && typeof rates['USD'] === 'number' ? rates['USD'] : NaN);
+  } catch {
+    return UNKNOWN_PAIR_RATE;
+  }
+};
+
+const fetchRate = async (from: string, to: string): Promise<number> => {
+  const directSymbol = BINANCE_SYMBOL_BY_PAIR[pairKeyOf(from, to)];
+  if (directSymbol) return fetchBinanceRate(directSymbol);
+
+  const invertedPair = { from: to, to: from };
+  const invertedSymbol = BINANCE_SYMBOL_BY_PAIR[pairKeyOf(invertedPair.from, invertedPair.to)];
+  if (invertedSymbol) return 1 / await fetchBinanceRate(invertedSymbol);
+
+  if (from === 'EUR') return await fetchEurUsdRate() * await fetchExchangeRate('USD', to);
+  return FALLBACK_RATES[pairKeyOf(from, to)] ?? UNKNOWN_PAIR_RATE;
 };
 
 export const fetchExchangeRate = async (from: string, to: string): Promise<number> => {
   if (from === to) return 1;
 
-  const pairKey = makePairKey(from, to);
-  const reversePairKey = makePairKey(to, from);
-
+  const pairKey = pairKeyOf(from, to);
   const cached = rateCache.get(pairKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.rate;
 
   try {
-    let rate: number;
-
-    const binanceSymbol = BINANCE_PAIRS[pairKey];
-    const reverseBinanceSymbol = BINANCE_PAIRS[reversePairKey];
-
-    if (binanceSymbol) {
-      rate = await fetchBinanceRate(binanceSymbol);
-    } else if (reverseBinanceSymbol) {
-      rate = 1 / await fetchBinanceRate(reverseBinanceSymbol);
-    } else if (from === 'USD' && to === 'BRL') {
-      rate = await fetchBinanceRate('USDTBRL');
-    } else if (from === 'BRL' && to === 'USD') {
-      rate = 1 / await fetchBinanceRate('USDTBRL');
-    } else if (from === 'EUR') {
-      const eurUsd = await fetchCrossRate('EUR', 'USD');
-      const usdTo = await fetchExchangeRate('USD', to);
-      rate = eurUsd * usdTo;
-    } else {
-      rate = FALLBACK_RATES[pairKey] ?? 1;
-    }
-
+    const rate = await fetchRate(from, to);
     rateCache.set(pairKey, { rate, timestamp: Date.now() });
     return rate;
   } catch {
-    const cached = rateCache.get(pairKey);
-    if (cached) return cached.rate;
-    return FALLBACK_RATES[pairKey] ?? 1;
-  }
-};
-
-const fetchCrossRate = async (from: string, to: string): Promise<number> => {
-  try {
-    const response = await fetch(`https://open.er-api.com/v6/latest/${from}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const rate = data.rates?.[to];
-    if (typeof rate !== 'number' || rate <= 0) throw new Error('Invalid rate');
-    return rate;
-  } catch {
-    return FALLBACK_RATES[makePairKey(from, to)] ?? 1;
+    return rateCache.get(pairKey)?.rate ?? FALLBACK_RATES[pairKey] ?? UNKNOWN_PAIR_RATE;
   }
 };
 
 export const fetchUsdtBrlRate = (): Promise<number> => fetchExchangeRate('USDT', 'BRL');
 
 export const getCachedRate = (from = 'USDT', to = 'BRL'): number | null =>
-  rateCache.get(makePairKey(from, to))?.rate ?? null;
+  rateCache.get(pairKeyOf(from, to))?.rate ?? null;
 
 export const clearRateCache = (): void => {
   rateCache.clear();

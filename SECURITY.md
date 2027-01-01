@@ -26,7 +26,7 @@ You should receive an acknowledgement within **3 business days**. A fix and coor
 
 In scope: the MarketMind desktop app, the bundled backend (`apps/backend`), and the shared `@marketmind/*` packages in this repository.
 
-Out of scope: third-party services (Binance, Interactive Brokers), the user's local machine outside the app sandbox, social-engineering scenarios.
+Out of scope: third-party services (Binance), the user's local machine outside the app sandbox, social-engineering scenarios.
 
 ## Safe Harbor
 

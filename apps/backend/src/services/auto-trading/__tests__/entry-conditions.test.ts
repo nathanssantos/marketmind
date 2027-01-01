@@ -2,7 +2,7 @@ import type { ConfluenceCondition } from '@marketmind/trading-core';
 import { INTERVAL_MS, type Kline, type PositionSide, type TradingSetup } from '@marketmind/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 
 const { findProfile, indicatorRows } = vi.hoisted(() => ({ findProfile: vi.fn(), indicatorRows: vi.fn() }));
 
@@ -25,7 +25,7 @@ const condition = (overrides: Partial<ConfluenceCondition>): ConfluenceCondition
 });
 
 const watcher = (profileId: string | undefined): ActiveWatcher => ({
-  walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE', profileId,
+  walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', profileId,
   enabledStrategies: [], lastProcessedTime: 0, stopTimer: () => {}, isManual: false,
 });
 
@@ -45,10 +45,13 @@ const validate = async (conditions: ConfluenceCondition[], attempt: Attempt = {}
   const getHtfKlines = vi.fn<FilterValidatorDeps['getHtfKlines']>(async () => higher);
   const result = await new FilterValidator({
     getBtcKlines: async () => [], getHtfKlines, getCachedFundingRate: async () => null,
-  }).validateFilters(
-    watcher(profileId), { type: 'test-setup', direction } as TradingSetup, config as FilterValidatorConfig, klines, [],
-    logBuffer as unknown as WatcherLogBuffer,
-  );
+  }).validateFilters({
+    watcher: watcher(profileId),
+    setup: { type: 'test-setup', direction } as TradingSetup,
+    config: config as FilterValidatorConfig,
+    cycleKlines: klines,
+    logBuffer: logBuffer as unknown as WatcherLogBuffer,
+  });
   return { result, logBuffer, getHtfKlines };
 };
 
@@ -93,7 +96,7 @@ describe('entry conditions of the profile', () => {
       [condition({ timeframe: '4h', op: 'lt' })], { higher: [...FALLING_4H, reboundStillOpen] },
     );
 
-    expect(getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+    expect(getHtfKlines).toHaveBeenCalledWith({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES' });
     expect(result.passed).toBe(true);
   });
 

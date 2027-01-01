@@ -27,7 +27,7 @@ vi.mock('../../utils/trpc', () => ({
   },
 }));
 
-vi.mock('../SymbolSelector', () => ({
+vi.mock('../SymbolSelector/SymbolSelector', () => ({
   SymbolSelector: ({ value }: { value: string }) => <div data-testid="symbol-selector-stub">{value}</div>,
 }));
 

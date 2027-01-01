@@ -7,18 +7,20 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: (e: unknown) => e,
 }));
 
-vi.mock('../../services/kline-validator', () => ({
-  KlineValidator: {
-    isKlineCorrupted: vi.fn(() => null),
-    isKlineStaleCorrupted: vi.fn(() => null),
-    isKlineSpikeCorrupted: vi.fn(() => null),
-    fetchBinanceKlinesBatch: vi.fn(async () => new Map()),
-  },
+vi.mock('../../services/klines/kline-validator', () => ({
+  corruptionOf: vi.fn(() => null),
+  staleCorruptionOf: vi.fn(() => null),
+  spikeCorruptionOf: vi.fn(() => null),
+  mismatchesWithExchange: vi.fn(() => []),
+}));
+
+vi.mock('../../services/klines/binance-klines', () => ({
+  fetchBinanceKlinesBatch: vi.fn(async () => new Map()),
 }));
 
 import { db } from '../../db';
@@ -36,46 +38,16 @@ describe('detectAndFixMisalignedKlines', () => {
     vi.clearAllMocks();
   });
 
-  it('should skip alignment check for 1w interval', async () => {
-    const pair = makePair('1w');
+  it.each(['1w', '1M', '1y'] as const)('should skip alignment check for %s interval', async (interval) => {
+    const pair = makePair(interval);
     const result = await detectAndFixMisalignedKlines(pair);
     expect(result).toBe(0);
     expect(db.query.klines.findMany).not.toHaveBeenCalled();
   });
 
-  it('should skip alignment check for 1M interval', async () => {
-    const pair = makePair('1M');
-    const result = await detectAndFixMisalignedKlines(pair);
-    expect(result).toBe(0);
-    expect(db.query.klines.findMany).not.toHaveBeenCalled();
-  });
-
-  it('should skip alignment check for 1y interval', async () => {
-    const pair = makePair('1y');
-    const result = await detectAndFixMisalignedKlines(pair);
-    expect(result).toBe(0);
-    expect(db.query.klines.findMany).not.toHaveBeenCalled();
-  });
-
-  it('should check alignment for 1h interval', async () => {
+  it.each(['1h', '4h', '1d'] as const)('should check alignment for %s interval', async (interval) => {
     vi.mocked(db.query.klines.findMany).mockResolvedValue([]);
-    const pair = makePair('1h');
-    const result = await detectAndFixMisalignedKlines(pair);
-    expect(result).toBe(0);
-    expect(db.query.klines.findMany).toHaveBeenCalled();
-  });
-
-  it('should check alignment for 4h interval', async () => {
-    vi.mocked(db.query.klines.findMany).mockResolvedValue([]);
-    const pair = makePair('4h');
-    const result = await detectAndFixMisalignedKlines(pair);
-    expect(result).toBe(0);
-    expect(db.query.klines.findMany).toHaveBeenCalled();
-  });
-
-  it('should check alignment for 1d interval', async () => {
-    vi.mocked(db.query.klines.findMany).mockResolvedValue([]);
-    const pair = makePair('1d');
+    const pair = makePair(interval);
     const result = await detectAndFixMisalignedKlines(pair);
     expect(result).toBe(0);
     expect(db.query.klines.findMany).toHaveBeenCalled();

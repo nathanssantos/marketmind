@@ -1,10 +1,8 @@
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@shared/utils';
-
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { Kline, Viewport } from '../../../shared/types';
+import type { Kline, Viewport } from '@marketmind/types';
 import { CanvasManager } from '../../utils/canvas/CanvasManager';
 import { calculateBounds, priceToY, yToPrice } from '../../utils/canvas/coordinateSystem';
-import { clearCanvas, drawKline, drawLine, drawRect, drawText } from '../../utils/canvas/drawingUtils';
+import { clearCanvas, drawLine, drawRect, drawText } from '../../utils/canvas/drawingUtils';
 
 describe('Canvas Manager - Real Browser Tests', () => {
     let canvas: HTMLCanvasElement;
@@ -29,7 +27,7 @@ describe('Canvas Manager - Real Browser Tests', () => {
         canvas.height = 600;
         document.body.appendChild(canvas);
 
-        manager = new CanvasManager(canvas, mockViewport, 40);
+        manager = new CanvasManager(canvas, mockViewport);
         manager.setKlines(mockKlines);
     });
 
@@ -145,7 +143,7 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawRect draws a rectangle on canvas', () => {
         expect(() => {
-            drawRect(ctx, 100, 100, 200, 150, '#00ff00');
+            drawRect({ ctx, x: 100, y: 100, width: 200, height: 150, fillStyle: '#00ff00' });
         }).not.toThrow();
 
         expect(ctx.fillStyle).toBeDefined();
@@ -153,7 +151,7 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawLine draws a line on canvas', () => {
         expect(() => {
-            drawLine(ctx, 0, 0, 800, 600, '#ffffff', 2);
+            drawLine({ ctx, x1: 0, y1: 0, x2: 800, y2: 600, strokeStyle: '#ffffff', lineWidth: 2 });
         }).not.toThrow();
 
         expect(ctx.lineWidth).toBeGreaterThan(0);
@@ -161,33 +159,11 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
 
     test('drawText renders text on canvas', () => {
         expect(() => {
-            drawText(ctx, 'Test Text', 400, 300, '#ffffff', '16px Arial', 'center');
+            drawText({ ctx, text: 'Test Text', x: 400, y: 300, fillStyle: '#ffffff', font: '16px Arial', textAlign: 'center' });
         }).not.toThrow();
 
         const metrics = ctx.measureText('Test Text');
         expect(metrics.width).toBeGreaterThan(0);
-    });
-
-    test('drawKline renders bullish kline correctly', () => {
-        const openY = 400;
-        const closeY = 300;
-        const highY = 250;
-        const lowY = 450;
-
-        expect(() => {
-            drawKline(ctx, 100, openY, closeY, highY, lowY, 10, 1, '#26a69a', '#ef5350', false);
-        }).not.toThrow();
-    });
-
-    test('drawKline renders bearish kline correctly', () => {
-        const openY = 300;
-        const closeY = 400;
-        const highY = 250;
-        const lowY = 450;
-
-        expect(() => {
-            drawKline(ctx, 200, openY, closeY, highY, lowY, 10, 1, '#26a69a', '#ef5350', false);
-        }).not.toThrow();
     });
 
     test('Canvas rendering methods chain correctly', () => {
@@ -197,9 +173,9 @@ describe('Canvas Drawing Functions - Real Browser Tests', () => {
             ctx.rect(0, 0, 800, 600);
             ctx.clip();
 
-            drawRect(ctx, 50, 50, 100, 100, '#ff0000');
-            drawLine(ctx, 0, 300, 800, 300, '#ffffff', 1);
-            drawText(ctx, 'Chart Title', 400, 50, '#ffffff', '24px Arial', 'center');
+            drawRect({ ctx, x: 50, y: 50, width: 100, height: 100, fillStyle: '#ff0000' });
+            drawLine({ ctx, x1: 0, y1: 300, x2: 800, y2: 300, strokeStyle: '#ffffff', lineWidth: 1 });
+            drawText({ ctx, text: 'Chart Title', x: 400, y: 50, fillStyle: '#ffffff', font: '24px Arial', textAlign: 'center' });
 
             ctx.restore();
         }).not.toThrow();
@@ -231,11 +207,11 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
 
     test('priceToY converts price to Y coordinate', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 
-        const y = priceToY(41000, bounds, dimensions, paddingTop, paddingBottom);
+        const y = priceToY(41000, { bounds, dimensions, paddingTop, paddingBottom });
 
         expect(y).toBeGreaterThanOrEqual(0);
         expect(y).toBeLessThanOrEqual(dimensions.chartHeight);
@@ -244,28 +220,28 @@ describe('Coordinate System Functions - Real Browser Tests', () => {
 
     test('yToPrice converts Y coordinate back to price', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 
         const originalPrice = 41000;
-        const y = priceToY(originalPrice, bounds, dimensions, paddingTop, paddingBottom);
-        const price = yToPrice(y, bounds, dimensions, paddingTop, paddingBottom);
+        const y = priceToY(originalPrice, { bounds, dimensions, paddingTop, paddingBottom });
+        const price = yToPrice(y, { bounds, dimensions, paddingTop, paddingBottom });
 
         expect(Math.abs(price - originalPrice)).toBeLessThan(10);
     });
 
     test('Coordinate conversions are reversible', () => {
         const bounds = calculateBounds(mockKlines, mockViewport);
-        const dimensions = { width: 800, height: 600, chartHeight: 600, volumeHeight: 0, chartWidth: 800 };
+        const dimensions = { width: 800, height: 600, chartHeight: 600, chartWidth: 800 };
         const paddingTop = 40;
         const paddingBottom = 40;
 
         const testPrices = [39000, 40000, 41000, 42000, 43000];
 
         testPrices.forEach(originalPrice => {
-            const y = priceToY(originalPrice, bounds, dimensions, paddingTop, paddingBottom);
-            const convertedPrice = yToPrice(y, bounds, dimensions, paddingTop, paddingBottom);
+            const y = priceToY(originalPrice, { bounds, dimensions, paddingTop, paddingBottom });
+            const convertedPrice = yToPrice(y, { bounds, dimensions, paddingTop, paddingBottom });
 
             expect(Math.abs(convertedPrice - originalPrice)).toBeLessThan(50);
         });
@@ -356,33 +332,6 @@ describe('Canvas Advanced Features - Real Browser Tests', () => {
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
             ctx.stroke();
-        }).not.toThrow();
-    });
-
-    test('Canvas can render multiple klines', () => {
-        const klines = [
-            { x: 100, open: 400, close: 300, high: 250, low: 450 },
-            { x: 150, open: 300, close: 350, high: 280, low: 380 },
-            { x: 200, open: 350, close: 280, high: 260, low: 400 },
-            { x: 250, open: 280, close: 320, high: 270, low: 330 },
-        ];
-
-        expect(() => {
-            klines.forEach(kline => {
-                drawKline(
-                    ctx,
-                    kline.x,
-                    getKlineOpen(kline),
-                    getKlineClose(kline),
-                    getKlineHigh(kline),
-                    getKlineLow(kline),
-                    10,
-                    1,
-                    '#26a69a',
-                    '#ef5350',
-                    false
-                );
-            });
         }).not.toThrow();
     });
 });

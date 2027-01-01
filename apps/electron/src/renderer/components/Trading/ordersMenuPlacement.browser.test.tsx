@@ -20,7 +20,7 @@ const { cancelOrder, closeExecution, orders, trades, wallet, uiState } = vi.hois
     orders: [restingOrder('9001', 4000), restingOrder('9002', 3000)],
     trades: [openTrade('trade-1', 2000), openTrade('trade-2', 1000)],
     uiState: {
-      isOrdersDialogOpen: true, setOrdersDialogOpen: vi.fn(), ordersTableSortKey: 'filledAt', ordersTableSortDirection: 'desc',
+      isOrdersDialogOpen: true, setOrdersDialogOpen: vi.fn(), ordersTableSortKey: 'createdAt', ordersTableSortDirection: 'desc',
       ordersFilterStatus: 'all', ordersSortBy: 'newest', ordersViewMode: 'table',
     },
   };
@@ -34,12 +34,11 @@ vi.mock('@renderer/utils/trpc', () => ({
     trading: {
       getOrders: { useQuery: () => ({ data: orders, isLoading: false }) },
       getTradeExecutions: { useQuery: () => ({ data: trades, isLoading: false }) },
-      getOrdersStats: { useQuery: () => ({ data: undefined }) },
     },
   },
 }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: wallet, wallets: [wallet] }) }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => undefined }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) => selector(uiState),
@@ -69,12 +68,12 @@ const showTheListAndTheDialog = async (view: 'table' | 'cards'): Promise<HTMLEle
   );
   const dialog = await screen.findByRole('dialog');
   await userEvent.click(within(dialog).getByRole('button', { name: `trading.viewMode.${view}` }));
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Order options', hidden: true })).toHaveLength(8));
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'trading.orders.options', hidden: true })).toHaveLength(8));
   return dialog;
 };
 
 const openTheMenuOfRow = async (dialog: HTMLElement, row: number, item: string) => {
-  const button = within(dialog).getAllByRole('button', { name: 'Order options' })[row]!;
+  const button = within(dialog).getAllByRole('button', { name: 'trading.orders.options' })[row]!;
   await userEvent.click(button);
   await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
   const menuItem = await screen.findByRole('menuitem', { name: item });

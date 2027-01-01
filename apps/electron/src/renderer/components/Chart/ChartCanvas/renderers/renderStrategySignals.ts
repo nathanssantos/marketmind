@@ -1,4 +1,5 @@
 import type { ArmingLevel, StrategySignal } from '@marketmind/trading-core';
+import type { Kline } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
@@ -99,14 +100,23 @@ const drawLabel = ({ ctx, colors }: RenderContext, { text, x, centerY, color }: 
   ctx.fillText(text, x + LABEL.PADDING, centerY);
 };
 
+interface SignalCandle {
+  index: number;
+  kline: Kline;
+  chartHeight: number;
+}
+
 const highlightCandle = (
   { ctx, manager }: RenderContext,
-  { index, high, low, color, chartHeight }: { index: number; high: number; low: number; color: string; chartHeight: number },
+  { index, kline, chartHeight }: SignalCandle,
+  color: string,
 ): Omit<StrategyMark, 'strategyIds'> => {
   const width = manager.getViewport().klineWidth + HIGHLIGHT.PADDING;
   const left = manager.indexToCenterX(index) - width / 2;
-  const top = Math.min(manager.priceToY(high), manager.priceToY(low)) - HIGHLIGHT.PADDING;
-  const bottom = Math.max(manager.priceToY(high), manager.priceToY(low)) + HIGHLIGHT.PADDING;
+  const highY = manager.priceToY(Number(kline.high));
+  const lowY = manager.priceToY(Number(kline.low));
+  const top = Math.min(highY, lowY) - HIGHLIGHT.PADDING;
+  const bottom = Math.max(highY, lowY) + HIGHLIGHT.PADDING;
   ctx.fillStyle = color;
   ctx.globalAlpha = HIGHLIGHT.BAND_ALPHA;
   ctx.fillRect(left, 0, width, chartHeight);
@@ -154,60 +164,68 @@ const prepareText = (ctx: CanvasRenderingContext2D): void => {
 const arrowOffset = (position: number): number =>
   HIGHLIGHT.PADDING + ARROW.CANDLE_GAP + position * (ARROW_HEIGHT + ARROW.STACK_GAP);
 
+const drawSelectedTrade = (
+  context: RenderContext,
+  signal: StrategySignal,
+  signalIndex: number,
+  indexByOpenTime: ReadonlyMap<number, number>,
+): void => {
+  const { manager } = context;
+  const halfCandle = manager.getViewport().klineWidth / 2;
+  const exitIndex = signal.exitTime === null ? undefined : indexByOpenTime.get(signal.exitTime);
+  const lastX = manager.indexToCenterX(exitIndex ?? manager.getKlines().length - 1);
+  drawTrade(context, signal, manager.indexToCenterX(signalIndex + 1) - halfCandle, lastX + halfCandle);
+};
+
+const stackArrow = (context: RenderContext, signal: StrategySignal, { index, kline }: SignalCandle, mark: StrategyMark): StrategySignalDraw => {
+  const { ctx, manager, colors } = context;
+  const isLong = signal.direction === 'LONG';
+  const towards = isLong === manager.isFlipped() ? -1 : 1;
+  const x = manager.indexToCenterX(index);
+  const candleY = manager.priceToY(Number(isLong ? kline.low : kline.high));
+  const tipY = candleY + towards * arrowOffset(mark.strategyIds.length);
+  const tailY = tipY + towards * ARROW_HEIGHT;
+
+  ctx.fillStyle = isLong ? colors.bullish : colors.bearish;
+  drawArrow(ctx, x, tipY, towards);
+  mark.strategyIds.push(signal.strategyId);
+  mark.top = Math.min(mark.top, tailY);
+  mark.bottom = Math.max(mark.bottom, tailY);
+  return { signal, x, y: (tipY + tailY) / 2 };
+};
+
 export const renderStrategySignals = (
   context: RenderContext,
   { signals, indexByOpenTime, draws, marks, selectedId }: SignalsToRender,
 ): void => {
   draws.length = 0;
-  const { ctx, manager, colors } = context;
+  const { manager, colors } = context;
   const dimensions = manager.getDimensions();
   if (!dimensions) return;
 
+  const { chartWidth, chartHeight } = dimensions;
   const klines = manager.getKlines();
-  const halfCandle = manager.getViewport().klineWidth / 2;
   const markByCandle = new Map<string, StrategyMark>();
 
   for (const signal of signals) {
-    const signalIndex = indexByOpenTime.get(signal.signalTime);
-    const kline = signalIndex === undefined ? undefined : klines[signalIndex];
-    if (signalIndex === undefined || !kline) continue;
+    const index = indexByOpenTime.get(signal.signalTime);
+    const kline = index === undefined ? undefined : klines[index];
+    if (index === undefined || !kline) continue;
+    if (signal.id === selectedId) drawSelectedTrade(context, signal, index, indexByOpenTime);
 
-    if (signal.id === selectedId) {
-      const exitIndex = signal.exitTime === null ? undefined : indexByOpenTime.get(signal.exitTime);
-      const lastX = manager.indexToCenterX(exitIndex ?? klines.length - 1);
-      drawTrade(context, signal, manager.indexToCenterX(signalIndex + 1) - halfCandle, lastX + halfCandle);
-    }
+    const signalX = manager.indexToCenterX(index);
+    if (signalX < 0 || signalX > chartWidth) continue;
 
-    const signalX = manager.indexToCenterX(signalIndex);
-    if (signalX < 0 || signalX > dimensions.chartWidth) continue;
-
-    const isLong = signal.direction === 'LONG';
-    const color = isLong ? colors.bullish : colors.bearish;
-    const towards = isLong === manager.isFlipped() ? -1 : 1;
-    const candleKey = `${signalIndex}:${signal.direction}`;
+    const candle: SignalCandle = { index, kline, chartHeight };
+    const candleKey = `${index}:${signal.direction}`;
     let mark = markByCandle.get(candleKey);
     if (!mark) {
-      const bounds = highlightCandle(context, {
-        index: signalIndex,
-        high: Number(kline.high),
-        low: Number(kline.low),
-        color,
-        chartHeight: dimensions.chartHeight,
-      });
-      mark = { ...bounds, strategyIds: [] };
+      const color = signal.direction === 'LONG' ? colors.bullish : colors.bearish;
+      mark = { ...highlightCandle(context, candle, color), strategyIds: [] };
       markByCandle.set(candleKey, mark);
       marks.push(mark);
     }
-
-    const candleY = manager.priceToY(Number(isLong ? kline.low : kline.high));
-    const tipY = candleY + towards * arrowOffset(mark.strategyIds.length);
-    const tailY = tipY + towards * ARROW_HEIGHT;
-    ctx.fillStyle = color;
-    drawArrow(ctx, signalX, tipY, towards);
-    draws.push({ signal, x: signalX, y: (tipY + tailY) / 2 });
-    mark.strategyIds.push(signal.strategyId);
-    mark.top = Math.min(mark.top, tailY);
-    mark.bottom = Math.max(mark.bottom, tailY);
+    draws.push(stackArrow(context, signal, candle, mark));
   }
 };
 

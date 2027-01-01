@@ -2,11 +2,11 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { logger } from '../logger';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { logger } from '../../logging/logger';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { bookFilledOrderFee, readFeeToBook, storedFeeOf, type CountedFee } from './entry-fill-fee';
-import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, roundQuantity } from './entry-order-rows';
+import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, withoutFloatNoise } from './entry-order-rows';
 import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
@@ -67,11 +67,12 @@ const openExecutionOfPart = async (
         updatedAt: now,
       })
       .returning();
+    if (!opened) throw new Error('The part of the entry was not stored');
     return { resting, opened };
   });
   if (resting) broadcastStoredExecution(resting);
-  await completeOpenedEntry({ ...part, execution: opened! });
-  return opened!.id;
+  await completeOpenedEntry({ ...part, execution: opened });
+  return opened.id;
 };
 
 const growExecutionByPart = async (
@@ -82,16 +83,17 @@ const growExecutionByPart = async (
 ): Promise<string> => {
   const { ctx, walletId, symbol, orderId } = part;
   await storeAndShowPendingEntry(pending.id, { quantity: stillResting });
-  const merged = await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition({
     walletId,
     symbol,
-    existingOpen.id,
-    quantity,
-    price,
-    undefined,
-    'Part of a resting LIMIT order merged into the open position',
-    { announcedQuantity: 0, trackedFill: part.trackedFill, mayBeCountedAlready: part.mayBeCountedAlready },
-  );
+    executionId: existingOpen.id,
+    addedQuantity: quantity,
+    addedPrice: price,
+    logContext: 'Part of a resting LIMIT order merged into the open position',
+    announcedQuantity: 0,
+    trackedFill: part.trackedFill,
+    mayBeCountedAlready: part.mayBeCountedAlready,
+  });
   if (!merged) return openExecutionOfPart(part, pending, { quantity, price, stillResting });
 
   await applyTicketProtectionOfFilledAdd({
@@ -121,7 +123,7 @@ const openPart = (part: EntryPart): Promise<{ executionId: string; pending: Trad
     const partToOpen: PartToOpen = {
       quantity,
       price: quantity === executedQuantity ? averagePrice : lastFilledPrice,
-      stillResting: roundQuantity(orderQuantity - executedQuantity).toString(),
+      stillResting: withoutFloatNoise(orderQuantity - executedQuantity).toString(),
     };
     const existingOpen = await readOpenFuturesExecution(walletId, symbol);
     if (existingOpen && existingOpen.side !== pending.side) {

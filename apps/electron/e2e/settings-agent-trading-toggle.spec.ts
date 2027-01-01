@@ -24,8 +24,6 @@ const buildWallet = (id: string, name: string, agentTradingEnabled: boolean) => 
 });
 
 const openSecurityTab = async (page: Page) => {
-  // Settings is a top-level toolbar button — Account-menu → Settings
-  // menuitem was the old path before the toolbar refactor.
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('tab', { name: 'Security' }).click();
@@ -42,7 +40,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
       },
     });
     await page.goto('/');
@@ -54,11 +51,8 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
     await expect(w1Toggle).toBeVisible();
     await expect(w2Toggle).toBeVisible();
 
-    // Chakra Switch keeps the underlying input checked-state in sync with
-    // the rendered control. Read it instead of the literal `value` attribute
-    // (which is always "on" for a checkbox).
-    expect(await w1Toggle.locator('input').isChecked()).toBe(false);
-    expect(await w2Toggle.locator('input').isChecked()).toBe(true);
+    await expect(w1Toggle.locator('input')).not.toBeChecked();
+    await expect(w2Toggle.locator('input')).toBeChecked();
   });
 
   test('enabling fires a confirm dialog before mutating', async ({ page }) => {
@@ -74,7 +68,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
         'wallet.update': () => ({ success: true }),
       },
     });
@@ -82,13 +75,8 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
     await waitForChartReady(page);
     await openSecurityTab(page);
 
-    // Chakra Switch root is a label wrapping a hidden input; clicking the
-    // visible control element rather than the label root is what fires
-    // onCheckedChange consistently.
     await page.getByTestId('agent-trading-toggle-w1').locator('[data-part="control"]').click();
 
-    // Confirm dialog renders alongside the Settings dialog. Anchor on the
-    // heading text directly to avoid ambiguity between the two dialogs.
     const confirmHeading = page.getByText('Enable agent trading on this wallet?');
     await expect(confirmHeading).toBeVisible();
 
@@ -114,7 +102,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => wallets,
-        'wallet.listActive': () => wallets,
         'wallet.update': () => ({ success: true }),
       },
     });
@@ -122,9 +109,6 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
     await waitForChartReady(page);
     await openSecurityTab(page);
 
-    // Chakra Switch root is a label wrapping a hidden input; clicking the
-    // visible control element rather than the label root is what fires
-    // onCheckedChange consistently.
     await page.getByTestId('agent-trading-toggle-w1').locator('[data-part="control"]').click();
 
     await expect.poll(() => updateRequests.length).toBeGreaterThan(0);

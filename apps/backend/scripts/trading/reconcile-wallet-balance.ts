@@ -1,8 +1,8 @@
 import { db } from '../../src/db';
 import { incomeEvents, wallets } from '../../src/db/schema';
 import { eq, sql } from 'drizzle-orm';
-import { isPaperWallet } from '../../src/services/binance-client';
-import { createBinanceFuturesClient, getAccountInfo } from '../../src/services/binance-futures-client';
+import { isPaperWallet } from '../../src/services/binance/binance-client';
+import { createBinanceFuturesClient, getAccountInfo } from '../../src/services/binance/binance-futures-client';
 
 const APPLY = process.argv.includes('--apply');
 

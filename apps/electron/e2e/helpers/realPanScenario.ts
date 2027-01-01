@@ -1,53 +1,18 @@
 import type { Page } from '@playwright/test';
+import type { PanelKind } from '../../src/shared/types/layout';
 
-export type PanelKindLite =
-  | 'ticket'
-  | 'confluence'
-  | 'orders'
-  | 'portfolio'
-  | 'positions'
-  | 'orderBook'
-  | 'orderFlowMetrics'
-  | 'watchers'
-  | 'autoTradingActivity'
-  | 'marketFearGreed'
-  | 'marketBtcDominance'
-  | 'marketMvrv'
-  | 'marketOpenInterest'
-  | 'marketLongShort';
+type NamedPanelKind = Exclude<PanelKind, 'chart'>;
 
 export interface ScenarioLayout {
-  /** Human-readable name surfaced in the test title. */
   name: string;
-  /** Number of additional chart panels (the active layout always has 1 chart). */
   charts: number;
-  /** Named panels to add. The order is preserved in the layout. */
-  panels: PanelKindLite[];
+  panels: NamedPanelKind[];
 }
 
-declare global {
-  interface Window {
-    __layoutStore?: {
-      getState: () => {
-        activeLayoutId: string;
-        addPanel: (layoutId: string, timeframe: string) => void;
-        addNamedPanel: (layoutId: string, kind: string) => void;
-      };
-    };
-  }
-}
-
-/**
- * Mutate the active layout to include the requested chart count + named
- * panels. Idempotent — calling addPanel/addNamedPanel for an already-
- * present panel kind is a no-op in the store.
- */
 export const buildLayout = async (page: Page, layout: ScenarioLayout): Promise<void> => {
   await page.evaluate((cfg) => {
     const store = window.__layoutStore?.getState();
     if (!store) throw new Error('__layoutStore not exposed');
-    // activeLayoutId was lifted from SymbolTab to the top-level store in v1.5;
-    // ChartGrid renders state.activeLayoutId, so panels must be added there.
     const layoutId = store.activeLayoutId;
     for (let i = 0; i < cfg.charts; i += 1) {
       store.addPanel(layoutId, ['1m', '5m', '15m', '1h', '4h', '1d'][i] ?? '1h');
@@ -58,35 +23,13 @@ export const buildLayout = async (page: Page, layout: ScenarioLayout): Promise<v
   }, layout);
 };
 
-/**
- * Wait until each requested panel's expected DOM marker is present.
- * Avoids the trap where the layout state is mutated but the React
- * commit hasn't run yet — the test would pan a chart that hasn't
- * mounted its order book / ticket / etc.
- */
 export const waitForPanelsMounted = async (
   page: Page,
-  panelKinds: PanelKindLite[],
+  panelKinds: NamedPanelKind[],
   timeoutMs = 3_000,
 ): Promise<void> => {
-  const PANEL_SELECTORS: Record<PanelKindLite, string> = {
-    ticket: '[data-panel-kind="ticket"]',
-    confluence: '[data-panel-kind="confluence"]',
-    orders: '[data-panel-kind="orders"]',
-    portfolio: '[data-panel-kind="portfolio"]',
-    positions: '[data-panel-kind="positions"]',
-    orderBook: '[data-panel-kind="orderBook"]',
-    orderFlowMetrics: '[data-panel-kind="orderFlowMetrics"]',
-    watchers: '[data-panel-kind="watchers"]',
-    autoTradingActivity: '[data-panel-kind="autoTradingActivity"]',
-    marketFearGreed: '[data-panel-kind="marketFearGreed"]',
-    marketBtcDominance: '[data-panel-kind="marketBtcDominance"]',
-    marketMvrv: '[data-panel-kind="marketMvrv"]',
-    marketOpenInterest: '[data-panel-kind="marketOpenInterest"]',
-    marketLongShort: '[data-panel-kind="marketLongShort"]',
-  };
   for (const kind of panelKinds) {
-    await page.waitForSelector(PANEL_SELECTORS[kind], { timeout: timeoutMs });
+    await page.waitForSelector(`[data-panel-kind="${kind}"]`, { timeout: timeoutMs });
   }
 };
 
@@ -100,17 +43,6 @@ export interface EmitterStats {
   emitted: Record<string, number>;
 }
 
-/**
- * Start a high-frequency background emitter for ALL hot streams that
- * a multi-panel layout would normally see. Returns a `stop()` to halt
- * and read totals. Each stream targets a realistic Hz that mirrors
- * Binance's burst cadence:
- *   - bookTicker: 20Hz × N symbols
- *   - depth:      10Hz × N symbols
- *   - order flow: 10Hz × N symbols
- *   - kline:       2Hz × N symbols (chart paints intra-minute)
- *   - price:      20Hz × N symbols (priceStore hot path)
- */
 export const startRealisticEmitter = async (
   page: Page,
   symbols: string[] = ['BTCUSDT'],
@@ -167,7 +99,7 @@ export const startRealisticEmitter = async (
           const now = Date.now();
           const openTime = Math.floor(now / intervalMs) * intervalMs;
           bridge.emit('kline:update', {
-            symbol, interval,
+            symbol, interval, marketType: 'FUTURES',
             openTime, closeTime: openTime + intervalMs - 1,
             open: '80000', high: Math.max(80000, bidPrice).toFixed(2), low: '79900',
             close: bidPrice.toFixed(2), volume: '10', quoteVolume: '800000',
@@ -197,10 +129,6 @@ export const startRealisticEmitter = async (
   };
 };
 
-/**
- * Drive a realistic chart pan via the mouse — at ~120Hz of move events
- * for `durationMs`. Returns when mouseup completes.
- */
 export const realChartPan = async (
   page: Page,
   durationMs: number,
@@ -220,7 +148,6 @@ export const realChartPan = async (
     dx -= 4;
     if (Math.abs(dx) > box.width * 0.4) dx = 0;
     await page.mouse.move(cx + dx, cy);
-    // ~120Hz mouse cadence — close to a real wired mouse.
     await new Promise((r) => setTimeout(r, 8));
   }
   await page.mouse.up();

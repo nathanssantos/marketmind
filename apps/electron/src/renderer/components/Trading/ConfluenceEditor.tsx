@@ -1,25 +1,14 @@
-import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
-import type { ConfluenceCondition, UserIndicator } from '@marketmind/trading-core';
-import { INDICATOR_CATALOG } from '@marketmind/trading-core';
+import { Flex, Stack } from '@chakra-ui/react';
+import type { UserIndicator } from '@marketmind/trading-core';
 import type { ConfluenceConditionDto } from '@marketmind/types';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  IconButton,
-  Switch,
-  TooltipWrapper,
-} from '@renderer/components/ui';
-import { useCallback, useMemo, useState } from 'react';
+import { Button, EmptyState } from '@renderer/components/ui';
+import { createUniqueId } from '@renderer/utils/uniqueId';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuChevronDown, LuChevronUp, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
-import { IndicatorConfigDialog } from '../Indicators/IndicatorConfigDialog';
-import type { IndicatorConfigResult } from '../Indicators/IndicatorConfigDialog';
-
-const generateConditionId = (): string =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+import { LuPlus } from 'react-icons/lu';
+import { IndicatorConfigDialog, type IndicatorConfigResult } from '../Indicators/IndicatorConfigDialog';
+import { ConfluenceConditionCard } from './ConfluenceConditionCard';
+import { inOrder, renumbered, swapped, type ConfluenceConditionFields } from './confluenceConditions';
 
 export interface ConfluenceEditorProps {
   conditions: ConfluenceConditionDto[];
@@ -28,131 +17,27 @@ export interface ConfluenceEditorProps {
   isSaving?: boolean;
 }
 
-interface EditorState {
-  mode: 'create' | 'edit';
-  conditionId?: string;
-  initialCondition?: Partial<ConfluenceCondition>;
-}
+type ConditionDialog = { kind: 'create' } | { kind: 'edit'; condition: ConfluenceConditionDto };
 
-const sortByOrder = (a: ConfluenceConditionDto, b: ConfluenceConditionDto): number => a.order - b.order;
-
-const thresholdLabel = (threshold: ConfluenceConditionDto['threshold']): string => {
-  if (threshold === undefined) return '';
-  if (Array.isArray(threshold)) return `[${threshold[0]}, ${threshold[1]}]`;
-  return String(threshold);
-};
-
-const sideColor = (side: ConfluenceConditionDto['side']): 'green' | 'red' | 'gray' => {
-  if (side === 'LONG') return 'green';
-  if (side === 'SHORT') return 'red';
-  return 'gray';
-};
-
-export const ConfluenceEditor = ({
-  conditions,
-  availableIndicators,
-  onChange,
-  isSaving,
-}: ConfluenceEditorProps) => {
+export const ConfluenceEditor = ({ conditions, availableIndicators, onChange, isSaving }: ConfluenceEditorProps): ReactElement => {
   const { t } = useTranslation();
-  const [editorState, setEditorState] = useState<EditorState | null>(null);
+  const [dialog, setDialog] = useState<ConditionDialog | null>(null);
+  const sorted = useMemo(() => inOrder(conditions), [conditions]);
 
-  const sorted = useMemo(() => [...conditions].sort(sortByOrder), [conditions]);
+  const commit = (next: ConfluenceConditionDto[]): void => onChange(renumbered(next));
 
-  const indicatorMap = useMemo(() => {
-    const map = new Map<string, UserIndicator>();
-    for (const ind of availableIndicators) map.set(ind.id, ind);
-    return map;
-  }, [availableIndicators]);
+  const change = (id: string, patch: Partial<ConfluenceConditionDto>): void =>
+    commit(sorted.map((condition) => (condition.id === id ? { ...condition, ...patch } : condition)));
 
-  const commit = useCallback(
-    (next: ConfluenceConditionDto[]) => {
-      const normalized = next.map((c, idx) => ({ ...c, order: idx }));
-      onChange(normalized);
-    },
-    [onChange],
-  );
+  const add = (fields: ConfluenceConditionFields): void =>
+    commit([...sorted, { ...fields, id: createUniqueId(), enabled: true, order: sorted.length }]);
 
-  const handleToggleEnabled = (id: string, enabled: boolean) => {
-    commit(sorted.map((c) => (c.id === id ? { ...c, enabled } : c)));
-  };
-
-  const handleDelete = (id: string) => {
-    commit(sorted.filter((c) => c.id !== id));
-  };
-
-  const handleMove = (id: string, direction: -1 | 1) => {
-    const idx = sorted.findIndex((c) => c.id === id);
-    if (idx === -1) return;
-    const swapIdx = idx + direction;
-    if (swapIdx < 0 || swapIdx >= sorted.length) return;
-    const next = [...sorted];
-    const a = next[idx]!;
-    const b = next[swapIdx]!;
-    next[idx] = b;
-    next[swapIdx] = a;
-    commit(next);
-  };
-
-  const handleAdd = () => {
-    setEditorState({ mode: 'create' });
-  };
-
-  const handleEdit = (id: string) => {
-    const cond = conditions.find((c) => c.id === id);
-    if (!cond) return;
-    setEditorState({
-      mode: 'edit',
-      conditionId: id,
-      initialCondition: {
-        userIndicatorId: cond.userIndicatorId,
-        timeframe: cond.timeframe,
-        op: cond.op,
-        threshold: cond.threshold,
-        tier: cond.tier,
-        side: cond.side,
-        weight: cond.weight,
-      },
-    });
-  };
-
-  const handleDialogSubmit = (result: IndicatorConfigResult) => {
+  const save = (result: IndicatorConfigResult): void => {
     if (result.mode !== 'confluence-condition') return;
-
-    if (editorState?.mode === 'edit' && editorState.conditionId) {
-      commit(
-        sorted.map((c) =>
-          c.id === editorState.conditionId
-            ? {
-                ...c,
-                userIndicatorId: result.userIndicatorId,
-                timeframe: result.timeframe,
-                op: result.op,
-                threshold: result.threshold,
-                tier: result.tier,
-                side: result.side,
-                weight: result.weight,
-              }
-            : c,
-        ),
-      );
-    } else {
-      const newCondition: ConfluenceConditionDto = {
-        id: generateConditionId(),
-        userIndicatorId: result.userIndicatorId,
-        timeframe: result.timeframe,
-        op: result.op,
-        threshold: result.threshold,
-        tier: result.tier,
-        side: result.side,
-        weight: result.weight,
-        enabled: true,
-        order: sorted.length,
-      };
-      commit([...sorted, newCondition]);
-    }
-
-    setEditorState(null);
+    const { mode: _mode, ...fields } = result;
+    if (dialog?.kind === 'edit') change(dialog.condition.id, fields);
+    else add(fields);
+    setDialog(null);
   };
 
   return (
@@ -161,7 +46,7 @@ export const ConfluenceEditor = ({
         <Button
           size="2xs"
           variant="outline"
-          onClick={handleAdd}
+          onClick={() => setDialog({ kind: 'create' })}
           disabled={availableIndicators.length === 0}
         >
           <LuPlus />
@@ -176,123 +61,31 @@ export const ConfluenceEditor = ({
         />
       ) : (
         <Stack gap={2}>
-          {sorted.map((cond, idx) => {
-            const indicator = indicatorMap.get(cond.userIndicatorId);
-            const catalogDef = indicator ? INDICATOR_CATALOG[indicator.catalogType] : undefined;
-            const label = indicator?.label ?? t('confluence.editor.missing');
-            const opLabel = t(`confluence.ops.${cond.op}`, { defaultValue: cond.op });
-            const tfLabel = t(`confluence.timeframes.${cond.timeframe}`, { defaultValue: cond.timeframe });
-
-            return (
-              <Box
-                key={cond.id}
-                p={2}
-                bg="bg.muted"
-                borderRadius="md"
-                borderLeft="3px solid"
-                borderColor={cond.tier === 'required' ? 'trading.warning' : 'trading.info'}
-                opacity={cond.enabled ? 1 : 0.5}
-              >
-                <Flex justify="space-between" align="center" gap={2}>
-                  <Stack gap={1} flex={1} minW={0}>
-                    <HStack gap={2} flexWrap="wrap">
-                      <Text fontSize="sm" fontWeight="semibold" truncate>
-                        {label}
-                      </Text>
-                      <Badge size="sm" colorPalette={cond.tier === 'required' ? 'orange' : 'blue'}>
-                        {t(`confluence.tier.${cond.tier}Short`, {
-                          defaultValue: cond.tier === 'required' ? 'req' : 'pref',
-                        })}
-                      </Badge>
-                      <Badge size="sm" colorPalette={sideColor(cond.side)}>
-                        {t(`confluence.side.${cond.side.toLowerCase()}`, { defaultValue: cond.side })}
-                      </Badge>
-                      <Badge size="sm" variant="outline">
-                        {tfLabel}
-                      </Badge>
-                      <Badge size="sm" variant="subtle" colorPalette="purple">
-                        ×{cond.weight.toFixed(2)}
-                      </Badge>
-                    </HStack>
-                    <Text fontSize="xs" color="fg.muted">
-                      {opLabel} {thresholdLabel(cond.threshold)}
-                      {!catalogDef && indicator && (
-                        <Text as="span" ml={2} color="red.fg">
-                          {t('confluence.editor.unknownCatalog')}
-                        </Text>
-                      )}
-                    </Text>
-                  </Stack>
-
-                  <HStack gap={1}>
-                    <Switch
-                      checked={cond.enabled}
-                      onCheckedChange={(v) => handleToggleEnabled(cond.id, Boolean(v))}
-                      size="sm"
-                    />
-                    <TooltipWrapper
-                      label={t('confluence.editor.moveUp')}
-                      showArrow
-                    >
-                      <IconButton
-                        size="2xs"
-                        variant="ghost"
-                        aria-label={t('confluence.editor.moveUp')}
-                        onClick={() => handleMove(cond.id, -1)}
-                        disabled={idx === 0 || isSaving}
-                      >
-                        <LuChevronUp />
-                      </IconButton>
-                    </TooltipWrapper>
-                    <TooltipWrapper
-                      label={t('confluence.editor.moveDown')}
-                      showArrow
-                    >
-                      <IconButton
-                        size="2xs"
-                        variant="ghost"
-                        aria-label={t('confluence.editor.moveDown')}
-                        onClick={() => handleMove(cond.id, 1)}
-                        disabled={idx === sorted.length - 1 || isSaving}
-                      >
-                        <LuChevronDown />
-                      </IconButton>
-                    </TooltipWrapper>
-                    <IconButton
-                      size="2xs"
-                      variant="ghost"
-                      aria-label={t('common.edit')}
-                      onClick={() => handleEdit(cond.id)}
-                      disabled={isSaving}
-                    >
-                      <LuPencil />
-                    </IconButton>
-                    <IconButton
-                      size="2xs"
-                      variant="ghost"
-                      colorPalette="red"
-                      aria-label={t('common.delete')}
-                      onClick={() => handleDelete(cond.id)}
-                      disabled={isSaving}
-                    >
-                      <LuTrash2 />
-                    </IconButton>
-                  </HStack>
-                </Flex>
-              </Box>
-            );
-          })}
+          {sorted.map((condition, index) => (
+            <ConfluenceConditionCard
+              key={condition.id}
+              condition={condition}
+              indicator={availableIndicators.find(({ id }) => id === condition.userIndicatorId)}
+              isFirst={index === 0}
+              isLast={index === sorted.length - 1}
+              isSaving={isSaving}
+              onToggle={(enabled) => change(condition.id, { enabled })}
+              onMove={(direction) => commit(swapped(sorted, index, index + direction))}
+              onEdit={() => setDialog({ kind: 'edit', condition })}
+              onDelete={() => commit(sorted.toSpliced(index, 1))}
+            />
+          ))}
         </Stack>
       )}
 
-      {editorState && (
+      {dialog && (
         <IndicatorConfigDialog
           isOpen
-          onClose={() => setEditorState(null)}
+          onClose={() => setDialog(null)}
           mode="confluence-condition"
           availableIndicators={availableIndicators}
-          initialCondition={editorState.initialCondition}
-          onSubmit={handleDialogSubmit}
+          initialCondition={dialog.kind === 'edit' ? dialog.condition : undefined}
+          onSubmit={save}
         />
       )}
     </Stack>

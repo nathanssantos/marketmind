@@ -1,3 +1,4 @@
+import type { DrawingType } from '@marketmind/chart-studies';
 import { test, expect, type Page } from '@playwright/test';
 import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock } from './helpers/trpcMock';
@@ -6,7 +7,7 @@ import { waitForChartReady, waitForE2EBridge, waitForFrames } from './helpers/ch
 const SYMBOL = 'BTCUSDT';
 const INTERVAL = '1h';
 
-const setActiveTool = async (page: Page, tool: string | null) => {
+const setActiveTool = async (page: Page, tool: DrawingType | null) => {
   await page.evaluate((t) => {
     window.__drawingStore?.getState().setActiveTool(t);
   }, tool);
@@ -73,9 +74,6 @@ test.describe('Chart drawings — single-click two-point creation (line, ray, ar
       const last = await lastDrawing(page);
       expect(last?.type).toBe(tool);
 
-      // Tool stays active after committing a drawing — the user can keep
-      // drawing the same shape without re-selecting it from the toolbar.
-      // ESC or another toolbar click is what now deselects.
       expect(await activeTool(page)).toBe(tool);
     });
 
@@ -91,7 +89,6 @@ test.describe('Chart drawings — single-click two-point creation (line, ray, ar
       await waitForFrames(page, 3);
 
       expect(await drawingsCount(page)).toBe(before);
-      // Tool also resets back to null on cancel — so user can pick a new tool.
       expect(await activeTool(page)).toBeNull();
     });
   }
@@ -161,8 +158,6 @@ test.describe('Chart drawings — three-point creation (channel)', () => {
     await page.goto('/');
     await waitForChartReady(page);
     await waitForE2EBridge(page);
-    // Disable magnet so click 1's down + up at same pixel doesn't snap to
-    // the same OHLC point and trigger the "start === end" cancellation.
     await page.evaluate(() => {
       window.__drawingStore?.getState().setMagnetEnabled(false);
     });
@@ -177,8 +172,6 @@ test.describe('Chart drawings — three-point creation (channel)', () => {
 
     const before = await drawingsCount(page);
 
-    // Click 1: down at p1 — phase=placing-second; drag to p2 — end updates;
-    // up at p2 — phase=placing-third, end=p2.
     await page.mouse.move(p1.x, p1.y);
     await page.mouse.down();
     await page.mouse.move(p2.x, p2.y, { steps: 10 });
@@ -186,13 +179,8 @@ test.describe('Chart drawings — three-point creation (channel)', () => {
     await waitForFrames(page, 3);
     expect(await drawingsCount(page)).toBe(before);
 
-    // Click 2: down at p3 — finalizes the channel (sets widthIndex, commits).
     await page.mouse.move(p3.x, p3.y, { steps: 5 });
     await page.mouse.down();
-    // The store.addDrawing call is synchronous inside handleMouseDown, but the
-    // React synthetic event and the browser's JS turn may not have committed
-    // before the next script tick. Wait for the store to reflect the new drawing
-    // rather than relying on a fixed frame count.
     await page.waitForFunction(
       (expectedCount) => {
         const store = window.__drawingStore?.getState();
@@ -213,13 +201,6 @@ test.describe('Chart drawings — three-point creation (channel)', () => {
   });
 });
 
-// The "first click selects only / second click drags" rule is exhaustively
-// covered by the unit tests in
-// apps/electron/src/renderer/components/Chart/drawings/useDrawingInteraction.test.ts —
-// using mocked hitTestDrawings to deterministically control hit results.
-// An e2e equivalent is brittle because real hit-testing depends on snap
-// rounding for the seeded line's screen coordinates.
-
 test.describe('Chart drawings — "stuck mouse" regressions', () => {
   test.beforeEach(async ({ page }) => {
     const klines = generateKlines({ count: 300, symbol: SYMBOL, interval: INTERVAL });
@@ -230,7 +211,6 @@ test.describe('Chart drawings — "stuck mouse" regressions', () => {
   });
 
   test('releasing mouseup outside the canvas during drag releases the drag state', async ({ page }) => {
-    // Seed a horizontalLine and select it
     await setActiveTool(page, 'horizontalLine');
     const rect = await getCanvasRect(page);
     const linePoint = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
@@ -239,7 +219,6 @@ test.describe('Chart drawings — "stuck mouse" regressions', () => {
     await page.mouse.up();
     await waitForFrames(page, 3);
 
-    // Two clicks: first to select, second to start drag
     await page.mouse.move(linePoint.x, linePoint.y);
     await page.mouse.down();
     await page.mouse.up();
@@ -249,21 +228,16 @@ test.describe('Chart drawings — "stuck mouse" regressions', () => {
     await page.mouse.down();
     await page.mouse.move(linePoint.x, linePoint.y - 40, { steps: 3 });
 
-    // Move OUT of the canvas (above it) and release there.
     await page.mouse.move(linePoint.x, rect.top - 50, { steps: 3 });
     await page.mouse.up();
     await waitForFrames(page, 3);
 
-    // The next plain click on the chart should NOT continue the drag —
-    // i.e. moving the mouse from a different spot doesn't shift the line.
     const beforePrice = await page.evaluate(() => {
       const list = window.__drawingStore?.getState().drawingsByKey['BTCUSDT:1h'] ?? [];
       const hl = list.find((d) => d.type === 'horizontalLine');
       return hl && 'price' in hl ? hl.price : null;
     });
 
-    // Hover (no click) over a different region. If state were stuck on
-    // dragging, the move event would shift the drawing.
     await page.mouse.move(rect.left + rect.width * 0.2, rect.top + rect.height * 0.8, { steps: 5 });
     await waitForFrames(page, 3);
 
@@ -284,17 +258,12 @@ test.describe('Chart drawings — "stuck mouse" regressions', () => {
     const before = await drawingsCount(page);
     await page.mouse.move(p1.x, p1.y);
     await page.mouse.down();
-    // Move the mouse OUT of the canvas without releasing.
     await page.mouse.move(rect.left + rect.width / 2, rect.top - 100, { steps: 5 });
-    // The mouseleave handler runs — pending drawing is dropped.
     await waitForFrames(page, 3);
 
-    // Release outside.
     await page.mouse.up();
     await waitForFrames(page, 3);
 
-    // Pending placement was cancelled — no degenerate drawing added.
-    // (We deliberately leave the active tool alone so the user can retry.)
     expect(await drawingsCount(page)).toBe(before);
   });
 });
@@ -309,7 +278,6 @@ test.describe('Chart drawings — ESC reverts the active edit', () => {
   });
 
   test('ESC during a drag restores the drawing to its mousedown position', async ({ page }) => {
-    // Seed a horizontalLine at a fixed price via the store bridge.
     const seedPrice = await page.evaluate(() => {
       const store = window.__drawingStore?.getState();
       if (!store) throw new Error('drawing store missing');
@@ -338,7 +306,6 @@ test.describe('Chart drawings — ESC reverts the active edit', () => {
     }, 'esc-revert-line');
     expect(before).toBe(seedPrice);
 
-    // Find the line's screen Y via the canvas manager exposed on window.
     const lineY = await page.evaluate((p) => {
       const mgr = window.__canvasManager;
       return mgr ? mgr.priceToY(p) : null;
@@ -349,8 +316,6 @@ test.describe('Chart drawings — ESC reverts the active edit', () => {
     const startX = rect.left + rect.width * 0.5;
     const startY = rect.top + lineY;
 
-    // Two clicks: 1st selects (already selected here, but mouseup releases),
-    // 2nd starts the drag.
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.up();
@@ -358,16 +323,12 @@ test.describe('Chart drawings — ESC reverts the active edit', () => {
 
     await page.mouse.move(startX, startY);
     await page.mouse.down();
-    // Move the line down 80px (drag in flight)
     await page.mouse.move(startX, startY + 80, { steps: 5 });
     await waitForFrames(page, 2);
 
-    // ESC mid-drag — must revert
     await page.keyboard.press('Escape');
     await waitForFrames(page, 3);
 
-    // Release the mouse — at this point the drag is already released; this
-    // is just to clean up the mouse state for subsequent tests.
     await page.mouse.up();
     await waitForFrames(page, 2);
 
@@ -390,11 +351,9 @@ test.describe('Chart drawings — ESC reverts the active edit', () => {
     await page.mouse.down();
     await page.mouse.move(p1.x + 80, p1.y + 40, { steps: 5 });
 
-    // ESC mid-placement
     await page.keyboard.press('Escape');
     await waitForFrames(page, 3);
 
-    // Mouseup after ESC should be a no-op (placement already cancelled).
     await page.mouse.up();
     await waitForFrames(page, 2);
 
@@ -415,7 +374,6 @@ test.describe('Chart drawings — toolbar tool-button state', () => {
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     expect(await activeTool(page)).toBe('line');
 
-    // Clicking the same button again toggles off.
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     expect(await activeTool(page)).toBeNull();
   });

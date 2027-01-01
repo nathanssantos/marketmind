@@ -2,8 +2,8 @@ import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets } from '../../src/db/schema';
-import { createBinanceFuturesClient } from '../../src/services/binance-futures-client';
-import { guardBinanceCall } from '../../src/services/binance-api-cache';
+import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';
+import { guardBinanceCall } from '../../src/services/binance/binance-api-cache';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 const SYMBOL = process.argv[3] ?? 'BTCUSDT';
@@ -21,16 +21,6 @@ interface UserTrade {
   time: number;
   positionSide: string;
   buyer: boolean;
-}
-
-interface IncomeEntry {
-  symbol?: string;
-  incomeType: string;
-  income: string;
-  asset: string;
-  time: number;
-  tradeId?: number;
-  info?: string;
 }
 
 async function main() {
@@ -59,9 +49,9 @@ async function main() {
   console.log(`\nTotal: ${trades.length} fills, gross PnL=${totalRealized.toFixed(4)}, commission=${totalCommission.toFixed(4)}`);
 
   console.log(`\n=== Income events ===`);
-  const incomes = (await guardBinanceCall(() =>
+  const incomes = await guardBinanceCall(() =>
     client.getIncomeHistory({ symbol: SYMBOL, startTime, endTime, limit: 1000 } as never),
-  )) as IncomeEntry[];
+  );
   for (const inc of incomes) {
     console.log(
       `${new Date(inc.time).toISOString()} ${inc.incomeType} amount=${inc.income} ${inc.asset} info=${inc.info ?? '-'}`,

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { wallets } from '../../db/schema';
-import { logger, serializeError } from '../logger';
+import { logger, serializeError } from '../../logging/logger';
 import { spotWalletBalanceOf, storeSpotWalletBalance } from '../spot/spot-wallet-balance';
 import { applyTransferDelta } from '../wallet-balance';
 import type { SpotBalanceUpdate, SpotOutboundAccountPosition } from './types';

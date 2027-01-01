@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { PlatformProvider } from '../context/PlatformContext';
+import { PlatformProvider } from '../context/PlatformProvider';
 import type { PlatformAdapter, UpdateAdapter } from '../adapters/types';
 import { useAutoUpdate } from './useAutoUpdate';
 
 const createMockUpdateAdapter = (): UpdateAdapter => ({
   isSupported: vi.fn().mockReturnValue(true),
-  getInfo: vi.fn().mockResolvedValue({ currentVersion: '1.0.0', platform: 'darwin' }),
+  getInfo: vi.fn().mockResolvedValue({ currentVersion: '1.0.0' }),
   onChecking: vi.fn(),
   onAvailable: vi.fn(),
   onNotAvailable: vi.fn(),
@@ -23,12 +23,6 @@ const createMockUpdateAdapter = (): UpdateAdapter => ({
 
 const createMockAdapter = (updateAdapter: UpdateAdapter): PlatformAdapter => ({
   platform: 'electron',
-  storage: {
-    isEncryptionAvailable: vi.fn().mockResolvedValue(true),
-    getTradingData: vi.fn().mockResolvedValue({ success: true, data: null }),
-    setTradingData: vi.fn().mockResolvedValue({ success: true }),
-    clearTradingData: vi.fn().mockResolvedValue({ success: true }),
-  },
   update: updateAdapter,
   notification: {
     isSupported: vi.fn().mockResolvedValue(true),
@@ -38,8 +32,9 @@ const createMockAdapter = (updateAdapter: UpdateAdapter): PlatformAdapter => ({
     openChart: vi.fn().mockResolvedValue({ success: true }),
     getChartWindows: vi.fn().mockResolvedValue([]),
   },
-  http: {
-    fetch: vi.fn().mockResolvedValue({ success: true, data: null }),
+  zoom: {
+    setFactor: vi.fn(),
+    getFactor: vi.fn().mockReturnValue(1),
   },
 });
 
@@ -61,9 +56,9 @@ describe('useAutoUpdate', () => {
     const { result } = renderHook(() => useAutoUpdate(), { wrapper });
 
     expect(result.current.status).toBe('idle');
-    expect(result.current.updateInfo).toBe(null);
-    expect(result.current.progress).toBe(null);
-    expect(result.current.error).toBe(null);
+    expect(result.current.updateInfo).toBeNull();
+    expect(result.current.progress).toBeNull();
+    expect(result.current.error).toBeNull();
   });
 
   it('should fetch current version on mount', async () => {
@@ -100,7 +95,7 @@ describe('useAutoUpdate', () => {
     });
 
     expect(result.current.status).toBe('checking');
-    expect(result.current.error).toBe(null);
+    expect(result.current.error).toBeNull();
   });
 
   it('should update status to available when update is found', async () => {
@@ -172,7 +167,7 @@ describe('useAutoUpdate', () => {
     });
 
     expect(result.current.status).toBe('downloaded');
-    expect(result.current.progress).toBe(null);
+    expect(result.current.progress).toBeNull();
   });
 
   it('should handle errors', async () => {

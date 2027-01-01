@@ -8,7 +8,7 @@ import {
   storedEntryFeeInQuoteAsset,
   sumCommissionsAsPaid,
   sumCommissionsInQuoteAsset,
-} from '../commission-in-quote-asset';
+} from '../wallets/commission-in-quote-asset';
 
 const NOW = Date.UTC(2026, 0, 15, 12, 10, 30);
 const FILL_TIME = Date.UTC(2026, 0, 15, 12, 5, 42);

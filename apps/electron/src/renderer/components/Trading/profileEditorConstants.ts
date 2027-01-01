@@ -1,5 +1,5 @@
 export const FIB_LEVEL_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
+  { value: 'auto', labelKey: 'settings.algorithmicAutoTrading.directionMode.auto' },
   { value: '1', label: '100% (1.0)' },
   { value: '1.272', label: '127.2% (1.272)' },
   { value: '1.382', label: '138.2% (1.382)' },
@@ -12,44 +12,44 @@ export const FIB_LEVEL_OPTIONS = [
 ];
 
 export const TRADING_MODE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'semi_assisted', label: 'Semi-Assisted' },
+  { value: 'auto', labelKey: 'trading.mode.auto' },
+  { value: 'semi_assisted', labelKey: 'trading.mode.semiAssisted' },
 ];
 
 export const DIRECTION_MODE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'long_only', label: 'Long Only' },
-  { value: 'short_only', label: 'Short Only' },
+  { value: 'auto', labelKey: 'settings.algorithmicAutoTrading.directionMode.auto' },
+  { value: 'long_only', labelKey: 'settings.algorithmicAutoTrading.directionMode.longOnly' },
+  { value: 'short_only', labelKey: 'settings.algorithmicAutoTrading.directionMode.shortOnly' },
 ];
 
 export const SWING_RANGE_OPTIONS = [
-  { value: 'nearest', label: 'Nearest' },
-  { value: 'extended', label: 'Extended' },
+  { value: 'nearest', labelKey: 'settings.algorithmicAutoTrading.tpMode.swingRange.nearest' },
+  { value: 'extended', labelKey: 'settings.algorithmicAutoTrading.tpMode.swingRange.extended' },
 ];
 
 export const STOP_MODE_OPTIONS = [
-  { value: 'fibo_target', label: 'Fibonacci Target' },
-  { value: 'nearest_swing', label: 'Nearest Swing' },
+  { value: 'fibo_target', labelKey: 'tradingProfiles.optionLabels.fiboTarget' },
+  { value: 'nearest_swing', labelKey: 'tradingProfiles.optionLabels.nearestSwing' },
 ];
 
 export const TP_MODE_OPTIONS = [
-  { value: 'default', label: 'Default (ATR)' },
-  { value: 'fibonacci', label: 'Fibonacci' },
+  { value: 'default', labelKey: 'tradingProfiles.optionLabels.defaultAtr' },
+  { value: 'fibonacci', labelKey: 'backtest.risk.fibonacci' },
 ];
 
 export const TRAILING_MODE_OPTIONS = [
-  { value: 'local', label: 'Local' },
+  { value: 'local', labelKey: 'tradingProfiles.optionLabels.localTrailing' },
   { value: 'binance', label: 'Binance' },
 ];
 
 export const TRAILING_DISTANCE_MODE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'fixed', label: 'Fixed' },
+  { value: 'auto', labelKey: 'watcherManager.trailingStop.stopOffsetModeAuto' },
+  { value: 'fixed', labelKey: 'watcherManager.trailingStop.stopOffsetModeFixed' },
 ];
 
 export const ACTIVATION_MODE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'manual', label: 'Manual' },
+  { value: 'auto', labelKey: 'watcherManager.trailingStop.modeAuto' },
+  { value: 'manual', labelKey: 'watcherManager.trailingStop.modeManual' },
 ];
 
 export const ALL_FILTER_KEYS = [

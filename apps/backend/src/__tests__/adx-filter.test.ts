@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { checkAdxCondition, ADX_FILTER } from '../utils/filters';
+import { assert, describe, it, expect } from 'vitest';
+import { checkAdxCondition, ADX_FILTER } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (high: number, low: number, close: number, index: number): Kline => ({
@@ -31,7 +31,7 @@ const createKlinesWithTrend = (direction: 'up' | 'down' | 'sideways', count: num
         break;
       case 'sideways':
       default:
-        change = (Math.random() - 0.5) * 2;
+        change = i % 2 === 0 ? 1 : -1;
         break;
     }
 
@@ -51,31 +51,28 @@ describe('checkAdxCondition', () => {
       const klines = createKlinesWithTrend('up', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'LONG');
 
-      if (result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBullish) {
-        expect(result.isAllowed).toBe(true);
-        expect(result.isBullish).toBe(true);
-        expect(result.isStrongTrend).toBe(true);
-      }
+      assert(result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBullish);
+      expect(result.isAllowed).toBe(true);
+      expect(result.isBullish).toBe(true);
+      expect(result.isStrongTrend).toBe(true);
     });
 
     it('should block LONG when +DI < -DI (bearish bias)', async () => {
       const klines = createKlinesWithTrend('down', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'LONG');
 
-      if (result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBearish) {
-        expect(result.isAllowed).toBe(false);
-        expect(result.reason).toContain('bearish bias');
-      }
+      assert(result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBearish);
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('bearish bias');
     });
 
     it('should block LONG when ADX < threshold (weak trend)', async () => {
       const klines = createKlinesWithTrend('sideways', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'LONG');
 
-      if (result.adx !== null && result.adx < ADX_FILTER.TREND_THRESHOLD) {
-        expect(result.isAllowed).toBe(false);
-        expect(result.reason).toContain('weak trend');
-      }
+      assert(result.adx !== null && result.adx < ADX_FILTER.TREND_THRESHOLD);
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('weak trend');
     });
   });
 
@@ -84,21 +81,19 @@ describe('checkAdxCondition', () => {
       const klines = createKlinesWithTrend('down', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'SHORT');
 
-      if (result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBearish) {
-        expect(result.isAllowed).toBe(true);
-        expect(result.isBearish).toBe(true);
-        expect(result.isStrongTrend).toBe(true);
-      }
+      assert(result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBearish);
+      expect(result.isAllowed).toBe(true);
+      expect(result.isBearish).toBe(true);
+      expect(result.isStrongTrend).toBe(true);
     });
 
     it('should block SHORT when -DI < +DI (bullish bias)', async () => {
       const klines = createKlinesWithTrend('up', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'SHORT');
 
-      if (result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBullish) {
-        expect(result.isAllowed).toBe(false);
-        expect(result.reason).toContain('bullish bias');
-      }
+      assert(result.adx !== null && result.adx >= ADX_FILTER.TREND_THRESHOLD && result.isBullish);
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('bullish bias');
     });
   });
 
@@ -134,11 +129,10 @@ describe('checkAdxCondition', () => {
       const klines = createKlinesWithTrend('up', ADX_FILTER.MIN_KLINES_REQUIRED + 5);
       const result = await checkAdxCondition(klines, 'LONG');
 
-      if (result.adx !== null) {
-        expect(typeof result.adx).toBe('number');
-        expect(typeof result.plusDI).toBe('number');
-        expect(typeof result.minusDI).toBe('number');
-      }
+      assert(result.adx !== null);
+      expect(typeof result.adx).toBe('number');
+      expect(typeof result.plusDI).toBe('number');
+      expect(typeof result.minusDI).toBe('number');
     });
   });
 

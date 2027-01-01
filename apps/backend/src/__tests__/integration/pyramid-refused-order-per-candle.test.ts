@@ -3,7 +3,7 @@ import type { TradingSetup } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
 import { autoTradingConfig, klines, tradeExecutions, type Wallet } from '../../db/schema';
-import '../../services/auto-trading-scheduler';
+import '../../services/auto-trading/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import { SignalProcessor } from '../../services/auto-trading/processing/signal-processor';
 import { createWatcherId, type ActiveWatcher, type SignalProcessorDeps } from '../../services/auto-trading/types';
@@ -28,8 +28,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Wallet) => exchange.clientFor(wallet),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.01 }]]),
     validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),
@@ -88,7 +88,7 @@ describe('an automatic add the exchange refuses', () => {
     exchange.refuseEntries(Object.assign(new Error('Margin is insufficient.'), { code: -2019 }));
 
     const watcher = {
-      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: user.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES',
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     watcherId = createWatcherId({ walletId: wallet.id, symbol: SYMBOL, interval: '1m', marketType: 'FUTURES' });
@@ -109,9 +109,6 @@ describe('an automatic add the exchange refuses', () => {
         finishedCycles += 1;
         return { size: 0, hits: 0, misses: 0, preloads: 0, hitRate: 0 };
       },
-      isWalletPaused: () => false,
-      pauseWatchersForWallet: () => {},
-      resumeWatchersForWallet: () => {},
     } as SignalProcessorDeps, { strategies: { loadAllCached: () => Promise.resolve([]) } });
   });
 

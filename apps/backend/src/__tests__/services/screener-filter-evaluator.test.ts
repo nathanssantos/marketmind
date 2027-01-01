@@ -55,6 +55,12 @@ describe('FilterEvaluator', () => {
       expect(evaluateFilter(cond, { RSI: 55 }, { RSI: 52 }).passed).toBe(false);
     });
 
+    it('compares each side of a cross at the same moment when the threshold is another indicator', () => {
+      const cond = makeCondition({ indicator: 'EMA', operator: 'CROSSES_ABOVE', compareIndicator: 'SMA' });
+      expect(evaluateFilter(cond, { EMA: 105, SMA: 104 }, { EMA: 101, SMA: 102 }).passed).toBe(true);
+      expect(evaluateFilter(cond, { EMA: 105, SMA: 104 }, { EMA: 101, SMA: 100 }).passed).toBe(false);
+    });
+
     it('should pass CROSSES_BELOW', () => {
       const cond = makeCondition({ indicator: 'RSI', operator: 'CROSSES_BELOW', value: 30 });
       expect(evaluateFilter(cond, { RSI: 25 }, { RSI: 35 }).passed).toBe(true);

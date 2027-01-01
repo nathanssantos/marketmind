@@ -8,13 +8,13 @@ import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtu
 const mockGetCurrentPositionMode = vi.fn();
 const mockHandleOrderUpdate = vi.fn();
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => ({ getCurrentPositionMode: mockGetCurrentPositionMode })),
 }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
@@ -22,7 +22,7 @@ vi.mock('../../services/user-stream/handle-order-update', () => ({
   handleOrderUpdate: (...args: unknown[]) => mockHandleOrderUpdate(...args),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 const REFUSED_API_KEY = 'refusedwallet';
 const ACCEPTED_API_KEYS = ['acceptedwallet1', 'acceptedwallet2'];

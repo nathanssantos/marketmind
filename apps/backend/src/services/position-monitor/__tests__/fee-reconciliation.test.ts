@@ -12,7 +12,7 @@ vi.mock('../../../exchange', () => ({
   })),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
@@ -44,10 +44,16 @@ describe('fetchActualFeesFromExchange', () => {
   });
 
   it('should return initial values when exchange API returns null', async () => {
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0.5, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualEntryFee).toBe(0.5);
     expect(result.actualExitFee).toBe(0.5);
@@ -63,10 +69,16 @@ describe('fetchActualFeesFromExchange', () => {
       realizedPnl: 97.3,
     });
 
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0.5, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualEntryFee).toBe(1.5);
     expect(result.actualExitFee).toBe(1.2);
@@ -81,10 +93,16 @@ describe('fetchActualFeesFromExchange', () => {
       commission: 0.8,
     });
 
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0.5, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualExitPrice).toBe(51100);
     expect(result.actualExitFee).toBe(0.8);
@@ -98,10 +116,16 @@ describe('fetchActualFeesFromExchange', () => {
     });
     mockGetOrderEntryFee.mockResolvedValueOnce({ entryFee: 0.6 });
 
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualEntryFee).toBe(0.6);
     expect(result.actualExitFee).toBe(0.5);
@@ -110,10 +134,16 @@ describe('fetchActualFeesFromExchange', () => {
   it('should handle exchange API errors gracefully', async () => {
     mockGetAllTradeFeesForPosition.mockRejectedValueOnce(new Error('API timeout'));
 
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0.5, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualEntryFee).toBe(0.5);
     expect(result.actualExitFee).toBe(0.5);
@@ -128,15 +158,27 @@ describe('fetchActualFeesFromExchange', () => {
       realizedPnl: 99,
     });
 
-    const resultWithFunding = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 5.0, 0.5, 0.5
-    );
+    const resultWithFunding = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 5.0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
-    const resultWithoutFunding = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution(),
-      50000, 51000, 0.1, 0, 0.5, 0.5
-    );
+    const resultWithoutFunding = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution(),
+      entryPrice: 50000,
+      exitPrice: 51000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(resultWithFunding.actualPnl).not.toBe(resultWithoutFunding.actualPnl);
   });
@@ -150,10 +192,16 @@ describe('fetchActualFeesFromExchange', () => {
       realizedPnl: 99,
     });
 
-    const result = await fetchActualFeesFromExchange(
-      createMockWallet(), createMockExecution({ side: 'SHORT' }),
-      50000, 49000, 0.1, 0, 0.5, 0.5
-    );
+    const result = await fetchActualFeesFromExchange({
+      wallet: createMockWallet(),
+      execution: createMockExecution({ side: 'SHORT' }),
+      entryPrice: 50000,
+      exitPrice: 49000,
+      quantity: 0.1,
+      accumulatedFunding: 0,
+      actualEntryFeeFromRecord: 0.5,
+      estimatedExitFee: 0.5,
+    });
 
     expect(result.actualPnl).toBeGreaterThan(0);
     expect(result.actualPnlPercent).toBeGreaterThan(0);

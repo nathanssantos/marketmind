@@ -149,7 +149,7 @@ describe('perfMonitor', () => {
   });
 
   it('exposes window.__mmPerf', () => {
-    expect((window as unknown as { __mmPerf: typeof perfMonitor }).__mmPerf).toBe(perfMonitor);
+    expect(window.__mmPerf).toBe(perfMonitor);
   });
 
   it('clears state on reset', () => {
@@ -160,7 +160,7 @@ describe('perfMonitor', () => {
     spy.mockReturnValueOnce(50);
     perfMonitor.measure('heavy', start);
     spy.mockReturnValue(100);
-    expect(perfMonitor.getSnapshot().longSections.length).toBe(1);
+    expect(perfMonitor.getSnapshot().longSections).toHaveLength(1);
 
     perfMonitor.reset();
     expect(perfMonitor.getSnapshot().longSections).toHaveLength(0);

@@ -1,6 +1,3 @@
-// Tier-1 + Tier-2 primitives extracted into @marketmind/ui
-// (v1.6 Track B.1 + B.2). Re-exported here so existing app-site imports
-// (`@renderer/components/ui`) keep working without per-callsite churn.
 export {
   Alert,
   Badge,
@@ -42,7 +39,6 @@ export {
   NumberInput,
   PageTitle,
   PanelHeader,
-  PasswordInput,
   Popover,
   ProgressBar,
   ProgressRoot,
@@ -85,7 +81,6 @@ export {
   type MiniLineChartReferenceLine,
   type MiniLineChartSeries,
   type NumberInputProps,
-  type PasswordInputProps,
   type RadioGroupProps,
   type RadioProps,
   type SelectOption,
@@ -97,8 +92,8 @@ export {
   type TradingSideCardProps,
 } from '@marketmind/ui';
 
-// Stays app-side — i18n / runtime-coupled (Tier 3).
-export { ColorModeProvider, useColorMode } from './color-mode';
+export { ColorModeProvider } from './color-mode';
+export { useColorMode } from './useColorMode';
 export { ConfirmationDialog } from './ConfirmationDialog';
 export { CryptoIcon } from './CryptoIcon';
 export { DialogShell, type DialogShellProps, type DialogSize } from './dialog-shell';
@@ -107,14 +102,12 @@ export type { DirectionMode } from './DirectionModeSelector';
 export { EmptyState } from './EmptyState';
 export { ErrorMessage } from './ErrorMessage';
 export { FormDialog } from './FormDialog';
-export { GridEditOverlay } from './GridEditOverlay';
 export { GridPanel } from './GridPanel';
-export type { GridPanelMode, GridPanelProps, GridPanelWindowState } from './GridPanel';
 export { GridWindow } from './GridWindow';
-export type { GridWindowState } from './GridWindow';
 export { AppLoader } from './AppLoader';
 export { LoadingSpinner } from './LoadingSpinner';
 export { MetricCard } from './MetricCard';
+export { PasswordInput } from './PasswordInput';
 export { PasswordStrengthMeter } from './PasswordStrengthMeter';
 export { PnLDisplay } from './PnLDisplay';
 export { PopoverList, PopoverListHeader, PopoverSectionLabel, PopoverActionItem, PopoverToggleItem } from './popover-list';

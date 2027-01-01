@@ -1,287 +1,145 @@
-import { DialogShell, EmptyState, IconButton, Input, LoadingSpinner, Select } from '@renderer/components/ui';
-import { Box, Flex, Group, Stack, Text } from '@chakra-ui/react';
-import { Field as ChakraField } from '@chakra-ui/react/field';
+import { DialogShell, IconButton, Input, LoadingSpinner } from '@renderer/components/ui';
+import { Box, Flex, Text } from '@chakra-ui/react';
 import { MM } from '@marketmind/tokens';
-import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { filterOrders, sortOrders } from '@renderer/hooks/useOrdersFilters';
+import { useGlobalActions } from '@renderer/context/GlobalActionsContext';
 import { trpc } from '@renderer/utils/trpc';
+import { walletCurrencyOf } from '@renderer/utils/walletAmounts';
 import { useUIStore, type OrdersFilterOption } from '@renderer/store/uiStore';
-import { isOrderActive, isOrderPending } from '@shared/utils';
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
+import { memo, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BsGrid, BsTable } from 'react-icons/bs';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
-import { OrderCard } from './OrderCard';
-import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
-import { OrdersTableContent } from './OrdersTableContent';
+import { listOrders } from './orderHelpers';
+import { OrdersStatusSelect } from './OrdersStatusSelect';
+import { OrdersView } from './OrdersView';
 import { useOrderRowActions } from './useOrderRowActions';
+import { usePagedRows } from './usePagedRows';
+import { ViewModeToggle, type ViewMode } from './ViewModeToggle';
 
 const PAGE_SIZE = 25;
+const MAX_ROWS_FETCHED = 500;
+
+const OrderCount = ({ label, count, color }: { label: string; count: number; color?: string }): ReactElement => (
+  <Flex gap={MM.spacing.inline.gap}>
+    <Text color="fg.muted">{label}</Text>
+    <Text fontWeight="medium" color={color}>{count}</Text>
+  </Flex>
+);
+
+interface PaginationProps {
+  page: number;
+  totalPages: number;
+  onPrevious: () => void;
+  onNext: () => void;
+}
+
+const Pagination = ({ page, totalPages, onPrevious, onNext }: PaginationProps): ReactElement | null => {
+  const { t } = useTranslation();
+  if (totalPages <= 1) return null;
+
+  return (
+    <Flex justify="center" align="center" gap={3} pt={2}>
+      <IconButton size="xs" variant="outline" aria-label={t('common.previous')} disabled={page === 0} onClick={onPrevious}>
+        <LuChevronLeft />
+      </IconButton>
+      <Text fontSize="xs" color="fg.muted">
+        {t('trading.orders.page', { page: page + 1, total: totalPages })}
+      </Text>
+      <IconButton size="xs" variant="outline" aria-label={t('common.next')} disabled={page >= totalPages - 1} onClick={onNext}>
+        <LuChevronRight />
+      </IconButton>
+    </Flex>
+  );
+};
 
 const OrdersDialogComponent = () => {
   const { t } = useTranslation();
-  const globalActions = useGlobalActionsOptional();
+  const globalActions = useGlobalActions();
 
   const { isOrdersDialogOpen, setOrdersDialogOpen } = useUIStore(useShallow((s) => ({
     isOrdersDialogOpen: s.isOrdersDialogOpen,
     setOrdersDialogOpen: s.setOrdersDialogOpen,
   })));
 
-  const { activeWallet: rawActiveWallet, wallets: backendWallets } = useActiveWallet();
-  const activeWalletId = rawActiveWallet?.id;
+  const { activeWallet } = useActiveWallet();
+  const activeWalletId = activeWallet?.id ?? '';
 
   const [searchInput, setSearchInput] = useState('');
   const [filterStatus, setFilterStatus] = useState<OrdersFilterOption>('all');
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
-  const [page, setPage] = useState(0);
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
 
   const deferredSearch = useDeferredValue(searchInput);
+  const listQuery = { walletId: activeWalletId, search: deferredSearch || undefined, limit: MAX_ROWS_FETCHED };
+  const listOptions = { enabled: !!activeWalletId && isOrdersDialogOpen };
 
-  const { data: ordersData, isLoading: isLoadingOrders } = trpc.trading.getOrders.useQuery(
-    { walletId: activeWalletId ?? '', search: deferredSearch || undefined, limit: 500 },
-    { enabled: !!activeWalletId && isOrdersDialogOpen }
+  const { data: ordersData, isLoading: isLoadingOrders } = trpc.trading.getOrders.useQuery(listQuery, listOptions);
+  const { data: executionsData, isLoading: isLoadingExecutions } = trpc.trading.getTradeExecutions.useQuery(listQuery, listOptions);
+
+  const orders = useMemo(
+    () => sortOrders(listOrders(ordersData ?? [], executionsData ?? []), 'newest'),
+    [ordersData, executionsData],
   );
+  const filteredOrders = useMemo(() => filterOrders(orders, filterStatus), [orders, filterStatus]);
+  const { pageRows, page, totalPages, showPrevious, showNext } = usePagedRows(filteredOrders, PAGE_SIZE);
 
-  const { data: executionsData, isLoading: isLoadingExecutions } = trpc.trading.getTradeExecutions.useQuery(
-    { walletId: activeWalletId ?? '', search: deferredSearch || undefined, limit: 500 },
-    { enabled: !!activeWalletId && isOrdersDialogOpen }
-  );
-
-  const { data: statsData } = trpc.trading.getOrdersStats.useQuery(
-    { walletId: activeWalletId ?? '' },
-    { enabled: !!activeWalletId && isOrdersDialogOpen }
-  );
-
-  const activeWallet = useMemo(() => {
-    const w = backendWallets.find((w) => w.id === activeWalletId);
-    if (!w) return null;
-    return { id: w.id, currency: (w.currency ?? 'USDT') as WalletCurrency };
-  }, [backendWallets, activeWalletId]);
-
-  const orders: Order[] = useMemo(() => {
-    const ordersFromApi = (ordersData ?? []).map((o): Order => ({
-      symbol: o.symbol,
-      orderId: o.orderId,
-      orderListId: '0',
-      clientOrderId: '',
-      price: o.price ?? '0',
-      origQty: o.origQty ?? '0',
-      executedQty: o.executedQty ?? '0',
-      cummulativeQuoteQty: '0',
-      status: (o.status || 'NEW') as OrderStatus,
-      timeInForce: (o.timeInForce ?? 'GTC') as TimeInForce,
-      type: (o.type || 'LIMIT') as OrderType,
-      side: o.side,
-      time: typeof o.time === 'number' ? o.time : Date.now(),
-      updateTime: typeof o.updateTime === 'number' ? o.updateTime : Date.now(),
-      isWorking: o.status === 'NEW' || o.status === 'PARTIALLY_FILLED',
-      origQuoteOrderQty: '0',
-      id: o.orderId.toString(),
-      walletId: o.walletId,
-      orderDirection: o.side === 'BUY' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(o.price ?? '0'),
-      quantity: parseFloat(o.origQty ?? '0'),
-      createdAt: new Date(o.createdAt),
-      marketType: o.marketType ?? 'FUTURES',
-    }));
-
-    const ordersFromExecutions = (executionsData ?? []).map((e): Order => ({
-      symbol: e.symbol,
-      ...orderStateOfTrade(e),
-      orderListId: '0',
-      clientOrderId: e.id,
-      price: e.entryPrice,
-      origQty: e.quantity,
-      cummulativeQuoteQty: '0',
-      timeInForce: 'GTC',
-      side: e.side === 'LONG' ? 'BUY' : 'SELL',
-      time: new Date(e.openedAt).getTime(),
-      updateTime: new Date(e.openedAt).getTime(),
-      origQuoteOrderQty: '0',
-      id: e.id,
-      walletId: e.walletId,
-      orderDirection: e.side === 'LONG' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(e.entryPrice),
-      quantity: parseFloat(e.quantity),
-      createdAt: new Date(e.createdAt),
-      stopLoss: e.stopLoss ? parseFloat(e.stopLoss) : undefined,
-      takeProfit: e.takeProfit ? parseFloat(e.takeProfit) : undefined,
-      pnl: e.pnl ?? undefined,
-      pnlPercent: e.pnlPercent ?? undefined,
-      closedAt: e.closedAt ? new Date(e.closedAt) : undefined,
-      setupType: e.setupType ?? undefined,
-      marketType: e.marketType ?? 'FUTURES',
-      isAutoTrade: !!e.setupType,
-    }));
-
-    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions).sort((a, b) => (b.updateTime || b.time) - (a.updateTime || a.time));
-  }, [ordersData, executionsData]);
-
-  const filteredOrders = useMemo(() => {
-    setPage(0);
-    return orders.filter((order) => {
-      if (filterStatus === 'all') return true;
-      if (filterStatus === 'pending') return isOrderPending(order);
-      if (filterStatus === 'active') return isOrderActive(order);
-      if (filterStatus === 'filled') return order.status === 'FILLED';
-      if (filterStatus === 'closed') return !!order.closedAt;
-      if (filterStatus === 'cancelled') return order.status === 'CANCELED' || order.status === 'REJECTED';
-      if (filterStatus === 'expired') return order.status === 'EXPIRED' || order.status === 'EXPIRED_IN_MATCH';
-      return true;
-    });
-   
-  }, [orders, filterStatus]);
-
-  const totalPages = Math.ceil(filteredOrders.length / PAGE_SIZE);
-  const pageOrders = filteredOrders.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-
-  const activeOrders = useMemo(() => orders.filter((o) => isOrderActive(o)).length, [orders]);
-  const pendingOrders = useMemo(() => orders.filter((o) => isOrderPending(o)).length, [orders]);
-  const totalCount = (statsData?.ordersCount ?? 0) + (statsData?.executionsCount ?? 0);
-
-  const handleClose = useCallback(() => setOrdersDialogOpen(false), [setOrdersDialogOpen]);
-
-  const { cancelOrder: sendCancel, closeExecution: sendClose } = useBackendTrading(
-    isOrdersDialogOpen ? activeWalletId ?? '' : '', undefined, 'FUTURES', { skipPrices: true },
-  );
+  const { cancelOrder: sendCancel, closeExecution: sendClose } = useBackendTrading(isOrdersDialogOpen ? activeWalletId : '');
   const { cancelOrder, requestClose, closeDialog } = useOrderRowActions({
     orders,
     tradeExecutions: executionsData ?? [],
-    wallet: rawActiveWallet,
+    wallet: activeWallet,
     sendCancel,
     sendClose,
   });
-
-  const isLoading = isLoadingOrders || isLoadingExecutions;
 
   return (
     <>
       <DialogShell
         isOpen={isOrdersDialogOpen}
-        onClose={handleClose}
+        onClose={() => setOrdersDialogOpen(false)}
         size="xl"
         title={t('trading.orders.dialogTitle')}
         hideFooter
       >
-            <Box p={MM.spacing.sectionPadding} bg="bg.muted" borderRadius={MM.borderRadius.card}>
-              <Flex gap={4} fontSize={MM.font.body.size} flexWrap="wrap">
-                <Flex gap={MM.spacing.inline.gap}>
-                  <Text color="fg.muted">{t('trading.orders.total')}</Text>
-                  <Text fontWeight="medium">{totalCount}</Text>
-                </Flex>
-                <Flex gap={MM.spacing.inline.gap}>
-                  <Text color="fg.muted">{t('trading.orders.active')}</Text>
-                  <Text fontWeight="medium" color="green.fg">{activeOrders}</Text>
-                </Flex>
-                <Flex gap={MM.spacing.inline.gap}>
-                  <Text color="fg.muted">{t('trading.orders.pending')}</Text>
-                  <Text fontWeight="medium" color="orange.fg">{pendingOrders}</Text>
-                </Flex>
-              </Flex>
-            </Box>
+        <Box p={MM.spacing.sectionPadding} bg="bg.muted" borderRadius={MM.borderRadius.card}>
+          <Flex gap={4} fontSize={MM.font.body.size} flexWrap="wrap">
+            <OrderCount label={t('trading.orders.total')} count={orders.length} />
+            <OrderCount label={t('trading.orders.active')} count={orders.filter(isOrderActive).length} color="green.fg" />
+            <OrderCount label={t('trading.orders.pending')} count={orders.filter(isOrderPending).length} color="orange.fg" />
+          </Flex>
+        </Box>
 
-            <Flex gap={MM.spacing.inline.gap} align="center" flexWrap="wrap">
-              <Input
-                size="xs"
-                placeholder={t('trading.orders.search')}
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                maxW="240px"
-              />
-              <ChakraField.Root minW="140px">
-                <Select
-                  size="xs"
-                  value={filterStatus}
-                  onChange={(value) => setFilterStatus(value as OrdersFilterOption)}
-                  options={[
-                    { value: 'all', label: t('trading.orders.allStatuses') },
-                    { value: 'pending', label: t('trading.orders.statusPending') },
-                    { value: 'active', label: t('trading.orders.statusActive') },
-                    { value: 'filled', label: t('trading.orders.statusFilled') },
-                    { value: 'closed', label: t('trading.orders.statusClosed') },
-                    { value: 'cancelled', label: t('trading.orders.statusCancelled') },
-                    { value: 'expired', label: t('trading.orders.statusExpired') },
-                  ]}
-                />
-              </ChakraField.Root>
-              <Group attached ml="auto">
-                <IconButton
-                  aria-label={t('trading.viewMode.cards')}
-                  size="xs"
-                  variant={viewMode === 'cards' ? 'solid' : 'outline'}
-                  onClick={() => setViewMode('cards')}
-                >
-                  <BsGrid />
-                </IconButton>
-                <IconButton
-                  aria-label={t('trading.viewMode.table')}
-                  size="xs"
-                  variant={viewMode === 'table' ? 'solid' : 'outline'}
-                  onClick={() => setViewMode('table')}
-                >
-                  <BsTable />
-                </IconButton>
-              </Group>
-            </Flex>
+        <Flex gap={MM.spacing.inline.gap} align="center" flexWrap="wrap">
+          <Input
+            size="xs"
+            placeholder={t('trading.orders.search')}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            maxW="240px"
+          />
+          <Box w="full" minW="140px">
+            <OrdersStatusSelect value={filterStatus} onChange={setFilterStatus} />
+          </Box>
+          <ViewModeToggle size="xs" viewMode={viewMode} onChange={setViewMode} ml="auto" />
+        </Flex>
 
-            {isLoading ? (
-              <LoadingSpinner />
-            ) : filteredOrders.length === 0 ? (
-              <EmptyState size="sm" title={t('trading.orders.noResults')} />
-            ) : activeWallet ? (
-              viewMode === 'table' ? (
-                <OrdersTableContent
-                  orders={pageOrders}
-                  currency={activeWallet.currency}
-                  onCancel={cancelOrder}
-                  onClose={requestClose}
-                  onNavigateToSymbol={globalActions?.navigateToSymbol}
-                />
-              ) : (
-                <Stack gap={2}>
-                  {pageOrders.map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      order={order}
-                      currency={activeWallet.currency}
-                      onCancel={cancelOrder}
-                      onClose={requestClose}
-                      onNavigateToSymbol={globalActions?.navigateToSymbol}
-                    />
-                  ))}
-                </Stack>
-              )
-            ) : null}
+        {isLoadingOrders || isLoadingExecutions ? <LoadingSpinner /> : (
+          <OrdersView
+            orders={pageRows}
+            currency={walletCurrencyOf(activeWallet)}
+            viewMode={viewMode}
+            emptyTitle={t('trading.orders.noResults')}
+            onCancel={cancelOrder}
+            onClose={requestClose}
+            onNavigateToSymbol={globalActions?.navigateToSymbol}
+          />
+        )}
 
-            {totalPages > 1 && (
-              <Flex justify="center" align="center" gap={3} pt={2}>
-                <IconButton
-                  size="xs"
-                  variant="outline"
-                  aria-label={t('common.previous')}
-                  disabled={page === 0}
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                >
-                  <LuChevronLeft />
-                </IconButton>
-                <Text fontSize="xs" color="fg.muted">
-                  {t('trading.orders.page', { page: page + 1, total: totalPages })}
-                </Text>
-                <IconButton
-                  size="xs"
-                  variant="outline"
-                  aria-label={t('common.next')}
-                  disabled={page >= totalPages - 1}
-                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                >
-                  <LuChevronRight />
-                </IconButton>
-              </Flex>
-            )}
+        <Pagination page={page} totalPages={totalPages} onPrevious={showPrevious} onNext={showNext} />
       </DialogShell>
       <CloseTradeDialog {...closeDialog} />
     </>

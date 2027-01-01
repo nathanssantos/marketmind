@@ -9,10 +9,10 @@ export interface SelectFieldProps {
   disabled?: boolean;
 }
 
-export const SelectField = ({ label, value, options, onChange }: SelectFieldProps) => {
+export const SelectField = ({ label, value, options, onChange, disabled }: SelectFieldProps) => {
   return (
     <Field label={label}>
-      <Select value={value} options={options} onChange={onChange} size="sm" />
+      <Select value={value} options={options} onChange={onChange} size="sm" disabled={disabled} />
     </Field>
   );
 };

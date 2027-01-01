@@ -2,11 +2,6 @@ import type { DepthLevel } from '@marketmind/types';
 import { useLiveStream } from './useLiveStream';
 import { useSymbolStreamSubscription } from './socket';
 
-// Throttling and pan-aware backpressure inherited from
-// `LIVE_STREAM_POLICIES['depth:update']` (250ms, 4× during pan).
-// Order-book ladder updates are visually indistinguishable at 4Hz vs
-// realtime, but the per-tick re-render of N price rows was visible
-// in profiler traces during multi-chart sessions.
 export const useDepth = (symbol: string | null, enabled = true): { bids: DepthLevel[]; asks: DepthLevel[] } => {
   useSymbolStreamSubscription('depth', enabled && symbol ? symbol : undefined);
 

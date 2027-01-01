@@ -21,7 +21,7 @@ vi.mock('../../exchange', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock('../../utils/formatters', () => ({
   formatQuantityForBinance: vi.fn((qty: number) => String(qty)),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: vi.fn(() => Promise.resolve(new Map([
       ['BTCUSDT', { stepSize: 0.001, tickSize: 0.01 }],
@@ -57,9 +57,9 @@ import {
   cancelAllProtectionOrders,
   type ProtectionOrderParams,
   type UpdateProtectionOrderParams,
-} from '../../services/protection-orders';
-import { BinanceIpBannedError } from '../../services/binance-api-cache';
-import { logger } from '../../services/logger';
+} from '../../services/protection/protection-orders';
+import { BinanceIpBannedError } from '../../services/binance/binance-api-cache';
+import { logger } from '../../logging/logger';
 
 const MOCK_ALGO_ID = '12345';
 const MOCK_ORDER_ID = '67890';

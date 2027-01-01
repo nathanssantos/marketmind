@@ -3,12 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getClickedOrderId } from '../../orderLineHitTest';
 import type { SLTPCloseButton } from '../../orderLineTypes';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
+import type { BackendExecution } from '../../orderLineTypes';
 
 const { updateTrailingConfigMutate, cancelProtectionOrder } = vi.hoisted(() => ({
   updateTrailingConfigMutate: vi.fn(),
@@ -46,7 +46,6 @@ vi.mock('@renderer/hooks/useToast', () => ({
 }));
 
 import { ChartCloseDialog } from '../ChartCloseDialog';
-import { useChartState } from '../useChartState';
 import { useChartTradingActions } from '../useChartTradingActions';
 
 const WALLET_ID = 'wallet-1';
@@ -83,9 +82,7 @@ interface ChartCloseFlowProps {
 }
 
 const ChartCloseFlow = ({ backendWalletId, symbol }: ChartCloseFlowProps): ReactElement => {
-  const { state, actions } = useChartState({ klines: [] });
-  const { orderToClose } = state;
-  const { setOrderToClose } = actions;
+  const [orderToClose, setOrderToClose] = useState<string | null>(null);
   const allExecutions = [openExecution];
   const { handleOrderCloseRequest, handleConfirmCloseOrder } = useChartTradingActions({
     symbol,
@@ -97,8 +94,10 @@ const ChartCloseFlow = ({ backendWalletId, symbol }: ChartCloseFlowProps): React
     setOptimisticExecutions: vi.fn(),
     orderLoadingMapRef: useRef(new Map<string, number>()),
     orderFlashMapRef: useRef(new Map<string, number>()),
-    closingSnapshotsRef: useRef(new Map<string, BackendExecution>()),
-    setClosingVersion: vi.fn(),
+    keepClosingRow: vi.fn(),
+    releaseClosingRow: vi.fn(),
+    keepCancellingRow: vi.fn(),
+    releaseCancellingRow: vi.fn(),
     applyOptimistic: vi.fn(),
     clearOptimistic: vi.fn(),
     blockOrderId: vi.fn(),

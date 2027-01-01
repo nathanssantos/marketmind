@@ -6,11 +6,11 @@ import { createAuthenticatedUser, createTestWallet, createTestTradingProfile, cr
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { autoTradingConfig, tradeExecutions, setupDetections, activeWatchers } from '../../db/schema';
 import { eq } from 'drizzle-orm';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 import { generateEntityId } from '../../utils/id';
 import { SETUP_EXECUTION_IS_PAPER_ONLY } from '../../utils/trading-validation';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
   },
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   checkKlineAvailability: vi.fn().mockResolvedValue({
     hasSufficient: true,
     totalAvailable: 5000,
@@ -40,13 +40,13 @@ vi.mock('../../services/kline-prefetch', () => ({
   prefetchKlinesAsync: vi.fn(),
 }));
 
-vi.mock('../../services/symbol-mapping', () => ({
+vi.mock('../../services/market-data/symbol-mapping', () => ({
   getValidBinanceSymbols: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   mapAndValidateSymbols: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   getAvailableSymbolsSet: vi.fn().mockResolvedValue(new Set(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'])),
 }));
 
-vi.mock('../../services/market-cap-data', () => ({
+vi.mock('../../services/market-data/market-cap-data', () => ({
   getMarketCapDataService: vi.fn(() => ({
     getTopCoinsByMarketCap: vi.fn().mockResolvedValue([
       { symbol: 'BTCUSDT', marketCap: 1000000000000 },
@@ -56,7 +56,7 @@ vi.mock('../../services/market-cap-data', () => ({
   })),
 }));
 
-vi.mock('../../services/opportunity-scoring', () => ({
+vi.mock('../../services/auto-trading/opportunity-scoring', () => ({
   getOpportunityScoringService: vi.fn(() => ({
     getSymbolScores: vi.fn().mockResolvedValue([
       { symbol: 'BTCUSDT', score: 85, breakdown: {} },
@@ -65,7 +65,7 @@ vi.mock('../../services/opportunity-scoring', () => ({
   })),
 }));
 
-vi.mock('../../services/binance-exchange-info', () => ({
+vi.mock('../../services/binance/binance-exchange-info', () => ({
   getTopSymbolsByVolume: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   get24hrTickerData: vi.fn().mockResolvedValue(new Map()),
 }));
@@ -560,7 +560,7 @@ describe('Auto-Trading Router', () => {
 
       const executions = await caller.autoTrading.getActiveExecutions({ walletId: wallet.id });
 
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
   });
 
@@ -606,13 +606,13 @@ describe('Auto-Trading Router', () => {
       ]);
 
       const allExecutions = await caller.autoTrading.getExecutionHistory({ walletId: wallet.id });
-      expect(allExecutions.length).toBe(2);
+      expect(allExecutions).toHaveLength(2);
 
       const closedExecutions = await caller.autoTrading.getExecutionHistory({
         walletId: wallet.id,
         status: 'closed',
       });
-      expect(closedExecutions.length).toBe(1);
+      expect(closedExecutions).toHaveLength(1);
       expect(closedExecutions[0]!.symbol).toBe('ETHUSDT');
     });
   });
@@ -833,7 +833,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(1);
+      expect(watchers).toHaveLength(1);
       expect(watchers[0]!.symbol).toBe('BTCUSDT');
       expect(watchers[0]!.interval).toBe('1h');
     });
@@ -925,7 +925,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(0);
+      expect(watchers).toHaveLength(0);
     });
 
     it('should not affect other users watchers', async () => {
@@ -957,27 +957,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet2.id));
 
-      expect(user2Watchers.length).toBe(1);
-    });
-  });
-
-  describe('getTopSymbols', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.autoTrading.getTopSymbols({ limit: 10 })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should return symbols list', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.autoTrading.getTopSymbols({ limit: 10 });
-
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toContain('BTCUSDT');
+      expect(user2Watchers).toHaveLength(1);
     });
   });
 
@@ -1106,7 +1086,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(0);
+      expect(watchers).toHaveLength(0);
 
       const [config] = await db
         .select()
