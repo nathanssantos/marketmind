@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
-import { closeAfterAShortWait, isPassedByAClose, takeTurn, withWriteLock, __resetWriteOpMutexForTests } from '../write-op-mutex';
+import { closeAfterAShortWait, isPassedByAClose, takeTurn, withWriteLock, __resetWriteOpMutexForTests } from '../executions/write-op-mutex';
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
 
@@ -21,7 +21,6 @@ describe('writeOpMutex', () => {
     const a = withWriteLock('w1', 'BTCUSDT', async () => {
       order.push(1);
       await new Promise((r) => setTimeout(r, 20));
-      // If b was running in parallel, bStarted would be true here.
       expect(bStarted).toBe(false);
       order.push(2);
       return 'a';
@@ -51,13 +50,10 @@ describe('writeOpMutex', () => {
       order.push(4);
     });
     await Promise.all([a, b]);
-    // 'b' (ETHUSDT) should run in parallel with 'a' (BTCUSDT) — different
-    // mutex slot, no serialization. Expect interleaving.
     expect(order).toContain(1);
     expect(order).toContain(2);
     expect(order).toContain(3);
     expect(order).toContain(4);
-    // 'b' finishes before 'a' (b sleeps 5ms vs a 30ms).
     expect(order.indexOf(4)).toBeLessThan(order.indexOf(2));
   });
 
@@ -67,7 +63,6 @@ describe('writeOpMutex', () => {
     });
     await expect(a).rejects.toThrow('boom');
 
-    // Next op must NOT block.
     const b = await withWriteLock('w1', 'BTCUSDT', async () => 'ok');
     expect(b).toBe('ok');
   });

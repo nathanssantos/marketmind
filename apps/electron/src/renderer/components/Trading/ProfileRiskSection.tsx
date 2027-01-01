@@ -1,206 +1,142 @@
-import { Box, HStack, Stack, Text } from '@chakra-ui/react';
-import { CollapsibleSection, Field, NumberInput, Slider, Switch } from '@renderer/components/ui';
+import { Box, HStack, Text } from '@chakra-ui/react';
+import { Field, NumberInput, Switch } from '@renderer/components/ui';
 import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RISK_KEYS } from './profileEditorConstants';
-import { OverrideBadge, OverrideRow, ovBool, ovNum } from './profileEditorUtils';
-import type { ProfileOverrideActions } from './profileEditorUtils';
+import { NumberOverrideField, OverrideSlider, OverrideSwitch } from './ProfileOverrideFields';
+import { numberOverride, type ProfileOverrideActions } from './profileOverrides';
+import { ProfileSection } from './ProfileSection';
+import type { ProfileDraft } from './useProfileEditorForm';
+
+const DEFAULT_POSITION_SIZE_PERCENT = 5;
 
 interface ProfileRiskSectionProps {
   actions: ProfileOverrideActions;
-  overridePositionSize: boolean;
-  setOverridePositionSize: (v: boolean) => void;
-  maxPositionSize: number | undefined;
-  setMaxPositionSize: (v: number | undefined) => void;
-  overrideConcurrentPositions: boolean;
-  setOverrideConcurrentPositions: (v: boolean) => void;
-  maxConcurrentPositions: number | undefined;
-  setMaxConcurrentPositions: (v: number | undefined) => void;
+  draft: ProfileDraft;
+  onDraftChange: (changes: Partial<ProfileDraft>) => void;
 }
 
-export const ProfileRiskSection = ({
-  actions,
-  overridePositionSize,
-  setOverridePositionSize,
-  maxPositionSize,
-  setMaxPositionSize,
-  overrideConcurrentPositions,
-  setOverrideConcurrentPositions,
-  maxConcurrentPositions,
-  setMaxConcurrentPositions,
-}: ProfileRiskSectionProps) => {
+interface OwnLimitProps {
+  label: string;
+  description: string;
+  isOn: boolean;
+  onToggle: (isOn: boolean) => void;
+  limitLabel: string;
+  limit: number | undefined;
+  onLimitChange: (limit: number | undefined) => void;
+  max: number;
+}
+
+const OwnLimit = ({ label, description, isOn, onToggle, limitLabel, limit, onLimitChange, max }: OwnLimitProps): ReactElement => (
+  <>
+    <HStack justify="space-between">
+      <Box>
+        <Text fontSize="sm" fontWeight="medium">
+          {label}
+        </Text>
+        <Text fontSize="xs" color="fg.muted">
+          {description}
+        </Text>
+      </Box>
+      <Switch checked={isOn} onCheckedChange={onToggle} />
+    </HStack>
+    {isOn && (
+      <Field label={limitLabel}>
+        <NumberInput
+          size="sm"
+          value={limit ?? ''}
+          onChange={({ target }) => onLimitChange(target.value ? Number(target.value) : undefined)}
+          min={1}
+          max={max}
+          px={3}
+        />
+      </Field>
+    )}
+  </>
+);
+
+export const ProfileRiskSection = ({ actions, draft, onDraftChange }: ProfileRiskSectionProps): ReactElement => {
   const { t } = useTranslation();
-  const { co, isActive, setOv, tog, ovCount } = actions;
+  const { overridePositionSize, maxPositionSize, overrideConcurrentPositions, maxConcurrentPositions } = draft;
 
   const sizeLimit = getAutoTradeSizeLimit(overridePositionSize ? maxPositionSize : undefined);
-  const positionSizePercent = Math.min(ovNum(co, 'positionSizePercent', 5), sizeLimit);
-
-  const riskBadgeCount = ovCount(RISK_KEYS) + (overridePositionSize ? 1 : 0) + (overrideConcurrentPositions ? 1 : 0);
+  const defaultSizePercent = Math.min(DEFAULT_POSITION_SIZE_PERCENT, sizeLimit);
+  const ownLimits = [overridePositionSize, overrideConcurrentPositions].filter(Boolean).length;
 
   return (
-    <CollapsibleSection
+    <ProfileSection
       title={t('tradingProfiles.sections.riskManagement')}
       description={t('tradingProfiles.sections.riskManagementDescription')}
-      badge={<OverrideBadge count={riskBadgeCount} />}
-      size="lg"
-      variant="static"
+      activeOverrides={actions.countActive(RISK_KEYS) + ownLimits}
     >
-      <Stack gap={4}>
-        <HStack justify="space-between">
-          <Box>
-            <Text fontSize="sm" fontWeight="medium">
-              {t('tradingProfiles.fields.overrideMaxPosition')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted">
-              {t('tradingProfiles.fields.overrideMaxPositionDescription')}
-            </Text>
-          </Box>
-          <Switch
-            checked={overridePositionSize}
-            onCheckedChange={(checked) => {
-              setOverridePositionSize(checked);
-              if (!checked) setMaxPositionSize(undefined);
-            }}
-          />
-        </HStack>
-        {overridePositionSize && (
-          <Field label={t('tradingProfiles.fields.maxPositionSize')}>
-            <NumberInput
-              size="sm"
-              value={maxPositionSize ?? ''}
-              onChange={(e) => setMaxPositionSize(e.target.value ? Number(e.target.value) : undefined)}
-              min={1}
-              max={100}
-              px={3}
-            />
-          </Field>
-        )}
-        <HStack justify="space-between">
-          <Box>
-            <Text fontSize="sm" fontWeight="medium">
-              {t('tradingProfiles.fields.overrideMaxConcurrent')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted">
-              {t('tradingProfiles.fields.overrideMaxConcurrentDescription')}
-            </Text>
-          </Box>
-          <Switch
-            checked={overrideConcurrentPositions}
-            onCheckedChange={(checked) => {
-              setOverrideConcurrentPositions(checked);
-              if (!checked) setMaxConcurrentPositions(undefined);
-            }}
-          />
-        </HStack>
-        {overrideConcurrentPositions && (
-          <Field label={t('tradingProfiles.fields.maxConcurrentPositions')}>
-            <NumberInput
-              size="sm"
-              value={maxConcurrentPositions ?? ''}
-              onChange={(e) => setMaxConcurrentPositions(e.target.value ? Number(e.target.value) : undefined)}
-              min={1}
-              max={10}
-              px={3}
-            />
-          </Field>
-        )}
-        <OverrideRow
-          label={t('tradingProfiles.overrides.positionSizePercent')}
-          description={t('tradingProfiles.overrides.usingGlobalDefault')}
-          isActive={isActive('positionSizePercent')}
-          onToggle={tog('positionSizePercent', Math.min(5, sizeLimit))}
-        >
-          <Stack gap={1}>
-            <Slider
-              value={[positionSizePercent]}
-              onValueChange={(v) => setOv('positionSizePercent', v[0])}
-              min={0.3}
-              max={sizeLimit}
-              step={0.1}
-            />
-            <Text fontSize="xs" color="fg.muted" textAlign="right">
-              {positionSizePercent}%
-            </Text>
-          </Stack>
-        </OverrideRow>
-        <OverrideRow
-          label={t('watcherManager.riskManagement.maxDrawdown.title')}
-          description={t('tradingProfiles.overrides.usingGlobalDefault')}
-          isActive={isActive('maxDrawdownEnabled')}
-          onToggle={tog('maxDrawdownEnabled', true)}
-        >
-          <Stack gap={2}>
-            <Switch
-              checked={ovBool(co, 'maxDrawdownEnabled')}
-              onCheckedChange={(v) => setOv('maxDrawdownEnabled', v)}
-              size="sm"
-            >
-              <Text fontSize="xs">{ovBool(co, 'maxDrawdownEnabled') ? t('common.enabled') : t('common.disabled')}</Text>
-            </Switch>
-            {ovBool(co, 'maxDrawdownEnabled') && (
-              <Field label={t('tradingProfiles.overrides.maxDrawdownPercent')}>
-                <NumberInput
-                  size="sm"
-                  value={ovNum(co, 'maxDrawdownPercent', 10)}
-                  onChange={(e) => setOv('maxDrawdownPercent', e.target.value ? Number(e.target.value) : 10)}
-                  min={0.3}
-                  max={50}
-                  step={0.1}
-                  px={3}
-                />
-              </Field>
-            )}
-          </Stack>
-        </OverrideRow>
-        <OverrideRow
-          label={t('tradingProfiles.overrides.dailyLossLimit')}
-          description={t('tradingProfiles.overrides.usingGlobalDefault')}
-          isActive={isActive('dailyLossLimit')}
-          onToggle={tog('dailyLossLimit', 5)}
-        >
-          <Stack gap={1}>
-            <Slider
-              value={[ovNum(co, 'dailyLossLimit', 5)]}
-              onValueChange={(v) => setOv('dailyLossLimit', v[0])}
-              min={0.3}
-              max={25}
-              step={0.1}
-            />
-            <Text fontSize="xs" color="fg.muted" textAlign="right">
-              {ovNum(co, 'dailyLossLimit', 5)}%
-            </Text>
-          </Stack>
-        </OverrideRow>
-        <OverrideRow
-          label={t('watcherManager.riskManagement.maxRiskPerStop.title')}
-          description={t('tradingProfiles.overrides.usingGlobalDefault')}
-          isActive={isActive('maxRiskPerStopEnabled')}
-          onToggle={tog('maxRiskPerStopEnabled', true)}
-        >
-          <Stack gap={2}>
-            <Switch
-              checked={ovBool(co, 'maxRiskPerStopEnabled')}
-              onCheckedChange={(v) => setOv('maxRiskPerStopEnabled', v)}
-              size="sm"
-            >
-              <Text fontSize="xs">{ovBool(co, 'maxRiskPerStopEnabled') ? t('common.enabled') : t('common.disabled')}</Text>
-            </Switch>
-            {ovBool(co, 'maxRiskPerStopEnabled') && (
-              <Field label={t('tradingProfiles.overrides.maxRiskPerStopPercent')}>
-                <NumberInput
-                  size="sm"
-                  value={ovNum(co, 'maxRiskPerStopPercent', 2)}
-                  onChange={(e) => setOv('maxRiskPerStopPercent', e.target.value ? Number(e.target.value) : 2)}
-                  min={0.1}
-                  max={10}
-                  step={0.1}
-                  px={3}
-                />
-              </Field>
-            )}
-          </Stack>
-        </OverrideRow>
-      </Stack>
-    </CollapsibleSection>
+      <OwnLimit
+        label={t('tradingProfiles.fields.overrideMaxPosition')}
+        description={t('tradingProfiles.fields.overrideMaxPositionDescription')}
+        isOn={overridePositionSize}
+        onToggle={(isOn) => onDraftChange({ overridePositionSize: isOn, ...(isOn ? {} : { maxPositionSize: undefined }) })}
+        limitLabel={t('tradingProfiles.fields.maxPositionSize')}
+        limit={maxPositionSize}
+        onLimitChange={(limit) => onDraftChange({ maxPositionSize: limit })}
+        max={100}
+      />
+      <OwnLimit
+        label={t('tradingProfiles.fields.overrideMaxConcurrent')}
+        description={t('tradingProfiles.fields.overrideMaxConcurrentDescription')}
+        isOn={overrideConcurrentPositions}
+        onToggle={(isOn) => onDraftChange({ overrideConcurrentPositions: isOn, ...(isOn ? {} : { maxConcurrentPositions: undefined }) })}
+        limitLabel={t('tradingProfiles.fields.maxConcurrentPositions')}
+        limit={maxConcurrentPositions}
+        onLimitChange={(limit) => onDraftChange({ maxConcurrentPositions: limit })}
+        max={10}
+      />
+      <OverrideSlider
+        actions={actions}
+        name="positionSizePercent"
+        label={t('tradingProfiles.overrides.positionSizePercent')}
+        fallback={defaultSizePercent}
+        value={Math.min(numberOverride(actions.overrides, 'positionSizePercent', defaultSizePercent), sizeLimit)}
+        min={0.3}
+        max={sizeLimit}
+      />
+      <OverrideSwitch
+        actions={actions}
+        name="maxDrawdownEnabled"
+        label={t('watcherManager.riskManagement.maxDrawdown.title')}
+      >
+        <NumberOverrideField
+          actions={actions}
+          name="maxDrawdownPercent"
+          label={t('tradingProfiles.overrides.maxDrawdownPercent')}
+          fallback={10}
+          min={0.3}
+          max={50}
+          step={0.1}
+        />
+      </OverrideSwitch>
+      <OverrideSlider
+        actions={actions}
+        name="dailyLossLimit"
+        label={t('tradingProfiles.overrides.dailyLossLimit')}
+        fallback={5}
+        min={0.3}
+        max={25}
+      />
+      <OverrideSwitch
+        actions={actions}
+        name="maxRiskPerStopEnabled"
+        label={t('watcherManager.riskManagement.maxRiskPerStop.title')}
+      >
+        <NumberOverrideField
+          actions={actions}
+          name="maxRiskPerStopPercent"
+          label={t('tradingProfiles.overrides.maxRiskPerStopPercent')}
+          fallback={2}
+          min={0.1}
+          max={10}
+          step={0.1}
+        />
+      </OverrideSwitch>
+    </ProfileSection>
   );
 };

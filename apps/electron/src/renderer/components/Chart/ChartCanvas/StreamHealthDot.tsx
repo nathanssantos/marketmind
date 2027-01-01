@@ -1,5 +1,6 @@
 import { Box } from '@chakra-ui/react';
 import { TooltipWrapper } from '@renderer/components/ui';
+import { useOnChange } from '@renderer/hooks/useOnChange';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StreamHealthStatus } from '@renderer/hooks/useStreamHealth';
@@ -8,23 +9,22 @@ const HIDE_DEBOUNCE_MS = 3_000;
 const DOT_SIZE_PX = 8;
 
 interface StreamHealthDotProps {
-  status: StreamHealthStatus;
+  readonly status: StreamHealthStatus;
 }
 
 function StreamHealthDotComponent({ status }: StreamHealthDotProps) {
   const { t } = useTranslation();
-  const [visible, setVisible] = useState(status === 'degraded');
+  const isDegraded = status === 'degraded';
+  const [isLingering, setIsLingering] = useState(false);
+  useOnChange([isDegraded], () => setIsLingering(!isDegraded));
 
   useEffect(() => {
-    if (status === 'degraded') {
-      setVisible(true);
-      return;
-    }
-    const id = setTimeout(() => setVisible(false), HIDE_DEBOUNCE_MS);
+    if (!isLingering) return;
+    const id = setTimeout(() => setIsLingering(false), HIDE_DEBOUNCE_MS);
     return () => clearTimeout(id);
-  }, [status]);
+  }, [isLingering]);
 
-  if (!visible) return null;
+  if (!isDegraded && !isLingering) return null;
 
   const tooltipLabel = `${t('chart.streamHealth.degradedTitle')}\n${t('chart.streamHealth.degradedDescription')}`;
 

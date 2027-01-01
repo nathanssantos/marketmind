@@ -1,0 +1,267 @@
+import type { PositionSide } from '@marketmind/types';
+import type { USDMClient } from 'binance';
+import type {
+    AccountTradeRecord,
+    AllTradeFeesResult,
+    OrderEntryFeeResult,
+    IncomeHistoryRecord,
+  PositionFeesLookup,
+} from '../../exchange/futures-client';
+import { guardBinanceCall } from './binance-api-cache';
+import { describeFeeAsPaid, sumCommissionsAsPaid, sumCommissionsInQuoteAsset, type CommissionInQuoteAsset, type PaidCommission } from '../wallets/commission-in-quote-asset';
+import { logger, serializeError } from '../../logging/logger';
+
+export async function getSymbolLeverageBrackets(
+  client: USDMClient,
+  symbol: string
+): Promise<{ bracket: number; initialLeverage: number; notionalCap: number; notionalFloor: number; maintMarginRatio: number; cum: number }[]> {
+  try {
+    const brackets = await guardBinanceCall(() => client.getNotionalAndLeverageBrackets({ symbol }));
+    const symbolBrackets = brackets.find((b) => b.symbol === symbol);
+    if (!symbolBrackets) return [];
+
+    return symbolBrackets.brackets.map((b) => ({
+      bracket: b.bracket,
+      initialLeverage: b.initialLeverage,
+      notionalCap: b.notionalCap,
+      notionalFloor: b.notionalFloor,
+      maintMarginRatio: b.maintMarginRatio,
+      cum: b.cum,
+    }));
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol }, 'Failed to get leverage brackets');
+    throw error;
+  }
+}
+
+export async function getIncomeHistory(
+  client: USDMClient,
+  params?: {
+    symbol?: string;
+    incomeType?: string;
+    startTime?: number;
+    endTime?: number;
+    limit?: number;
+  }
+): Promise<IncomeHistoryRecord[]> {
+  try {
+    const result = await guardBinanceCall(() => client.getIncomeHistory(params as Parameters<typeof client.getIncomeHistory>[0]));
+
+    return result.map((r) => ({
+      symbol: r.symbol,
+      incomeType: r.incomeType,
+      income: r.income,
+      asset: r.asset,
+      time: r.time,
+      info: r.info,
+      tranId: r.tranId,
+      tradeId: r.tradeId,
+    }));
+  } catch (error) {
+    logger.error({ error: serializeError(error), params }, '[Futures] Failed to get income history');
+    throw error;
+  }
+}
+
+export async function getRecentTrades(
+  client: USDMClient,
+  symbol: string,
+  limit = 10
+): Promise<AccountTradeRecord[]> {
+  try {
+    const trades = await guardBinanceCall(() => client.getAccountTrades({ symbol, limit }));
+    return trades.map((t) => ({
+      symbol: t.symbol,
+      id: t.id,
+      orderId: String(t.orderId),
+      side: t.side,
+      price: String(t.price),
+      qty: String(t.qty),
+      realizedPnl: String(t.realizedPnl),
+      quoteQty: String(t.quoteQty),
+      commission: String(t.commission),
+      commissionAsset: t.commissionAsset,
+      time: t.time,
+      buyer: t.buyer,
+      maker: t.maker,
+    }));
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol }, '[Futures] Failed to get account trades');
+    throw error;
+  }
+}
+
+type AccountTrade = Awaited<ReturnType<USDMClient['getAccountTrades']>>[number];
+
+const commissionsOf = (trades: readonly AccountTrade[]): PaidCommission[] =>
+  trades.map((trade) => ({ amount: parseFloat(String(trade.commission)), asset: trade.commissionAsset, time: trade.time }));
+
+const CLOCK_MARGIN_MS = 5_000;
+
+const isOfOrder = ({ orderId }: AccountTrade, wantedOrderId: string | null | undefined): boolean =>
+  !wantedOrderId || String(orderId) === wantedOrderId;
+
+const sumTrades = (trades: readonly AccountTrade[]): { avgPrice: number; totalQty: number; realizedPnl: number } => {
+  let weightedPrice = 0;
+  let totalQty = 0;
+  let realizedPnl = 0;
+
+  for (const trade of trades) {
+    const qty = parseFloat(String(trade.qty));
+    weightedPrice += parseFloat(String(trade.price)) * qty;
+    totalQty += qty;
+    realizedPnl += parseFloat(String(trade.realizedPnl));
+  }
+
+  return { avgPrice: totalQty > 0 ? weightedPrice / totalQty : 0, totalQty, realizedPnl };
+};
+
+const sumTradeFees = (client: USDMClient, symbol: string, trades: readonly AccountTrade[]): Promise<CommissionInQuoteAsset> =>
+  sumCommissionsInQuoteAsset({ client, symbol, commissions: commissionsOf(trades) });
+
+export async function getLastClosingTrade(
+  client: USDMClient,
+  symbol: string,
+  side: PositionSide,
+  openedAt: number
+): Promise<{ price: number; realizedPnl: number; commission: number } | null> {
+  try {
+    const trades = await guardBinanceCall(() => client.getAccountTrades({
+      symbol,
+      startTime: openedAt,
+      limit: 100,
+    }));
+
+    const closingSide = side === 'LONG' ? 'SELL' : 'BUY';
+    const closingTrades = trades.filter(
+      (t) => t.side === closingSide && parseFloat(String(t.realizedPnl)) !== 0
+    );
+
+    const lastTrade = closingTrades.at(-1);
+    if (!lastTrade) return null;
+
+    const { avgPrice, totalQty, realizedPnl } = sumTrades(closingTrades);
+    const { amount: totalCommission } = await sumTradeFees(client, symbol, closingTrades);
+
+    return {
+      price: totalQty > 0 ? avgPrice : parseFloat(String(lastTrade.price)),
+      realizedPnl,
+      commission: totalCommission,
+    };
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol, side }, '[Futures] Failed to get last closing trade');
+    return null;
+  }
+}
+
+interface ClientFeesLookup extends PositionFeesLookup {
+  client: USDMClient;
+}
+
+export async function getAllTradeFeesForPosition({ client, symbol, side, openedAt, closedAt, entryOrderId, exitOrderId }: ClientFeesLookup): Promise<AllTradeFeesResult | null> {
+  try {
+    const endTime = closedAt ?? Date.now();
+    const trades = await guardBinanceCall(() => client.getAccountTrades({
+      symbol,
+      startTime: openedAt - CLOCK_MARGIN_MS,
+      endTime: endTime + CLOCK_MARGIN_MS,
+      limit: 100,
+    }));
+
+    if (trades.length === 0) return null;
+
+    const entrySide = side === 'LONG' ? 'BUY' : 'SELL';
+    const closingSide = side === 'LONG' ? 'SELL' : 'BUY';
+
+    const entryTrades = trades.filter((trade) => trade.side === entrySide && isOfOrder(trade, entryOrderId));
+    const exitTrades = trades.filter((trade) => trade.side === closingSide && isOfOrder(trade, exitOrderId));
+    const entry = sumTrades(entryTrades);
+    const exit = sumTrades(exitTrades);
+
+    const entryFees = await sumTradeFees(client, symbol, entryTrades);
+    const exitFees = await sumTradeFees(client, symbol, exitTrades);
+    const entryFee = entryFees.amount;
+    const exitFee = exitFees.amount;
+
+    logger.info({
+      symbol,
+      side,
+      entryFee,
+      exitFee,
+      totalFees: entryFee + exitFee,
+      entryPrice: entry.avgPrice,
+      exitPrice: exit.avgPrice,
+      realizedPnl: exit.realizedPnl,
+      tradesFound: trades.length,
+      entryOrderIdScoped: !!entryOrderId,
+      exitOrderIdScoped: !!exitOrderId,
+      scopedEntryTrades: entryOrderId ? entryTrades.length : 0,
+      scopedExitTrades: exitOrderId ? exitTrades.length : 0,
+    }, '[Futures] Fetched all trade fees for position');
+
+    return {
+      entryFee,
+      exitFee,
+      totalFees: entryFee + exitFee,
+      entryPrice: entry.avgPrice,
+      exitPrice: exit.avgPrice,
+      realizedPnl: exit.realizedPnl,
+      isEntryFeePartial: entryFees.unconverted !== null,
+      isExitFeePartial: exitFees.unconverted !== null,
+      entryFeeAsPaid: describeFeeAsPaid(commissionsOf(entryTrades)),
+      exitFeeAsPaid: describeFeeAsPaid(commissionsOf(exitTrades)),
+    };
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol, side }, '[Futures] Failed to get all trade fees');
+    return null;
+  }
+}
+
+export interface OrderFill {
+  avgPrice: number;
+  totalQty: number;
+  commissions: PaidCommission[];
+}
+
+export async function getOrderFill(client: USDMClient, symbol: string, orderId: string): Promise<OrderFill | null> {
+  try {
+    const trades = await guardBinanceCall(() => client.getAccountTrades({
+      symbol,
+      orderId: Number(orderId),
+      limit: 50,
+    }));
+
+    if (trades.length === 0) return null;
+
+    const { avgPrice, totalQty } = sumTrades(trades);
+    return { avgPrice, totalQty, commissions: commissionsOf(trades) };
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol, orderId }, '[Futures] Failed to get the fills of the order');
+    return null;
+  }
+}
+
+export async function getOrderEntryFee(
+  client: USDMClient,
+  symbol: string,
+  orderId: string
+): Promise<OrderEntryFeeResult | null> {
+  const fill = await getOrderFill(client, symbol, orderId);
+  if (!fill) return null;
+
+  const { avgPrice, totalQty, commissions } = fill;
+  const converted = await sumCommissionsInQuoteAsset({ client, symbol, commissions });
+  const fee = converted.unconverted ? sumCommissionsAsPaid(symbol, commissions) : converted;
+
+  logger.info({
+    symbol,
+    orderId,
+    entryFee: fee.amount,
+    commissionAsset: fee.asset,
+    avgPrice,
+    totalQty,
+    tradesCount: commissions.length,
+  }, '[Futures] Fetched entry fee for order');
+
+  return { entryFee: fee.amount, avgPrice, totalQty, commissionAsset: fee.asset };
+}

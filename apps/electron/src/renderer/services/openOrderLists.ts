@@ -4,6 +4,7 @@ export interface OpenOrderRow {
   algoId?: string | number;
   orderId?: string | number;
   id?: string;
+  symbol?: string;
 }
 
 const OPEN_ORDER_LIST_KEYS: QueryKey[] = [
@@ -26,4 +27,33 @@ export const removeFromOpenOrderLists = (queryClient: QueryClient, orderId: stri
   for (const { queryKey } of findOpenOrderLists(queryClient)) {
     queryClient.setQueryData<OpenOrderRow[]>(queryKey, (rows) => rows?.filter((row) => !isRowOf(orderId)(row)));
   }
+};
+
+type OpenOrderList = [queryKey: QueryKey, rows: OpenOrderRow[]];
+
+export interface EmptiedOpenOrders {
+  orderIds: Set<string>;
+  lists: OpenOrderList[];
+}
+
+const orderIdOf = ({ algoId, orderId }: OpenOrderRow): string[] => {
+  const id = algoId ?? orderId;
+  return id === undefined ? [] : [String(id)];
+};
+
+export const emptyOpenOrderLists = (queryClient: QueryClient, symbolOfTheOrders: string): EmptiedOpenOrders => {
+  const lists = findOpenOrderLists(queryClient).flatMap<OpenOrderList>(({ queryKey, state }) =>
+    (Array.isArray(state.data) ? [[queryKey, state.data as OpenOrderRow[]]] : []));
+  const isEmptied = ({ symbol }: OpenOrderRow): boolean => symbol === symbolOfTheOrders;
+  for (const [queryKey, rows] of lists) queryClient.setQueryData<OpenOrderRow[]>(queryKey, rows.filter((row) => !isEmptied(row)));
+  return { orderIds: new Set(lists.flatMap(([, rows]) => rows.filter(isEmptied).flatMap(orderIdOf))), lists };
+};
+
+export const restoreOrdersStillOpen = (
+  queryClient: QueryClient,
+  lists: OpenOrderList[],
+  cancelledIds: ReadonlySet<string>,
+): void => {
+  const isStillOpen = ({ algoId, orderId }: OpenOrderRow): boolean => !cancelledIds.has(String(algoId ?? orderId));
+  for (const [queryKey, rows] of lists) queryClient.setQueryData(queryKey, rows.filter(isStillOpen));
 };

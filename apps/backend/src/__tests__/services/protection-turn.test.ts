@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LONGEST_PROTECTION_TURN_MS, withProtectionTurn } from '../../services/protection-turn';
+import { LONGEST_PROTECTION_TURN_MS, withProtectionTurn } from '../../services/protection/protection-turn';
 
 const EXECUTION = 'execution-1';
 const never = (): Promise<never> => new Promise(() => undefined);

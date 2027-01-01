@@ -7,7 +7,7 @@ import { toSignalCandle } from '../pine-klines';
 import { PineStrategyRunner } from '../PineStrategyRunner';
 
 const INTERVAL_MS = 4 * TIME_MS.HOUR;
-const SERIES = { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' } as const;
+const SERIES = { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES' } as const;
 const COUNT = 2_500;
 const NO_THRESHOLDS = { minConfidence: 0, minRiskReward: 0 };
 

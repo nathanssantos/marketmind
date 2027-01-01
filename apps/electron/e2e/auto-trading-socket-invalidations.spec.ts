@@ -22,7 +22,6 @@ const installAutoTradingMock = (page: Page) =>
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
       'wallet.list': () => WALLET_FIXTURE,
-      'wallet.listActive': () => WALLET_FIXTURE,
       'autoTrading.getConfig': () => ({
         walletId: 'w1',
         tradingMode: 'auto',
@@ -106,12 +105,7 @@ test.describe('Auto-trading — socket invalidations', () => {
   });
 
   test('emitting an unrelated event with no listeners does not throw', async ({ page }) => {
-    // Sanity: we can call emitSocketEvent for any string, even if no handler listens.
     await emitSocketEvent(page, 'totally:made:up', { foo: 'bar' });
-    // Page still alive — the Settings toolbar button is always rendered for
-    // an authenticated user, so use that as the liveness probe (the old
-    // "Auto Trading" toolbar button was removed when auto-trading moved
-    // from a sidebar to layout-based panels).
     await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   });
 });

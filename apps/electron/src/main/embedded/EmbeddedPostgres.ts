@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { BYTES_PER_MB } from '../../shared/constants/units';
 import {
   connectionString,
   initdbArgs,
@@ -16,7 +17,7 @@ const execFileAsync = promisify(execFile);
 
 const PG_VERSION_FILE = 'PG_VERSION';
 const OWNER_READ_WRITE = 0o600;
-const PG_CTL_NOT_RUNNING_EXIT_CODE = 3;
+const COMMAND_OUTPUT_LIMIT_BYTES = 4 * BYTES_PER_MB;
 
 export interface EmbeddedPostgresOptions extends PostgresLocation {
   port: number;
@@ -77,7 +78,6 @@ export class EmbeddedPostgres {
       return true;
     } catch (error) {
       const exitCode = (error as { code?: number }).code;
-      if (exitCode === PG_CTL_NOT_RUNNING_EXIT_CODE) return false;
       if (typeof exitCode === 'number') return false;
       throw error;
     }
@@ -88,7 +88,7 @@ export class EmbeddedPostgres {
     const { stdout, stderr } = await execFileAsync(file, args, {
       env: { ...process.env, LC_ALL: 'C', PGPASSWORD: '' },
       windowsHide: true,
-      maxBuffer: 4 * 1024 * 1024, // 4 MB
+      maxBuffer: COMMAND_OUTPUT_LIMIT_BYTES,
     });
     for (const line of `${stdout}${stderr}`.split('\n').filter(Boolean)) this.options.log(`${executable}: ${line}`);
   }

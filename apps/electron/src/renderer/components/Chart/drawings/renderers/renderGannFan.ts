@@ -1,56 +1,77 @@
-import type { GannFanDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { GannFanDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, GANN_ANGLES } from '@marketmind/chart-studies';
 import { extendRayToEdge, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { CANVAS_FONTS } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
-const GANN_LABEL_OFFSET = 4;
+const LABEL_OFFSET = 4;
+const LABEL_DISTANCE = 30;
+const LABEL_ALPHA = 0.7;
+const MAIN_ANGLE_SLOPE = 1;
+const SECONDARY_ANGLE_ALPHA = 0.6;
+const SECONDARY_ANGLE_WIDTH_RATIO = 0.6;
 
-export const renderGannFan = (
-  ctx: CanvasRenderingContext2D,
-  drawing: GannFanDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  chartHeight: number,
-): void => {
-  const { x1: ox, y1: oy, x2: rx, y2: ry } = mapTwoPointCoords(drawing, mapper);
+const lineWidthOf = (isMainAngle: boolean, isSelected: boolean, baseWidth: number): number => {
+  if (isMainAngle) return isSelected ? baseWidth + 1 : baseWidth;
+  return isSelected ? baseWidth : baseWidth * SECONDARY_ANGLE_WIDTH_RATIO;
+};
 
-  const refDx = rx - ox;
-  const refDy = ry - oy;
-  if (refDx === 0 && refDy === 0) return;
+interface AngleLabel {
+  ctx: CanvasRenderingContext2D;
+  ratio: string;
+  originX: number;
+  originY: number;
+  dx: number;
+  dy: number;
+}
+
+const drawAngleLabel = ({ ctx, ratio, originX, originY, dx, dy }: AngleLabel): void => {
+  const length = Math.sqrt(dx * dx + dy * dy);
+  if (length === 0) return;
+  const x = originX + (dx / length) * LABEL_DISTANCE;
+  const y = originY + (dy / length) * LABEL_DISTANCE;
+  ctx.fillText(ratio, x + LABEL_OFFSET, y - LABEL_OFFSET);
+};
+
+export const renderGannFan = ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }: DrawingToRender<GannFanDrawing>): void => {
+  const { x1: originX, y1: originY, x2: referenceX, y2: referenceY } = mapTwoPointCoords(drawing, mapper);
+
+  const dx = referenceX - originX;
+  const referenceDy = referenceY - originY;
+  if (dx === 0 && referenceDy === 0) return;
 
   const baseWidth = drawing.lineWidth ?? DEFAULT_LINE_WIDTH;
   const color = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? DRAWING_COLORS.gannFan);
 
   ctx.save();
 
-  for (const angle of GANN_ANGLES) {
-    const dx = refDx;
-    const dy = refDy * angle.slope;
-    const [endX, endY] = extendRayToEdge(ox, oy, ox + dx, oy + dy, chartWidth, chartHeight);
+  for (const { ratio, slope } of GANN_ANGLES) {
+    const dy = referenceDy * slope;
+    const [endX, endY] = extendRayToEdge({
+      startX: originX,
+      startY: originY,
+      throughX: originX + dx,
+      throughY: originY + dy,
+      chartWidth,
+      chartHeight,
+    });
 
-    const is1x1 = angle.slope === 1;
+    const isMainAngle = slope === MAIN_ANGLE_SLOPE;
     ctx.strokeStyle = color;
-    ctx.lineWidth = is1x1 ? (isSelected ? baseWidth + 1 : baseWidth) : (isSelected ? baseWidth : baseWidth * 0.6);
-    ctx.globalAlpha = is1x1 ? 1 : 0.6;
+    ctx.lineWidth = lineWidthOf(isMainAngle, isSelected, baseWidth);
+    ctx.globalAlpha = isMainAngle ? 1 : SECONDARY_ANGLE_ALPHA;
 
     ctx.beginPath();
-    ctx.moveTo(ox, oy);
+    ctx.moveTo(originX, originY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
 
-    ctx.globalAlpha = 0.7;
+    ctx.globalAlpha = LABEL_ALPHA;
     ctx.font = CANVAS_FONTS.LABEL;
     ctx.fillStyle = color;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    const labelDist = 30;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    if (len > 0) {
-      const lx = ox + (dx / len) * labelDist;
-      const ly = oy + (dy / len) * labelDist;
-      ctx.fillText(angle.ratio, lx + GANN_LABEL_OFFSET, ly - GANN_LABEL_OFFSET);
-    }
+    drawAngleLabel({ ctx, ratio, originX, originY, dx, dy });
   }
 
   ctx.restore();

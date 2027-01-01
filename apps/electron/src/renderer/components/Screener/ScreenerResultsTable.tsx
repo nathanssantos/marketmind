@@ -2,6 +2,7 @@ import type { ScreenerResultRow, ScreenerSortField } from '@marketmind/types';
 import { Box, Text } from '@chakra-ui/react';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatCompactNumber } from '../../utils/compactNumber';
 import { EmptyState } from '../ui';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from '../Trading/TradingTable';
 
@@ -18,11 +19,19 @@ const formatNumber = (value: number | null | undefined, decimals = 2): string =>
   return value.toFixed(decimals);
 };
 
-const formatVolume = (value: number): string => {
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-  return value.toFixed(0);
+const NEUTRAL_RSI = 50;
+const OVERSOLD_BELOW = 30;
+const OVERBOUGHT_ABOVE = 70;
+const TRENDING_ADX_ABOVE = 25;
+const HIGH_VOLUME_RATIO_ABOVE = 2;
+
+const formatVolume = (volume: number): string =>
+  formatCompactNumber(volume, { decimals: 1, decimalsBelowThousand: 0 });
+
+const rsiColor = (rsi: number | null | undefined): string => {
+  const level = rsi ?? NEUTRAL_RSI;
+  if (level < OVERSOLD_BELOW) return 'trading.long';
+  return level > OVERBOUGHT_ABOVE ? 'trading.short' : 'fg';
 };
 
 export const ScreenerResultsTable = memo(({
@@ -82,15 +91,12 @@ export const ScreenerResultsTable = memo(({
             {row.marketCapRank ?? '-'}
           </TradingTableCell>
           <TradingTableCell textAlign="right">
-            <Text color={
-              (row.indicators['RSI'] ?? 50) < 30 ? 'trading.long' :
-              (row.indicators['RSI'] ?? 50) > 70 ? 'trading.short' : 'fg'
-            }>
+            <Text color={rsiColor(row.indicators['RSI'])}>
               {formatNumber(row.indicators['RSI'])}
             </Text>
           </TradingTableCell>
           <TradingTableCell textAlign="right">
-            <Text color={(row.indicators['ADX'] ?? 0) > 25 ? 'accent.solid' : 'fg.muted'}>
+            <Text color={(row.indicators['ADX'] ?? 0) > TRENDING_ADX_ABOVE ? 'accent.solid' : 'fg.muted'}>
               {formatNumber(row.indicators['ADX'])}
             </Text>
           </TradingTableCell>
@@ -98,7 +104,7 @@ export const ScreenerResultsTable = memo(({
             {formatNumber(row.indicators['ATR_PERCENT'])}%
           </TradingTableCell>
           <TradingTableCell textAlign="right">
-            <Text color={(row.indicators['VOLUME_RATIO'] ?? 0) > 2 ? 'trading.warning' : 'fg'}>
+            <Text color={(row.indicators['VOLUME_RATIO'] ?? 0) > HIGH_VOLUME_RATIO_ABOVE ? 'trading.warning' : 'fg'}>
               {formatNumber(row.indicators['VOLUME_RATIO'])}x
             </Text>
           </TradingTableCell>

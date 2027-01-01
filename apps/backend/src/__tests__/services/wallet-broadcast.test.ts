@@ -5,7 +5,7 @@ import {
   closeExecutionAndBroadcast,
   emitPositionClosedEvents,
   incrementWalletBalanceAndBroadcast,
-} from '../../services/wallet-broadcast';
+} from '../../services/wallets/wallet-broadcast';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -116,7 +116,6 @@ describe('closeExecutionAndBroadcast', () => {
 
     const db = getTestDatabase();
     const [walletRow] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
-    // Single increment of +50, not +100.
     expect(parseFloat(walletRow?.currentBalance ?? '0')).toBeCloseTo(10050, 1);
   });
 

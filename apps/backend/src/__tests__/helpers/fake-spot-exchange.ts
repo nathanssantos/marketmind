@@ -4,9 +4,9 @@ const FIRST_ORDER_ID = 5_000_000_001;
 const ORDER_TIMESTAMP = 1_700_000_000_000;
 const INSUFFICIENT_BALANCE = 'Account has insufficient balance for requested action.';
 
-export type FakeSpotClient = Pick<IExchangeSpotClient, 'submitOrder' | 'cancelOrder'>;
+type FakeSpotClient = Pick<IExchangeSpotClient, 'submitOrder' | 'cancelOrder'>;
 
-export interface FakeSpotOrder extends SpotOrderResult {
+interface FakeSpotOrder extends SpotOrderResult {
   quantity: number;
   stopPrice?: number;
 }

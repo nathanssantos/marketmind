@@ -4,33 +4,14 @@ import {
   markExecutionClosedInAllCaches,
   patchExecutionInAllCaches,
   replaceOpenExecutionsInAllCaches,
+  type CachedExecution,
 } from './executionCacheSync';
 
-// Hard-coded mirrors of the keys `getQueryKey(trpc.x.y)` produces.
-// The trpc proxy paths aren't materialized at vitest module-load
-// (no React provider), so we build keys manually here. Helper code
-// uses `getQueryKey` which produces the same shape — kept in sync
-// by the integration test in RealtimeTradingSyncContext.
 const tradeExecKey = [['trading', 'getTradeExecutions']];
 const activeExecKey = [['autoTrading', 'getActiveExecutions']];
 
-interface Execution {
-  id: string;
-  walletId: string;
-  status?: string | null;
-  stopLoss?: string | null;
-  pnl?: string | null;
-}
+type Execution = CachedExecution;
 
-/**
- * Builds the tRPC v11 cache key for a given procedure + input. Mirrors
- * what `useQuery` writes when it caches a response, so the test can
- * pre-seed the cache and verify the helper's predicate matches.
- *
- * The {input, type} wrapper is what tRPC's react-query bridge stores
- * at queryKey[1]; the helper reads `wrapper.input` — keep these in
- * sync if tRPC ever changes the shape.
- */
 const buildKey = (procedureKey: readonly unknown[], input: object) => [
   ...procedureKey,
   { input, type: 'query' },
@@ -105,7 +86,6 @@ describe('executionCacheSync', () => {
       replaceOpenExecutionsInAllCaches(qc, 'w1', [{ id: 'e9', walletId: 'w1', status: 'open' }]);
       const closedAfter = readVariants(qc, 'w1').tradeClosed100;
 
-      // Closed-only variant must remain identical.
       expect(closedAfter).toBe(closedBefore);
     });
 
@@ -181,7 +161,6 @@ describe('executionCacheSync', () => {
       expect(findE1(after.tradeOpen500)?.stopLoss).toBe('50500');
       expect(findE1(after.tradeAll100)?.stopLoss).toBe('50500');
       expect(findE1(after.activeWallet)?.stopLoss).toBe('50500');
-      // e2 untouched
       expect(after.tradeOpen500?.find((r) => r.id === 'e2')?.stopLoss).toBe('60000');
     });
 
@@ -192,9 +171,6 @@ describe('executionCacheSync', () => {
 
       patchExecutionInAllCaches(qc, 'w1', { id: 'never-existed', stopLoss: '0' });
 
-      // mergePositionUpdate returns same ref when id not found, so the
-      // cache value's identity should be preserved (downstream React.memo
-      // short-circuits cheaply).
       const after = readVariants(qc, 'w1');
       expect(after.tradeOpen500).toBe(seed);
       expect(after.activeWallet).toBe(seed);
@@ -202,7 +178,7 @@ describe('executionCacheSync', () => {
   });
 
   describe('patchExecutionInAllCaches with a row the lists do not have', () => {
-    const fullRow = (over: Partial<Execution> & Record<string, unknown> = {}) => ({
+    const fullRow = (over: Partial<Execution> = {}): Execution => ({
       id: 'new', walletId: 'w1', symbol: 'BTCUSDT', side: 'LONG', status: 'pending', entryPrice: '100', quantity: '1', stopLoss: null, takeProfit: null,
       marketType: 'FUTURES', openedAt: '2026-01-01T00:00:00.000Z', entryOrderId: '1', stopLossOrderId: null, stopLossAlgoId: null,
       takeProfitOrderId: null, takeProfitAlgoId: null, trailingStopAlgoId: null, ...over,

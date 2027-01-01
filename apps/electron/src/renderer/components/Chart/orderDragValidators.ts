@@ -1,47 +1,24 @@
-/**
- * Pure validation rules for the chart's order-drag pipeline. Extracted so
- * the rules can be characterized by unit tests independent of the React
- * hook + canvas plumbing.
- */
 
 export type DragSide = 'LONG' | 'SHORT';
 
-/**
- * Take-profit must be on the profitable side of the entry:
- *   LONG  → tp > entry
- *   SHORT → tp < entry
- *
- * (Stop-loss has no entry-side rule on its own — see `clampStopToTighten`.)
- */
 export const isValidTakeProfit = (
   takeProfit: number,
   entryPrice: number,
   side: DragSide,
 ): boolean => (side === 'LONG' ? takeProfit > entryPrice : takeProfit < entryPrice);
 
-export const averagePriceOf = (entries: Array<{ price: number; quantity: number }>): number | null => {
+export const averagePriceOf = (entries: { price: number; quantity: number }[]): number | null => {
   const totalQuantity = entries.reduce((sum, { quantity }) => sum + quantity, 0);
-  if (!(totalQuantity > 0)) return null;
-  return entries.reduce((sum, { price, quantity }) => sum + price * quantity, 0) / totalQuantity;
+  const totalCost = entries.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
+  return totalQuantity > 0 ? totalCost / totalQuantity : null;
 };
 
-/**
- * Clamp a SL drag preview to "tighten only" while the user is dragging.
- *   LONG  → preview never goes below the initial stop
- *   SHORT → preview never goes above the initial stop
- */
 export const clampStopToTighten = (
   rawPrice: number,
   initialStop: number,
   side: DragSide,
 ): number => (side === 'LONG' ? Math.max(rawPrice, initialStop) : Math.min(rawPrice, initialStop));
 
-/**
- * Find the orders that should be updated together when the user drags an
- * SL or TP line for one of them. Same symbol + same side + still active —
- * the SL/TP price is shared across all entries in a position, so updating
- * any one fans out to the rest.
- */
 export interface RelatableOrder {
   id: string;
   symbol: string;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Wallet } from '../../db/schema';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: vi.fn((e) => ({ message: e?.message })),
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: vi.fn((key) => key),
 }));
 
@@ -32,18 +32,13 @@ vi.mock('binance', () => ({
 }));
 
 import {
-  getDefaultFees,
   getCachedFees,
   setCachedFees,
   clearFeeCache,
   fetchSpotFees,
-  fetchFuturesFees,
   fetchAllFees,
-  getEffectiveFee,
-  getBacktestFee,
-  calculateTradeFees,
   type CachedFees,
-} from '../../services/fee-service';
+} from '../../services/wallets/fee-service';
 
 describe('FeeService', () => {
   const createMockWallet = (overrides: Partial<Wallet> = {}): Wallet => ({
@@ -76,22 +71,6 @@ describe('FeeService', () => {
 
   afterEach(() => {
     clearFeeCache();
-  });
-
-  describe('getDefaultFees', () => {
-    it('should return default VIP_0 fees', () => {
-      const fees = getDefaultFees();
-
-      expect(fees.vipLevel).toBe(0);
-      expect(fees.hasBnbDiscount).toBe(false);
-      expect(fees.spot).toBeDefined();
-      expect(fees.spot.maker).toBeDefined();
-      expect(fees.spot.taker).toBeDefined();
-      expect(fees.futures).toBeDefined();
-      expect(fees.futures.maker).toBeDefined();
-      expect(fees.futures.taker).toBeDefined();
-      expect(fees.lastUpdated).toBeInstanceOf(Date);
-    });
   });
 
   describe('getCachedFees and setCachedFees', () => {
@@ -249,52 +228,6 @@ describe('FeeService', () => {
     });
   });
 
-  describe('fetchFuturesFees', () => {
-    it('should return default fees for paper wallet', async () => {
-      const wallet = createMockWallet({ walletType: 'paper' });
-
-      const result = await fetchFuturesFees(wallet);
-
-      expect(result.maker).toBeDefined();
-      expect(result.taker).toBeDefined();
-      expect(mockGetAccountCommissionRate).not.toHaveBeenCalled();
-    });
-
-    it('should return default fees for paper-trading API key', async () => {
-      const wallet = createMockWallet({ apiKeyEncrypted: 'paper-trading' });
-
-      const result = await fetchFuturesFees(wallet);
-
-      expect(result.maker).toBeDefined();
-      expect(result.taker).toBeDefined();
-      expect(mockGetAccountCommissionRate).not.toHaveBeenCalled();
-    });
-
-    it('should fetch fees from Binance Futures API', async () => {
-      const wallet = createMockWallet();
-      mockGetAccountCommissionRate.mockResolvedValue({
-        makerCommissionRate: '0.0002',
-        takerCommissionRate: '0.0004',
-      });
-
-      const result = await fetchFuturesFees(wallet);
-
-      expect(result.maker).toBe(0.0002);
-      expect(result.taker).toBe(0.0005);
-      expect(mockGetAccountCommissionRate).toHaveBeenCalledWith({ symbol: 'BTCUSDT' });
-    });
-
-    it('should return default fees on API error', async () => {
-      const wallet = createMockWallet();
-      mockGetAccountCommissionRate.mockRejectedValue(new Error('API error'));
-
-      const result = await fetchFuturesFees(wallet);
-
-      expect(result.maker).toBeDefined();
-      expect(result.taker).toBeDefined();
-    });
-  });
-
   describe('fetchAllFees', () => {
     it('should return cached fees if available', async () => {
       const wallet = createMockWallet();
@@ -352,181 +285,6 @@ describe('FeeService', () => {
 
       expect(mockGetTradeFee).toHaveBeenCalled();
       expect(mockGetAccountCommissionRate).toHaveBeenCalled();
-    });
-  });
-
-  describe('getEffectiveFee', () => {
-    it('should return default fee when no cached fees', () => {
-      const fee = getEffectiveFee('FUTURES', 'TAKER');
-      expect(fee).toBeGreaterThan(0);
-    });
-
-    it('should return spot maker fee', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('SPOT', 'MAKER', cachedFees);
-      expect(fee).toBe(0.001);
-    });
-
-    it('should return spot taker fee', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('SPOT', 'TAKER', cachedFees);
-      expect(fee).toBe(0.002);
-    });
-
-    it('should return futures maker fee', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('FUTURES', 'MAKER', cachedFees);
-      expect(fee).toBe(0.0002);
-    });
-
-    it('should return futures taker fee', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('FUTURES', 'TAKER', cachedFees);
-      expect(fee).toBe(0.0004);
-    });
-
-    it('should apply BNB discount when enabled', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.001 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: true,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('SPOT', 'TAKER', cachedFees);
-      expect(fee).toBeLessThan(0.001);
-    });
-
-    it('should default to TAKER when orderType not specified', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const fee = getEffectiveFee('SPOT', undefined, cachedFees);
-      expect(fee).toBe(0.002);
-    });
-  });
-
-  describe('getBacktestFee', () => {
-    it('should return default taker fee', () => {
-      const fee = getBacktestFee('FUTURES');
-      expect(fee).toBeGreaterThan(0);
-    });
-
-    it('should return maker fee when specified', () => {
-      const takerFee = getBacktestFee('FUTURES', 'TAKER');
-      const makerFee = getBacktestFee('FUTURES', 'MAKER');
-
-      expect(makerFee).toBeLessThanOrEqual(takerFee);
-    });
-
-    it('should apply BNB discount when enabled', () => {
-      const regularFee = getBacktestFee('FUTURES', 'TAKER', false);
-      const discountedFee = getBacktestFee('FUTURES', 'TAKER', true);
-
-      expect(discountedFee).toBeLessThan(regularFee);
-    });
-
-    it('should return spot fees', () => {
-      const fee = getBacktestFee('SPOT', 'TAKER');
-      expect(fee).toBeGreaterThan(0);
-    });
-  });
-
-  describe('calculateTradeFees', () => {
-    it('should calculate fees for a position', () => {
-      const result = calculateTradeFees(10000, 'FUTURES');
-
-      expect(result.entryFee).toBeGreaterThan(0);
-      expect(result.exitFee).toBeGreaterThan(0);
-      expect(result.totalFees).toBe(result.entryFee + result.exitFee);
-      expect(result.feePercent).toBeGreaterThan(0);
-    });
-
-    it('should calculate equal entry and exit fees', () => {
-      const result = calculateTradeFees(10000, 'FUTURES', 'TAKER');
-
-      expect(result.entryFee).toBe(result.exitFee);
-    });
-
-    it('should use cached fees when provided', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.001 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const result = calculateTradeFees(10000, 'FUTURES', 'TAKER', cachedFees);
-
-      expect(result.entryFee).toBe(10000 * 0.0004);
-      expect(result.exitFee).toBe(10000 * 0.0004);
-      expect(result.totalFees).toBe(10000 * 0.0004 * 2);
-      expect(result.feePercent).toBe(0.0004 * 2 * 100);
-    });
-
-    it('should calculate maker fees', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.001 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const result = calculateTradeFees(10000, 'FUTURES', 'MAKER', cachedFees);
-
-      expect(result.entryFee).toBe(10000 * 0.0002);
-      expect(result.exitFee).toBe(10000 * 0.0002);
-    });
-
-    it('should calculate spot fees', () => {
-      const cachedFees: CachedFees = {
-        spot: { maker: 0.001, taker: 0.002 },
-        futures: { maker: 0.0002, taker: 0.0004 },
-        vipLevel: 0,
-        hasBnbDiscount: false,
-        lastUpdated: new Date(),
-      };
-
-      const result = calculateTradeFees(10000, 'SPOT', 'TAKER', cachedFees);
-
-      expect(result.entryFee).toBe(10000 * 0.002);
-      expect(result.exitFee).toBe(10000 * 0.002);
     });
   });
 });

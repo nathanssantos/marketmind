@@ -1,4 +1,4 @@
-import { useColorMode } from './color-mode';
+import { useColorMode } from './useColorMode';
 import { Portal, Tooltip } from '@chakra-ui/react';
 import type { CSSProperties } from 'react';
 import { memo, useState, type ReactElement, type ReactNode } from 'react';
@@ -80,11 +80,22 @@ export const TooltipWrapper = memo(({
 
 TooltipWrapper.displayName = 'TooltipWrapper';
 
+const edgesOf = ({ x, y, width, height }: PointTooltipProps['anchor']): Omit<DOMRect, 'toJSON'> => ({
+  x,
+  y,
+  width,
+  height,
+  top: y,
+  left: x,
+  right: x + width,
+  bottom: y + height,
+});
+
 export const PointTooltip = ({ label, anchor }: PointTooltipProps): ReactElement => (
   <Tooltip.Root
     key={`${anchor.x}:${anchor.y}:${anchor.width}:${anchor.height}`}
     open
-    positioning={{ placement: 'top', getAnchorRect: () => anchor }}
+    positioning={{ placement: 'top', getAnchorElement: () => ({ getBoundingClientRect: () => edgesOf(anchor) }) }}
   >
     <TooltipBubble label={label} />
   </Tooltip.Root>

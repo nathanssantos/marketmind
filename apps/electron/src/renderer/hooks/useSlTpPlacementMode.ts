@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 
 type PlacementType = 'stopLoss' | 'takeProfit';
 
@@ -8,7 +8,14 @@ interface SlTpPlacementState {
   executionId: string | null;
 }
 
-export const useSlTpPlacementMode = () => {
+export interface SlTpPlacement extends SlTpPlacementState {
+  previewPriceRef: RefObject<number | null>;
+  activate: (type: PlacementType, executionId: string) => void;
+  deactivate: () => void;
+  updatePreviewPrice: (price: number) => void;
+}
+
+export const useSlTpPlacementMode = (): SlTpPlacement => {
   const [state, setState] = useState<SlTpPlacementState>({
     active: false,
     type: null,

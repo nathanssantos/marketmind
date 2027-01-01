@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react';
 import { create } from 'zustand';
 import { trpc } from '../services/trpc';
 
-type PreferenceCategory = 'chart' | 'ui' | 'trading' | 'layout';
+export type PreferenceCategory = 'chart' | 'ui' | 'trading' | 'layout';
 
 interface PreferencesState {
   isHydrated: boolean;
@@ -87,65 +87,29 @@ export const usePreferencesStore = create<PreferencesState>()((set) => ({
   },
 }));
 
-export function useChartPref<T>(key: string, defaultValue: T): [T, (value: T | ((prev: T) => T)) => void] {
-  const defaultRef = useRef(defaultValue);
+type PreferenceUpdate<T> = T | ((previous: T) => T);
 
-  const value = usePreferencesStore((state) => {
-    const v = state.chart[key];
-    return v !== undefined ? (v as T) : defaultRef.current;
-  });
+const createPreferenceHook = (category: PreferenceCategory) =>
+  <T>(key: string, defaultValue: T): [T, (value: PreferenceUpdate<T>) => void] => {
+    const defaultRef = useRef(defaultValue);
+    const savedOrDefault = useCallback(
+      (state: PreferencesState): T => (state[category][key] === undefined ? defaultRef.current : (state[category][key] as T)),
+      [key],
+    );
+    const value = usePreferencesStore(savedOrDefault);
 
-  const setter = useCallback(
-    (newValue: T | ((prev: T) => T)) => {
-      const store = usePreferencesStore.getState();
-      const current = store.chart[key] !== undefined ? (store.chart[key] as T) : defaultRef.current;
-      const computed = typeof newValue === 'function' ? (newValue as (prev: T) => T)(current) : newValue;
-      store.set('chart', key, computed);
-    },
-    [key]
-  );
+    const setValue = useCallback(
+      (update: PreferenceUpdate<T>): void => {
+        const store = usePreferencesStore.getState();
+        const next = typeof update === 'function' ? (update as (previous: T) => T)(savedOrDefault(store)) : update;
+        store.set(category, key, next);
+      },
+      [key, savedOrDefault],
+    );
 
-  return [value, setter];
-}
+    return [value, setValue];
+  };
 
-export function useUIPref<T>(key: string, defaultValue: T): [T, (value: T | ((prev: T) => T)) => void] {
-  const defaultRef = useRef(defaultValue);
-
-  const value = usePreferencesStore((state) => {
-    const v = state.ui[key];
-    return v !== undefined ? (v as T) : defaultRef.current;
-  });
-
-  const setter = useCallback(
-    (newValue: T | ((prev: T) => T)) => {
-      const store = usePreferencesStore.getState();
-      const current = store.ui[key] !== undefined ? (store.ui[key] as T) : defaultRef.current;
-      const computed = typeof newValue === 'function' ? (newValue as (prev: T) => T)(current) : newValue;
-      store.set('ui', key, computed);
-    },
-    [key]
-  );
-
-  return [value, setter];
-}
-
-export function useTradingPref<T>(key: string, defaultValue: T): [T, (value: T | ((prev: T) => T)) => void] {
-  const defaultRef = useRef(defaultValue);
-
-  const value = usePreferencesStore((state) => {
-    const v = state.trading[key];
-    return v !== undefined ? (v as T) : defaultRef.current;
-  });
-
-  const setter = useCallback(
-    (newValue: T | ((prev: T) => T)) => {
-      const store = usePreferencesStore.getState();
-      const current = store.trading[key] !== undefined ? (store.trading[key] as T) : defaultRef.current;
-      const computed = typeof newValue === 'function' ? (newValue as (prev: T) => T)(current) : newValue;
-      store.set('trading', key, computed);
-    },
-    [key]
-  );
-
-  return [value, setter];
-}
+export const useChartPref = createPreferenceHook('chart');
+export const useUIPref = createPreferenceHook('ui');
+export const useTradingPref = createPreferenceHook('trading');

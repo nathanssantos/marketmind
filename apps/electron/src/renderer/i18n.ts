@@ -4,9 +4,6 @@ import { initReactI18next } from 'react-i18next';
 
 import enTranslation from './locales/en/translation.json';
 
-// English ships in the main bundle so first paint has copy. The other
-// languages are loaded on demand via `loadLanguageBundle` — saves ~280 KB raw
-// (~85 KB gz) off first load.
 const lazyLoaders: Record<string, () => Promise<{ default: Record<string, unknown> }>> = {
   pt: () => import('./locales/pt/translation.json'),
   es: () => import('./locales/es/translation.json'),

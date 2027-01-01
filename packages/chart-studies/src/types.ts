@@ -52,7 +52,7 @@ export interface HorizontalLineDrawing extends DrawingBase {
 
 export interface PencilDrawing extends DrawingBase {
   type: 'pencil';
-  points: Array<{ index: number; price: number; time?: number }>;
+  points: { index: number; price: number; time?: number }[];
 }
 
 export interface TrendLineDrawing extends DrawingBase, TwoPointFields { type: 'trendLine'; }
@@ -65,7 +65,7 @@ export interface VerticalLineDrawing extends DrawingBase {
 }
 export interface HighlighterDrawing extends DrawingBase {
   type: 'highlighter';
-  points: Array<{ index: number; price: number; time?: number }>;
+  points: { index: number; price: number; time?: number }[];
 }
 export interface EllipseDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'ellipse'; }
 export interface PitchforkDrawing extends DrawingBase, TwoPointFields {
@@ -160,27 +160,6 @@ export interface CoordinateMapper {
   indexToX: (index: number) => number;
   xToIndex: (x: number) => number;
   indexToCenterX: (index: number) => number;
-  /**
-   * Resolves a stored kline timestamp (`drawing.startTime` /
-   * `drawing.endTime` / `drawing.time`) to its current array index.
-   * Drawing renderers should prefer this over the stored `*Index`
-   * field so that pagination prepends, kline reloads, or any other
-   * array-shifting events don't cause drawings to drift on the time
-   * axis. Returns -1 if the manager has no klines loaded yet.
-   *
-   * Note: this is a "best-effort" lookup — when the stored timestamp
-   * is outside the loaded array, the binary search snaps to the
-   * nearest edge. Drawing renderers verify the resolved index via
-   * `getKlineTime` so an out-of-range time falls back to the stored
-   * index instead of silently snapping to bar 0 / N-1.
-   */
   timeToIndex: (timestamp: number) => number;
-  /**
-   * Open timestamp of the kline at `index`, or `undefined` when the
-   * index is out of bounds. Used by drawing renderers to confirm the
-   * resolved index of a stored `*Time` actually points at the same
-   * bar — guards against silent edge-snapping when the stored time
-   * isn't present in the current klines array.
-   */
   getKlineTime: (index: number) => number | undefined;
 }

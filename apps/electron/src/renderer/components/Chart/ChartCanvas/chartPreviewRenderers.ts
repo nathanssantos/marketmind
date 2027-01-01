@@ -1,193 +1,149 @@
+import type { Order } from '@marketmind/types';
+import { isOrderLong, isOrderPending } from '@marketmind/utils';
+import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS, ORDER_LINE_LAYOUT } from '@shared/constants';
-import { drawInfoTag } from '../orderLineDrawing';
-import { isOrderLong, isOrderPending } from '@shared/utils';
-import type { Order } from '@marketmind/types';
-import type { MutableRefObject } from 'react';
-import { formatSignedPercent, netPercentAtPrice } from '../netResultAtPrice';
-import type { BackendExecution } from '../useOrderLinesRenderer';
-import { mapExecutionToOrder } from './chartOrderHelpers';
+import type { RefObject } from 'react';
+import { mapExecutionToOrder } from '../executionToOrder';
+import { exitLineColor } from '../exitLevel';
+import { drawInfoTag, type TagDirection } from '../infoTag';
+import { netPercentAtPrice } from '../netResultAtPrice';
+import { directionOnScreen, drawHorizontalLine, positionLineColor, setStandardFont } from '../orderLineDrawing';
+import type { BackendExecution, ExitType } from '../orderLineTypes';
+import { formatSignedPercent } from '../signedPercent';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
-import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 
-interface ExitPreview {
-  isStopLoss: boolean;
-  previewPrice: number;
-  entries: Order[];
+const PREVIEW_LINE_WIDTH = 2;
+const PREVIEW_LINE_ALPHA = 0.8;
+const NEW_ORDER_LINE_ALPHA = 0.5;
+const NEW_ORDER_PRICE_DECIMALS = 2;
+const SPACE_FOR_HALF_THE_TAG = (ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH) / 2;
+
+interface TagColors {
+  background: string;
+  text: string;
 }
 
-const describeExitPreview = ({ isStopLoss, previewPrice, entries }: ExitPreview): { color: string; label: string } => {
-  const resultPercent = netPercentAtPrice(entries, previewPrice);
-  const stopColor = resultPercent >= 0 ? ORDER_LINE_COLORS.SL_PROFIT_LINE : ORDER_LINE_COLORS.SL_LOSS_LINE;
-  return {
-    color: isStopLoss ? stopColor : ORDER_LINE_COLORS.TP_LINE,
-    label: `${isStopLoss ? 'SL' : 'TP'} ${formatChartPrice(previewPrice)} (${formatSignedPercent(resultPercent)})`,
-  };
-};
+interface PricePreview {
+  price: number;
+  label: string;
+  color: string;
+  lineAlpha?: number;
+  icon?: 'shield';
+  direction?: TagDirection;
+  staysInsideChart?: boolean;
+}
 
-export const renderDragPreview = (
-  manager: CanvasManager,
-  orderDragHandler: ReturnType<typeof useOrderDragHandler>,
-  _t: (key: string) => string,
-  infoTagBg: string,
-  infoTagText: string,
-): void => {
-  const currentDragPreviewPrice = orderDragHandler.getPreviewPrice();
-  if (!orderDragHandler.isDragging || !orderDragHandler.draggedOrder || currentDragPreviewPrice === null) return;
-
+const drawPricePreview = (manager: CanvasManager, tagColors: TagColors, preview: PricePreview): void => {
   const ctx = manager.getContext();
   const dimensions = manager.getDimensions();
   if (!ctx || !dimensions) return;
 
-  const { dragType, draggedOrder } = orderDragHandler;
-  const previewPrice = currentDragPreviewPrice;
-  const y = manager.priceToY(previewPrice);
-
-  let color: string;
-  let label: string;
-  let direction: 'up' | 'down' | null = null;
-
-  if (dragType === 'entry' && isOrderPending(draggedOrder)) {
-    const isLong = isOrderLong(draggedOrder);
-    color = isLong ? ORDER_LINE_COLORS.POSITION_LONG_LINE : ORDER_LINE_COLORS.POSITION_SHORT_LINE;
-    direction = (isLong !== manager.isFlipped()) ? 'up' : 'down';
-    label = `${isLong ? 'L' : 'S'} ${formatChartPrice(previewPrice)}`;
-  } else {
-    const isStopLoss = dragType === 'stopLoss';
-    ({ color, label } = describeExitPreview({ isStopLoss, previewPrice, entries: orderDragHandler.getPositionEntries() }));
-  }
+  const { price, label, color, lineAlpha = PREVIEW_LINE_ALPHA, icon = null, direction = null, staysInsideChart = false } = preview;
+  const y = manager.priceToY(price);
+  const lowestTagY = dimensions.chartHeight - SPACE_FOR_HALF_THE_TAG;
+  const tagY = staysInsideChart ? Math.min(Math.max(y, SPACE_FOR_HALF_THE_TAG), lowestTagY) : y;
 
   ctx.save();
-  ctx.globalAlpha = 0.8;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(dimensions.chartWidth, y);
-  ctx.stroke();
-
+  ctx.globalAlpha = lineAlpha;
+  drawHorizontalLine({ ctx, y, chartWidth: dimensions.chartWidth, color, lineWidth: PREVIEW_LINE_WIDTH });
   ctx.globalAlpha = 1;
-  ctx.font = '11px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  const spaceForHalfTheTag = (ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH) / 2;
-  const tagY = Math.min(Math.max(y, spaceForHalfTheTag), dimensions.chartHeight - spaceForHalfTheTag);
-  drawInfoTag(ctx, label, tagY, color, infoTagBg, infoTagText, false, null, null, false, 0, null, direction);
+  setStandardFont(ctx);
+  drawInfoTag({
+    ctx,
+    text: label,
+    y: tagY,
+    borderColor: color,
+    bgColor: tagColors.background,
+    textColor: tagColors.text,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon,
+    isLoading: false,
+    timestamp: 0,
+    inlineSlTp: null,
+    direction,
+  });
   ctx.restore();
+};
+
+const exitPreview = (type: ExitType, price: number, entries: Order[]): PricePreview => {
+  const resultPercent = netPercentAtPrice(entries, price);
+  return {
+    price,
+    color: exitLineColor(type, resultPercent >= 0),
+    label: `${type === 'stopLoss' ? 'SL' : 'TP'} ${formatChartPrice(price)} (${formatSignedPercent(resultPercent)})`,
+  };
+};
+
+const entryPreview = (manager: CanvasManager, isLong: boolean, price: number): PricePreview => ({
+  price,
+  color: positionLineColor(isLong),
+  label: `${isLong ? 'L' : 'S'} ${formatChartPrice(price)}`,
+  direction: directionOnScreen(isLong, manager),
+});
+
+export const renderDragPreview = (
+  manager: CanvasManager,
+  orderDragHandler: ReturnType<typeof useOrderDragHandler>,
+  tagColors: TagColors,
+): void => {
+  const { isDragging, dragType, draggedOrder } = orderDragHandler;
+  const price = orderDragHandler.getPreviewPrice();
+  if (!isDragging || !draggedOrder || price === null) return;
+
+  const exitType = dragType === 'stopLoss' ? 'stopLoss' : 'takeProfit';
+  const preview = dragType === 'entry' && isOrderPending(draggedOrder)
+    ? entryPreview(manager, isOrderLong(draggedOrder), price)
+    : exitPreview(exitType, price, orderDragHandler.getPositionEntries());
+  drawPricePreview(manager, tagColors, { ...preview, staysInsideChart: true });
 };
 
 export const renderSlTpPreview = (
   manager: CanvasManager,
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>,
-  allExecutions: BackendExecution[],
-  infoTagBg: string,
-  infoTagText: string,
+  executions: BackendExecution[],
+  tagColors: TagColors,
 ): void => {
-  if (!slTpPlacement.active || slTpPlacement.previewPriceRef.current === null) return;
+  const price = slTpPlacement.previewPriceRef.current;
+  if (!slTpPlacement.active || price === null) return;
 
-  const ctx = manager.getContext();
-  const dimensions = manager.getDimensions();
-  if (!ctx || !dimensions) return;
-
-  const previewPrice = slTpPlacement.previewPriceRef.current;
-  const y = manager.priceToY(previewPrice);
-  const isStopLoss = slTpPlacement.type === 'stopLoss';
-
-  const targetExec = allExecutions.find(e => e.id === slTpPlacement.executionId);
-  const { color, label } = describeExitPreview({ isStopLoss, previewPrice, entries: targetExec ? [mapExecutionToOrder(targetExec, '')] : [] });
-
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(dimensions.chartWidth, y);
-  ctx.stroke();
-
-  ctx.globalAlpha = 1;
-  ctx.font = '11px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  drawInfoTag(ctx, label, y, color, infoTagBg, infoTagText, false, null, null, false, 0, null, null);
-  ctx.restore();
+  const execution = executions.find(({ id }) => id === slTpPlacement.executionId);
+  const entries = execution ? [mapExecutionToOrder(execution, '')] : [];
+  drawPricePreview(manager, tagColors, exitPreview(slTpPlacement.type === 'stopLoss' ? 'stopLoss' : 'takeProfit', price, entries));
 };
 
-export const renderTsPreview = (
-  manager: CanvasManager,
-  tsPlacementActive: boolean,
-  tsPlacementPreviewPrice: number | null,
-  infoTagBg: string,
-  infoTagText: string,
-): void => {
-  if (!tsPlacementActive || tsPlacementPreviewPrice === null) return;
+interface TrailingStopPreview {
+  manager: CanvasManager;
+  isPlacementActive: boolean;
+  price: number | null;
+  tagColors: TagColors;
+}
 
-  const ctx = manager.getContext();
-  const dimensions = manager.getDimensions();
-  if (!ctx || !dimensions) return;
-
-  const y = manager.priceToY(tsPlacementPreviewPrice);
-  const color = ORDER_LINE_COLORS.TRAILING_STOP_LINE;
-  const label = `TS ${formatChartPrice(tsPlacementPreviewPrice)}`;
-
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(dimensions.chartWidth, y);
-  ctx.stroke();
-
-  ctx.globalAlpha = 1;
-  ctx.font = '11px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  drawInfoTag(ctx, label, y, color, infoTagBg, infoTagText, false, null, 'shield', false, 0, null, null);
-  ctx.restore();
+export const renderTsPreview = ({ manager, isPlacementActive, price, tagColors }: TrailingStopPreview): void => {
+  if (!isPlacementActive || price === null) return;
+  drawPricePreview(manager, tagColors, {
+    price,
+    color: ORDER_LINE_COLORS.TRAILING_STOP_LINE,
+    label: `TS ${formatChartPrice(price)}`,
+    icon: 'shield',
+  });
 };
 
 export const renderOrderPreview = (
   manager: CanvasManager,
-  orderPreviewRef: MutableRefObject<{ price: number; type: 'long' | 'short' } | null>,
-  _t: (key: string) => string,
-  infoTagBg: string,
-  infoTagText: string,
+  orderPreviewRef: RefObject<{ price: number; type: 'long' | 'short' } | null>,
+  tagColors: TagColors,
 ): void => {
-  const orderPreviewValue = orderPreviewRef.current;
-  if (!orderPreviewValue) return;
-
-  const ctx = manager.getContext();
-  const dimensions = manager.getDimensions();
-  if (!ctx || !dimensions) return;
-
-  const y = manager.priceToY(orderPreviewValue.price);
-  const isLong = orderPreviewValue.type === 'long';
-
-  // Match the open-position line palette (blue=LONG, purple=SHORT) so
-  // shift/cmd preview previewing where a new order will land uses the
-  // same direction colors as live positions on the chart. Previously
-  // used SIGNAL_COLORS (green/red) which clashed visually with the
-  // long/short line scheme.
-  const lineColor = isLong ? ORDER_LINE_COLORS.POSITION_LONG_LINE : ORDER_LINE_COLORS.POSITION_SHORT_LINE;
-  ctx.save();
-  ctx.globalAlpha = 0.5;
-  ctx.strokeStyle = lineColor;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(dimensions.chartWidth, y);
-  ctx.stroke();
-
-  ctx.globalAlpha = 1;
-  ctx.font = '11px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-
-  const direction: 'up' | 'down' = isLong !== manager.isFlipped() ? 'up' : 'down';
-  const label = orderPreviewValue.price.toFixed(2);
-  drawInfoTag(ctx, label, y, lineColor, infoTagBg, infoTagText, false, null, null, false, 0, null, direction);
-
-  ctx.restore();
+  if (!orderPreviewRef.current) return;
+  const { price, type } = orderPreviewRef.current;
+  const isLong = type === 'long';
+  drawPricePreview(manager, tagColors, {
+    price,
+    color: positionLineColor(isLong),
+    label: price.toFixed(NEW_ORDER_PRICE_DECIMALS),
+    lineAlpha: NEW_ORDER_LINE_ALPHA,
+    direction: directionOnScreen(isLong, manager),
+  });
 };

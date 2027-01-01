@@ -1,5 +1,5 @@
 import type { Kline, PositionSide } from '@marketmind/types';
-import type { EntryFilterCheck } from '../../../utils/filters';
+import type { EntryFilterCheck } from '../../filters';
 import { parseConfluenceConditions } from '../../../utils/profile-transformers';
 import { evaluateConfluence, type EvaluateConfluenceConditionResult } from '../../confluence/evaluate-confluence';
 import { tradingProfileQueries } from '../../database/tradingProfileQueries';
@@ -31,11 +31,8 @@ const verdictOf = (required: EvaluateConfluenceConditionResult[]): Pick<EntryFil
 
   const withoutData = failed.filter(hasNoData);
   if (withoutData.length === 0) return { status: 'blocked', reason: `not met: ${failed.map(nameOf).join(', ')}`, shownValue };
-  return {
-    status: 'blocked',
-    reason: `No data: ${withoutData.map((result) => `${nameOf(result)} (${result.error ?? 'too few candles'})`).join(', ')}`,
-    shownValue,
-  };
+  const missing = withoutData.map((result) => `${nameOf(result)} (${result.error ?? 'too few candles'})`).join(', ');
+  return { status: 'blocked', reason: `No data: ${missing}`, shownValue };
 };
 
 export const checkEntryConditions = async ({ watcher, direction, klines, getKlines }: EntryConditionsRequest): Promise<EntryFilterCheck | null> => {

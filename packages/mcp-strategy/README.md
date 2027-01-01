@@ -10,9 +10,9 @@ MCP server for power-user strategy work — list/export/create Pine strategies a
 - `strategy.create({ id, pine, overwrite? })` — write a new strategy to `user/`. Validates `// @id`, `// @name`, and `//@version=5`.
 
 ### Backtests (proxied via tRPC)
-- `strategy.run({ strategyId, symbol, interval, startTime, endTime, initialBalance?, exchange?, assetClass?, params? })` — invoke `backtest.run` and return the BacktestResult.
-- `strategy.diff({ strategyId, fixture, paramsA, paramsB })` — run twice in parallel; returns both results plus a flat `metrics` object per side for quick comparison.
-- `strategy.getResult({ id })` — proxy `backtest.getResult`.
+- `strategy.run({ strategyId, symbol, interval, startDate, endDate, initialCapital?, strategyParams? })` — start a backtest and return its `backtestId`.
+- `strategy.diff({ backtestIdA, backtestIdB })` — settings and metrics of two finished backtests side by side.
+- `strategy.getResult({ id })` — one backtest; `status` is `RUNNING` until it finishes.
 - `strategy.listBacktests` — proxy `backtest.list`.
 
 ### Health
@@ -85,11 +85,10 @@ pnpm --filter @marketmind/mcp-strategy dev
 | --- | --- | --- |
 | `MM_MCP_STRATEGY_BUILTIN_DIR` | `apps/backend/strategies/builtin` | Builtin Pine files |
 | `MM_MCP_STRATEGY_USER_DIR` | `apps/backend/strategies/user` | User Pine files |
-| `MM_MCP_TRPC_URL` | `http://localhost:3001/trpc` | tRPC base for backtests |
+| `MM_MCP_TRPC_URL` | _(found by itself on ports 3001–3021)_ | tRPC base for backtests |
 | `MM_MCP_SESSION_COOKIE` | _(empty)_ | Cookie header for authenticated calls |
 
 ## Known limitations (v1.1)
 
 - `strategy.optimize` (grid search runner) is **deferred to v1.2** — Phase 5.5 in the plan calls it out but the long-running task model needs `audit.tail`-style polling and a job table on the backend; scope-creep risk for v1.1.
 - `strategy.create` only validates the header — Pine compilation is not run server-side. Bad Pine code will fail at backtest time.
-- No diff visualization — `strategy.diff` returns raw metrics; rendering is the agent's responsibility.

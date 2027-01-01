@@ -3,9 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { getTestDatabase, cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createTestTradingProfile, createTestUser, createTestWallet, DEFAULT_PYRAMID_CONFIG, DEFAULT_TRAILING_STOP_USER_CONFIG, DEFAULT_VOLUME_FILTER_CONFIG, DEFAULT_ADDITIONAL_FILTERS_CONFIG } from '../helpers/test-fixtures';
+import { createTestTradingProfile, createTestUser, createTestWallet } from '../helpers/test-fixtures';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -148,238 +148,6 @@ describe('Auto-Trading Flow Integration Tests', () => {
     vi.clearAllMocks();
   });
 
-  describe('AutoTradingService', () => {
-    it('should calculate position size correctly with fixed sizing', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
-      const service = new AutoTradingService();
-
-      const config = {
-        id: 'config-1',
-        userId: 'user-1',
-        walletId: 'wallet-1',
-        isEnabled: true,
-        maxConcurrentPositions: 5,
-        maxPositionSize: '10',
-        dailyLossLimit: '5',
-        enabledSetupTypes: '["larry-williams-9.1"]',
-        positionSizing: 'fixed' as const,
-        leverage: 1,
-        marginType: 'ISOLATED' as const,
-        positionMode: 'ONE_WAY' as const,
-        useLimitOrders: false,
-        useProfitLockDistance: true,
-        useStochasticFilter: false,
-        useStochasticRecoveryFilter: false,
-        useStochasticHtfFilter: false,
-        useStochasticRecoveryHtfFilter: false,
-        useMomentumTimingFilter: false,
-        useAdxFilter: false,
-        useTrendFilter: false,
-        useMtfFilter: false,
-        useBtcCorrelationFilter: false,
-        useMarketRegimeFilter: false,
-        useVolumeFilter: false,
-        useFundingFilter: false,
-        useConfluenceScoring: false,
-        confluenceMinScore: 60,
-        maxDrawdownEnabled: false,
-        maxDrawdownPercent: '15',
-        maxRiskPerStopEnabled: false,
-        maxRiskPerStopPercent: '2',
-        marginTopUpEnabled: false,
-        marginTopUpThreshold: '30',
-        marginTopUpPercent: '10',
-        marginTopUpMaxCount: 3,
-        positionSizePercent: '10',
-        manualPositionSizePercent: '2.50',
-        maxGlobalExposurePercent: '100.00',
-        tpCalculationMode: 'default' as const,
-        fibonacciTargetLevel: 'auto' as const,
-        fibonacciTargetLevelLong: '2' as const,
-        fibonacciTargetLevelShort: '1.272' as const,
-        fibonacciSwingRange: 'nearest' as const,
-        minRiskRewardRatioLong: '1.00',
-        minRiskRewardRatioShort: '1.00',
-        maxFibonacciEntryProgressPercentLong: '100',
-        maxFibonacciEntryProgressPercentShort: '100',
-        useDynamicSymbolSelection: false,
-        dynamicSymbolRotationInterval: '4h' as const,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: true,
-        trailingStopMode: 'local' as const,
-        trailingStopEnabled: true,
-        ...DEFAULT_TRAILING_STOP_USER_CONFIG,
-        opportunityCostEnabled: false,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: '0.5',
-        staleTradeAction: 'ALERT_ONLY' as const,
-        timeBasedStopTighteningEnabled: false,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: '5',
-        initialStopMode: 'fibo_target' as const,
-        ...DEFAULT_PYRAMID_CONFIG,
-        ...DEFAULT_VOLUME_FILTER_CONFIG,
-        ...DEFAULT_ADDITIONAL_FILTERS_CONFIG,
-        tradingMode: 'auto' as const,
-        sessionScanEnabled: false,
-        sessionScanMarkets: '[]',
-        autoCancelOrphans: false,
-        trailingStopIndicatorInterval: '30m',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      const walletBalance = 10000;
-      const entryPrice = 50000;
-      const stopLoss = 49000;
-
-      const result = await service.calculatePositionSize(
-        config,
-        walletBalance,
-        entryPrice,
-        stopLoss
-      );
-
-      expect(result.quantity).toBeGreaterThan(0);
-      expect(result.notionalValue).toBeLessThanOrEqual(walletBalance * 0.1);
-    });
-
-    it('should validate risk limits correctly', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
-      const service = new AutoTradingService();
-
-      const config = {
-        id: 'config-1',
-        userId: 'user-1',
-        walletId: 'wallet-1',
-        isEnabled: true,
-        maxConcurrentPositions: 2,
-        maxPositionSize: '10',
-        dailyLossLimit: '5',
-        enabledSetupTypes: '["larry-williams-9.1"]',
-        positionSizing: 'fixed' as const,
-        leverage: 1,
-        marginType: 'ISOLATED' as const,
-        positionMode: 'ONE_WAY' as const,
-        useLimitOrders: false,
-        useProfitLockDistance: true,
-        useStochasticFilter: false,
-        useStochasticRecoveryFilter: false,
-        useStochasticHtfFilter: false,
-        useStochasticRecoveryHtfFilter: false,
-        useMomentumTimingFilter: false,
-        useAdxFilter: false,
-        useTrendFilter: false,
-        useMtfFilter: false,
-        useBtcCorrelationFilter: false,
-        useMarketRegimeFilter: false,
-        useVolumeFilter: false,
-        useFundingFilter: false,
-        useConfluenceScoring: false,
-        confluenceMinScore: 60,
-        maxDrawdownEnabled: false,
-        maxDrawdownPercent: '15',
-        maxRiskPerStopEnabled: false,
-        maxRiskPerStopPercent: '2',
-        marginTopUpEnabled: false,
-        marginTopUpThreshold: '30',
-        marginTopUpPercent: '10',
-        marginTopUpMaxCount: 3,
-        positionSizePercent: '10',
-        manualPositionSizePercent: '2.50',
-        maxGlobalExposurePercent: '100.00',
-        tpCalculationMode: 'default' as const,
-        fibonacciTargetLevel: 'auto' as const,
-        fibonacciTargetLevelLong: '2' as const,
-        fibonacciTargetLevelShort: '1.272' as const,
-        fibonacciSwingRange: 'nearest' as const,
-        minRiskRewardRatioLong: '1.00',
-        minRiskRewardRatioShort: '1.00',
-        maxFibonacciEntryProgressPercentLong: '100',
-        maxFibonacciEntryProgressPercentShort: '100',
-        useDynamicSymbolSelection: false,
-        dynamicSymbolRotationInterval: '4h' as const,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: true,
-        trailingStopMode: 'local' as const,
-        trailingStopEnabled: true,
-        ...DEFAULT_TRAILING_STOP_USER_CONFIG,
-        opportunityCostEnabled: false,
-        maxHoldingPeriodBars: 20,
-        stalePriceThresholdPercent: '0.5',
-        staleTradeAction: 'ALERT_ONLY' as const,
-        timeBasedStopTighteningEnabled: false,
-        timeTightenAfterBars: 10,
-        timeTightenPercentPerBar: '5',
-        initialStopMode: 'fibo_target' as const,
-        ...DEFAULT_PYRAMID_CONFIG,
-        ...DEFAULT_VOLUME_FILTER_CONFIG,
-        ...DEFAULT_ADDITIONAL_FILTERS_CONFIG,
-        tradingMode: 'auto' as const,
-        sessionScanEnabled: false,
-        sessionScanMarkets: '[]',
-        autoCancelOrphans: false,
-        trailingStopIndicatorInterval: '30m',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      const walletBalance = 10000;
-      const positionSize = { quantity: 0.02, notionalValue: 1000, riskAmount: 20 };
-
-      const validResult = service.validateRiskLimits(
-        config,
-        walletBalance,
-        0,
-        0,
-        positionSize
-      );
-      expect(validResult.isValid).toBe(true);
-
-      const dailyLossResult = service.validateRiskLimits(
-        config,
-        walletBalance,
-        0,
-        -600,
-        positionSize
-      );
-      expect(dailyLossResult.isValid).toBe(false);
-      expect(dailyLossResult.reason).toContain('Daily loss limit');
-
-      const oversizeResult = service.validateRiskLimits(
-        config,
-        walletBalance,
-        0,
-        0,
-        { quantity: 0.1, notionalValue: 5000, riskAmount: 100 }
-      );
-      expect(oversizeResult.isValid).toBe(false);
-      expect(oversizeResult.reason).toContain('exceeds maximum');
-    });
-
-    it('should calculate fee viability correctly', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
-      const service = new AutoTradingService();
-
-      const viableResult = service.calculateFeeViability(
-        50000,
-        49000,
-        53000,
-        'SPOT'
-      );
-      expect(viableResult.isViable).toBe(true);
-      expect(viableResult.actualRR).toBeGreaterThan(viableResult.minRR);
-
-      const nonViableResult = service.calculateFeeViability(
-        50000,
-        49500,
-        50100,
-        'SPOT'
-      );
-      expect(nonViableResult.actualRR).toBeLessThan(1);
-    });
-  });
-
   describe('CooldownService Integration', () => {
     it('should handle cooldown lifecycle correctly', async () => {
       const { user } = await createTestUser();
@@ -393,7 +161,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         enabledSetupTypes: JSON.stringify(['larry-williams-9.1']),
       });
 
-      const { cooldownService } = await import('../../services/cooldown');
+      const { cooldownService } = await import('../../services/auto-trading/cooldown');
 
       const checkBefore = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkBefore.inCooldown).toBe(false);
@@ -435,15 +203,15 @@ describe('Auto-Trading Flow Integration Tests', () => {
         marketType: 'SPOT',
       });
 
-      const { pyramidingService } = await import('../../services/pyramiding');
+      const { pyramidingService } = await import('../../services/pyramiding/pyramiding');
 
-      const evalResult = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        51000
-      );
+      const evalResult = await pyramidingService.evaluatePyramid({
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        direction: 'LONG',
+        currentPrice: 51000,
+      });
 
       expect(evalResult).toBeDefined();
       expect(evalResult.currentEntries).toBe(1);
@@ -473,7 +241,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .where(eq(schema.autoTradingConfig.id, configId))
         .limit(1);
 
-      const { riskManagerService } = await import('../../services/risk-manager');
+      const { riskManagerService } = await import('../../services/executions/risk-manager');
 
       const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
@@ -523,7 +291,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .where(eq(schema.autoTradingConfig.id, configId))
         .limit(1);
 
-      const { riskManagerService } = await import('../../services/risk-manager');
+      const { riskManagerService } = await import('../../services/executions/risk-manager');
 
       const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
@@ -694,7 +462,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
           )
         );
 
-      expect(openPositions.length).toBe(2);
+      expect(openPositions).toHaveLength(2);
 
       const totalQuantity = openPositions.reduce(
         (sum, pos) => sum + parseFloat(pos.quantity),
@@ -802,7 +570,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         )
         .orderBy(desc(schema.setupDetections.detectedAt));
 
-      expect(activeSetups.length).toBe(3);
+      expect(activeSetups).toHaveLength(3);
     });
   });
 
@@ -829,7 +597,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .orderBy(desc(schema.klines.openTime))
         .limit(50);
 
-      expect(fetchedKlines.length).toBe(50);
+      expect(fetchedKlines).toHaveLength(50);
       expect(fetchedKlines[0]!.symbol).toBe(symbol);
       expect(fetchedKlines[0]!.interval).toBe(interval);
     });
@@ -863,7 +631,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         )
         .orderBy(schema.klines.openTime);
 
-      expect(fetchedKlines.length).toBe(100);
+      expect(fetchedKlines).toHaveLength(100);
 
       const firstPrice = parseFloat(fetchedKlines[0]!.close);
       const lastPrice = parseFloat(fetchedKlines[99]!.close);
@@ -917,7 +685,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .from(schema.activeWatchers)
         .where(eq(schema.activeWatchers.walletId, wallet.id));
 
-      expect(allWatchers.length).toBe(1);
+      expect(allWatchers).toHaveLength(1);
     });
   });
 
@@ -1060,7 +828,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         marketType: 'SPOT',
       });
 
-      const { cooldownService } = await import('../../services/cooldown');
+      const { cooldownService } = await import('../../services/auto-trading/cooldown');
 
       await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: exec1Id, cooldownMinutes: 15, reason: 'Trade executed' });
 

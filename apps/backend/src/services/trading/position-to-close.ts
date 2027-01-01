@@ -1,9 +1,10 @@
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { isPositive } from '../../utils/is-positive';
+import { mapBinanceErrorToTRPC } from '../binance/binance-error-handler';
 import { roundToDecimals } from '../../utils/formatters';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 
 interface PositionRead {
   symbol: string;
@@ -22,7 +23,7 @@ interface ClosedPosition {
   exchangeEntryPrice: string;
 }
 
-const sumOf = (values: number[]): number => roundToDecimals(values.reduce((sum, value) => sum + value, 0));
+export const sumOf = (values: number[]): number => roundToDecimals(values.reduce((sum, value) => sum + value, 0));
 
 export const holdsSide = (position: FuturesPosition | null, side: PositionSide): position is FuturesPosition => {
   const amount = parseFloat(position?.positionAmt ?? '0');
@@ -46,7 +47,7 @@ export const readPositionToClose = async ({ symbol, read }: PositionRead): Promi
 export const readStepSizeToClose = async (symbol: string): Promise<string | undefined> => {
   try {
     const symbolFilters = await withinReadLimit(getMinNotionalFilterService().getSymbolFilters('FUTURES'));
-    return symbolFilters.get(symbol)?.stepSize?.toString();
+    return symbolFilters.get(symbol)?.stepSize.toString();
   } catch (error) {
     logger.warn({ symbol, error: serializeError(error) }, 'Step size could not be read, closing the size exactly as the exchange reports it');
     return undefined;
@@ -67,10 +68,10 @@ export const bookEntriesAtClosedQuantity = ({ symbol, entries, closedQuantity, e
 
   const pricePaidOnExchange = parseFloat(exchangeEntryPrice);
   const closedMoreThanStored = closed > storedQuantity;
-  if (closedMoreThanStored && !(pricePaidOnExchange > 0)) {
+  if (closedMoreThanStored && !isPositive(pricePaidOnExchange)) {
     logger.warn({ symbol, storedQuantity, closedQuantity: closed }, 'The exchange closed more than the app had stored and gave no entry price, so the result is an estimate at the stored entry prices');
   }
-  const priceOfEveryEntry = closedMoreThanStored && pricePaidOnExchange > 0 ? pricePaidOnExchange : null;
+  const priceOfEveryEntry = closedMoreThanStored && isPositive(pricePaidOnExchange) ? pricePaidOnExchange : null;
 
   const quantities = splitQuantity(entries.map(({ quantity }) => quantity), closed);
   return entries.map(({ entryPrice, quantity }, index) => ({

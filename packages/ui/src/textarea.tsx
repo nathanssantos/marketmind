@@ -1,12 +1,12 @@
 import type { TextareaProps as ChakraTextareaProps } from '@chakra-ui/react';
 import { Textarea as ChakraTextarea } from '@chakra-ui/react';
 import { forwardRef } from 'react';
+import type { WithoutCssProp } from './without-css-prop';
 
-export interface TextareaProps extends ChakraTextareaProps {}
+export type TextareaProps = WithoutCssProp<ChakraTextareaProps>;
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, ref) => {
-  // @ts-expect-error
-  return <ChakraTextarea ref={ref} {...props} />;
-});
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, ref) => (
+  <ChakraTextarea ref={ref} {...props} />
+));
 
 Textarea.displayName = 'Textarea';

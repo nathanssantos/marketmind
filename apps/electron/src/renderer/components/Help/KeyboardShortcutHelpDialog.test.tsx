@@ -33,7 +33,7 @@ describe('KeyboardShortcutHelpDialog', () => {
     useKeyboardShortcutStore.setState({ helpOpen: true, shortcuts: {} });
     const { register } = useKeyboardShortcutStore.getState();
     for (const owner of ['chart-1', 'chart-2'])
-      register({ id: 'cancel', owner, keys: 'Escape', scope: 'when-condition', group: 'trading', description: 'Cancel order drag', action: vi.fn() });
+      {register({ id: 'cancel', owner, keys: 'Escape', scope: 'when-condition', group: 'trading', description: 'Cancel order drag', action: vi.fn() });}
     render(wrap(<KeyboardShortcutHelpDialog />));
     expect(screen.getAllByText('Cancel order drag')).toHaveLength(1);
   });

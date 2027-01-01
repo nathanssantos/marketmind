@@ -52,7 +52,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   })),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { tickSize: 0.1, stepSize: 0.001 }]]),
   }),
@@ -70,21 +70,21 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: { syncWallet: vi.fn() },
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate, type ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { resizeProtection, type ProtectionResizeOutcome } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -331,7 +331,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     scheduledProtectionUpdates = [];
     protectionUpdatesScheduled = 0;
     protectionOrdersPlacedWhenAskedToResize = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
       protectionUpdatesScheduled += 1;
       protectionOrdersPlacedWhenAskedToResize.push(algoBook.length);
       scheduledProtectionUpdates.push({ executionId, walletId, symbol });
@@ -365,7 +365,12 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     scheduledProtectionUpdates = [];
     const outcomes: ProtectionResizeOutcome[] = [];
     for (const update of lastPerPosition.values()) {
-      outcomes.push(await executeDebouncedSlTpUpdate(stream, update.executionId, update.walletId, update.symbol));
+      outcomes.push(await resizeProtection({
+        ctx: stream,
+        executionId: update.executionId,
+        walletId: update.walletId,
+        symbol: update.symbol,
+      }));
     }
     return outcomes;
   };

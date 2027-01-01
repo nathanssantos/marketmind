@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../helpers/test-fixtures';
 
 const { emitRiskAlert, emitPositionUpdate, logInfo, submitOrder } = vi.hoisted(() => ({
@@ -22,16 +23,16 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => ({ submitOrder }),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => new Map([['BTCUSDT', { stepSize: 0.001 }]]) }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: logInfo, warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
@@ -51,10 +52,6 @@ const STOP_HELD = { stopLoss: '49000.00000000', stopLossAlgoId: String(STOP_ID) 
 const TARGET_HELD = { takeProfit: '52000.00000000', takeProfitAlgoId: String(TARGET_ID) };
 const STOP_GONE = { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null };
 const TARGET_GONE = { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null };
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
 const NO_NOTICE_NEEDED = expect.stringContaining('needs no notice');
 const ctx = { connections: new Map() } as unknown as UserStreamContext;
 
@@ -122,7 +119,7 @@ describe('notices of an order the exchange refused', () => {
   };
 
   const refuseWhenTriggered = (orderId: number): Promise<void> =>
-    handleConditionalOrderReject(ctx, walletId, { e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: orderId, r: REASON } });
+    handleConditionalOrderReject(walletId, { e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: orderId, r: REASON } });
 
   const reportAlgo = (orderId: number, status: 'REJECTED' | 'EXPIRED', executedQuantity = '0'): Promise<void> =>
     handleAlgoOrderUpdate(ctx, walletId, {
@@ -143,8 +140,7 @@ describe('notices of an order the exchange refused', () => {
   };
 
   const tick = async (price: number): Promise<void> => {
-    priceStream.lastPositionCheck.clear();
-    await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+    await deliverFuturesTick({ symbol: SYMBOL, price });
   };
 
   const poll = async (price: number): Promise<void> => {

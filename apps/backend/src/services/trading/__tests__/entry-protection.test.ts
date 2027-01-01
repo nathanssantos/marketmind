@@ -5,7 +5,7 @@ const createTakeProfitOrder = vi.fn();
 const submitAlgoOrder = vi.fn();
 const insertValues = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => createStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => createTakeProfitOrder(...args),
 }));
@@ -16,12 +16,12 @@ vi.mock('../../../db', () => ({
   db: { insert: () => ({ values: (...args: unknown[]) => insertValues(...args) }) },
 }));
 vi.mock('../../../db/schema', () => ({ orders: {} }));
-vi.mock('../../min-notional-filter', () => ({
+vi.mock('../../auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { tickSize: 0.1, stepSize: 0.001 }]]),
   }),
 }));
-vi.mock('../../logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+vi.mock('../../../logging/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
 import { placeEntryProtection } from '../entry-protection';
 

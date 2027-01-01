@@ -24,7 +24,6 @@ const client = new USDMClient({
     api_secret: decrypt(wallet.api_secret_encrypted),
 });
 
-// Check specific algo order by ID using the correct method
 const algoIds = [4000000386511286, 4000000386511318, 4000000386511346, 4000000386511385];
 
 console.log('=== CHECKING ALGO ORDER STATUS ===\n');
@@ -38,7 +37,6 @@ for (const algoId of algoIds) {
     }
 }
 
-// Check all open algo orders
 console.log('\n=== ALL OPEN ALGO ORDERS ===\n');
 try {
     const openOrders = await client.getOpenAlgoOrders({ algoType: 'CONDITIONAL' });
@@ -48,7 +46,6 @@ try {
     console.log('Error:', err.message);
 }
 
-// Check open orders (regular)
 console.log('\n=== REGULAR OPEN ORDERS ===\n');
 try {
     const dotOrders = await client.getAllOpenOrders({ symbol: 'DOTUSDT' });

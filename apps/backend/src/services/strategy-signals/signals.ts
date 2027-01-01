@@ -10,7 +10,7 @@ import {
   type LoadedCandles,
 } from './candles';
 import { toSignalCandle } from '../pine/pine-klines';
-import { candleSeriesId } from '../candle-series-key';
+import { candleSeriesId } from '../klines/candle-series-key';
 import { isNativeStrategy, listPineSignalStrategies } from './catalog';
 import { STRATEGY_SIGNALS_CONFIG } from './constants';
 import { evaluatePineStrategy } from './pine-signals';

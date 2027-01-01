@@ -25,22 +25,18 @@ const { toastError, account } = vi.hoisted(() => ({ toastError: vi.fn(), account
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID, ...account } }) }));
-vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => ({ watcherStatus: undefined }) }));
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
-vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
-  useIndicatorVisibility: () => ({ needsOrderFlowMetrics: false, needsVolumeProfile: false }),
-}));
 vi.mock('@renderer/hooks/socket', () => ({ useSocketEvent: () => undefined, useSymbolStreamSubscription: () => undefined }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
   useOrderQuantity: () => ({ getQuantity: () => '0', getShareOfHolding: (held: number) => String(held / 2), isReady: account.marketType === 'FUTURES', notReadyReason: undefined }),
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
-import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 
@@ -109,14 +105,14 @@ const useChart = (marketType: 'FUTURES' | 'SPOT' = 'FUTURES') => {
     symbol: SYMBOL,
     marketType,
     manager,
-    backendExecutions: data.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: data.backendExecutions,
     latestKlinesPriceRef: useRef(100),
     setOrderToClose: () => undefined,
   });
   const { cancelOrder } = useBackendTradingMutations();
   const { cancelAllOrders } = useBackendFuturesTrading(WALLET_ID, SYMBOL);
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
-  return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
+  const { hiddenOrderIds } = useOptimisticOrderOverrides();
+  return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...hiddenOrderIds] };
 };
 
 const EVERY_LINE = [OPEN_TRADE_ID, SECOND_OPEN_TRADE_ID, RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID, LIMIT_LINE, CONDITIONAL_LINE];
@@ -361,7 +357,9 @@ describe('the chart of a live spot wallet', () => {
   });
 
   it('draws no order of the spot account on a futures chart', async () => {
-    await openChart(backend, { marketType: 'FUTURES', lines: [] });
+    const { chart } = await openChart(backend, { marketType: 'FUTURES', lines: [] });
+
+    expect(chart.current.allExecutions).toEqual([]);
   });
 
   it('sells a share of the coins held, even with no free balance', async () => {

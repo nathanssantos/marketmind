@@ -1,216 +1,99 @@
-import type { Interval } from '@marketmind/types';
-import { and, desc, eq, gte, lte } from 'drizzle-orm';
+import type { TimeInterval, MarketType } from '@marketmind/types';
+import { and, count, desc, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import { CHART_INITIAL_KLINES } from '../../constants';
+import { CHART_INITIAL_KLINES, TIME_MS } from '../../constants';
 import { db } from '../../db';
-import { customSymbols, klines } from '../../db/schema';
-import { symbolSearch } from '../../exchange/interactive-brokers/symbol-search';
-import { aggregateYearlyKlines } from '../../services/binance-historical';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
-import { prefetchKlines } from '../../services/kline-prefetch';
-import { logger } from '../../services/logger';
-
-const isCustomSymbol = (symbol: string): boolean =>
-  getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
+import { klines } from '../../db/schema';
+import { logger } from '../../logging/logger';
+import { aggregateYearlyKlines } from '../../services/binance/binance-historical';
+import { isCustomSymbol } from '../../services/custom-symbols/custom-symbol-registry';
+import { getKlineMaintenance } from '../../services/kline-maintenance';
+import { candleSeriesId, type CandleSeriesKey } from '../../services/klines/candle-series-key';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
+import { inSeries } from '../../services/klines/stored-klines';
 import { demoOrProtectedProcedure, protectedProcedure } from '../../trpc';
-import {
-  assetClassSchema,
-  intervalSchema,
-  marketTypeSchema,
-  symbolsCache,
-  triggerCorruptionCheck,
-} from './shared';
+import { KeyedCache } from '../../utils/cache';
+import { klineSeriesSchema, marketTypeSchema } from './shared';
+import { searchSymbols } from './symbol-search';
+
+const MAX_LISTED_KLINES = 50_000;
+const MAX_SEARCH_LENGTH = 20;
+const MONTHS_PER_YEAR = 12;
+const CORRUPTION_CHECK_MINUTES = 2;
+
+const recentCorruptionChecks = new KeyedCache<boolean>(CORRUPTION_CHECK_MINUTES * TIME_MS.MINUTE);
+
+const triggerCorruptionCheck = ({ symbol, interval, marketType }: CandleSeriesKey & { interval: TimeInterval }): void => {
+  const key = candleSeriesId({ symbol, interval, marketType });
+  if (isCustomSymbol(symbol) || recentCorruptionChecks.has(key)) return;
+
+  recentCorruptionChecks.set(key, true);
+  getKlineMaintenance().forceCheckSymbol(symbol, interval, marketType).catch((error: unknown) => {
+    logger.error({ symbol, interval, marketType, error }, 'Error in corruption check');
+  });
+};
+
+const storedMarketTypeOf = (symbol: string, marketType: MarketType): MarketType =>
+  isCustomSymbol(symbol) ? 'SPOT' : marketType;
 
 export const queryProcedures = {
   list: demoOrProtectedProcedure
     .input(
-      z.object({
-        symbol: z.string(),
-        interval: intervalSchema,
-        marketType: marketTypeSchema,
+      klineSeriesSchema.extend({
         startTime: z.coerce.date().optional(),
         endTime: z.coerce.date().optional(),
-        limit: z.number().min(1).max(50_000).default(CHART_INITIAL_KLINES),
+        limit: z.number().min(1).max(MAX_LISTED_KLINES).default(CHART_INITIAL_KLINES),
       })
     )
-    .query(async ({ input }) => {
-      const isCustom = isCustomSymbol(input.symbol);
-      const marketType = isCustom ? 'SPOT' : input.marketType;
+    .query(async ({ input: { symbol, interval, startTime, endTime, limit, ...input } }) => {
+      const marketType = storedMarketTypeOf(symbol, input.marketType);
 
-      if (input.interval === '1y') {
-        await prefetchKlines({ symbol: input.symbol, interval: '1M', targetCount: input.limit * 12, marketType });
-        const yearlyKlines = await aggregateYearlyKlines(input.symbol, marketType, input.limit);
-        logger.trace({ symbol: input.symbol, interval: '1y', marketType, count: yearlyKlines.length }, 'Yearly klines aggregated from monthly data');
+      if (interval === '1y') {
+        await prefetchKlines({ symbol, interval: '1M', targetCount: limit * MONTHS_PER_YEAR, marketType });
+        const yearlyKlines = await aggregateYearlyKlines(symbol, marketType, limit);
+        logger.trace({ symbol, interval, marketType, count: yearlyKlines.length }, 'Yearly klines aggregated from monthly data');
         return yearlyKlines;
       }
 
-      await prefetchKlines({
-        symbol: input.symbol,
-        interval: input.interval,
-        targetCount: input.limit,
-        marketType,
-        endTime: input.endTime?.getTime(),
-      });
+      await prefetchKlines({ symbol, interval, targetCount: limit, marketType, endTime: endTime?.getTime() });
 
-      const conditions = [
-        eq(klines.symbol, input.symbol),
-        eq(klines.interval, input.interval as Interval),
-        eq(klines.marketType, marketType),
-      ];
-
-      if (input.startTime) {
-        conditions.push(gte(klines.openTime, input.startTime));
-      }
-
-      if (input.endTime) {
-        conditions.push(lte(klines.openTime, input.endTime));
-      }
-
+      const series = { symbol, interval, marketType };
       const result = await db.query.klines.findMany({
-        where: and(...conditions),
+        where: and(
+          ...inSeries(series),
+          startTime && gte(klines.openTime, startTime),
+          endTime && lte(klines.openTime, endTime),
+        ),
         orderBy: [desc(klines.openTime)],
-        limit: input.limit,
+        limit,
       });
+      result.sort((a, b) => a.openTime.getTime() - b.openTime.getTime());
 
-      result.sort((a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime());
-
-      triggerCorruptionCheck(input.symbol, input.interval, marketType);
-
+      triggerCorruptionCheck(series);
       return result;
     }),
 
   latest: demoOrProtectedProcedure
-    .input(
-      z.object({
-        symbol: z.string(),
-        interval: intervalSchema,
-        marketType: marketTypeSchema,
-      })
-    )
-    .query(async ({ input }) => {
-      const marketType = isCustomSymbol(input.symbol) ? 'SPOT' : input.marketType;
-
-      const latest = await db.query.klines.findFirst({
-        where: and(
-          eq(klines.symbol, input.symbol),
-          eq(klines.interval, input.interval),
-          eq(klines.marketType, marketType)
-        ),
+    .input(klineSeriesSchema)
+    .query(({ input: { symbol, interval, marketType } }) =>
+      db.query.klines.findFirst({
+        where: and(...inSeries({ symbol, interval, marketType: storedMarketTypeOf(symbol, marketType) })),
         orderBy: [desc(klines.openTime)],
-      });
-
-      return latest;
-    }),
+      })),
 
   count: protectedProcedure
-    .input(
-      z.object({
-        symbol: z.string(),
-        interval: intervalSchema,
-        marketType: marketTypeSchema,
-      })
-    )
+    .input(klineSeriesSchema)
     .query(async ({ input }) => {
-      const marketType = input.marketType;
-
-      const result = await db.query.klines.findMany({
-        where: and(
-          eq(klines.symbol, input.symbol),
-          eq(klines.interval, input.interval),
-          eq(klines.marketType, marketType)
-        ),
-      });
-
-      return { count: result.length };
+      const [stored] = await db.select({ total: count() }).from(klines).where(and(...inSeries(input)));
+      return { count: stored?.total ?? 0 };
     }),
 
   searchSymbols: demoOrProtectedProcedure
     .input(
       z.object({
-        query: z.string().min(1).max(20),
+        query: z.string().min(1).max(MAX_SEARCH_LENGTH),
         marketType: marketTypeSchema,
-        assetClass: assetClassSchema,
       })
     )
-    .query(async ({ input }) => {
-      const marketType = input.marketType;
-      const assetClass = input.assetClass;
-
-      if (assetClass === 'STOCKS') {
-        try {
-          const results = await symbolSearch.searchStocks(input.query, 50);
-          return results.map((r) => ({
-            symbol: r.symbol,
-            baseAsset: r.symbol,
-            quoteAsset: r.currency,
-            displayName: r.description ?? r.symbol,
-            conId: r.conId,
-            secType: r.secType,
-            primaryExchange: r.primaryExchange,
-          }));
-        } catch (error) {
-          logger.warn({ query: input.query, error }, 'IB symbol search failed, returning empty results');
-          return [];
-        }
-      }
-
-      const cacheKey = `symbols_${marketType}`;
-
-      let symbols = symbolsCache.get(cacheKey);
-
-      if (!symbols) {
-        const baseUrl = marketType === 'FUTURES'
-          ? 'https://fapi.binance.com/fapi/v1/exchangeInfo'
-          : 'https://api.binance.com/api/v3/exchangeInfo';
-
-        const response = await fetch(baseUrl);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch exchange info: ${response.status}`);
-        }
-
-        interface ExchangeSymbolInfo {
-          symbol: string;
-          baseAsset: string;
-          quoteAsset: string;
-          status?: string;
-          contractStatus?: string;
-        }
-        const data = (await response.json()) as { symbols: ExchangeSymbolInfo[] };
-        const fetchedSymbols = data.symbols
-          .filter((s) => s.status === 'TRADING' || s.contractStatus === 'TRADING')
-          .map((s) => ({
-            symbol: s.symbol,
-            baseAsset: s.baseAsset,
-            quoteAsset: s.quoteAsset,
-            displayName: `${s.baseAsset}/${s.quoteAsset}`,
-          }));
-
-        symbolsCache.set(cacheKey, fetchedSymbols);
-        symbols = fetchedSymbols;
-        logger.info({ marketType, count: fetchedSymbols.length }, 'Cached exchange symbols');
-      }
-
-      const query = input.query.toUpperCase();
-      const symbolList = symbols ?? [];
-      const filtered = symbolList.filter((s) =>
-        s.symbol.includes(query) ||
-        s.baseAsset.includes(query) ||
-        s.quoteAsset.includes(query)
-      );
-
-      const customSymbolRows = await db.query.customSymbols.findMany({
-        where: eq(customSymbols.isActive, true),
-      });
-      const customMatches = customSymbolRows
-        .filter(cs => cs.symbol.includes(query) || cs.name.toUpperCase().includes(query))
-        .map(cs => ({
-          symbol: cs.symbol,
-          baseAsset: cs.symbol,
-          quoteAsset: 'INDEX',
-          displayName: cs.name,
-          isCustom: true,
-        }));
-
-      return [...customMatches, ...filtered.slice(0, 50)];
-    }),
+    .query(({ input: { query, marketType } }) => searchSymbols(query, marketType)),
 };

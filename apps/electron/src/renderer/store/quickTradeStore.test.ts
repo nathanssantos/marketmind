@@ -26,17 +26,9 @@ describe('quickTradeStore', () => {
     });
   });
 
-  it('consumePrefill returns the payload and clears it', () => {
-    const payload = { side: 'SELL' as const, entryPrice: '50000', stopLoss: '51000', takeProfit: '48000' };
-    useQuickTradeStore.getState().prefillFromDrawing(payload);
-    const consumed = useQuickTradeStore.getState().consumePrefill();
-    expect(consumed).toEqual(payload);
+  it('has no pending prefill after forgetPrefill', () => {
+    useQuickTradeStore.getState().prefillFromDrawing({ side: 'SELL', entryPrice: '50000', stopLoss: '51000', takeProfit: '48000' });
+    useQuickTradeStore.getState().forgetPrefill();
     expect(useQuickTradeStore.getState().pendingPrefill).toBeNull();
-    // Second call returns null — single-use semantics.
-    expect(useQuickTradeStore.getState().consumePrefill()).toBeNull();
-  });
-
-  it('consumePrefill returns null when nothing is pending', () => {
-    expect(useQuickTradeStore.getState().consumePrefill()).toBeNull();
   });
 });

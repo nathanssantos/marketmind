@@ -13,9 +13,11 @@ vi.mock('@renderer/services/trpc', () => ({
 }));
 
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from './chartLayersStore';
-import { hydrateLayoutStore, useLayoutStore } from './layoutStore';
+import { hydrateLayoutStore } from './layoutPersistence';
+import { useLayoutStore } from './layoutStore';
 import { usePatternStore } from './patternStore';
 import { useStrategyStore } from './strategyStore';
+import { chartLayerFlagsOf } from '../../tests/chartLayerFlags';
 
 const PANEL_ID = 'panel-1';
 const PATTERN_ID = 'user-pattern-hammer';
@@ -34,14 +36,9 @@ const initialLayout = useLayoutStore.getState();
 const getPanelIds = (): string[] =>
   useLayoutStore.getState().layoutPresets.flatMap((layout) => layout.grid.map((panel) => panel.id));
 
-const expectNoPanelToShowCandlePatterns = (): void => {
-  const panelIds = getPanelIds();
-  expect(panelIds.length).toBeGreaterThan(0);
-  for (const panelId of panelIds) {
-    expect(useChartLayersStore.getState().getFlags(panelId).candlePatterns).toBe(false);
-    expect(usePatternStore.getState().getEnabledForPanel(panelId)).toEqual([]);
-  }
-};
+const panelsShowingCandlePatterns = (): string[] => getPanelIds().filter((panelId) =>
+  chartLayerFlagsOf(panelId).candlePatterns
+  || (usePatternStore.getState().enabledIdsByPanelId[panelId]?.length ?? 0) > 0);
 
 beforeEach(() => {
   useLayoutStore.setState(initialLayout, true);
@@ -73,12 +70,13 @@ describe('candle patterns layer default', () => {
   });
 
   it('starts off on every panel of the seeded layouts', () => {
-    expectNoPanelToShowCandlePatterns();
+    expect(getPanelIds()).not.toEqual([]);
+    expect(panelsShowingCandlePatterns()).toEqual([]);
   });
 
   it('starts off in a new layout and in the copy of a layout that shows patterns', () => {
     const source = initialLayout.layoutPresets[0]!;
-    for (const panel of source.grid) usePatternStore.getState().setForPanel(panel.id, [PATTERN_ID]);
+    for (const panel of source.grid) usePatternStore.getState().toggleForPanel(panel.id, PATTERN_ID);
     const sourcePanelIds = new Set(source.grid.map((panel) => panel.id));
 
     useLayoutStore.getState().addLayout('New', 'tradingSwing');
@@ -86,24 +84,24 @@ describe('candle patterns layer default', () => {
 
     const addedPanelIds = getPanelIds().filter((id) => !sourcePanelIds.has(id));
     for (const panelId of addedPanelIds) {
-      expect(useChartLayersStore.getState().getFlags(panelId).candlePatterns).toBe(false);
+      expect(chartLayerFlagsOf(panelId).candlePatterns).toBe(false);
     }
   });
 
   it('goes back to off when the saved flags and patterns of a panel are cleared', () => {
-    usePatternStore.getState().enableForPanel(PANEL_ID, PATTERN_ID);
+    usePatternStore.getState().toggleForPanel(PANEL_ID, PATTERN_ID);
     useChartLayersStore.getState().setFlag(PANEL_ID, 'heatmap', false);
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).candlePatterns).toBe(true);
+    expect(chartLayerFlagsOf(PANEL_ID).candlePatterns).toBe(true);
 
-    usePatternStore.getState().pruneRemovedPanels(new Set());
-    useChartLayersStore.getState().pruneRemovedPanels(new Set());
+    usePatternStore.getState().toggleForPanel(PANEL_ID, PATTERN_ID);
+    useChartLayersStore.setState({ flagsByPanelId: {} });
 
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID)).toEqual(NEW_PANEL_LAYERS);
+    expect(chartLayerFlagsOf(PANEL_ID)).toEqual(NEW_PANEL_LAYERS);
   });
 
   it('stays off when another layer is toggled on a panel with no pattern', () => {
     useChartLayersStore.getState().toggleFlag(PANEL_ID, 'heatmap');
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID)).toEqual({
+    expect(chartLayerFlagsOf(PANEL_ID)).toEqual({
       ...NEW_PANEL_LAYERS,
       heatmap: false,
     });
@@ -115,13 +113,13 @@ describe('candle patterns saved by the user', () => {
     const { result } = renderHook(() => useChartLayerFlags(PANEL_ID));
     act(() => usePatternStore.getState().hydrate({ enabledIdsByPanelId: { [PANEL_ID]: [PATTERN_ID] } }));
     expect(result.current.candlePatterns).toBe(true);
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).candlePatterns).toBe(true);
+    expect(chartLayerFlagsOf(PANEL_ID).candlePatterns).toBe(true);
   });
 
   it('keeps saved patterns visible when another layer is toggled', () => {
     usePatternStore.getState().hydrate({ enabledIdsByPanelId: { [PANEL_ID]: [PATTERN_ID] } });
     useChartLayersStore.getState().toggleFlag(PANEL_ID, 'heatmap');
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).candlePatterns).toBe(true);
+    expect(chartLayerFlagsOf(PANEL_ID).candlePatterns).toBe(true);
   });
 
   it('respects the layer choice saved with the layout, on or off', async () => {
@@ -136,8 +134,8 @@ describe('candle patterns saved by the user', () => {
 
     await hydrateLayoutStore();
 
-    expect(useChartLayersStore.getState().getFlags('hidden').candlePatterns).toBe(false);
-    expect(useChartLayersStore.getState().getFlags('shown').candlePatterns).toBe(true);
+    expect(chartLayerFlagsOf('hidden').candlePatterns).toBe(false);
+    expect(chartLayerFlagsOf('shown').candlePatterns).toBe(true);
   });
 });
 
@@ -149,6 +147,6 @@ describe('strategies layer default', () => {
     act(() => useStrategyStore.getState().toggleForPanel(PANEL_ID, 'hull-ma-trend'));
 
     expect(result.current.setupMarkers).toBe(true);
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(true);
+    expect(chartLayerFlagsOf(PANEL_ID).setupMarkers).toBe(true);
   });
 });

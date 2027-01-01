@@ -30,19 +30,19 @@ export interface FrameProbeReport {
   heapDeltaMB: number | null;
 }
 
-interface FrameProbeWindow extends Window {
-  __mmFrameProbe?: {
-    start: () => void;
-    stop: () => FrameProbeReport;
-  };
-  __mmPerf?: { endFrame: (startTs: number) => void; lastFrameMs?: number };
-  __canvasManager?: { snapshotBaseLayer: () => void; restoreBaseLayer: () => boolean } | null;
-  gc?: () => void;
+declare global {
+  interface Window {
+    __mmFrameProbe?: {
+      start: () => void;
+      stop: () => FrameProbeReport;
+    };
+    gc?: () => void;
+  }
 }
 
 export const installFrameProbe = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
-    const w = window as FrameProbeWindow;
+    const w = window;
     if (w.__mmFrameProbe) return;
     const perf = w.__mmPerf;
     if (!perf) throw new Error('__mmPerf not exposed (VITE_E2E_BYPASS_AUTH not set?)');
@@ -75,9 +75,9 @@ export const installFrameProbe = async (page: Page): Promise<void> => {
       if (!state.running) return;
       const now = performance.now();
       state.renderTs.push(now);
-      if (typeof perf.lastFrameMs === 'number') state.renderJsMs.push(perf.lastFrameMs);
-      const lastInput = state.inputTs.length > 0 ? state.inputTs[state.inputTs.length - 1] : null;
-      if (lastInput !== null) state.latencyMs.push(now - lastInput);
+      state.renderJsMs.push(now - startTs);
+      const lastInput = state.inputTs.at(-1);
+      if (lastInput !== undefined) state.latencyMs.push(now - lastInput);
     };
 
     const manager = w.__canvasManager;
@@ -253,7 +253,7 @@ export const installFrameProbe = async (page: Page): Promise<void> => {
 
 export const startFrameProbe = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
-    const probe = (window as FrameProbeWindow).__mmFrameProbe;
+    const probe = window.__mmFrameProbe;
     if (!probe) throw new Error('frame probe not installed');
     probe.start();
   });
@@ -261,7 +261,7 @@ export const startFrameProbe = async (page: Page): Promise<void> => {
 
 export const stopFrameProbe = async (page: Page): Promise<FrameProbeReport> =>
   page.evaluate(() => {
-    const probe = (window as FrameProbeWindow).__mmFrameProbe;
+    const probe = window.__mmFrameProbe;
     if (!probe) throw new Error('frame probe not installed');
     return probe.stop();
   });

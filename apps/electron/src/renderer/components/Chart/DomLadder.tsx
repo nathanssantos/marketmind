@@ -56,10 +56,10 @@ export const DomLadder = memo(({ bids, asks, currentPrice, onPriceClick }: DomLa
               right={0}
               top={0}
               bottom={0}
-              bg="red.500/20"
+              bg="trading.loss/20"
               width={`${(level.quantity / maxQty) * 100}%`}
             />
-            <Text flex={1} textAlign="right" px={1} zIndex={1} color="fg.error">
+            <Text flex={1} textAlign="right" px={1} zIndex={1} color="trading.loss">
               {level.price.toFixed(2)}
             </Text>
             <Text width="60px" textAlign="right" px={1} zIndex={1}>
@@ -73,9 +73,9 @@ export const DomLadder = memo(({ bids, asks, currentPrice, onPriceClick }: DomLa
           height={`${LEVEL_HEIGHT + 4}px`}
           bg="bg.emphasized"
           borderY="1px solid"
-          borderColor="border.default"
+          borderColor="border"
         >
-          <Text flex={1} textAlign="center" fontWeight="bold" color={currentPrice > 0 ? 'fg.default' : 'fg.muted'}>
+          <Text flex={1} textAlign="center" fontWeight="bold" color={currentPrice > 0 ? 'fg' : 'fg.muted'}>
             {currentPrice > 0 ? currentPrice.toFixed(2) : '—'}
           </Text>
         </HStack>
@@ -95,10 +95,10 @@ export const DomLadder = memo(({ bids, asks, currentPrice, onPriceClick }: DomLa
               right={0}
               top={0}
               bottom={0}
-              bg="green.500/20"
+              bg="trading.profit/20"
               width={`${(level.quantity / maxQty) * 100}%`}
             />
-            <Text flex={1} textAlign="right" px={1} zIndex={1} color="fg.success">
+            <Text flex={1} textAlign="right" px={1} zIndex={1} color="trading.profit">
               {level.price.toFixed(2)}
             </Text>
             <Text width="60px" textAlign="right" px={1} zIndex={1}>

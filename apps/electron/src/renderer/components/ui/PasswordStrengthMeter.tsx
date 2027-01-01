@@ -7,12 +7,6 @@ interface PasswordStrengthMeterProps {
   visible?: boolean;
 }
 
-/**
- * Renderer-side wrapper around `@marketmind/ui`'s
- * `PasswordStrengthMeter`. Resolves the locale-agnostic `labels` prop
- * via `react-i18next` so app callers don't have to. The core component
- * is locale-free for ui-core extraction (v1.6 B.3).
- */
 export const PasswordStrengthMeter = ({ password, visible }: PasswordStrengthMeterProps) => {
   const { t } = useTranslation();
   const labels = useMemo<PasswordStrengthMeterLabels>(() => ({

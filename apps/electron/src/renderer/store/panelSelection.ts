@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import { usePreferencesStore } from './preferencesStore';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { savePreferenceOnceHydrated } from './savePreference';
 
 export interface PanelSelectionState {
   enabledIdsByPanelId: Record<string, string[]>;
@@ -16,7 +16,7 @@ const sanitize = (raw: unknown): Record<string, string[]> => {
   );
 };
 
-export const createPanelSelectionStore = (preferenceKey: string) =>
+export const createPanelSelectionStore = (preferenceKey: string): UseBoundStore<StoreApi<PanelSelectionState>> =>
   create<PanelSelectionState>((set, get) => ({
     enabledIdsByPanelId: {},
 
@@ -31,8 +31,6 @@ export const createPanelSelectionStore = (preferenceKey: string) =>
       const ids = current.includes(id) ? current.filter((enabledId) => enabledId !== id) : [...current, id];
       const next = { ...enabledIdsByPanelId, [panelId]: ids };
       set({ enabledIdsByPanelId: next });
-
-      const preferences = usePreferencesStore.getState();
-      if (preferences.isHydrated) preferences.set('chart', preferenceKey, next);
+      savePreferenceOnceHydrated('chart', preferenceKey, next);
     },
   }));

@@ -12,16 +12,6 @@ import { LuChartCandlestick, LuPlus } from 'react-icons/lu';
 
 const TIMEFRAME_OPTIONS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'] as const;
 
-/**
- * v1.10 Track 3 — `+ Add panel` header dropdown driven by the panel
- * registry.
- *
- * Charts: one entry per timeframe (multi-instance, no greying).
- * Every other registered panel kind: single-instance, greyed out when
- * already on the active layout.
- *
- * Replaces the v1-era `+` chart-only dropdown in `Toolbar.tsx`.
- */
 export const AddPanelMenu = memo(() => {
   const { t } = useTranslation();
   const activeLayout = useLayoutStore((s) => s.getActiveLayout());

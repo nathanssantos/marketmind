@@ -1,3 +1,4 @@
+import type { Kline } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
 import { calculateVolumeMA, getVolumeMAPeriod } from './volume';
 
@@ -66,9 +67,9 @@ describe('Volume Moving Average', () => {
       ];
       const result = calculateVolumeMA(klines, 5);
       
-      expect(result.values[0]).toBe(null);
-      expect(result.values[1]).toBe(null);
-      expect(result.values[2]).toBe(null);
+      expect(result.values[0]).toBeNull();
+      expect(result.values[1]).toBeNull();
+      expect(result.values[2]).toBeNull();
     });
 
     it('should calculate correct SMA for volume', () => {
@@ -82,8 +83,8 @@ describe('Volume Moving Average', () => {
       
       const result = calculateVolumeMA(klines, 3);
       
-      expect(result.values[0]).toBe(null);
-      expect(result.values[1]).toBe(null);
+      expect(result.values[0]).toBeNull();
+      expect(result.values[1]).toBeNull();
       expect(result.values[2]).toBe(200);
       expect(result.values[3]).toBe(300);
       expect(result.values[4]).toBe(400);
@@ -109,7 +110,7 @@ describe('Volume Moving Average', () => {
       const result = calculateVolumeMA(klines, 20);
       
       for (let i = 0; i < 19; i++) {
-        expect(result.values[i]).toBe(null);
+        expect(result.values[i]).toBeNull();
       }
       
       const expected19 = (100 * (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20)) / 20;
@@ -125,7 +126,7 @@ describe('Volume Moving Average', () => {
       
       const result = calculateVolumeMA(klines, 2);
       
-      expect(result.values[0]).toBe(null);
+      expect(result.values[0]).toBeNull();
       expect(result.values[1]).toBe(1_500_000);
       expect(result.values[2]).toBe(2_500_000);
     });
@@ -139,7 +140,7 @@ describe('Volume Moving Average', () => {
       
       const result = calculateVolumeMA(klines, 2);
       
-      expect(result.values[0]).toBe(null);
+      expect(result.values[0]).toBeNull();
       expect(result.values[1]).toBe(0);
       expect(result.values[2]).toBe(50);
     });
@@ -160,7 +161,7 @@ describe('Volume Moving Average', () => {
       
       const result = calculateVolumeMA(klines, 2);
       
-      expect(result.values[0]).toBe(null);
+      expect(result.values[0]).toBeNull();
       expect(result.values[1]).toBe(150.5);
       expect(result.values[2]).toBe(250.5);
     });

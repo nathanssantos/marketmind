@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeSpotAccount } from './fake-spot-account';
 import { createAuthenticatedCaller, type TestCaller } from './test-caller';

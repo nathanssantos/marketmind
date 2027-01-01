@@ -1,7 +1,5 @@
 export * from './priceUtils';
 export * from './orderUtils';
-export * from './klineUtils';
-export * from './numericUtils';
 export * from './pnl';
 export * from './barsInTrade';
 export * from './breakeven';
@@ -10,3 +8,4 @@ export * from './trailingStop';
 export * from './formatters';
 export * from './passwordPolicy';
 export * from './backendDiscovery';
+export * from './sleep';

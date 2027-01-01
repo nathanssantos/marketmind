@@ -27,7 +27,7 @@ export const initdbArgs = ({ dataDir, user, passwordFile }: Pick<PostgresServerO
 ];
 
 export const serverFlags = (port: number): string =>
-  [`-p ${port}`, `-c listen_addresses=127.0.0.1`, `-c unix_socket_directories=''`, `-c max_connections=50`].join(' ');
+  [`-p ${port}`, `-c listen_addresses=127.0.0.1`, `-c unix_socket_directories=''`, `-c max_connections=50`, `-c timezone=UTC`].join(' ');
 
 export const pgCtlStartArgs = ({ dataDir, logFile, port }: Pick<PostgresServerOptions, 'dataDir' | 'logFile' | 'port'>): string[] => [
   'start',

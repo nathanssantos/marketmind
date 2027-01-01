@@ -23,11 +23,12 @@ export interface BackendExecution {
   entryFee?: string | null;
   commissionAsset?: string | null;
   accumulatedFunding?: string | null;
-  /** Binance's break-even price snapshot (captured in handle-account-events
-   *  from ACCOUNT_UPDATE.P[].bep). The chart's BE line prefers this over the
-   *  default round-trip-taker computation when present. */
   breakevenPrice?: string | null;
 }
+
+export type ExecutionOrder = Order & { leverage?: number; liquidationPrice?: number };
+
+export type ExitType = 'stopLoss' | 'takeProfit';
 
 export interface ScreenBox {
   x: number;
@@ -59,33 +60,18 @@ export interface OrderHitbox extends ScreenBox {
 
 export interface SLTPHitbox extends ScreenBox {
   orderId: string;
-  type: 'stopLoss' | 'takeProfit';
+  type: ExitType;
   price: number;
 }
 
 export interface SLTPCloseButton extends ScreenBox {
   orderIds: string[];
-  type: 'stopLoss' | 'takeProfit';
+  type: ExitType;
 }
 
 export interface SlTpButtonHitbox extends ScreenBox {
   executionId: string;
-  type: 'stopLoss' | 'takeProfit';
-}
-
-export interface PendingSetup {
-  id: string;
-  type: string;
-  direction: PositionSide;
-  entryPrice: number;
-  limitEntryPrice?: number;
-  entryOrderType?: 'MARKET' | 'LIMIT';
-  stopLoss?: number;
-  takeProfit?: number;
-  riskRewardRatio: number;
-  confidence: number;
-  klineIndex: number;
-  label?: string;
+  type: ExitType;
 }
 
 export interface TrailingStopLine {
@@ -99,13 +85,10 @@ export interface GroupedPosition {
   netQuantity: number;
   avgPrice: number;
   orderIds: string[];
-  orders: Order[];
+  orders: ExecutionOrder[];
   totalPnL: number;
   leverage: number;
   liquidationPrice?: number;
-  /** Binance's authoritative break-even price for the position, when known.
-   *  Picked up from the underlying Order's `breakevenPrice` field, which
-   *  flows from ACCOUNT_UPDATE.bep stored on `tradeExecutions`. */
   breakevenPrice?: number;
 }
 
@@ -116,9 +99,7 @@ export const SLTP_BUTTON = {
   BORDER_RADIUS: ORDER_LINE_LAYOUT.LABEL_BORDER_RADIUS,
   FONT_SIZE: 9,
   SL_BG: 'rgba(185, 28, 28, 0.85)',
-  SL_BORDER: ORDER_LINE_COLORS.SL_LOSS_LINE,
   TP_BG: 'rgba(15, 118, 56, 0.85)',
-  TP_BORDER: ORDER_LINE_COLORS.TP_LINE,
   TEXT_COLOR: ORDER_LINE_COLORS.TEXT_WHITE,
 } as const;
 

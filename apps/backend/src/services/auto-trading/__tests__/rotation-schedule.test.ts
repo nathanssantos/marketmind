@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RotationResult } from '../../dynamic-symbol-rotation';
+import type { RotationResult } from '../dynamic-symbol-rotation';
 import { RotationManager } from '../rotation/rotation-manager';
 import type { RotationSettings, RotationTarget } from '../rotation/rotation-settings';
 import type { ActiveWatcher, RotationManagerDeps } from '../types';
@@ -10,10 +10,10 @@ const { executeRotation, loadRotationSettings, prefetchKlines } = vi.hoisted(() 
 
 vi.mock('../../../db', () => ({ db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) } }));
 vi.mock('../rotation/rotation-settings', () => ({ loadRotationSettings }));
-vi.mock('../../kline-prefetch', () => ({ prefetchKlines }));
+vi.mock('../../klines/kline-prefetch', () => ({ prefetchKlines }));
 vi.mock('../../kline-maintenance', () => ({ getKlineMaintenance: () => ({ forceCheckSymbol: async () => ({ gapsFilled: 0, corruptedFixed: 0 }) }) }));
-vi.mock('../../dynamic-symbol-rotation', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../dynamic-symbol-rotation')>()),
+vi.mock('../dynamic-symbol-rotation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dynamic-symbol-rotation')>()),
   getDynamicSymbolRotationService: () => ({ executeRotation }),
 }));
 vi.mock('../utils', async (importOriginal) => ({ ...(await importOriginal<typeof import('../utils')>()), log: vi.fn() }));
@@ -23,7 +23,7 @@ const USER = 'user-1';
 const at = (time: string): Date => new Date(`2026-03-10T${time}Z`);
 
 const resultOf = (added: string[] = []): RotationResult => ({
-  added, removed: [], kept: [], keptForTheirTrade: [], targetLimit: 5, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(),
+  added, removed: [], kept: [], keptForTheirTrade: [], targetLimit: 5, skippedInsufficientCapital: [], timestamp: new Date(),
 });
 
 const settingsWith = (changes: Partial<RotationSettings> = {}): RotationSettings => ({
@@ -115,7 +115,7 @@ describe('when the coins rotate', () => {
 
     await checkAt('08:00:05');
 
-    expect(executeRotation).toHaveBeenCalledWith(WALLET, USER, expect.objectContaining({
+    expect(executeRotation).toHaveBeenCalledWith(WALLET, expect.objectContaining({
       excludedSymbols: ['DOGEUSDT'], directionMode: 'short_only', orderBudget: { walletBalance: 250, positionSizePercent: 20 },
     }));
   });

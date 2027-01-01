@@ -1,8 +1,8 @@
 import type { Wallet } from '../../db/schema';
-import { guardBinanceCall } from '../../services/binance-api-cache';
-import { createBinanceClient, createBinanceFuturesClient } from '../../services/binance-client';
-import { isApiKeyRefused } from '../../services/binance-errors';
-import { logger } from '../../services/logger';
+import { guardBinanceCall } from '../../services/binance/binance-api-cache';
+import { createBinanceClient, createBinanceFuturesClient } from '../../services/binance/binance-client';
+import { isApiKeyRefused } from '../../services/binance/binance-errors';
+import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 
 export const KEY_CHECK_TIMEOUT_MS = 5_000;
@@ -26,8 +26,6 @@ const readAccountInTime = async (wallet: Wallet): Promise<void> => {
 };
 
 export const doesExchangeRefuseKeyOf = async (wallet: Wallet): Promise<boolean> => {
-  if (wallet.exchange === 'INTERACTIVE_BROKERS') return false;
-
   try {
     await readAccountInTime(wallet);
     return false;

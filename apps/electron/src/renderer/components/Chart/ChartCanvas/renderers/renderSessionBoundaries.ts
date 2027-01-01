@@ -1,97 +1,84 @@
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { INDICATOR_COLORS } from '@shared/constants';
-import { buildSessionWindows } from './sessionWindows';
+import { dashPattern } from '../../dashPattern';
+import { averageKlineIntervalMs } from '../../klineInterval';
+import { saveAndClipToPriceArea } from './priceArea';
+import { buildSessionWindows, type SessionWindow } from './sessionWindows';
 import type { GenericRenderer } from './types';
 
 const SESSION_LINE_ALPHA = 0.35;
-const SESSION_LINE_DASH = [6, 4];
+const SESSION_LINE_DASH = dashPattern({ dash: 6, gap: 4 });
 const OVERLAP_ALPHA_PER_SESSION = 0.02;
+const FEWEST_OVERLAPPING_SESSIONS = 2;
 
-export const renderSessionBoundaries: GenericRenderer = (ctx) => {
-  const { manager, external } = ctx;
+const drawBoundaries = (ctx: CanvasRenderingContext2D, manager: CanvasManager, windows: SessionWindow[], intervalMs: number): void => {
+  const dimensions = manager.getDimensions();
+  if (!dimensions) return;
+  const { chartWidth, chartHeight } = dimensions;
+  const drawnPixels = new Set<number>();
+
+  const drawBoundaryAt = (timestamp: number): void => {
+    const x = manager.timestampToX(timestamp, intervalMs);
+    const pixel = Math.round(x);
+    if (pixel < 0 || pixel > chartWidth || drawnPixels.has(pixel)) return;
+    drawnPixels.add(pixel);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, chartHeight);
+    ctx.stroke();
+  };
+
+  ctx.globalAlpha = SESSION_LINE_ALPHA;
+  ctx.lineWidth = 1;
+  ctx.setLineDash(SESSION_LINE_DASH);
+  for (const { color, openTimestamp, closeTimestamp } of windows) {
+    ctx.strokeStyle = color;
+    drawBoundaryAt(openTimestamp);
+    drawBoundaryAt(closeTimestamp);
+  }
+  ctx.setLineDash([]);
+};
+
+const countSessionsByPixel = (manager: CanvasManager, windows: SessionWindow[], intervalMs: number, chartWidth: number): Uint8Array => {
+  const sessionsByPixel = new Uint8Array(chartWidth);
+  for (const { openTimestamp, closeTimestamp } of windows) {
+    const openX = manager.timestampToX(openTimestamp, intervalMs);
+    const closeX = manager.timestampToX(closeTimestamp, intervalMs);
+    const firstPixel = Math.max(0, Math.floor(Math.min(openX, closeX)));
+    const endPixel = Math.min(chartWidth, Math.ceil(Math.max(openX, closeX)));
+    for (let pixel = firstPixel; pixel < endPixel; pixel++) sessionsByPixel[pixel] = (sessionsByPixel[pixel] ?? 0) + 1;
+  }
+  return sessionsByPixel;
+};
+
+const shadeOverlaps = (ctx: CanvasRenderingContext2D, sessionsByPixel: Uint8Array, chartWidth: number, chartHeight: number): void => {
+  let left = 0;
+  while (left < chartWidth) {
+    const sessionCount = sessionsByPixel[left] ?? 0;
+    let right = left + 1;
+    while (right < chartWidth && sessionsByPixel[right] === sessionCount) right++;
+    if (sessionCount >= FEWEST_OVERLAPPING_SESSIONS) {
+      ctx.globalAlpha = OVERLAP_ALPHA_PER_SESSION * sessionCount;
+      ctx.fillStyle = INDICATOR_COLORS.LABEL_TEXT;
+      ctx.fillRect(left, 0, right - left, chartHeight);
+    }
+    left = right;
+  }
+};
+
+export const renderSessionBoundaries: GenericRenderer = ({ manager, external }) => {
   const events = external?.marketEvents;
   if (!events || events.length === 0) return;
 
   const windows = buildSessionWindows(events);
-  if (windows.length === 0) return;
-
   const dimensions = manager.getDimensions();
   const canvasCtx = manager.getContext();
-  if (!canvasCtx || !dimensions) return;
-
-  const klines = manager.getKlines();
-  if (klines.length < 2) return;
-
-  const firstKline = klines[0]!;
-  const lastKline = klines[klines.length - 1]!;
-  const firstTime = typeof firstKline.openTime === 'number' ? firstKline.openTime : new Date(firstKline.openTime).getTime();
-  const lastTime = typeof lastKline.openTime === 'number' ? lastKline.openTime : new Date(lastKline.openTime).getTime();
-  const intervalMs = (lastTime - firstTime) / (klines.length - 1);
+  const intervalMs = averageKlineIntervalMs(manager.getKlines());
+  if (windows.length === 0 || !canvasCtx || !dimensions || intervalMs === null) return;
 
   const { chartWidth, chartHeight } = dimensions;
-
-  canvasCtx.save();
-  canvasCtx.beginPath();
-  canvasCtx.rect(0, 0, chartWidth, chartHeight);
-  canvasCtx.clip();
-
-  const drawnLines = new Set<number>();
-
-  for (const win of windows) {
-    const openX = manager.timestampToX(win.openTimestamp, intervalMs);
-    const closeX = manager.timestampToX(win.closeTimestamp, intervalMs);
-
-    canvasCtx.strokeStyle = win.color;
-    canvasCtx.globalAlpha = SESSION_LINE_ALPHA;
-    canvasCtx.lineWidth = 1;
-    canvasCtx.setLineDash(SESSION_LINE_DASH);
-
-    const roundedOpenX = Math.round(openX);
-    if (roundedOpenX >= 0 && roundedOpenX <= chartWidth && !drawnLines.has(roundedOpenX)) {
-      drawnLines.add(roundedOpenX);
-      canvasCtx.beginPath();
-      canvasCtx.moveTo(openX, 0);
-      canvasCtx.lineTo(openX, chartHeight);
-      canvasCtx.stroke();
-    }
-
-    const roundedCloseX = Math.round(closeX);
-    if (roundedCloseX >= 0 && roundedCloseX <= chartWidth && !drawnLines.has(roundedCloseX)) {
-      drawnLines.add(roundedCloseX);
-      canvasCtx.beginPath();
-      canvasCtx.moveTo(closeX, 0);
-      canvasCtx.lineTo(closeX, chartHeight);
-      canvasCtx.stroke();
-    }
-  }
-
-  canvasCtx.setLineDash([]);
-
-  const pixelCoverage = new Uint8Array(chartWidth);
-
-  for (const win of windows) {
-    const openX = manager.timestampToX(win.openTimestamp, intervalMs);
-    const closeX = manager.timestampToX(win.closeTimestamp, intervalMs);
-
-    const startPx = Math.max(0, Math.floor(Math.min(openX, closeX)));
-    const endPx = Math.min(chartWidth, Math.ceil(Math.max(openX, closeX)));
-
-    for (let px = startPx; px < endPx; px++) pixelCoverage[px]!++;
-  }
-
-  let i = 0;
-  while (i < chartWidth) {
-    const count = pixelCoverage[i]!;
-    if (count >= 2) {
-      const currentCount = count;
-      const batchStart = i;
-      while (i < chartWidth && pixelCoverage[i] === currentCount) i++;
-      canvasCtx.globalAlpha = OVERLAP_ALPHA_PER_SESSION * currentCount;
-      canvasCtx.fillStyle = INDICATOR_COLORS.LABEL_TEXT;
-      canvasCtx.fillRect(batchStart, 0, i - batchStart, chartHeight);
-    } else {
-      i++;
-    }
-  }
-
+  saveAndClipToPriceArea(canvasCtx, dimensions);
+  drawBoundaries(canvasCtx, manager, windows, intervalMs);
+  shadeOverlaps(canvasCtx, countSessionsByPixel(manager, windows, intervalMs, chartWidth), chartWidth, chartHeight);
   canvasCtx.restore();
 };

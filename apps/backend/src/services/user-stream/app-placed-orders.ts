@@ -1,6 +1,6 @@
 import type { USDMClient } from 'binance';
-import { getOpenAlgoOrders, getOpenOrders } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
+import { getOpenAlgoOrders, getOpenOrders } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { ExchangeOrderRef } from './cancel-exchange-orders';
 

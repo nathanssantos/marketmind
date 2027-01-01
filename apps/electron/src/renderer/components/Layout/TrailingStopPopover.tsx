@@ -1,193 +1,51 @@
 import { Box, HStack, Text, VStack } from '@chakra-ui/react';
-import { Button, Popover, Switch, ToggleIconButton, TooltipWrapper } from '@renderer/components/ui';
+import { Button, Popover, Switch, TooltipWrapper } from '@renderer/components/ui';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
-import { useToast } from '@renderer/hooks/useToast';
 import { useTrailingStopPlacementStore } from '@renderer/store/trailingStopPlacementStore';
-import { trpc } from '@renderer/utils/trpc';
-import type { TimeInterval } from '@marketmind/types';
-import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
-import { executionTrails } from '@marketmind/utils';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuCrosshair, LuShield } from 'react-icons/lu';
+import { LuCrosshair } from 'react-icons/lu';
 import { TrailingStopSection } from '../Trading/WatcherManager/TrailingStopSection';
+import { useSymbolTrailing } from './useSymbolTrailing';
 
-const POSITION_OPENED_FROM_TICKET = { setupType: null };
+const SIDES = [
+  { side: 'Long', color: 'trading.long' },
+  { side: 'Short', color: 'trading.short' },
+] as const;
+
+interface ManualActivationRowProps {
+  label: string;
+  color: string;
+  isActivated: boolean;
+  onChange: (isActivated: boolean) => void;
+}
+
+const ManualActivationRow = ({ label, color, isActivated, onChange }: ManualActivationRowProps): ReactElement => (
+  <HStack justify="space-between" px={2} py={1.5} borderRadius="md" borderWidth="1px" borderColor="border">
+    <Text fontSize="xs" fontWeight="medium" color={color}>
+      {label}
+    </Text>
+    <Switch checked={isActivated} onCheckedChange={onChange} size="sm" />
+  </HStack>
+);
 
 interface TrailingStopPopoverProps {
   symbol: string;
-  triggerElement?: React.ReactNode;
+  triggerElement: ReactNode;
 }
 
 export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingStopPopoverProps) => {
   const { t } = useTranslation();
-  const { success, info, error: toastError } = useToast();
   const [isOpen, setIsOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
-  const pendingFieldsRef = useRef<Record<string, unknown>>({});
-
   const { activeWallet } = useActiveWallet();
   const walletId = activeWallet?.id ?? '';
-  // WS-backed: trailing config only changes through user mutations
-  // which invalidate via trpc.useUtils — no polling needed while WS up.
-  const pollingInterval = usePollingInterval(10_000, { wsBacked: true });
-
-  const { data: symbolConfig } = trpc.trading.getSymbolTrailingConfig.useQuery(
-    { walletId, symbol },
-    { enabled: !!walletId && !!symbol, refetchInterval: pollingInterval, staleTime: 5000 }
-  );
-
-  const { data: walletConfig } = trpc.autoTrading.getConfig.useQuery(
-    { walletId },
-    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: 5000 }
-  );
-
-  const utils = trpc.useUtils();
-
-  const lastSentFieldsRef = useRef<Record<string, unknown>>({});
-
-  const updateMutation = trpc.trading.updateSymbolTrailingConfig.useMutation({
-    onSuccess: () => {
-      void utils.trading.getSymbolTrailingConfig.invalidate({ walletId, symbol });
-      const sent = lastSentFieldsRef.current;
-
-      const meta = { symbol };
-      if ('trailingStopEnabled' in sent) {
-        const enabled = sent['trailingStopEnabled'];
-        const key = enabled ? 'trailingStopEnabled' : 'trailingStopDisabled';
-        (enabled ? success : info)(t(`positionTrailingStop.${key}`, { symbol }), undefined, meta);
-      }
-      if ('manualTrailingActivatedLong' in sent) {
-        const activated = sent['manualTrailingActivatedLong'];
-        const key = activated ? 'trailingLongActivated' : 'trailingLongDeactivated';
-        (activated ? success : info)(t(`positionTrailingStop.${key}`, { symbol }), undefined, meta);
-      }
-      if ('manualTrailingActivatedShort' in sent) {
-        const activated = sent['manualTrailingActivatedShort'];
-        const key = activated ? 'trailingShortActivated' : 'trailingShortDeactivated';
-        (activated ? success : info)(t(`positionTrailingStop.${key}`, { symbol }), undefined, meta);
-      }
-
-      lastSentFieldsRef.current = {};
-    },
-    onError: (error) => {
-      toastError(t('positionTrailingStop.activationFailed'), error.message);
-    },
-  });
-
-  const mutateRef = useRef(updateMutation.mutate);
-  mutateRef.current = updateMutation.mutate;
-
-  const debouncedUpdate = useCallback((fields: Record<string, unknown>) => {
-    pendingFieldsRef.current = { ...pendingFieldsRef.current, ...fields };
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      lastSentFieldsRef.current = { ...pendingFieldsRef.current };
-      mutateRef.current({ walletId, symbol, ...pendingFieldsRef.current });
-      pendingFieldsRef.current = {};
-    }, 300);
-  }, [walletId, symbol]);
-
-  const useIndividualConfig = symbolConfig?.useIndividualConfig ?? false;
-  const trailsPositionOpenedFromTicket = executionTrails({ execution: POSITION_OPENED_FROM_TICKET, symbolConfig, walletConfig });
-
-  const effectiveValues = useMemo(() => {
-    if (useIndividualConfig && symbolConfig) {
-      return {
-        trailingStopEnabled: trailsPositionOpenedFromTicket,
-        trailingActivationPercentLong: symbolConfig.trailingActivationPercentLong
-          ? parseFloat(symbolConfig.trailingActivationPercentLong)
-          : walletConfig?.trailingActivationPercentLong
-            ? parseFloat(walletConfig.trailingActivationPercentLong)
-            : 0.9,
-        trailingActivationPercentShort: symbolConfig.trailingActivationPercentShort
-          ? parseFloat(symbolConfig.trailingActivationPercentShort)
-          : walletConfig?.trailingActivationPercentShort
-            ? parseFloat(walletConfig.trailingActivationPercentShort)
-            : TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
-        trailingDistancePercentLong: symbolConfig.trailingDistancePercentLong
-          ? parseFloat(symbolConfig.trailingDistancePercentLong)
-          : walletConfig?.trailingDistancePercentLong
-            ? parseFloat(walletConfig.trailingDistancePercentLong)
-            : 0.4,
-        trailingDistancePercentShort: symbolConfig.trailingDistancePercentShort
-          ? parseFloat(symbolConfig.trailingDistancePercentShort)
-          : walletConfig?.trailingDistancePercentShort
-            ? parseFloat(walletConfig.trailingDistancePercentShort)
-            : 0.3,
-        useAdaptiveTrailing: symbolConfig.useAdaptiveTrailing ?? walletConfig?.useAdaptiveTrailing ?? true,
-        trailingDistanceMode: (symbolConfig.trailingDistanceMode ?? walletConfig?.trailingDistanceMode ?? 'fixed'),
-        trailingStopOffsetPercent: symbolConfig.trailingStopOffsetPercent
-          ? parseFloat(symbolConfig.trailingStopOffsetPercent)
-          : walletConfig?.trailingStopOffsetPercent
-            ? parseFloat(walletConfig.trailingStopOffsetPercent)
-            : 0,
-        activationModeLong: (symbolConfig.trailingActivationModeLong ?? walletConfig?.trailingActivationModeLong ?? 'auto'),
-        activationModeShort: (symbolConfig.trailingActivationModeShort ?? walletConfig?.trailingActivationModeShort ?? 'auto'),
-        manualTrailingActivatedLong: symbolConfig.manualTrailingActivatedLong ?? false,
-        manualTrailingActivatedShort: symbolConfig.manualTrailingActivatedShort ?? false,
-        indicatorInterval: symbolConfig.indicatorInterval ?? walletConfig?.trailingStopIndicatorInterval ?? '30m',
-      };
-    }
-
-    return {
-      trailingStopEnabled: trailsPositionOpenedFromTicket,
-      trailingActivationPercentLong: walletConfig?.trailingActivationPercentLong
-        ? parseFloat(walletConfig.trailingActivationPercentLong)
-        : 0.9,
-      trailingActivationPercentShort: walletConfig?.trailingActivationPercentShort
-        ? parseFloat(walletConfig.trailingActivationPercentShort)
-        : TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
-      trailingDistancePercentLong: walletConfig?.trailingDistancePercentLong
-        ? parseFloat(walletConfig.trailingDistancePercentLong)
-        : 0.4,
-      trailingDistancePercentShort: walletConfig?.trailingDistancePercentShort
-        ? parseFloat(walletConfig.trailingDistancePercentShort)
-        : 0.3,
-      useAdaptiveTrailing: walletConfig?.useAdaptiveTrailing ?? true,
-      trailingDistanceMode: (walletConfig?.trailingDistanceMode ?? 'fixed'),
-      trailingStopOffsetPercent: walletConfig?.trailingStopOffsetPercent
-        ? parseFloat(walletConfig.trailingStopOffsetPercent)
-        : 0,
-      activationModeLong: (walletConfig?.trailingActivationModeLong ?? 'auto'),
-      activationModeShort: (walletConfig?.trailingActivationModeShort ?? 'auto'),
-      manualTrailingActivatedLong: false,
-      manualTrailingActivatedShort: false,
-      indicatorInterval: walletConfig?.trailingStopIndicatorInterval ?? '30m',
-    };
-  }, [symbolConfig, walletConfig, useIndividualConfig, trailsPositionOpenedFromTicket]);
-
-  const isTrailingActive = effectiveValues.trailingStopEnabled;
-
-  const tooltipLabel = useMemo(() => {
-    if (!isTrailingActive) return `${t('positionTrailingStop.title')} - ${t('common.disabled')}`;
-    const longMode = effectiveValues.activationModeLong === 'auto'
-      ? `Auto ${(effectiveValues.trailingActivationPercentLong * 100).toFixed(0)}%`
-      : 'Manual';
-    const shortMode = effectiveValues.activationModeShort === 'auto'
-      ? `Auto ${(effectiveValues.trailingActivationPercentShort * 100).toFixed(0)}%`
-      : 'Manual';
-    return `${t('positionTrailingStop.title')}\nLONG: ${longMode}\nSHORT: ${shortMode}`;
-  }, [isTrailingActive, effectiveValues, t]);
-
-  const setSymbolTrailing = useCallback((enabled: boolean) => {
-    debouncedUpdate({ trailingStopEnabled: enabled, useIndividualConfig: true });
-  }, [debouncedUpdate]);
-
-  const handleClick = useCallback(() => setSymbolTrailing(!isTrailingActive), [isTrailingActive, setSymbolTrailing]);
-
-  const handleContextMenu = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsOpen((prev) => !prev);
-  }, []);
-
+  const { settings, changeSetting, ownConfig, updateSoon, isPending } = useSymbolTrailing(walletId, symbol);
   const activatePlacement = useTrailingStopPlacementStore((s) => s.activate);
 
-  const handlePlaceOnChart = useCallback(() => {
+  const placeOnChart = (): void => {
     setIsOpen(false);
     activatePlacement();
-  }, [activatePlacement]);
+  };
 
   if (!walletId) return null;
 
@@ -198,32 +56,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
         onOpenChange={(details) => setIsOpen(details.open)}
         width="280px"
         positioning={{ placement: 'bottom-start', offset: { mainAxis: 8 } }}
-        trigger={
-          triggerElement ? (
-            <Box>{triggerElement}</Box>
-          ) : (
-            <Box>
-              <TooltipWrapper
-                label={tooltipLabel}
-                showArrow
-                placement="bottom"
-                isDisabled={isOpen}
-              >
-                <ToggleIconButton
-                  active={isTrailingActive}
-                  aria-label={t('positionTrailingStop.title')}
-                  size="2xs"
-                  h="22px"
-                  w="22px"
-                  onClick={handleClick}
-                  onContextMenu={handleContextMenu}
-                >
-                  <LuShield />
-                </ToggleIconButton>
-              </TooltipWrapper>
-          </Box>
-          )
-        }
+        trigger={<Box>{triggerElement}</Box>}
       >
         <VStack gap={2} p={3} align="stretch" maxH="min(80vh, var(--available-height, 80vh))" overflowY="auto">
           <HStack justify="space-between">
@@ -235,7 +68,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
                 size="2xs"
                 variant="outline"
                 colorPalette="orange"
-                onClick={handlePlaceOnChart}
+                onClick={placeOnChart}
                 h="20px"
                 px={2}
                 fontSize="xs"
@@ -246,73 +79,26 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
             </TooltipWrapper>
           </HStack>
 
-          {useIndividualConfig && (
+          {ownConfig && (
             <HStack justify="space-between" p={1.5} bg="bg.subtle" borderRadius="md">
               <Text fontSize="xs" fontWeight="medium">
                 {t('positionTrailingStop.useIndividualConfig')}
               </Text>
-              <Switch
-                checked={useIndividualConfig}
-                onCheckedChange={(checked) => {
-                  debouncedUpdate({ useIndividualConfig: checked });
-                }}
-                size="sm"
-              />
+              <Switch checked onCheckedChange={(checked) => updateSoon({ useIndividualConfig: checked })} size="sm" />
             </HStack>
           )}
 
-          <TrailingStopSection
-            compact
-            trailingStopEnabled={effectiveValues.trailingStopEnabled}
-            onTrailingStopEnabledChange={setSymbolTrailing}
-            trailingActivationPercentLong={effectiveValues.trailingActivationPercentLong}
-            onTrailingActivationPercentLongChange={(value) => debouncedUpdate({ trailingActivationPercentLong: value.toString() })}
-            trailingActivationPercentShort={effectiveValues.trailingActivationPercentShort}
-            onTrailingActivationPercentShortChange={(value) => debouncedUpdate({ trailingActivationPercentShort: value.toString() })}
-            trailingDistancePercentLong={effectiveValues.trailingDistancePercentLong}
-            onTrailingDistancePercentLongChange={(value) => debouncedUpdate({ trailingDistancePercentLong: value.toString() })}
-            trailingDistancePercentShort={effectiveValues.trailingDistancePercentShort}
-            onTrailingDistancePercentShortChange={(value) => debouncedUpdate({ trailingDistancePercentShort: value.toString() })}
-            indicatorInterval={effectiveValues.indicatorInterval as TimeInterval}
-            onIndicatorIntervalChange={(interval) => debouncedUpdate({ indicatorInterval: interval })}
-            useAdaptiveTrailing={effectiveValues.useAdaptiveTrailing}
-            onUseAdaptiveTrailingChange={(enabled) => debouncedUpdate({ useAdaptiveTrailing: enabled })}
-            trailingDistanceMode={effectiveValues.trailingDistanceMode}
-            onTrailingDistanceModeChange={(mode) => debouncedUpdate({ trailingDistanceMode: mode })}
-            trailingStopOffsetPercent={effectiveValues.trailingStopOffsetPercent}
-            onTrailingStopOffsetPercentChange={(value) => debouncedUpdate({ trailingStopOffsetPercent: value.toString() })}
-            isPending={updateMutation.isPending}
-            activationModeLong={effectiveValues.activationModeLong}
-            onActivationModeLongChange={(mode) => debouncedUpdate({ trailingActivationModeLong: mode })}
-            activationModeShort={effectiveValues.activationModeShort}
-            onActivationModeShortChange={(mode) => debouncedUpdate({ trailingActivationModeShort: mode })}
-          />
+          <TrailingStopSection compact settings={settings} onChange={changeSetting} isPending={isPending} />
 
-          {useIndividualConfig && effectiveValues.activationModeLong === 'manual' && (
-            <HStack justify="space-between" px={2} py={1.5} borderRadius="md" borderWidth="1px" borderColor="border">
-              <Text fontSize="xs" fontWeight="medium" color="trading.long">
-                {t('positionTrailingStop.activateTrailingLong')}
-              </Text>
-              <Switch
-                checked={effectiveValues.manualTrailingActivatedLong}
-                onCheckedChange={(checked) => debouncedUpdate({ manualTrailingActivatedLong: checked })}
-                size="sm"
-              />
-            </HStack>
-          )}
-
-          {useIndividualConfig && effectiveValues.activationModeShort === 'manual' && (
-            <HStack justify="space-between" px={2} py={1.5} borderRadius="md" borderWidth="1px" borderColor="border">
-              <Text fontSize="xs" fontWeight="medium" color="trading.short">
-                {t('positionTrailingStop.activateTrailingShort')}
-              </Text>
-              <Switch
-                checked={effectiveValues.manualTrailingActivatedShort}
-                onCheckedChange={(checked) => debouncedUpdate({ manualTrailingActivatedShort: checked })}
-                size="sm"
-              />
-            </HStack>
-          )}
+          {ownConfig && SIDES.filter(({ side }) => settings[`trailingActivationMode${side}`] === 'manual').map(({ side, color }) => (
+            <ManualActivationRow
+              key={side}
+              label={t(`positionTrailingStop.activateTrailing${side}`)}
+              color={color}
+              isActivated={ownConfig[`manualTrailingActivated${side}`] ?? false}
+              onChange={(checked) => updateSoon({ [`manualTrailingActivated${side}`]: checked })}
+            />
+          ))}
         </VStack>
       </Popover>
     </Box>

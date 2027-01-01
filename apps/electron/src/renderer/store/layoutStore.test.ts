@@ -17,15 +17,10 @@ vi.mock('./preferencesStore', () => ({
 }));
 
 import { trpc } from '@renderer/services/trpc';
-import {
-  hydrateLayoutStore,
-  LAYOUT_TEMPLATES,
-  migrateGridGranularity,
-  scalePosition,
-  useLayoutStore,
-  migrateTicketHeight,
-  removeConditionsPanel,
-} from './layoutStore';
+import { LAYOUT_TEMPLATES } from '@renderer/grid/layoutTemplates';
+import { migrateGridGranularity, migrateTicketHeight, removeConditionsPanel, scalePosition } from './layoutMigrations';
+import { hydrateLayoutStore } from './layoutPersistence';
+import { useLayoutStore } from './layoutStore';
 import { DEFAULT_LAYOUT_SEED } from './seed/defaultLayoutSeed';
 import { PANEL_REGISTRY } from '@renderer/grid/panel-registry';
 import type { ChartPanelConfig, GridPanelConfig, LayoutPreset, NamedPanelConfig } from '@shared/types/layout';
@@ -51,7 +46,6 @@ describe('layoutStore — addLayout', () => {
     expect(after).toHaveLength(before + 1);
     const created = after[after.length - 1]!;
     expect(created.name).toBe('My layout');
-    // 'empty' template builds a single chart panel
     expect(created.grid).toHaveLength(1);
     expect(created.grid[0]?.kind).toBe('chart');
   });
@@ -70,7 +64,7 @@ describe('layoutStore — addLayout', () => {
   });
 
   it('each trading variant template renders its declared timeframes', () => {
-    const cases: Array<[Parameters<typeof useLayoutStore.getState>[0] extends never ? never : 'tradingScalp' | 'tradingDay' | 'tradingMidterm' | 'tradingPosition' | 'tradingLong', string[]]> = [
+    const cases: Array<['tradingScalp' | 'tradingDay' | 'tradingMidterm' | 'tradingPosition' | 'tradingLong', string[]]> = [
       ['tradingScalp', ['15m', '1m', '5m']],
       ['tradingDay', ['15m', '1h', '5m']],
       ['tradingMidterm', ['1d', '1h', '4h']],
@@ -133,8 +127,6 @@ describe('layoutStore — duplicateLayout', () => {
     expect(copy.id).not.toBe(source.id);
     expect(copy.name).toBe(`${source.name} (copy)`);
     expect(copy.grid).toHaveLength(source.grid.length);
-    // Panel ids must NOT collide with the source — duplicates should be
-    // independent of the original (resizing one shouldn't affect the other).
     for (const p of copy.grid) {
       expect(sourceIds).not.toContain(p.id);
     }
@@ -188,7 +180,6 @@ describe('layoutStore — migrateGridGranularity', () => {
         kind: 'chart',
         timeframe: '1h',
         chartType: 'kline',
-        // v1 coords (cols=12, rowHeight=30)
         gridPosition: { x: 6, y: 10, w: 6, h: 10 },
         windowState: 'normal',
       } satisfies ChartPanelConfig],
@@ -248,10 +239,10 @@ describe('layoutStore — migrateGridGranularity', () => {
 describe('layoutStore — scalePosition', () => {
   it('multiplies each axis by its factor and rounds to integer', () => {
     expect(scalePosition({ x: 1.4, y: 2.5, w: 3.6, h: 4.4 }, 2, 4)).toEqual({
-      x: 3,    // 2.8 → 3
-      y: 10,   // 10 → 10
-      w: 7,    // 7.2 → 7
-      h: 18,   // 17.6 → 18
+      x: 3,
+      y: 10,
+      w: 7,
+      h: 18,
     });
   });
 });

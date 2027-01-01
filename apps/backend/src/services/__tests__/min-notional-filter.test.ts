@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const withRetryFetch = vi.fn();
 
-vi.mock('../../utils/retry', () => ({ withRetryFetch }));
-vi.mock('../logger', () => ({ logger: { trace: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock('../binance/retry', () => ({ withRetryFetch }));
+vi.mock('../../logging/logger', () => ({ logger: { trace: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { MinNotionalFilterService } = await import('../min-notional-filter');
+const { MinNotionalFilterService } = await import('../auto-trading/min-notional-filter');
 
 const filtersOf = (symbol: string, minQty: string, notional: string) => ({
   symbol,

@@ -2,18 +2,19 @@ import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders } from '../../db/schema';
-import { guardBinanceCall } from '../binance-api-cache';
-import { binanceErrorText, isOrderNotFound } from '../binance-errors';
-import { logger, serializeError } from '../logger';
-import { readConditionalOrderOnExchange } from '../order-sync-conditional-orders';
-import { isConditionalOrderType } from '../order-sync-matching';
+import { isPositive } from '../../utils/is-positive';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { binanceErrorText, isOrderNotFound } from '../binance/binance-errors';
+import { logger, serializeError } from '../../logging/logger';
+import { readConditionalOrderOnExchange } from '../order-sync/order-sync-conditional-orders';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 import type { TradeExecutionRecord } from './audit-types';
 
 const STATUSES_OF_AN_ENDED_ORDER: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED']);
 const ORDER_TOO_OLD_TO_READ = 'older than';
 
 export const hasEndedWithNothingExecuted = ({ status, executedQty }: { status: unknown; executedQty: unknown }): boolean =>
-  STATUSES_OF_AN_ENDED_ORDER.has(String(status).toUpperCase()) && !(parseFloat(String(executedQty)) > 0);
+  STATUSES_OF_AN_ENDED_ORDER.has(String(status).toUpperCase()) && !isPositive(parseFloat(String(executedQty)));
 
 export const isUnknownToTheExchange = (error: unknown): boolean =>
   isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ);

@@ -3,11 +3,11 @@ import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import type { Wallet } from '../../db/schema';
 import { formatNumberForBinance, formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { preconditionFailed } from '../../utils/trpc-errors';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceClient } from '../binance-client';
-import { isOrderNotFound } from '../binance-errors';
-import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceClient } from '../binance/binance-client';
+import { isOrderNotFound } from '../binance/binance-errors';
+import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../binance/bounded-exchange-call';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { submitRecoveringUnknownOutcome } from '../trading/submit-outcome-recovery';
 
 export type SpotSide = 'BUY' | 'SELL';
@@ -39,7 +39,7 @@ const SPOT_NETWORK = 'spot';
 const SDK_MARKER = `x-${getOrderIdPrefix(SPOT_NETWORK, 'v1')}`;
 const APP_MARKER = `${SDK_MARKER}mm`;
 
-export const spotRulesNotRead = (symbol: string): string => `The trading rules of ${symbol} on Binance spot could not be read. Nothing was changed. Try again in a moment.`;
+const spotRulesNotRead = (symbol: string): string => `The trading rules of ${symbol} on Binance spot could not be read. Nothing was changed. Try again in a moment.`;
 
 export const generateSpotClientOrderId = (): string => {
   const generated = generateNewOrderId(SPOT_NETWORK);

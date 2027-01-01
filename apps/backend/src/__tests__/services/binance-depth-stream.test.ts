@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitDepthUpdate: vi.fn() }),
 }));
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -23,20 +23,19 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceDepthStreamService } from '../../services/binance-depth-stream';
+import { BinanceDepthStreamService } from '../../services/binance/binance-depth-stream';
 
-// Minimal REST client stub for the snapshot path (not exercised here).
 const fakeRest = { getOrderBook: vi.fn().mockResolvedValue({ lastUpdateId: 1, bids: [], asks: [] }) };
 
 const client = (s: BinanceDepthStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeDiffBookDepth: (a: string, b: number, c: string) => Promise<void> };
 
 describe('BinanceDepthStreamService', () => {
   let service: BinanceDepthStreamService;
   beforeEach(() => {
     service = new BinanceDepthStreamService();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     service.start(fakeRest as any);
   });
   afterEach(() => service.stop());
@@ -57,7 +56,6 @@ describe('BinanceDepthStreamService', () => {
     const observer = vi.fn();
     service.onDepthUpdate(observer);
     client(service).emitMessage({ e: 'depthUpdate', s: 'BTCUSDT', U: 1, u: 5, b: [['100', '1']], a: [['101', '1']] });
-    // No snapshot → the diff can't be applied yet → no emit.
     expect(observer).not.toHaveBeenCalled();
   });
 

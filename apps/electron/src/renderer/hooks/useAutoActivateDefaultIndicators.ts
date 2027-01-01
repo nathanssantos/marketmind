@@ -22,13 +22,6 @@ export const useAutoActivateDefaultIndicators = (): void => {
       return;
     }
 
-    // Seed instances from the curated v3 layout seed
-    // (`store/seed/defaultLayoutSeed.ts`). Each binding names the
-    // userIndicator it wants by `label`; we resolve the label to the
-    // user's own userIndicator id (which is unique per user but the
-    // labels are stable across the seed flow). Bindings without a
-    // matching userIndicator are silently dropped — happens if the
-    // user deleted a default-seeded indicator before first activation.
     const labelToUi = new Map(indicators.map((ui) => [ui.label, ui]));
     for (const binding of DEFAULT_LAYOUT_SEED.indicatorBindings) {
       const ui = labelToUi.get(binding.label);

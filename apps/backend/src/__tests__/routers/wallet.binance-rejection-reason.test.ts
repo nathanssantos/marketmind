@@ -9,7 +9,6 @@ import { createAuthenticatedUser } from '../helpers/test-fixtures';
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
 const KEY_REJECTED_BY_BINANCE = { code: -2015, message: 'Invalid API-key, IP, or permissions for action.' };
-const REQUESTS_REFUSED_BY_BINANCE = { code: -1003, message: 'Too many requests; current limit is 2400 request weight per minute.' };
 const BINANCE_UNREACHABLE = new Error('getaddrinfo ENOTFOUND api.binance.com');
 
 const WALLET_TYPES = ['live', 'testnet'] as const;
@@ -29,7 +28,6 @@ const binanceWallet = (walletType: 'live' | 'testnet', marketType: 'SPOT' | 'FUT
   apiSecret: 'secret',
   walletType,
   marketType,
-  exchange: 'BINANCE' as const,
 });
 
 describe('a Binance rejection reaches the user with the reason Binance gave', () => {
@@ -75,50 +73,6 @@ describe('a Binance rejection reaches the user with the reason Binance gave', ()
     const wallet = await caller.wallet.create(binanceWallet(walletType, marketType));
     return { caller, wallet };
   };
-
-  describe('wallet.testConnection', () => {
-    describe.each(MARKET_TYPES)('%s wallet', (marketType) => {
-      it.each(WALLET_TYPES)('repeats the reason Binance gave when it refuses the public requests of a %s wallet', async (walletType) => {
-        const { caller, wallet } = await createdWallet(walletType, marketType);
-        fakeBinance.state.publicRejection = REQUESTS_REFUSED_BY_BINANCE;
-
-        const result = await caller.wallet.testConnection({ id: wallet.id });
-
-        expect(result).toEqual({ connected: false, walletType, marketType, error: REQUESTS_REFUSED_BY_BINANCE.message });
-      });
-
-      it('keeps the message of a failure that is already an error', async () => {
-        const { caller, wallet } = await createdWallet('live', marketType);
-        fakeBinance.state.publicRejection = BINANCE_UNREACHABLE;
-
-        const result = await caller.wallet.testConnection({ id: wallet.id });
-
-        expect(result).toEqual({ connected: false, walletType: 'live', marketType, error: BINANCE_UNREACHABLE.message });
-      });
-    });
-  });
-
-  describe.each(MARKET_TYPES)('wallet.getPortfolio of a %s wallet', (marketType) => {
-    it('repeats the reason Binance gave when it rejects the key', async () => {
-      const { caller, wallet } = await createdWallet('live', marketType);
-      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
-
-      await expect(caller.wallet.getPortfolio({ id: wallet.id })).rejects.toMatchObject({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: `Failed to fetch portfolio from Binance live ${marketType}: ${KEY_REJECTED_BY_BINANCE.message}`,
-      });
-    });
-
-    it('keeps the message of a failure that is already an error', async () => {
-      const { caller, wallet } = await createdWallet('live', marketType);
-      fakeBinance.state.keyRejection = BINANCE_UNREACHABLE;
-
-      await expect(caller.wallet.getPortfolio({ id: wallet.id })).rejects.toMatchObject({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: `Failed to fetch portfolio from Binance live ${marketType}: ${BINANCE_UNREACHABLE.message}`,
-      });
-    });
-  });
 
   describe.each(MARKET_TYPES)('wallet.syncBalance of a %s wallet', (marketType) => {
     it('repeats the reason Binance gave when it rejects the key', async () => {

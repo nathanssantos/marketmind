@@ -1,6 +1,6 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
-import type { ProtectionOrderField } from '../execution-manager';
-import { discardPlacedOrder, type ProtectionOrderResult } from '../protection-orders';
+import type { ProtectionOrderField } from '../executions/execution-manager';
+import { discardPlacedOrder, type ProtectionOrderResult } from '../protection/protection-orders';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import type { PlacedLeg } from './protection-link-write';
 import type { LinkedOrder } from './protection-orders-in-place';

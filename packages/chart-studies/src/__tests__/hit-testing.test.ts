@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   pointToLineDistance,
   pointInRect,
-  pointNearRectBorder,
   pointNearPath,
   pointNearHandle,
   hitTestDrawing,
@@ -32,84 +31,70 @@ const baseDrawing = {
 
 describe('pointToLineDistance', () => {
   it('returns 0 for point on line', () => {
-    expect(pointToLineDistance(5, 5, 0, 0, 10, 10)).toBeCloseTo(0, 5);
+    expect(pointToLineDistance({ x: 5, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 10 })).toBeCloseTo(0, 5);
   });
 
   it('returns correct distance for perpendicular point', () => {
-    const dist = pointToLineDistance(5, 0, 0, 5, 10, 5);
+    const dist = pointToLineDistance({ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 });
     expect(dist).toBeCloseTo(5, 5);
   });
 
   it('returns distance to nearest endpoint when projection falls outside segment', () => {
-    const dist = pointToLineDistance(-5, 0, 0, 0, 10, 0);
+    const dist = pointToLineDistance({ x: -5, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 });
     expect(dist).toBeCloseTo(5, 5);
   });
 
   it('handles zero-length segment', () => {
-    const dist = pointToLineDistance(3, 4, 0, 0, 0, 0);
+    const dist = pointToLineDistance({ x: 3, y: 4 }, { x: 0, y: 0 }, { x: 0, y: 0 });
     expect(dist).toBeCloseTo(5, 5);
   });
 
   it('returns correct distance for horizontal line', () => {
-    const dist = pointToLineDistance(5, 3, 0, 0, 10, 0);
+    const dist = pointToLineDistance({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 });
     expect(dist).toBeCloseTo(3, 5);
   });
 
   it('returns correct distance for vertical line', () => {
-    const dist = pointToLineDistance(3, 5, 0, 0, 0, 10);
+    const dist = pointToLineDistance({ x: 3, y: 5 }, { x: 0, y: 0 }, { x: 0, y: 10 });
     expect(dist).toBeCloseTo(3, 5);
   });
 });
 
 describe('pointInRect', () => {
   it('returns true for point inside', () => {
-    expect(pointInRect(5, 5, 0, 0, 10, 10)).toBe(true);
+    expect(pointInRect({ x: 5, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 10 })).toBe(true);
   });
 
   it('returns true for point on edge', () => {
-    expect(pointInRect(0, 5, 0, 0, 10, 10)).toBe(true);
+    expect(pointInRect({ x: 0, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 10 })).toBe(true);
   });
 
   it('returns false for point outside', () => {
-    expect(pointInRect(15, 5, 0, 0, 10, 10)).toBe(false);
+    expect(pointInRect({ x: 15, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 10 })).toBe(false);
   });
 
   it('handles inverted coordinates', () => {
-    expect(pointInRect(5, 5, 10, 10, 0, 0)).toBe(true);
-  });
-});
-
-describe('pointNearRectBorder', () => {
-  it('returns true near top edge', () => {
-    expect(pointNearRectBorder(50, 2, 0, 0, 100, 100, 5)).toBe(true);
-  });
-
-  it('returns false far from edges', () => {
-    expect(pointNearRectBorder(50, 50, 0, 0, 100, 100, 5)).toBe(false);
-  });
-
-  it('returns true near corner', () => {
-    expect(pointNearRectBorder(1, 1, 0, 0, 100, 100, 5)).toBe(true);
+    expect(pointInRect({ x: 5, y: 5 }, { x: 10, y: 10 }, { x: 0, y: 0 })).toBe(true);
   });
 });
 
 describe('pointNearPath', () => {
   it('returns true for point near path segment', () => {
     const points = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
-    expect(pointNearPath(50, 3, points, 5)).toBe(true);
+    expect(pointNearPath({ x: 50, y: 3 }, points, 5)).toBe(true);
   });
 
   it('returns false for point far from path', () => {
     const points = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
-    expect(pointNearPath(50, 20, points, 5)).toBe(false);
+    expect(pointNearPath({ x: 50, y: 20 }, points, 5)).toBe(false);
   });
 
   it('handles empty path', () => {
-    expect(pointNearPath(0, 0, [], 5)).toBe(false);
+    expect(pointNearPath({ x: 0, y: 0 }, [], 5)).toBe(false);
   });
 
   it('handles single point path', () => {
-    expect(pointNearPath(0, 0, [{ x: 0, y: 0 }], 5)).toBe(false);
+    expect(pointNearPath({ x: 0, y: 0 }, [{ x: 0, y: 0 }], 5)).toBe(false);
   });
 });
 

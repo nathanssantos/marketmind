@@ -60,24 +60,29 @@ export const createBaseConfig = (): BaseBacktestConfig => ({
   fibonacciTargetLevelShort: '1.272',
 });
 
-export const parseCliArgs = () => {
-  const symbolArg = process.argv.find(arg => arg.startsWith('--symbol='));
-  const intervalArg = process.argv.find(arg => arg.startsWith('--interval='));
-  const startDateArg = process.argv.find(arg => arg.startsWith('--start='));
-  const endDateArg = process.argv.find(arg => arg.startsWith('--end='));
-
-  return {
-    symbol: symbolArg ? symbolArg.split('=')[1]! : 'BTCUSDT',
-    interval: intervalArg ? intervalArg.split('=')[1]! : '4h',
-    startDate: startDateArg ? startDateArg.split('=')[1]! : '2023-01-01',
-    endDate: endDateArg ? endDateArg.split('=')[1]! : '2026-01-01',
-  };
+export const cliArgument = (name: string): string | undefined => {
+  const prefix = `--${name}=`;
+  return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 };
+
+interface BacktestCliArguments {
+  symbol: string;
+  interval: string;
+  startDate: string;
+  endDate: string;
+}
+
+export const parseCliArgs = (): BacktestCliArguments => ({
+  symbol: cliArgument('symbol') ?? 'BTCUSDT',
+  interval: cliArgument('interval') ?? '4h',
+  startDate: cliArgument('start') ?? '2023-01-01',
+  endDate: cliArgument('end') ?? '2026-01-01',
+});
 
 export const formatCurrency = (value: number): string =>
   value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export const formatPercent = (value: number): string => `${value.toFixed(2)  }%`;
+export const formatPercent = (value: number): string => `${value.toFixed(2)}%`;
 
 export const formatDuration = (minutes: number): string => {
   if (minutes < 60) return `${minutes.toFixed(0)}m`;
@@ -85,7 +90,7 @@ export const formatDuration = (minutes: number): string => {
   return `${(minutes / 1440).toFixed(1)}d`;
 };
 
-export const printConfig = () => {
+export const printConfig = (): void => {
   console.log('> BACKTEST CONFIGURATION:');
   console.log(`   • Capital: $${formatCurrency(DEFAULT_BACKTEST_PARAMS.initialCapital)}`);
   console.log(`   • Leverage: ${DEFAULT_BACKTEST_PARAMS.leverage}x`);
@@ -108,26 +113,28 @@ export interface DirectionalMetrics {
   avgLoss: number;
 }
 
-export const calculateDirectionalMetrics = (
-  trades: Array<{ side: PositionSide; pnl?: number }>
-): DirectionalMetrics => {
-  if (trades.length === 0) return { pnl: 0, trades: 0, winRate: 0, profitFactor: 0, avgWin: 0, avgLoss: 0 };
+const profitFactorOf = (won: number, lost: number): number => {
+  if (lost > 0) return won / lost;
+  return won > 0 ? Infinity : 0;
+};
 
-  const completedTrades = trades.filter(t => t.pnl !== undefined);
-  if (completedTrades.length === 0) return { pnl: 0, trades: 0, winRate: 0, profitFactor: 0, avgWin: 0, avgLoss: 0 };
+const sumOf = (amounts: number[]): number => amounts.reduce((sum, amount) => sum + amount, 0);
 
-  const wins = completedTrades.filter(t => t.pnl! > 0);
-  const losses = completedTrades.filter(t => t.pnl! <= 0);
-  const totalPnl = completedTrades.reduce((sum, t) => sum + t.pnl!, 0);
-  const totalWins = wins.reduce((sum, t) => sum + t.pnl!, 0);
-  const totalLosses = Math.abs(losses.reduce((sum, t) => sum + t.pnl!, 0));
+export const calculateDirectionalMetrics = (trades: { side: PositionSide; pnl?: number }[]): DirectionalMetrics => {
+  const results = trades.flatMap(({ pnl }) => (pnl === undefined ? [] : [pnl]));
+  if (results.length === 0) return { pnl: 0, trades: 0, winRate: 0, profitFactor: 0, avgWin: 0, avgLoss: 0 };
+
+  const wins = results.filter((pnl) => pnl > 0);
+  const losses = results.filter((pnl) => pnl <= 0);
+  const won = sumOf(wins);
+  const lost = Math.abs(sumOf(losses));
 
   return {
-    pnl: totalPnl,
-    trades: completedTrades.length,
-    winRate: (wins.length / completedTrades.length) * 100,
-    profitFactor: totalLosses > 0 ? totalWins / totalLosses : totalWins > 0 ? Infinity : 0,
-    avgWin: wins.length > 0 ? totalWins / wins.length : 0,
-    avgLoss: losses.length > 0 ? totalLosses / losses.length : 0,
+    pnl: won - lost,
+    trades: results.length,
+    winRate: (wins.length / results.length) * 100,
+    profitFactor: profitFactorOf(won, lost),
+    avgWin: wins.length > 0 ? won / wins.length : 0,
+    avgLoss: losses.length > 0 ? lost / losses.length : 0,
   };
 };

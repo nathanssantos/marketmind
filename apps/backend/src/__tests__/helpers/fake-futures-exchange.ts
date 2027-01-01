@@ -7,7 +7,7 @@ const FIRST_REGULAR_ORDER_ID = 3_000_000_001;
 const ORDER_TIMESTAMP = 1_700_000_000_000;
 const PAPER_WALLET_REFUSAL = 'Paper wallets cannot execute real exchange orders';
 
-export type FakeFuturesClient = Pick<IExchangeFuturesClient, 'submitAlgoOrder' | 'cancelAlgoOrder' | 'getOpenAlgoOrders' | 'cancelOrder'>;
+type FakeFuturesClient = Pick<IExchangeFuturesClient, 'submitAlgoOrder' | 'cancelAlgoOrder' | 'getOpenAlgoOrders' | 'cancelOrder'>;
 
 type AlgoOrderType = FuturesAlgoOrderParams['type'];
 

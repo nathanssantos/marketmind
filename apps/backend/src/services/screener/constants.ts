@@ -1,0 +1,21 @@
+export const MIN_BTC_KLINES_FOR_CORRELATION = 30;
+
+export const SORT_FALLBACK = {
+  MARKET_CAP_RANK: 9999,
+  RSI: 50,
+} as const;
+
+export const COMPOSITE_SCORE = {
+  MAX: 100,
+  FILTERS_WEIGHT: 40,
+  WITHOUT_FILTERS: 20,
+  RSI_NEUTRAL: { min: 40, max: 60, score: 10 },
+  RSI_LEANING: { min: 30, max: 70, score: 15 },
+  RSI_EXTREME_SCORE: 5,
+  ADX_TRENDING_ABOVE: 20,
+  ADX_WEIGHT: 0.5,
+  ADX_MAX_SCORE: 20,
+  VOLUME_RATIO_ABOVE: 1,
+  VOLUME_RATIO_WEIGHT: 5,
+  VOLUME_RATIO_MAX_SCORE: 20,
+} as const;

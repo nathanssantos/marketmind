@@ -9,7 +9,7 @@ export interface PositionCount {
 export const hasReachedMaxPositions = ({ openPositions, maxConcurrentPositions, isAdd = false }: PositionCount): boolean =>
   !isAdd && openPositions >= maxConcurrentPositions;
 
-export interface StoppedPosition extends PositionLike {
+interface StoppedPosition extends PositionLike {
   stopLoss: number;
 }
 

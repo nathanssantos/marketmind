@@ -35,7 +35,7 @@ export class BootWindow {
   private readonly window: BrowserWindow;
   private readonly texts: Record<BootStatus, string>;
 
-  constructor(locale: string) {
+  private constructor(locale: string) {
     this.texts = STATUS_TEXT[bootLanguage(locale)];
     this.window = new BrowserWindow({
       ...WINDOW_SIZE,
@@ -49,6 +49,15 @@ export class BootWindow {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     this.window.once('ready-to-show', () => this.window.show());
+  }
+
+  static open(locale: string): BootWindow {
+    const bootWindow = new BootWindow(locale);
+    bootWindow.loadPage();
+    return bootWindow;
+  }
+
+  private loadPage(): void {
     void this.window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(pageHtml(this.texts.database))}`);
   }
 

@@ -33,7 +33,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 |-----------|-------------|
 | `Input` | Text input (default `px={3}`) |
 | `NumberInput` | Numeric input with min/max/step |
-| `PasswordInput` | Password with show/hide toggle |
+| `PasswordInput` | Password with a show/hide button, already translated |
 | `Textarea` | Multi-line text input |
 | `Select` | Custom select with search, loading, sections and keyboard navigation (listbox roles). Inside a dialog the list renders above the dialog, so it is never clipped |
 | `Slider` | Range slider |
@@ -125,14 +125,6 @@ All components follow Chakra's theming system:
 - Variants via **`colorPalette`** prop
 - Repeated patterns via **theme recipes**
 
-### Available Recipes
-
-| Recipe | Type | Variants |
-|--------|------|----------|
-| `badge` | recipe | `interval`, `futures`, `spot`, `count`, `active`, `autoRotation` |
-| `collapsibleSection` | slot recipe | `root`, `trigger`, `title`, `description`, `content` |
-| `filterToggle` | slot recipe | `root`, `label`, `description` |
-
 ## Creating a New Wrapper
 
 ```tsx
@@ -155,5 +147,5 @@ After creating: export from `index.ts`, update this file, update `docs/UI_STYLE_
 
 - [Chakra UI v3 Docs](https://www.chakra-ui.com/docs/components)
 - Style Guide: `docs/UI_STYLE_GUIDE.md`
-- Theme: `src/renderer/theme/index.ts`
+- Theme: `packages/tokens/src/index.ts`
 - Standardization Plan: `docs/archive/UI_COMPONENTS_STANDARDIZATION_PLAN.md`

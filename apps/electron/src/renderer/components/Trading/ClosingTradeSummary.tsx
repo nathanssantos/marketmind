@@ -37,7 +37,7 @@ export const ClosingTradeSummary = ({ trade, currentPrice, entriesToClose }: Clo
       )}
       {entriesToClose > 1 && (
         <Text fontSize="sm" color="fg.muted">
-          {t('trading.dialogs.chartClose.allEntries', { count: entriesToClose, symbol: trade.symbol })}
+          {t('trading.dialogs.chartClose.message.allEntries', { count: entriesToClose, symbol: trade.symbol })}
         </Text>
       )}
     </Stack>

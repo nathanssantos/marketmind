@@ -1,9 +1,5 @@
 import { TRADING_DEFAULTS } from '@marketmind/types';
 import chalk from 'chalk';
-import * as fs from 'fs';
-import { BUILTIN_STRATEGIES_DIR } from '../../utils/runtime-dirs';
-
-
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -79,38 +75,6 @@ export function validateDateRange(startDate: string, endDate: string): { startDa
   return { startDate, endDate };
 }
 
-function getDynamicStrategies(): string[] {
-  const strategiesDir = BUILTIN_STRATEGIES_DIR;
-
-  try {
-    const files = fs.readdirSync(strategiesDir);
-    return files
-      .filter(f => f.endsWith('.json'))
-      .map(f => f.replace('.json', ''));
-  } catch {
-    return [];
-  }
-}
-
-export function validateStrategy(strategy: string): void {
-  const legacyStrategies = [
-    'bearTrap',
-    'meanReversion',
-  ];
-
-  const dynamicStrategies = getDynamicStrategies();
-
-  const validStrategies = [...legacyStrategies, ...dynamicStrategies];
-
-  if (!validStrategies.includes(strategy)) {
-    throw new ValidationError(
-      `Invalid strategy "${strategy}". Valid strategies:\n` +
-      `  Legacy:\n${legacyStrategies.map(s => `    - ${s}`).join('\n')}\n` +
-      `  Dynamic:\n${dynamicStrategies.map(s => `    - ${s}`).join('\n')}`
-    );
-  }
-}
-
 export function validateNumeric(
   value: string,
   name: string,
@@ -147,8 +111,8 @@ export function validateCapital(capital: string): number {
 export function validatePercentage(
   value: string,
   name: string,
-  min: number = 0,
-  max: number = 100
+  min = 0,
+  max = 100
 ): number {
   return validateNumeric(value, name, min, max);
 }
@@ -173,7 +137,7 @@ export function validateRiskReward(
 }
 
 export function validateParameterGrid(params: string[]): void {
-  if (!params || params.length === 0) {
+  if (params.length === 0) {
     throw new ValidationError('At least one parameter must be specified for optimization');
   }
 

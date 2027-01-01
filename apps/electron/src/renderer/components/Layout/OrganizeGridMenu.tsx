@@ -15,16 +15,6 @@ const ALGO_LABEL_KEY: Record<OrganizeAlgorithm, string> = {
   rows: 'panels.organizeRows',
 };
 
-/**
- * v1.10 Track 3 — `Organize grid` header dropdown. Applies a layout
- * algorithm to all visible panels in the active layout, preserving each
- * panel's identity (no add/remove). Maximized panels are skipped (their
- * geometry is overridden by the chart's full-screen render path).
- *
- * Each algorithm is gated by a confirmation dialog because the action
- * irreversibly overwrites every panel's gridPosition; an accidental click
- * would otherwise wipe a hand-tuned layout.
- */
 export const OrganizeGridMenu = memo(() => {
   const { t } = useTranslation();
   const activeLayout = useLayoutStore((s) => s.getActiveLayout());
@@ -124,11 +114,6 @@ const arrange = (
   return arrangeCompact(panels);
 };
 
-/**
- * Compact: snap-to-top-left preserving each panel's order. Panels are
- * placed left-to-right, wrapping to a new row when the next panel won't
- * fit in the current row's remaining columns.
- */
 const arrangeCompact = (panels: GridPanelConfig[]): GridPanelConfig[] => {
   let cursorX = 0;
   let cursorY = 0;
@@ -148,7 +133,6 @@ const arrangeCompact = (panels: GridPanelConfig[]): GridPanelConfig[] => {
   });
 };
 
-/** Columns: each panel becomes a vertical column of equal width. */
 const arrangeColumns = (panels: GridPanelConfig[]): GridPanelConfig[] => {
   const n = panels.length;
   const colWidth = Math.max(1, Math.floor(DEFAULT_GRID_COLS / n));
@@ -163,7 +147,6 @@ const arrangeColumns = (panels: GridPanelConfig[]): GridPanelConfig[] => {
   }));
 };
 
-/** Rows: each panel becomes a horizontal full-width row. */
 const arrangeRows = (panels: GridPanelConfig[]): GridPanelConfig[] => {
   return panels.map((p, i) => ({
     ...p,

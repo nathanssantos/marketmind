@@ -7,9 +7,9 @@ export interface PanelConfig {
 }
 
 export class PanelManager {
-  private panels: Map<string, PanelConfig> = new Map();
-  private cachedTotalPanelHeight: number = 0;
-  private eventRowHeight: number = 0;
+  private panels = new Map<string, PanelConfig>();
+  private cachedTotalPanelHeight = 0;
+  private eventRowHeight = 0;
 
   setPanelHeight(panelId: string, height: number): boolean {
     const existingPanel = this.panels.get(panelId);

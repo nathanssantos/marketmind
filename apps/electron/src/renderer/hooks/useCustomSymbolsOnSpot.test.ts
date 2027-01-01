@@ -50,7 +50,7 @@ vi.mock('../services/socketBus', () => ({
 
 import { useLayoutStore } from '../store/layoutStore';
 import { usePreferencesStore } from '../store/preferencesStore';
-import { useKlineStream } from './useBackendKlines';
+import { useKlineStream } from './useKlineStream';
 import { useCustomSymbolsOnSpot } from './useCustomSymbolsOnSpot';
 
 const INDEX = 'POLITIFI';
@@ -73,7 +73,7 @@ const openChart = () => {
   const view = renderHook(() => {
     useCustomSymbolsOnSpot();
     const tab = useLayoutStore((s) => s.getActiveTab())!;
-    useKlineStream(tab.symbol, '1h', onCandle, true, tab.marketType);
+    useKlineStream({ symbol: tab.symbol, interval: '1h', onKlineUpdate: onCandle, enabled: true, marketType: tab.marketType });
   });
   return { ...view, onCandle };
 };

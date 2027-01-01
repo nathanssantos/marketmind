@@ -20,7 +20,7 @@ export const checkEntryLevels = ({ side, entryPrice, stopLoss, takeProfit, minRe
 
   const direction = side === 'LONG' ? 1 : -1;
   const risk = (entryPrice - stopLoss) * direction;
-  if (!(risk > 0)) return { rewardToRisk: null, refusal: 'STOP_ALREADY_PASSED' };
+  if (Number.isNaN(risk) || risk <= 0) return { rewardToRisk: null, refusal: 'STOP_ALREADY_PASSED' };
   if (takeProfit === undefined || takeProfit === null) return { rewardToRisk: null, refusal: null };
 
   const rewardToRisk = ((takeProfit - entryPrice) * direction) / risk;

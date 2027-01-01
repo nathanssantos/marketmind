@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { deliverFuturesTick } from '../helpers/price-tick';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const { exchange, submitOrder } = vi.hoisted(() => ({
@@ -19,8 +20,8 @@ const { exchange, submitOrder } = vi.hoisted(() => ({
   submitOrder: vi.fn(),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => exchange,
 }));
 
@@ -29,19 +30,19 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => ({ submitOrder, cancelAlgoOrder: exchange.cancelAlgoOrder }),
 }));
 
-vi.mock('../../services/binance-time-sync', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-time-sync')>()),
+vi.mock('../../services/binance/binance-time-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-time-sync')>()),
   getBinanceTimeOffset: () => 0,
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => new Map([['BTCUSDT', { stepSize: 0.001, tickSize: 0.1 }]]) }),
 }));
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
-import { OrderSyncService } from '../../services/order-sync';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionMonitorService } from '../../services/position-monitor';
 
 const SYMBOL = 'BTCUSDT';
@@ -64,14 +65,8 @@ const UPPER_LEG = { price: '52000', crossedPrice: 53_000 };
 
 const legOf = (side: Side, field: Field) => ((side === 'LONG') === (field === 'stopLoss') ? LOWER_LEG : UPPER_LEG);
 
-const priceStream = binancePriceStreamService as unknown as {
-  lastPositionCheck: Map<string, number>;
-  processPriceUpdate: (update: PriceUpdate) => Promise<void>;
-};
-
 const tick = async (price: number): Promise<void> => {
-  priceStream.lastPositionCheck.clear();
-  await priceStream.processPriceUpdate({ symbol: SYMBOL, price, timestamp: Date.now(), marketType: 'FUTURES' });
+  await deliverFuturesTick({ symbol: SYMBOL, price });
 };
 
 const openTrades = (): Promise<TradeExecution[]> =>

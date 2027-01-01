@@ -1,15 +1,15 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
 import { getFuturesClient, getSpotClient } from '../../exchange';
-import { isOrderNotFound } from '../../services/binance-errors';
-import { cancelFuturesAlgoOrder, createBinanceFuturesClient } from '../../services/binance-futures-client';
-import { cancelAllProtectionOrders } from '../../services/protection-orders';
-import { logger } from '../../services/logger';
+import { isOrderNotFound } from '../../services/binance/binance-errors';
+import { cancelFuturesAlgoOrder, createBinanceFuturesClient } from '../../services/binance/binance-futures-client';
+import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
+import { logger } from '../../logging/logger';
 import { cancelLiveConditionalEntry } from '../../services/trading/cancel-live-conditional-entry';
 import { storedProtectionOrdersOf } from '../../services/user-stream/cancel-exchange-orders';
 import { cancelOrdersAfterClose } from '../../services/user-stream/orders-after-close';
-import { isLiveBinanceFuturesWallet } from '../../services/wallet-snapshot';
+import { isLiveBinanceFuturesWallet } from '../../services/wallets/wallet-snapshot';
 import { serializeError } from '../../utils/errors';
-import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange } from '../../services/binance/binance-error-handler';
 
 const isConditionalEntry = ({ entryOrderType }: TradeExecution): boolean =>
   entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
@@ -89,7 +89,7 @@ export const cancelSpotExecutionOrders = async (
 
   if (execution.orderListId) {
     try {
-      const { createBinanceClient } = await import('../../services/binance-client');
+      const { createBinanceClient } = await import('../../services/binance/binance-client');
       const binanceClient = createBinanceClient(wallet);
       await binanceClient.cancelOCO({ symbol: execution.symbol, orderListId: Number(execution.orderListId) });
       logger.info({ orderListId: execution.orderListId, symbol: execution.symbol }, 'Cancelled OCO order list');

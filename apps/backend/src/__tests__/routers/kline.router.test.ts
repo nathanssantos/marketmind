@@ -3,9 +3,9 @@ import { setupTestDatabase, teardownTestDatabase, getTestDatabase, cleanupTables
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import * as schema from '../../db/schema';
-import type { Interval, MarketType } from '@marketmind/types';
+import type { TimeInterval, MarketType } from '@marketmind/types';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
   },
 }));
 
-vi.mock('../../services/binance-historical', () => ({
+vi.mock('../../services/binance/binance-historical', () => ({
   fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
   fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
   smartBackfillKlines: vi.fn().mockResolvedValue({
@@ -27,20 +27,9 @@ vi.mock('../../services/binance-historical', () => ({
     gaps: 0,
     alreadyComplete: true,
   }),
-  getIntervalMilliseconds: vi.fn((interval: string) => {
-    const intervals: Record<string, number> = {
-      '1m': 60000,
-      '5m': 300000,
-      '15m': 900000,
-      '1h': 3600000,
-      '4h': 14400000,
-      '1d': 86400000,
-    };
-    return intervals[interval] || 60000;
-  }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -52,8 +41,8 @@ vi.mock('../../services/logger', () => ({
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../../services/binance-kline-stream';
-import { smartBackfillKlines } from '../../services/binance-historical';
+import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../../services/binance/binance-kline-stream';
+import { smartBackfillKlines } from '../../services/binance/binance-historical';
 
 describe('Kline Router', () => {
   let db: ReturnType<typeof getTestDatabase>;
@@ -78,7 +67,7 @@ describe('Kline Router', () => {
 
   const createTestKline = async (options: {
     symbol?: string;
-    interval?: Interval;
+    interval?: TimeInterval;
     marketType?: MarketType;
     openTime?: Date;
     closeTime?: Date;
@@ -208,7 +197,7 @@ describe('Kline Router', () => {
         limit: 10,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
       expect(smartBackfillKlines).toHaveBeenCalledWith('BTCUSDT', '1m', 10, 'SPOT', { endTime: undefined });
     });
 
@@ -244,7 +233,7 @@ describe('Kline Router', () => {
         limit: 100,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
     });
 
     it('should return klines sorted by openTime ascending', async () => {
@@ -263,7 +252,7 @@ describe('Kline Router', () => {
         limit: 100,
       });
 
-      expect(result.length).toBe(3);
+      expect(result).toHaveLength(3);
       expect(new Date(result[0]!.openTime).getTime()).toBeLessThan(new Date(result[1]!.openTime).getTime());
       expect(new Date(result[1]!.openTime).getTime()).toBeLessThan(new Date(result[2]!.openTime).getTime());
     });
@@ -368,21 +357,6 @@ describe('Kline Router', () => {
     });
   });
 
-  describe('getActiveStreams', () => {
-    it('should return active subscriptions for both markets', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const caller = createAuthenticatedCaller(user, session);
-
-      vi.mocked(binanceKlineStreamService.getActiveSubscriptions).mockReturnValue([{ symbol: 'BTCUSDT', interval: '1h', clients: 1 }, { symbol: 'ETHUSDT', interval: '1h', clients: 1 }]);
-      vi.mocked(binanceFuturesKlineStreamService.getActiveSubscriptions).mockReturnValue([{ symbol: 'BTCUSDT', interval: '15m', clients: 1 }]);
-
-      const result = await caller.kline.getActiveStreams();
-
-      expect(result.streams).toEqual([{ symbol: 'BTCUSDT', interval: '1h', clients: 1 }, { symbol: 'ETHUSDT', interval: '1h', clients: 1 }]);
-      expect(result.futuresStreams).toEqual([{ symbol: 'BTCUSDT', interval: '15m', clients: 1 }]);
-    });
-  });
-
   describe('count', () => {
     it('should return count of klines', async () => {
       const { user, session } = await createAuthenticatedUser();
@@ -451,7 +425,7 @@ describe('Kline Router', () => {
         marketType: 'SPOT',
       });
 
-      expect(result1.length).toBe(2);
+      expect(result1).toHaveLength(2);
       expect(result1[0]?.symbol).toBe('BTCUSDT');
       expect(result1[1]?.symbol).toBe('BTCBUSD');
 
@@ -460,7 +434,7 @@ describe('Kline Router', () => {
         marketType: 'SPOT',
       });
 
-      expect(result2.length).toBe(1);
+      expect(result2).toHaveLength(1);
       expect(result2[0]?.symbol).toBe('ETHUSDT');
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
@@ -484,7 +458,7 @@ describe('Kline Router', () => {
         marketType: 'FUTURES',
       });
 
-      expect(result.length).toBe(1);
+      expect(result).toHaveLength(1);
       expect(result[0]?.symbol).toBe('ETHUSDT');
       expect(mockFetch).toHaveBeenCalledWith('https://fapi.binance.com/fapi/v1/exchangeInfo');
     });

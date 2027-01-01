@@ -4,20 +4,18 @@ const EXCHANGE_READS = {
   autoTrading: [
     'getAltcoinSeasonIndex', 'getBatchFundingRates', 'getBtcDominance', 'getBtcProductionCost', 'getCapitalLimits',
     'getDynamicSymbolScores', 'getFearGreedIndex', 'getFilteredSymbolsForQuickStart', 'getLongShortRatio', 'getMvrvRatio',
-    'getOpenInterest', 'getOrderBookAnalysis', 'getTopCoinsByMarketCap', 'getTopSymbols',
+    'getOpenInterest', 'getOrderBookAnalysis', 'getTopCoinsByMarketCap',
   ],
   fees: ['forWallet'],
   futuresTrading: [
-    'getExchangeInfo', 'getFundingRate', 'getLeverageBrackets', 'getMarkPrice', 'getOpenAlgoOrders', 'getPosition', 'getPositions',
+    'getFundingRate', 'getLeverageBrackets', 'getMarkPrice', 'getOpenAlgoOrders', 'getPositions',
     'getSymbolLeverage',
   ],
   kline: ['list', 'searchSymbols'],
   screener: ['run', 'runPreset'],
-  stocks: ['shortability'],
-  ticker: ['getDaily', 'getDailyBatch'],
-  trading: ['getFuturesAccountInfo', 'getSymbolFilters', 'getTickerPrices'],
-  wallet: ['getPortfolio', 'testConnection'],
-} satisfies { [Router in keyof RouterInputs]?: Array<keyof RouterInputs[Router]> };
+  ticker: ['getDailyBatch'],
+  trading: ['getSymbolFilters'],
+} satisfies { [Router in keyof RouterInputs]?: (keyof RouterInputs[Router])[] };
 
 const EXCHANGE_READ_PATHS: ReadonlySet<string> = new Set(
   Object.entries(EXCHANGE_READS).flatMap(([router, procedures]) => procedures.map((procedure) => `${router}.${procedure}`)),

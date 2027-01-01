@@ -22,7 +22,6 @@ const renderSection = (positionSizePercent: number, maxPositionSize: string) => 
         onManualPositionSizeChange={vi.fn()}
         maxGlobalExposurePercent={100}
         onMaxGlobalExposureChange={vi.fn()}
-        isPending={false}
       />
     </ChakraProvider>,
   );

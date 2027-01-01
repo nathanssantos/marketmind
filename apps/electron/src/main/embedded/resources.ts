@@ -1,14 +1,15 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-export interface EmbeddedResources {
-  backendEntry: string;
-  backendModulesDir: string;
-  migrationsDir: string;
-  builtinStrategiesDir: string;
-  rendererDir: string;
-  postgresBinDir: string;
-}
+type EmbeddedResourceName =
+  | 'backendEntry'
+  | 'backendModulesDir'
+  | 'migrationsDir'
+  | 'builtinStrategiesDir'
+  | 'rendererDir'
+  | 'postgresBinDir';
+
+export type EmbeddedResources = Record<EmbeddedResourceName, string>;
 
 const POSTGRES_PACKAGE_BY_PLATFORM: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, string>> = {
   'darwin-arm64': '@embedded-postgres/darwin-arm64',
@@ -30,7 +31,7 @@ export interface ResourceRoots {
   isPackaged: boolean;
   platform: NodeJS.Platform;
   arch: NodeJS.Architecture;
-  override?: string | undefined;
+  override?: string;
 }
 
 export const resolveEmbeddedResources = ({ resourcesPath, appRoot, isPackaged, platform, arch, override }: ResourceRoots): EmbeddedResources => {

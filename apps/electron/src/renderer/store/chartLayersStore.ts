@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { usePatternStore } from './patternStore';
 import { useStrategyStore } from './strategyStore';
 
-export const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
+const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
 
 export const isFuturesFlowAvailable = (marketType: MarketType | undefined): boolean => marketType === 'FUTURES';
 
@@ -47,23 +47,13 @@ const resolveFlags = (flagsByPanelId: Record<string, ChartLayerFlags>, panelId: 
   });
 
 interface ChartLayersState {
-  // Keyed on the chart-panel ID (the unique grid-panel id inside the
-  // active layout). Earlier this was keyed on `${symbol}:${interval}`,
-  // which leaked state across layouts: two BTC@1h panels in different
-  // layouts shared flags. Per-panel scoping lets each chart in a
-  // layout carry its own visibility set.
   flagsByPanelId: Record<string, ChartLayerFlags>;
-  getFlags: (panelId: string) => ChartLayerFlags;
   setFlag: (panelId: string, layer: keyof ChartLayerFlags, visible: boolean) => void;
   toggleFlag: (panelId: string, layer: keyof ChartLayerFlags) => void;
-  /** Drop entries for panels that no longer exist (called on layout teardown). */
-  pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 
-export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
+export const useChartLayersStore = create<ChartLayersState>((set) => ({
   flagsByPanelId: {},
-
-  getFlags: (panelId) => resolveFlags(get().flagsByPanelId, panelId),
 
   setFlag: (panelId, layer, visible) =>
     set((state) => {
@@ -86,17 +76,6 @@ export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
           [panelId]: { ...current, [layer]: !current[layer] },
         },
       };
-    }),
-
-  pruneRemovedPanels: (knownPanelIds) =>
-    set((state) => {
-      const next: Record<string, ChartLayerFlags> = {};
-      let changed = false;
-      for (const [id, flags] of Object.entries(state.flagsByPanelId)) {
-        if (knownPanelIds.has(id)) next[id] = flags;
-        else changed = true;
-      }
-      return changed ? { flagsByPanelId: next } : state;
     }),
 }));
 

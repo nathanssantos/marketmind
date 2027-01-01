@@ -9,7 +9,6 @@ export interface ToggleIconButtonProps extends Omit<IconButtonProps, 'variant' |
 
 export const ToggleIconButton = forwardRef<HTMLButtonElement, ToggleIconButtonProps>(
   ({ active, activeColor = 'accent.solid', ...props }, ref) => (
-    // @ts-expect-error
     <IconButton
       ref={ref}
       variant="outline"

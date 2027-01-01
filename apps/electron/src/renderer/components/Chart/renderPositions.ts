@@ -1,306 +1,170 @@
-import type { Order } from '@marketmind/types';
 import { calculateBreakevenPrice } from '@marketmind/utils';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
-import { ORDER_LINE_COLORS } from '@shared/constants';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
-
+import { drawInfoTag, drawInfoTagFlash, newLeadingButton } from './infoTag';
 import {
+  directionOnScreen,
   drawFlashLine,
   drawHorizontalLine,
-  drawInfoTag,
-  drawInfoTagFlash,
   drawPercentBadge,
+  positionFillColor,
+  positionLineColor,
   setStandardFont,
 } from './orderLineDrawing';
-import type { GroupedPosition } from './orderLineTypes';
-import { PRICE_TAG_WIDTH } from './orderLineTypes';
-import { recordTag, type RenderContext } from './renderContext';
+import { PRICE_TAG_WIDTH, type GroupedPosition, type ScreenBox } from './orderLineTypes';
+import { hitAreaOfButton, hitAreaOfTag, highestFlashAlpha, markIfLoading, recordTag, type RenderContext } from './renderContext';
+import { formatSignedPercent, resultPercentAt } from './signedPercent';
 
-const BREAKEVEN_DASH_PATTERN: [number, number] = [4, 3];
+const BREAKEVEN_LINE_WIDTH = 1;
+const BREAKEVEN_DASH_PATTERN = [4, 3];
+const GAP_AFTER_TAG = 6;
+const GAP_BETWEEN_BADGES = 4;
+const PNL_DECIMALS = 2;
 
-export const groupActivePositions = (
-  activeOrdersList: Order[],
-  currentPrice: number
-): Map<string, GroupedPosition> => {
-  const groupedPositions = new Map<string, GroupedPosition>();
+const emptyBox = (): ScreenBox => ({ x: 0, y: 0, width: 0, height: 0 });
 
-  activeOrdersList.forEach((order) => {
-    const isLong = isOrderLong(order);
-    const key = `${order.symbol}-${isLong ? 'LONG' : 'SHORT'}`;
-    const existing = groupedPositions.get(key);
-    const orderQuantity = isLong ? getOrderQuantity(order) : -getOrderQuantity(order);
-
-    if (existing) {
-      const newNetQty = existing.netQuantity + orderQuantity;
-      const entryPrice = getOrderPrice(order);
-      const totalInvestment = Math.abs(existing.avgPrice * existing.netQuantity) + Math.abs(entryPrice * orderQuantity);
-      const avgPrice = totalInvestment / Math.abs(newNetQty || 1);
-      const quantity = getOrderQuantity(order);
-      const orderPnL = isLong
-        ? (currentPrice - entryPrice) * quantity
-        : (entryPrice - currentPrice) * quantity;
-
-      existing.avgPrice = avgPrice;
-      existing.netQuantity = newNetQty;
-      existing.totalPnL += orderPnL;
-      existing.orderIds.push(getOrderId(order));
-      existing.orders.push(order);
-    } else {
-      const entryPrice = getOrderPrice(order);
-      const quantity = getOrderQuantity(order);
-      const orderPnL = isLong
-        ? (currentPrice - entryPrice) * quantity
-        : (entryPrice - currentPrice) * quantity;
-
-      const typedOrder = order as Order & { leverage?: number; liquidationPrice?: number; breakevenPrice?: number };
-      groupedPositions.set(key, {
-        symbol: order.symbol,
-        netQuantity: orderQuantity,
-        avgPrice: entryPrice,
-        orderIds: [getOrderId(order)],
-        orders: [order],
-        totalPnL: orderPnL,
-        leverage: typedOrder.leverage ?? 1,
-        liquidationPrice: typedOrder.liquidationPrice,
-        breakevenPrice: typedOrder.breakevenPrice,
-      });
-    }
-  });
-
-  return groupedPositions;
+const breakevenPriceOf = ({ breakevenPrice, avgPrice, netQuantity }: GroupedPosition, takerRate: number): number => {
+  if (breakevenPrice && breakevenPrice > 0) return breakevenPrice;
+  return calculateBreakevenPrice({ entryPrice: avgPrice, side: netQuantity > 0 ? 'LONG' : 'SHORT', takerRate });
 };
 
-const renderPositionEntry = (
-  rc: RenderContext,
-  position: GroupedPosition,
-  isHovered: boolean
-): void => {
-  const { ctx, manager, chartWidth, chartHeight } = rc;
-  if (position.orders.length === 0) return;
+const renderBreakevenLine = (rc: RenderContext, position: GroupedPosition): void => {
+  const { ctx, manager, chartWidth, chartHeight, breakevenLineColor } = rc;
+  const price = breakevenPriceOf(position, rc.breakevenTakerRate);
+  if (price === position.avgPrice) return;
+  const y = manager.priceToY(price);
+  if (y < 0 || y > chartHeight) return;
 
-  const y = manager.priceToY(position.avgPrice);
+  ctx.save();
+  drawHorizontalLine({ ctx, y, chartWidth, color: breakevenLineColor, lineWidth: BREAKEVEN_LINE_WIDTH, dash: BREAKEVEN_DASH_PATTERN });
+  setStandardFont(ctx);
+  const direction = directionOnScreen(position.netQuantity > 0, manager);
+  drawInfoTag({
+    ctx,
+    text: 'BE',
+    y,
+    borderColor: breakevenLineColor,
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon: null,
+    isLoading: false,
+    timestamp: 0,
+    inlineSlTp: null,
+    direction,
+  });
+  ctx.restore();
+  rc.priceTags.push({ priceText: formatChartPrice(price), y, fillColor: breakevenLineColor });
+};
+
+const positionLabel = ({ netQuantity, orders }: GroupedPosition, isHovered: boolean): string => {
+  const label = `${netQuantity > 0 ? 'L' : 'S'} (${Math.abs(netQuantity)})`;
+  return isHovered && orders.length > 1 ? `(${orders.length}x) ${label}` : label;
+};
+
+const formatPnl = (pnl: number): string => {
+  if (pnl === 0) return '0.00';
+  return `${pnl >= 0 ? '+' : '-'}${Math.abs(pnl).toFixed(PNL_DECIMALS)}`;
+};
+
+const drawResultBadges = (rc: RenderContext, position: GroupedPosition, startX: number, y: number): void => {
+  const { avgPrice, netQuantity, leverage, totalPnL } = position;
+  const percentOnMargin = resultPercentAt(rc.currentPrice, avgPrice, netQuantity > 0) * leverage;
+  const percentBadge = drawPercentBadge({
+    ctx: rc.ctx,
+    percentText: formatSignedPercent(percentOnMargin),
+    x: startX,
+    y,
+    isPositive: percentOnMargin >= 0,
+  });
+  drawPercentBadge({
+    ctx: rc.ctx,
+    percentText: formatPnl(totalPnL),
+    x: startX + percentBadge.width + GAP_BETWEEN_BADGES,
+    y,
+    isPositive: totalPnL >= 0,
+  });
+};
+
+interface PositionTag {
+  rc: RenderContext;
+  position: GroupedPosition;
+  y: number;
+  isHovered: boolean;
+  flashAlpha: number;
+}
+
+const drawPositionTag = ({ rc, position, y, isHovered, flashAlpha }: PositionTag): void => {
+  const [firstOrder] = position.orders;
+  if (!firstOrder) return;
+  const { ctx } = rc;
+  const isLong = position.netQuantity > 0;
+  const positionId = `position-${position.symbol}-${isLong ? 'LONG' : 'SHORT'}`;
+  const actionsButton = newLeadingButton();
+  const slButton = emptyBox();
+  const tpButton = emptyBox();
+
+  const tagSize = drawInfoTag({
+    ctx,
+    text: positionLabel(position, isHovered),
+    y,
+    borderColor: positionLineColor(isLong),
+    bgColor: rc.infoTagBg,
+    textColor: rc.infoTagText,
+    hasCloseButton: false,
+    closeButtonRef: null,
+    icon: position.orders.some(({ isAutoTrade }) => isAutoTrade) ? 'bot' : null,
+    isLoading: markIfLoading(rc, position.orderIds),
+    timestamp: rc.now,
+    inlineSlTp: { showSl: true, showTp: true, slButtonRef: slButton, tpButtonRef: tpButton },
+    direction: directionOnScreen(isLong, rc.manager),
+    actionsButtonRef: actionsButton,
+  });
+
+  if (!isHovered) {
+    drawInfoTagFlash(ctx, tagSize, y, flashAlpha);
+    drawFlashLine(ctx, flashAlpha, y, rc.chartWidth);
+  }
+
+  const tag = recordTag(rc, y, tagSize);
+  const executionId = position.orderIds[0] ?? '';
+  rc.orderHitboxes.push({
+    tag,
+    ...hitAreaOfTag(y, tagSize),
+    orderId: positionId,
+    order: { ...firstOrder, id: positionId, entryPrice: position.avgPrice, quantity: Math.abs(position.netQuantity) },
+  });
+  rc.actionsButtons.push({ tag, ...hitAreaOfButton(actionsButton), positionId });
+  rc.slTpButtonHitboxes.push({ tag, ...slButton, executionId, type: 'stopLoss' }, { tag, ...tpButton, executionId, type: 'takeProfit' });
+
+  drawResultBadges(rc, position, tagSize.width + GAP_AFTER_TAG, y);
+};
+
+const renderPosition = (rc: RenderContext, position: GroupedPosition, isHovered: boolean): void => {
+  const { ctx, chartWidth, chartHeight } = rc;
+  const y = rc.manager.priceToY(position.avgPrice);
   if (isHovered && (y < 0 || y > chartHeight)) return;
 
   const isLong = position.netQuantity > 0;
-  const absQuantity = Math.abs(position.netQuantity);
-  const positionId = `position-${position.symbol}-${isLong ? 'LONG' : 'SHORT'}`;
-
-  const setupTypes = [...new Set(position.orders.map(o => o.setupType).filter(Boolean))] as string[];
-  const positionData = {
-    symbol: position.symbol,
-    type: isLong ? ('long' as const) : ('short' as const),
-    avgPrice: position.avgPrice,
-    totalQuantity: absQuantity,
-    totalPnL: position.totalPnL,
-    leverage: position.leverage,
-    orders: position.orders,
-    setupTypes,
-  };
+  const priceText = formatChartPrice(position.avgPrice);
+  const fillColor = positionFillColor(isLong);
+  const flashAlpha = highestFlashAlpha(rc, position.orderIds);
 
   ctx.save();
   setStandardFont(ctx);
-
-  const lineColor = isLong ? ORDER_LINE_COLORS.POSITION_LONG_LINE : ORDER_LINE_COLORS.POSITION_SHORT_LINE;
-  const fillColor = isLong ? ORDER_LINE_COLORS.POSITION_LONG_FILL : ORDER_LINE_COLORS.POSITION_SHORT_FILL;
-
-  const priceText = formatChartPrice(position.avgPrice);
-
-  if (isHovered) {
-    drawPriceTag(ctx, priceText, y, chartWidth, fillColor, PRICE_TAG_WIDTH);
-  }
-
-  drawHorizontalLine(ctx, y, chartWidth, lineColor);
-
-  if (rc.showBreakevenLines) {
-    // Prefer Binance's authoritative `bep` (captured from ACCOUNT_UPDATE
-    // and stored on the execution) — it reflects the entry fees actually
-    // paid (which can be maker rate for LIMIT entries, lower than taker).
-    // Fall back to the round-trip-taker compute for paper trades and the
-    // brief window before the first ACCOUNT_UPDATE lands the bep value.
-    const binanceBep = position.breakevenPrice && position.breakevenPrice > 0
-      ? position.breakevenPrice
-      : null;
-    const bePrice = binanceBep ?? calculateBreakevenPrice({
-      entryPrice: position.avgPrice,
-      side: isLong ? 'LONG' : 'SHORT',
-      takerRate: rc.breakevenTakerRate,
-    });
-    if (bePrice !== position.avgPrice) {
-      const beY = manager.priceToY(bePrice);
-      if (beY >= 0 && beY <= chartHeight) {
-        const beDirection: 'up' | 'down' = (isLong !== manager.isFlipped()) ? 'up' : 'down';
-        ctx.save();
-        ctx.strokeStyle = rc.breakevenLineColor;
-        ctx.lineWidth = 1;
-        ctx.setLineDash(BREAKEVEN_DASH_PATTERN);
-        ctx.beginPath();
-        ctx.moveTo(0, beY);
-        ctx.lineTo(chartWidth, beY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        setStandardFont(ctx);
-        drawInfoTag(
-          ctx,
-          'BE',
-          beY,
-          rc.breakevenLineColor,
-          rc.infoTagBg,
-          rc.infoTagText,
-          false,
-          null,
-          null,
-          false,
-          0,
-          null,
-          beDirection,
-        );
-        ctx.restore();
-        rc.priceTags.push({
-          priceText: formatChartPrice(bePrice),
-          y: beY,
-          fillColor: rc.breakevenLineColor,
-        });
-      }
-    }
-  }
-
-  const priceChange = rc.currentPrice - position.avgPrice;
-  const percentChange = (isLong
-    ? (priceChange / position.avgPrice) * 100
-    : (-priceChange / position.avgPrice) * 100) * position.leverage;
-
-  const percentSign = percentChange >= 0 ? '+' : '';
-  const percentText = `${percentSign}${percentChange.toFixed(2)}%`;
-
-  const direction: 'up' | 'down' = (isLong !== manager.isFlipped()) ? 'up' : 'down';
-  const typeLabel = isLong ? 'L' : 'S';
-
-  let infoText: string;
-  if (isHovered && position.orders.length > 1) {
-    const quantityPrefix = `(${position.orders.length}x) `;
-    infoText = `${quantityPrefix}${typeLabel} (${absQuantity})`;
-  } else {
-    infoText = `${typeLabel} (${absQuantity})`;
-  }
-
-  const hasAutoTrade = position.orders.some(o => o.isAutoTrade);
-
-  const posLoading = position.orderIds.some(id => rc.isOrderLoading(id));
-  if (posLoading) rc.needsAnimation = true;
-  const posFlash = position.orderIds.reduce((maxAlpha, id) => Math.max(maxAlpha, rc.getFlashAlpha(id)), 0);
-
-  if (!isHovered) {
-    rc.priceTags.push({ priceText, y, fillColor, flashAlpha: posFlash });
-  }
-
-  const actionsButtonRef = { x: 0, y: 0, size: 14 };
-  // SL/TP buttons stay on the order line ALWAYS — even when an SL/TP
-  // order already exists. Lets the user grab the button to drag-
-  // reposition the existing SL/TP without having to scroll/search for
-  // it off-screen during a fast move.
-  const showSl = true;
-  const showTp = true;
-  const slButtonRef = { x: 0, y: 0, width: 0, height: 0 };
-  const tpButtonRef = { x: 0, y: 0, width: 0, height: 0 };
-
-  const infoTagSize = drawInfoTag(
-    ctx,
-    infoText,
-    y,
-    lineColor,
-    rc.infoTagBg,
-    rc.infoTagText,
-    false,
-    null,
-    hasAutoTrade ? 'bot' : null,
-    posLoading,
-    rc.now,
-    { showSl, showTp, slButtonRef, tpButtonRef },
-    direction,
-    actionsButtonRef,
-  );
-
-  if (!isHovered) {
-    drawInfoTagFlash(ctx, infoTagSize, y, posFlash);
-    drawFlashLine(ctx, posFlash, y, chartWidth);
-  }
-
-  const tag = recordTag(rc, y, infoTagSize);
-  rc.orderHitboxes.push({
-    tag,
-    orderId: positionId,
-    x: 0,
-    y: y - infoTagSize.height / 2,
-    width: infoTagSize.width,
-    height: infoTagSize.height,
-    order: {
-      ...position.orders[0],
-      id: positionId,
-      entryPrice: position.avgPrice,
-      quantity: absQuantity,
-      type: isLong ? 'long' : 'short',
-      metadata: { isPosition: true, positionData },
-    } as unknown as Order,
-  });
-
-  rc.actionsButtons.push({
-    tag,
-    positionId,
-    x: actionsButtonRef.x,
-    y: actionsButtonRef.y,
-    width: actionsButtonRef.size,
-    height: actionsButtonRef.size,
-  });
-
-  const primaryOrderId = position.orderIds[0] ?? '';
-  if (slButtonRef) {
-    rc.slTpButtonHitboxes.push({
-      tag,
-      executionId: primaryOrderId,
-      type: 'stopLoss',
-      x: slButtonRef.x,
-      y: slButtonRef.y,
-      width: slButtonRef.width,
-      height: slButtonRef.height,
-    });
-  }
-  if (tpButtonRef) {
-    rc.slTpButtonHitboxes.push({
-      tag,
-      executionId: primaryOrderId,
-      type: 'takeProfit',
-      x: tpButtonRef.x,
-      y: tpButtonRef.y,
-      width: tpButtonRef.width,
-      height: tpButtonRef.height,
-    });
-  }
-
-  const badgeX = infoTagSize.width + 6;
-  drawPercentBadge(ctx, percentText, badgeX, y, percentChange >= 0);
-
-  const percentBadgeWidth = ctx.measureText(percentText).width + 8;
-  const pnl = position.totalPnL;
-  const pnlText = pnl === 0
-    ? '0.00'
-    : `${pnl >= 0 ? '+' : '-'}${Math.abs(pnl).toFixed(2)}`;
-  const pnlBadgeX = badgeX + percentBadgeWidth + 4;
-  drawPercentBadge(ctx, pnlText, pnlBadgeX, y, pnl >= 0);
-
+  if (isHovered) drawPriceTag({ ctx, priceText, y, x: chartWidth, fillColor, fixedWidth: PRICE_TAG_WIDTH });
+  drawHorizontalLine({ ctx, y, chartWidth, color: positionLineColor(isLong) });
+  if (rc.showBreakevenLines) renderBreakevenLine(rc, position);
+  if (!isHovered) rc.priceTags.push({ priceText, y, fillColor, flashAlpha });
+  drawPositionTag({ rc, position, y, isHovered, flashAlpha });
   ctx.restore();
 };
 
-export const renderPositions = (
-  rc: RenderContext,
-  positions: GroupedPosition[]
-): void => {
-  positions.forEach((position) => renderPositionEntry(rc, position, false));
+export const renderPositions = (rc: RenderContext, positions: GroupedPosition[]): void => {
+  for (const position of positions) renderPosition(rc, position, false);
 };
 
-export const renderHoveredPosition = (
-  rc: RenderContext,
-  position: GroupedPosition
-): void => {
-  renderPositionEntry(rc, position, true);
+export const renderHoveredPosition = (rc: RenderContext, position: GroupedPosition): void => {
+  renderPosition(rc, position, true);
 };

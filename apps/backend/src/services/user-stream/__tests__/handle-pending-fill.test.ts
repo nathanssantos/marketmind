@@ -58,7 +58,7 @@ vi.mock('../../../db/schema', () => ({
 const mockGetOrderEntryFee = vi.fn().mockResolvedValue(null);
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   getOrderEntryFee: (...args: unknown[]) => mockGetOrderEntryFee(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
 }));
@@ -72,7 +72,7 @@ vi.mock('../../../exchange', () => ({
   getFuturesClient: vi.fn(),
 }));
 
-vi.mock('../../min-notional-filter', () => ({
+vi.mock('../../auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(),
 }));
 
@@ -85,12 +85,12 @@ vi.mock('../../trading/entry-protection', async (importOriginal) => {
   };
 });
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
@@ -143,7 +143,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   withPyramidLock: vi.fn(async (_w, _s, fn) => fn()),
   mergeIntoExistingPosition: vi.fn().mockResolvedValue(true),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),
@@ -233,9 +233,16 @@ describe('handlePendingFill', () => {
     await fillPending(pending, { ctx, existingOpen });
 
     expect(ctx.withPyramidLock).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', expect.any(Function));
-    expect(ctx.mergeIntoExistingPosition).toHaveBeenCalledWith(
-      'wallet-1', 'BTCUSDT', 'existing-1', 0.1, 50000, 'pending-1', expect.any(String), { announcedQuantity: 0.1 }
-    );
+    expect(ctx.mergeIntoExistingPosition).toHaveBeenCalledWith({
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      executionId: 'existing-1',
+      addedQuantity: 0.1,
+      addedPrice: 50000,
+      deleteExecId: 'pending-1',
+      logContext: expect.any(String),
+      announcedQuantity: 0.1,
+    });
   });
 
   it('should delete pending execution when opposite-side open execution exists', async () => {

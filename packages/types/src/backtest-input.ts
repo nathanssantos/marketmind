@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import { HIGHEST_VIP_LEVEL } from './binance-fees';
+import { TIME_MS } from './intervals';
+
+const MAX_LEVERAGE = 125;
+const SMALLEST_POSITION_SIZE_PERCENT = 0.1;
+const LAST_HOUR_OF_DAY = 23;
+
+const hourOfDaySchema = z.number().int().min(0).max(LAST_HOUR_OF_DAY);
 
 const FIBONACCI_TARGET_LEVEL_VALUES = [
   'auto',
@@ -13,7 +21,7 @@ const FIBONACCI_TARGET_LEVEL_VALUES = [
   '4.236',
 ] as const;
 
-export const fibonacciTargetLevelSchema = z.enum(FIBONACCI_TARGET_LEVEL_VALUES);
+const fibonacciTargetLevelSchema = z.enum(FIBONACCI_TARGET_LEVEL_VALUES);
 
 const directionalVolumeConfigSchema = z.object({
   breakoutMultiplier: z.number().optional(),
@@ -31,31 +39,6 @@ const volumeFilterConfigSchema = z.object({
   shortConfig: directionalVolumeConfigSchema.optional(),
 });
 
-const partialExitLevelSchema = z.object({
-  percentage: z.number().min(0).max(100),
-  rMultiple: z.number().min(0),
-});
-
-const fearGreedConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  thresholdLow: z.number().min(0).max(100).optional(),
-  thresholdHigh: z.number().min(0).max(100).optional(),
-  action: z.enum(['block', 'reduce_size', 'warn_only']).optional(),
-  sizeReduction: z.number().min(0).max(100).optional(),
-});
-
-const fundingRateContextConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  threshold: z.number().min(0).optional(),
-  action: z.enum(['block', 'penalize', 'warn_only']).optional(),
-  penalty: z.number().min(0).optional(),
-});
-
-const marketContextConfigSchema = z.object({
-  fearGreed: fearGreedConfigSchema.optional(),
-  fundingRate: fundingRateContextConfigSchema.optional(),
-});
-
 export const simpleBacktestInputSchema = z.object({
   symbol: z.string().min(1),
   interval: z.string().min(1),
@@ -63,8 +46,6 @@ export const simpleBacktestInputSchema = z.object({
   endDate: z.string().min(1),
   initialCapital: z.number().positive(),
 
-  exchange: z.enum(['BINANCE', 'INTERACTIVE_BROKERS']).optional(),
-  assetClass: z.enum(['CRYPTO', 'STOCKS']).optional(),
 
   setupTypes: z.array(z.string()).optional(),
   minConfidence: z.number().min(0).max(100).optional(),
@@ -92,8 +73,8 @@ export const simpleBacktestInputSchema = z.object({
   choppinessThresholdLow: z.number().min(0).max(100).optional(),
   choppinessPeriod: z.number().int().min(1).optional(),
   useSessionFilter: z.boolean().optional(),
-  sessionStartUtc: z.number().int().min(0).max(23).optional(),
-  sessionEndUtc: z.number().int().min(0).max(23).optional(),
+  sessionStartUtc: hourOfDaySchema.optional(),
+  sessionEndUtc: hourOfDaySchema.optional(),
   useBollingerSqueezeFilter: z.boolean().optional(),
   bollingerSqueezeThreshold: z.number().min(0).optional(),
   bollingerSqueezePeriod: z.number().int().min(1).optional(),
@@ -116,32 +97,19 @@ export const simpleBacktestInputSchema = z.object({
   useFvgFilter: z.boolean().optional(),
   fvgFilterProximityPercent: z.number().min(0).optional(),
 
-  positionSizePercent: z.number().min(0.1).max(100).optional(),
+  positionSizePercent: z.number().min(SMALLEST_POSITION_SIZE_PERCENT).max(100).optional(),
 
   marketType: z.enum(['SPOT', 'FUTURES']).optional(),
   useBnbDiscount: z.boolean().optional(),
-  vipLevel: z.number().int().min(0).max(9).optional(),
-  leverage: z.number().min(1).max(125).optional(),
+  vipLevel: z.number().int().min(0).max(HIGHEST_VIP_LEVEL).optional(),
+  leverage: z.number().min(1).max(MAX_LEVERAGE).optional(),
   marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
   simulateFundingRates: z.boolean().optional(),
   simulateLiquidation: z.boolean().optional(),
 
   strategyParams: z.record(z.string(), z.number()).optional(),
 
-  /**
-   * Cap on simultaneously-open positions. When omitted, BacktestEngine
-   * applies `FilterManager.maxConcurrentPositions = 10`. Set to 1 to
-   * match `MultiWatcherBacktestEngine`'s single-watcher portfolio model
-   * (one position at a time on the same watcher).
-   */
   maxConcurrentPositions: z.number().int().min(1).max(100).optional(),
-
-  usePartialExits: z.boolean().optional(),
-  partialExitLevels: z.array(partialExitLevelSchema).optional(),
-  lockProfitsAfterFirstExit: z.boolean().optional(),
-
-  useMarketContextFilter: z.boolean().optional(),
-  marketContextConfig: marketContextConfigSchema.optional(),
 
   useCooldown: z.boolean().optional(),
   cooldownMinutes: z.number().int().min(0).optional(),
@@ -164,24 +132,6 @@ export const simpleBacktestInputSchema = z.object({
 
 export type SimpleBacktestInput = z.infer<typeof simpleBacktestInputSchema>;
 
-const watcherInputSchema = z.object({
-  symbol: z.string().min(1),
-  interval: z.string().min(1),
-  setupTypes: z.array(z.string()).optional(),
-  marketType: z.enum(['SPOT', 'FUTURES']).optional(),
-  profileId: z.string().optional(),
-});
-
-export const multiWatcherBacktestInputSchema = simpleBacktestInputSchema
-  .omit({ symbol: true, interval: true })
-  .extend({
-    walletId: z.string().optional(),
-    watchers: z.array(watcherInputSchema).optional(),
-    useSharedExposure: z.boolean().optional(),
-  });
-
-export type MultiWatcherBacktestInput = z.infer<typeof multiWatcherBacktestInputSchema>;
-
 export const DEFAULT_ENABLED_SETUP_IDS = [
   '7day-momentum-crypto',
   'breakout-retest',
@@ -189,12 +139,10 @@ export const DEFAULT_ENABLED_SETUP_IDS = [
   'momentum-breakout-2025',
 ] as const;
 
-export type DefaultEnabledSetupId = (typeof DEFAULT_ENABLED_SETUP_IDS)[number];
-
 export const getDefaultBacktestInput = (): SimpleBacktestInput => ({
   symbol: 'BTCUSDT',
   interval: '1h',
-  startDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  startDate: new Date(Date.now() - TIME_MS.YEAR).toISOString().slice(0, 10),
   endDate: new Date().toISOString().slice(0, 10),
   initialCapital: 10_000,
   marketType: 'FUTURES',

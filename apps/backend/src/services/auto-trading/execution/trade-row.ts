@@ -1,6 +1,7 @@
 import { calculateLiquidationPrice, type TradingSetup } from '@marketmind/types';
 import type { NewTradeExecution } from '../../../db/schema';
-import type { EffectiveAutoTradingConfig } from '../../profile-applicator';
+import { toStoredAmount } from '../../../utils/stored-decimals';
+import type { EffectiveAutoTradingConfig } from '../profile-applicator';
 import type { ActiveWatcher } from '../types';
 
 interface AutomaticTrade {
@@ -13,7 +14,7 @@ interface AutomaticTrade {
   quantity: number;
 }
 
-const storedAsJson = (value: unknown): string | null => (value ? JSON.stringify(value) : null);
+export const storedAsJson = (value: unknown): string | null => (value ? JSON.stringify(value) : null);
 
 export const tradeRowOf = ({ watcher, setup, takeProfit, setupId, config, entryPrice, quantity }: AutomaticTrade): Omit<NewTradeExecution, 'id' | 'status'> => {
   const leverage = config.leverage ?? 1;
@@ -28,7 +29,7 @@ export const tradeRowOf = ({ watcher, setup, takeProfit, setupId, config, entryP
     symbol: watcher.symbol,
     side: setup.direction,
     entryPrice: entryPrice.toString(),
-    quantity: quantity.toFixed(8),
+    quantity: toStoredAmount(quantity),
     stopLoss: setup.stopLoss?.toString(),
     takeProfit: takeProfit?.toString(),
     openedAt: new Date(),
@@ -46,7 +47,7 @@ export const tradeRowOf = ({ watcher, setup, takeProfit, setupId, config, entryP
     fibonacciProjection: storedAsJson(setup.fibonacciProjection),
     liquidationPrice: isLeveraged ? calculateLiquidationPrice({ entryPrice, quantity, leverage, side: setup.direction }).toString() : undefined,
     entryCount: 1,
-    firstEntryQuantity: quantity.toFixed(8),
+    firstEntryQuantity: toStoredAmount(quantity),
     lastEntryPrice: entryPrice.toString(),
   };
 };

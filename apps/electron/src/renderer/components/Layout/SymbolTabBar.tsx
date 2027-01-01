@@ -49,6 +49,7 @@ const SymbolTab = memo(({
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
 }) => {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -71,9 +72,9 @@ const SymbolTab = memo(({
       </Text>
       <DailyChangeBadge symbol={symbol} marketType={marketType} />
       {canClose && hovered && (
-        <TooltipWrapper label="Close tab" showArrow>
+        <TooltipWrapper label={t('panels.tabs.close')} showArrow>
           <IconButton
-            aria-label="Close tab"
+            aria-label={t('panels.tabs.close')}
             size="2xs"
             variant="ghost"
             onClick={(e) => {
@@ -101,10 +102,10 @@ export const SymbolTabBar = memo(() => {
 
   const tickerTargets = useMemo<TabTickerTarget[]>(() => {
     const uniq = new Map<string, TabTickerTarget>();
-    for (const t of symbolTabs) {
-      if (!t.symbol) continue;
-      const key = `${t.symbol}:${t.marketType}`;
-      if (!uniq.has(key)) uniq.set(key, { symbol: t.symbol, marketType: t.marketType });
+    for (const { symbol, marketType } of symbolTabs) {
+      if (!symbol) continue;
+      const key = `${symbol}:${marketType}`;
+      if (!uniq.has(key)) uniq.set(key, { symbol, marketType });
     }
     return Array.from(uniq.values());
   }, [symbolTabs]);
@@ -144,8 +145,8 @@ export const SymbolTabBar = memo(() => {
           />
         ))}
       </Flex>
-      <TooltipWrapper label="New tab" showArrow>
-        <IconButton aria-label="Add tab" size="2xs" variant="outline" color="fg.muted" mx={1} onClick={handleAdd}>
+      <TooltipWrapper label={t('panels.tabs.new')} showArrow>
+        <IconButton aria-label={t('panels.tabs.new')} size="2xs" variant="outline" color="fg.muted" mx={1} onClick={handleAdd}>
           <LuPlus />
         </IconButton>
       </TooltipWrapper>

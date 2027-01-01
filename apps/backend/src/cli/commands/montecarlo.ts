@@ -1,399 +1,247 @@
-import type { BacktestConfig, Interval } from '@marketmind/types';
+import type { BacktestConfig, BacktestResult, Kline } from '@marketmind/types';
 import chalk from 'chalk';
-import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
-import { MonteCarloSimulator, type MonteCarloConfig } from '../../services/backtesting/MonteCarloSimulator';
+import { simulateMonteCarlo, type MonteCarloConfig, type MonteCarloResult, type SimulationRun } from '../../services/backtesting/monte-carlo';
 import { ResultManager } from '../../services/backtesting/ResultManager';
-import { fetchHistoricalKlinesFromAPI } from '../../services/binance-historical';
-import { BacktestLogger, LogLevel } from '../utils/logger';
-import {
-    validateCapital,
-    validateDateRange,
-    validateInterval,
-    validatePercentage,
-    validateStrategy,
-    validateSymbol,
-    ValidationError,
-} from '../utils/validators';
+import { fetchCandles, readBacktestConfig, saveWithSpinner, type BacktestOptions } from '../utils/backtest-options';
+import { exitWithFailure } from '../utils/failure';
+import { BacktestLogger } from '../utils/logger';
+import { firstMet, printTitle } from '../utils/report';
+import { startSpinner } from '../utils/spinner';
+import { validateStrategy } from '../utils/strategies';
+import { ValidationError } from '../utils/validators';
 
-interface MonteCarloOptions {
-  strategy: string;
-  symbol: string;
-  interval: string;
-  start: string;
-  end: string;
-  capital: string;
-  minConfidence?: string;
-  maxPosition: string;
-  commission: string;
-  useAlgorithmicLevels: boolean;
-  withTrend: boolean;
+export interface MonteCarloOptions extends BacktestOptions {
   simulations: string;
   confidenceLevel: string;
-  verbose: boolean;
 }
 
-export async function montecarloCommand(options: MonteCarloOptions) {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+const MIN_TRADES = 10;
+const SIMULATIONS = { min: 100, max: 100_000 };
+const CONFIDENCE = { min: 0.8, max: 0.99 };
 
+const readSimulationConfig = ({ simulations, confidenceLevel: level }: MonteCarloOptions): MonteCarloConfig => {
+  const numSimulations = parseInt(simulations, 10);
+  const confidenceLevel = parseFloat(level);
+  if (!(numSimulations >= SIMULATIONS.min && numSimulations <= SIMULATIONS.max)) {
+    throw new ValidationError('Number of simulations must be between 100 and 100,000');
+  }
+  if (!(confidenceLevel >= CONFIDENCE.min && confidenceLevel <= CONFIDENCE.max)) {
+    throw new ValidationError(`Confidence level must be between ${CONFIDENCE.min} and ${CONFIDENCE.max}`);
+  }
+  return { numSimulations, confidenceLevel };
+};
+
+const money = (value: number): string => `$${value.toFixed(2)}`;
+const percentOf = (share: number, digits = 2): string => `${(share * 100).toFixed(digits)}%`;
+
+const printGroup = (title: string, lines: string[], paint = chalk.white.bold): void => {
+  console.log(paint(`  ${title}:`));
+  for (const line of lines) console.log(chalk.gray(`    ${line}`));
+  console.log('');
+};
+
+const printBacktest = ({ trades, metrics }: BacktestResult): void => {
+  printTitle('ORIGINAL BACKTEST:');
+  console.log(chalk.white(`  Total Trades: ${trades.length}`));
+  console.log(chalk.white(`  Win Rate: ${metrics.winRate.toFixed(1)}%`));
+  console.log(chalk.white(`  Profit Factor: ${metrics.profitFactor.toFixed(2)}`));
+  console.log(chalk.white(`  Sharpe Ratio: ${(metrics.sharpeRatio ?? 0).toFixed(2)}`));
+  console.log(chalk.white(`  Max Drawdown: ${metrics.maxDrawdownPercent.toFixed(2)}%`));
+  console.log(chalk.white(`  Total Return: ${metrics.totalPnlPercent.toFixed(2)}%`));
+  console.log('');
+};
+
+const printStatistics = ({ statistics }: MonteCarloResult): void => {
+  printTitle('MONTE CARLO STATISTICS:');
+  printGroup('Final Equity', [
+    `Mean: ${money(statistics.meanFinalEquity)}`,
+    `Median: ${money(statistics.medianFinalEquity)}`,
+    `Std Dev: ${money(statistics.stdDevFinalEquity)}`,
+  ]);
+  printGroup('Total Return', [`Mean: ${percentOf(statistics.meanTotalReturn)}`, `Median: ${percentOf(statistics.medianTotalReturn)}`]);
+  printGroup('Max Drawdown', [`Mean: ${percentOf(statistics.meanMaxDrawdown)}`, `Median: ${percentOf(statistics.medianMaxDrawdown)}`]);
+  printGroup('Sharpe Ratio', [`Mean: ${statistics.meanSharpeRatio.toFixed(2)}`, `Median: ${statistics.medianSharpeRatio.toFixed(2)}`]);
+};
+
+const printConfidenceIntervals = ({ confidenceIntervals: { finalEquity, totalReturn, maxDrawdown } }: MonteCarloResult, level: number): void => {
+  printTitle(`${percentOf(level, 0)} CONFIDENCE INTERVALS:`);
+  printGroup('Final Equity', [`Lower: ${money(finalEquity.lower)}`, `Upper: ${money(finalEquity.upper)}`]);
+  printGroup('Total Return', [`Lower: ${percentOf(totalReturn.lower)}`, `Upper: ${percentOf(totalReturn.upper)}`]);
+  printGroup('Max Drawdown', [`Lower: ${percentOf(maxDrawdown.lower)}`, `Upper: ${percentOf(maxDrawdown.upper)}`]);
+};
+
+const printProbabilities = ({ probabilities }: MonteCarloResult): void => {
+  const { profitableProbability } = probabilities;
+  const profitColor = firstMet([[profitableProbability >= 0.7, chalk.green], [profitableProbability >= 0.5, chalk.yellow]], chalk.red);
+  printTitle('PROBABILITIES:');
+  console.log(profitColor(`  Profitable: ${percentOf(profitableProbability, 1)}`));
+  console.log('');
+  printGroup('Return exceeds', [
+    `10%: ${percentOf(probabilities.returnExceeds10Percent, 1)}`,
+    `20%: ${percentOf(probabilities.returnExceeds20Percent, 1)}`,
+    `50%: ${percentOf(probabilities.returnExceeds50Percent, 1)}`,
+  ], chalk.white);
+  printGroup('Drawdown exceeds', [
+    `10%: ${percentOf(probabilities.drawdownExceeds10Percent, 1)}`,
+    `20%: ${percentOf(probabilities.drawdownExceeds20Percent, 1)}`,
+    `30%: ${percentOf(probabilities.drawdownExceeds30Percent, 1)}`,
+  ], chalk.white);
+};
+
+const describeCase = ({ finalEquity, totalReturn, maxDrawdown }: SimulationRun): string[] => [
+  `Final Equity: ${money(finalEquity)}`,
+  `Total Return: ${percentOf(totalReturn)}`,
+  `Max Drawdown: ${percentOf(maxDrawdown)}`,
+];
+
+const printScenarios = ({ worstCase, medianCase, bestCase }: MonteCarloResult): void => {
+  printTitle('SCENARIOS:');
+  printGroup('Worst Case (5th percentile)', describeCase(worstCase), chalk.red.bold);
+  printGroup('Median Case (50th percentile)', describeCase(medianCase));
+  printGroup('Best Case (95th percentile)', describeCase(bestCase), chalk.green.bold);
+};
+
+const riskOf = ({ probabilities, confidenceIntervals: { totalReturn }, worstCase }: MonteCarloResult) => ({
+  profit: probabilities.profitableProbability,
+  returnSpread: Math.abs(totalReturn.upper - totalReturn.lower),
+  deepDrawdown: probabilities.drawdownExceeds20Percent,
+  worstReturn: worstCase.totalReturn,
+});
+
+const insightsOn = ({ profit, returnSpread, deepDrawdown, worstReturn }: ReturnType<typeof riskOf>): string[] => [
+  firstMet([
+    [profit >= 0.7, '✓ High probability of profitability (>70%)'],
+    [profit >= 0.5, '! Moderate probability of profitability (50-70%)'],
+  ], '✗ Low probability of profitability (<50%)'),
+  firstMet([
+    [returnSpread < 0.2, '✓ Consistent returns across simulations'],
+    [returnSpread < 0.5, '! Moderate variability in returns'],
+  ], '✗ High variability in returns - risky strategy'),
+  firstMet([
+    [deepDrawdown < 0.1, '✓ Low risk of significant drawdowns'],
+    [deepDrawdown < 0.3, '! Moderate drawdown risk'],
+  ], '✗ High risk of significant drawdowns (>20%)'),
+  firstMet([
+    [worstReturn > -0.1, '✓ Worst case is manageable (<10% loss)'],
+    [worstReturn > -0.2, '! Worst case shows moderate losses (10-20%)'],
+  ], '✗ Worst case shows significant losses (>20%)'),
+];
+
+const recommendationFor = ({ profit, returnSpread, deepDrawdown, worstReturn }: ReturnType<typeof riskOf>): string[] => firstMet([
+  [profit >= 0.7 && returnSpread < 0.3 && deepDrawdown < 0.2 && worstReturn > -0.15, [
+    chalk.green.bold('✓ EXCELLENT STATISTICAL PROPERTIES'),
+    'Strategy shows strong statistical edge with acceptable risk.',
+    'Monte Carlo confirms robustness. Ready for live trading.',
+  ]],
+  [profit >= 0.6 && returnSpread < 0.5 && deepDrawdown < 0.3 && worstReturn > -0.25, [
+    chalk.green.bold('✓ GOOD STATISTICAL PROPERTIES'),
+    'Strategy shows positive statistical edge.',
+    'Consider reducing position size or improving risk management.',
+  ]],
+], [
+  chalk.yellow.bold('! MARGINAL STATISTICAL PROPERTIES'),
+  'Strategy shows high variability and risk.',
+  'Not recommended without further optimization or risk reduction.',
+]);
+
+const printInterpretation = (result: MonteCarloResult): void => {
+  const risk = riskOf(result);
+  printTitle('INTERPRETATION:');
+  for (const insight of insightsOn(risk)) console.log(chalk.gray(`  ${insight}`));
+  console.log('');
+  printTitle('RECOMMENDATION:');
+  for (const line of recommendationFor(risk)) console.log(chalk.white(line));
+  console.log('');
+};
+
+const runBacktest = async (config: BacktestConfig, klines: Kline[]): Promise<BacktestResult> => {
+  const spinner = startSpinner('Running initial backtest...');
+  const result = await new BacktestEngine().run(config, klines);
+  if (result.status === 'FAILED') {
+    spinner.fail(chalk.red('Backtest failed'));
+    throw new Error('Initial backtest failed');
+  }
+  spinner.succeed(chalk.green(`Backtest completed: ${result.trades.length} trades`));
+  console.log('');
+  if (result.trades.length < MIN_TRADES) {
+    throw new ValidationError(`Insufficient trades for Monte Carlo simulation (minimum ${MIN_TRADES} required)`);
+  }
+  return result;
+};
+
+const simulate = ({ trades }: BacktestResult, capital: number, config: MonteCarloConfig): MonteCarloResult => {
+  const count = config.numSimulations.toLocaleString();
+  const spinner = startSpinner(`Running ${count} Monte Carlo simulations...`);
+  const startTime = Date.now();
+  const result = simulateMonteCarlo(trades, capital, config);
+  spinner.succeed(chalk.green(`Completed ${count} simulations in ${((Date.now() - startTime) / 1000).toFixed(1)}s`));
+  console.log('');
+  return result;
+};
+
+const toSavedCase = ({ finalEquity, maxDrawdown, sharpeRatio, totalReturn }: SimulationRun) => ({
+  finalEquity,
+  maxDrawdown: maxDrawdown * 100,
+  sharpeRatio,
+  totalReturn: totalReturn * 100,
+});
+
+const analyze = async (options: MonteCarloOptions, logger: BacktestLogger): Promise<void> => {
+  const { strategy } = options;
+  await validateStrategy(strategy);
+  const config = readBacktestConfig(options);
+  const monteCarloConfig = readSimulationConfig(options);
+  const { symbol, interval } = config;
+  logger.header(`MONTE CARLO SIMULATION - ${strategy.toUpperCase()}`, {
+    'Symbol': symbol,
+    'Interval': interval,
+    'Period': `${config.startDate} → ${config.endDate}`,
+    'Simulations': monteCarloConfig.numSimulations.toLocaleString(),
+    'Confidence Level': percentOf(monteCarloConfig.confidenceLevel, 0),
+  });
+
+  const backtest = await runBacktest(config, await fetchCandles(config));
+  const result = simulate(backtest, config.initialCapital, monteCarloConfig);
+  printBacktest(backtest);
+  printStatistics(result);
+  printConfidenceIntervals(result, monteCarloConfig.confidenceLevel);
+  printProbabilities(result);
+  printScenarios(result);
+  printInterpretation(result);
+  console.log('');
+
+  const { trades, metrics } = backtest;
+  await saveWithSpinner('Monte Carlo results', () => new ResultManager().saveMonteCarlo(strategy, symbol, interval, {
+    type: 'montecarlo',
+    strategy,
+    symbol,
+    interval,
+    config,
+    initialBacktest: {
+      totalTrades: trades.length,
+      winRate: metrics.winRate,
+      profitFactor: metrics.profitFactor,
+      sharpeRatio: metrics.sharpeRatio,
+      maxDrawdown: metrics.maxDrawdownPercent,
+      totalReturn: metrics.totalPnlPercent,
+    },
+    monteCarloConfig,
+    statistics: result.statistics,
+    confidenceIntervals: result.confidenceIntervals,
+    probabilities: result.probabilities,
+    worstCase: toSavedCase(result.worstCase),
+    bestCase: toSavedCase(result.bestCase),
+    medianCase: toSavedCase(result.medianCase),
+    timestamp: new Date().toISOString(),
+  }));
+};
+
+export const montecarloCommand = async (options: MonteCarloOptions): Promise<void> => {
+  const logger = new BacktestLogger();
   try {
-    validateStrategy(options.strategy);
-    validateSymbol(options.symbol);
-    validateInterval(options.interval);
-    validateDateRange(options.start, options.end);
-
-    const capital = validateCapital(options.capital);
-    const commission = validatePercentage(options.commission, 'Commission', 0, 10);
-    const numSimulations = parseInt(options.simulations);
-    const confidenceLevel = parseFloat(options.confidenceLevel);
-
-    if (numSimulations < 100 || numSimulations > 100000) {
-      throw new ValidationError('Number of simulations must be between 100 and 100,000');
-    }
-
-    if (confidenceLevel < 0.8 || confidenceLevel > 0.99) {
-      throw new ValidationError('Confidence level must be between 0.8 and 0.99');
-    }
-
-    let minConfidence: number | undefined;
-    if (options.minConfidence) {
-      minConfidence = validatePercentage(options.minConfidence, 'Min confidence', 0, 100);
-    }
-
-    logger.header(`MONTE CARLO SIMULATION - ${options.strategy.toUpperCase()}`, {
-      'Symbol': options.symbol,
-      'Interval': options.interval,
-      'Period': `${options.start} → ${options.end}`,
-      'Simulations': numSimulations.toLocaleString(),
-      'Confidence Level': `${(confidenceLevel * 100).toFixed(0)}%`,
-    });
-
-    const config: BacktestConfig = {
-      symbol: options.symbol,
-      interval: options.interval,
-      startDate: options.start,
-      endDate: options.end,
-      initialCapital: capital,
-      setupTypes: [options.strategy],
-      commission: commission / 100,
-      useAlgorithmicLevels: options.useAlgorithmicLevels,
-      useTrendFilter: options.withTrend,
-    };
-
-    if (minConfidence !== undefined) {
-      config.minConfidence = minConfidence;
-    }
-
-    const dataSpinner = ora({
-      text: chalk.cyan('Fetching historical data...'),
-      color: 'cyan',
-    }).start();
-
-    const klines = await fetchHistoricalKlinesFromAPI(
-      options.symbol,
-      options.interval as Interval,
-      new Date(options.start),
-      new Date(options.end)
-    );
-
-    dataSpinner.succeed(chalk.green(`Fetched ${klines.length} candles`));
-    console.log('');
-
-    const backtestSpinner = ora({
-      text: chalk.cyan('Running initial backtest...'),
-      color: 'cyan',
-    }).start();
-
-    const engine = new BacktestEngine();
-    const backtestResult = await engine.run(config, klines);
-
-    if (backtestResult.status === 'FAILED') {
-      backtestSpinner.fail(chalk.red('Backtest failed'));
-      throw new Error('Initial backtest failed');
-    }
-
-    backtestSpinner.succeed(chalk.green(`Backtest completed: ${backtestResult.trades.length} trades`));
-    console.log('');
-
-    if (backtestResult.trades.length < 10) {
-      throw new ValidationError('Insufficient trades for Monte Carlo simulation (minimum 10 required)');
-    }
-
-    const mcSpinner = ora({
-      text: chalk.cyan(`Running ${numSimulations.toLocaleString()} Monte Carlo simulations...`),
-      color: 'cyan',
-    }).start();
-
-    const startTime = Date.now();
-
-    const mcConfig: MonteCarloConfig = {
-      numSimulations,
-      confidenceLevel,
-    };
-
-    const mcResult = MonteCarloSimulator.simulate(
-      backtestResult.trades,
-      capital,
-      mcConfig
-    );
-
-    const duration = (Date.now() - startTime) / 1000;
-
-    mcSpinner.succeed(chalk.green(`Completed ${numSimulations.toLocaleString()} simulations in ${duration.toFixed(1)}s`));
-    console.log('');
-
-    displayResults(backtestResult, mcResult, confidenceLevel, logger, options.verbose);
-
-    console.log('');
-    const saveSpinner = ora({
-      text: chalk.cyan('Saving Monte Carlo results...'),
-      color: 'cyan',
-    }).start();
-
-    const resultManager = new ResultManager();
-    const result = {
-      type: 'montecarlo' as const,
-      strategy: options.strategy,
-      symbol: options.symbol,
-      interval: options.interval,
-      config,
-      initialBacktest: {
-        totalTrades: backtestResult.trades.length,
-        winRate: backtestResult.metrics.winRate,
-        profitFactor: backtestResult.metrics.profitFactor,
-        sharpeRatio: backtestResult.metrics.sharpeRatio,
-        maxDrawdown: backtestResult.metrics.maxDrawdownPercent,
-        totalReturn: backtestResult.metrics.totalPnlPercent,
-      },
-      monteCarloConfig: mcConfig,
-      statistics: mcResult.statistics,
-      confidenceIntervals: mcResult.confidenceIntervals,
-      probabilities: mcResult.probabilities,
-      worstCase: {
-        finalEquity: mcResult.worstCase.finalEquity,
-        maxDrawdown: mcResult.worstCase.maxDrawdown * 100,
-        sharpeRatio: mcResult.worstCase.sharpeRatio,
-        totalReturn: mcResult.worstCase.totalReturn * 100,
-      },
-      bestCase: {
-        finalEquity: mcResult.bestCase.finalEquity,
-        maxDrawdown: mcResult.bestCase.maxDrawdown * 100,
-        sharpeRatio: mcResult.bestCase.sharpeRatio,
-        totalReturn: mcResult.bestCase.totalReturn * 100,
-      },
-      medianCase: {
-        finalEquity: mcResult.medianCase.finalEquity,
-        maxDrawdown: mcResult.medianCase.maxDrawdown * 100,
-        sharpeRatio: mcResult.medianCase.sharpeRatio,
-        totalReturn: mcResult.medianCase.totalReturn * 100,
-      },
-      timestamp: new Date().toISOString(),
-    };
-
-    const savedPath = await resultManager.saveMonteCarlo(
-      options.strategy,
-      options.symbol,
-      options.interval,
-      result
-    );
-
-    saveSpinner.succeed(chalk.green(`Results saved to: ${savedPath}`));
-    console.log('');
-
+    await analyze(options, logger);
   } catch (error) {
-    if (error instanceof ValidationError) {
-      logger.error(`Validation failed: ${error.message}`);
-      process.exit(1);
-    } else if (error instanceof Error) {
-      logger.error(`Monte Carlo simulation failed: ${error.message}`);
-      if (options.verbose) {
-        console.error(error.stack);
-      }
-      process.exit(1);
-    }
+    exitWithFailure(error, { action: 'Monte Carlo simulation', logger, verbose: options.verbose });
   }
-}
-
-function displayResults(
-  backtestResult: any,
-  mcResult: any,
-  confidenceLevel: number,
-  _logger: BacktestLogger,
-  _verbose: boolean
-) {
-  console.log(chalk.cyan.bold('ORIGINAL BACKTEST:'));
-  console.log('');
-  console.log(chalk.white(`  Total Trades: ${backtestResult.trades.length}`));
-  console.log(chalk.white(`  Win Rate: ${backtestResult.metrics.winRate.toFixed(1)}%`));
-  console.log(chalk.white(`  Profit Factor: ${backtestResult.metrics.profitFactor.toFixed(2)}`));
-  console.log(chalk.white(`  Sharpe Ratio: ${(backtestResult.metrics.sharpeRatio || 0).toFixed(2)}`));
-  console.log(chalk.white(`  Max Drawdown: ${backtestResult.metrics.maxDrawdownPercent.toFixed(2)}%`));
-  console.log(chalk.white(`  Total Return: ${backtestResult.metrics.totalPnlPercent.toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.cyan.bold('MONTE CARLO STATISTICS:'));
-  console.log('');
-
-  console.log(chalk.white.bold('  Final Equity:'));
-  console.log(chalk.gray(`    Mean: $${mcResult.statistics.meanFinalEquity.toFixed(2)}`));
-  console.log(chalk.gray(`    Median: $${mcResult.statistics.medianFinalEquity.toFixed(2)}`));
-  console.log(chalk.gray(`    Std Dev: $${mcResult.statistics.stdDevFinalEquity.toFixed(2)}`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Total Return:'));
-  console.log(chalk.gray(`    Mean: ${(mcResult.statistics.meanTotalReturn * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Median: ${(mcResult.statistics.medianTotalReturn * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Max Drawdown:'));
-  console.log(chalk.gray(`    Mean: ${(mcResult.statistics.meanMaxDrawdown * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Median: ${(mcResult.statistics.medianMaxDrawdown * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Sharpe Ratio:'));
-  console.log(chalk.gray(`    Mean: ${mcResult.statistics.meanSharpeRatio.toFixed(2)}`));
-  console.log(chalk.gray(`    Median: ${mcResult.statistics.medianSharpeRatio.toFixed(2)}`));
-  console.log('');
-
-  const ciPercent = (confidenceLevel * 100).toFixed(0);
-  console.log(chalk.cyan.bold(`${ciPercent}% CONFIDENCE INTERVALS:`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Final Equity:'));
-  console.log(chalk.gray(`    Lower: $${mcResult.confidenceIntervals.finalEquity.lower.toFixed(2)}`));
-  console.log(chalk.gray(`    Upper: $${mcResult.confidenceIntervals.finalEquity.upper.toFixed(2)}`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Total Return:'));
-  console.log(chalk.gray(`    Lower: ${(mcResult.confidenceIntervals.totalReturn.lower * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Upper: ${(mcResult.confidenceIntervals.totalReturn.upper * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Max Drawdown:'));
-  console.log(chalk.gray(`    Lower: ${(mcResult.confidenceIntervals.maxDrawdown.lower * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Upper: ${(mcResult.confidenceIntervals.maxDrawdown.upper * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.cyan.bold('PROBABILITIES:'));
-  console.log('');
-
-  const profitProb = mcResult.probabilities.profitableProbability * 100;
-  const profitColor = profitProb >= 70 ? chalk.green : profitProb >= 50 ? chalk.yellow : chalk.red;
-  console.log(profitColor(`  Profitable: ${profitProb.toFixed(1)}%`));
-
-  console.log('');
-  console.log(chalk.white('  Return exceeds:'));
-  console.log(chalk.gray(`    10%: ${(mcResult.probabilities.returnExceeds10Percent * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`    20%: ${(mcResult.probabilities.returnExceeds20Percent * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`    50%: ${(mcResult.probabilities.returnExceeds50Percent * 100).toFixed(1)}%`));
-
-  console.log('');
-  console.log(chalk.white('  Drawdown exceeds:'));
-  console.log(chalk.gray(`    10%: ${(mcResult.probabilities.drawdownExceeds10Percent * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`    20%: ${(mcResult.probabilities.drawdownExceeds20Percent * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`    30%: ${(mcResult.probabilities.drawdownExceeds30Percent * 100).toFixed(1)}%`));
-  console.log('');
-
-  console.log(chalk.cyan.bold('SCENARIOS:'));
-  console.log('');
-
-  console.log(chalk.red.bold('  Worst Case (5th percentile):'));
-  console.log(chalk.gray(`    Final Equity: $${mcResult.worstCase.finalEquity.toFixed(2)}`));
-  console.log(chalk.gray(`    Total Return: ${(mcResult.worstCase.totalReturn * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Max Drawdown: ${(mcResult.worstCase.maxDrawdown * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.white.bold('  Median Case (50th percentile):'));
-  console.log(chalk.gray(`    Final Equity: $${mcResult.medianCase.finalEquity.toFixed(2)}`));
-  console.log(chalk.gray(`    Total Return: ${(mcResult.medianCase.totalReturn * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Max Drawdown: ${(mcResult.medianCase.maxDrawdown * 100).toFixed(2)}%`));
-  console.log('');
-
-  console.log(chalk.green.bold('  Best Case (95th percentile):'));
-  console.log(chalk.gray(`    Final Equity: $${mcResult.bestCase.finalEquity.toFixed(2)}`));
-  console.log(chalk.gray(`    Total Return: ${(mcResult.bestCase.totalReturn * 100).toFixed(2)}%`));
-  console.log(chalk.gray(`    Max Drawdown: ${(mcResult.bestCase.maxDrawdown * 100).toFixed(2)}%`));
-  console.log('');
-
-  interpretResults(mcResult);
-}
-
-function interpretResults(mcResult: any) {
-  console.log(chalk.cyan.bold('INTERPRETATION:'));
-  console.log('');
-
-  const insights: string[] = [];
-
-  const profitProb = mcResult.probabilities.profitableProbability;
-  if (profitProb >= 0.7) {
-    insights.push('✓ High probability of profitability (>70%)');
-  } else if (profitProb >= 0.5) {
-    insights.push('! Moderate probability of profitability (50-70%)');
-  } else {
-    insights.push('✗ Low probability of profitability (<50%)');
-  }
-
-  const returnStdDev = Math.abs(
-    mcResult.confidenceIntervals.totalReturn.upper - mcResult.confidenceIntervals.totalReturn.lower
-  );
-  if (returnStdDev < 0.2) {
-    insights.push('✓ Consistent returns across simulations');
-  } else if (returnStdDev < 0.5) {
-    insights.push('! Moderate variability in returns');
-  } else {
-    insights.push('✗ High variability in returns - risky strategy');
-  }
-
-  const dd20Prob = mcResult.probabilities.drawdownExceeds20Percent;
-  if (dd20Prob < 0.1) {
-    insights.push('✓ Low risk of significant drawdowns');
-  } else if (dd20Prob < 0.3) {
-    insights.push('! Moderate drawdown risk');
-  } else {
-    insights.push('✗ High risk of significant drawdowns (>20%)');
-  }
-
-  const worstCaseReturn = mcResult.worstCase.totalReturn;
-  if (worstCaseReturn > -0.1) {
-    insights.push('✓ Worst case is manageable (<10% loss)');
-  } else if (worstCaseReturn > -0.2) {
-    insights.push('! Worst case shows moderate losses (10-20%)');
-  } else {
-    insights.push('✗ Worst case shows significant losses (>20%)');
-  }
-
-  for (const insight of insights) {
-    console.log(chalk.gray(`  ${insight}`));
-  }
-  console.log('');
-
-  console.log(chalk.cyan.bold('RECOMMENDATION:'));
-  console.log('');
-
-  const isExcellent =
-    profitProb >= 0.7 &&
-    returnStdDev < 0.3 &&
-    dd20Prob < 0.2 &&
-    worstCaseReturn > -0.15;
-
-  const isGood =
-    profitProb >= 0.6 &&
-    returnStdDev < 0.5 &&
-    dd20Prob < 0.3 &&
-    worstCaseReturn > -0.25;
-
-  if (isExcellent) {
-    console.log(chalk.green.bold('✓ EXCELLENT STATISTICAL PROPERTIES'));
-    console.log(chalk.white('Strategy shows strong statistical edge with acceptable risk.'));
-    console.log(chalk.white('Monte Carlo confirms robustness. Ready for live trading.'));
-  } else if (isGood) {
-    console.log(chalk.green.bold('✓ GOOD STATISTICAL PROPERTIES'));
-    console.log(chalk.white('Strategy shows positive statistical edge.'));
-    console.log(chalk.white('Consider reducing position size or improving risk management.'));
-  } else {
-    console.log(chalk.yellow.bold('! MARGINAL STATISTICAL PROPERTIES'));
-    console.log(chalk.white('Strategy shows high variability and risk.'));
-    console.log(chalk.white('Not recommended without further optimization or risk reduction.'));
-  }
-  console.log('');
-}
+};

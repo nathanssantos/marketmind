@@ -24,7 +24,7 @@ npm run backtest:validate -- \
 **Expected output:**
 ```
 ╔═══════════════════════════════════════════════╗
-║        BACKTEST VALIDATION - SETUP91          ║
+║        BACKTEST VALIDATION - EMA-CROSSOVER    ║
 ╠═══════════════════════════════════════════════╣
 ║ Symbol: BTCUSDT                               ║
 ║ Interval: 1h                                  ║
@@ -42,7 +42,7 @@ Sharpe Ratio: 2.55
 
 ✓ RECOMMENDATION: Strategy needs optimization before live trading.
 
-✔ Result saved to: results/validations/ema-crossover_BTCUSDT_1h_*.json
+✔ Result saved to: output/validations/ema-crossover_BTCUSDT_1h_*.json
 ```
 
 ---
@@ -83,7 +83,7 @@ npm run backtest:optimize -- \
 ...
 
 ✓ BEST: SL=2%, TP=6%, MC=70 → PnL=+28.75%
-✔ Results saved to: results/optimizations/ema-crossover_BTCUSDT_*.json
+✔ Results saved to: output/optimizations/ema-crossover_BTCUSDT_*.json
 ```
 
 ---
@@ -104,22 +104,22 @@ npm run backtest:validate -- \
 
 # Compare BTC vs ETH
 npm run backtest:compare -- \
-  results/validations/ema-crossover_BTCUSDT_*.json \
-  results/validations/ema-crossover_ETHUSDT_*.json
+  output/validations/ema-crossover_BTCUSDT_*.json \
+  output/validations/ema-crossover_ETHUSDT_*.json
 ```
 
 **Output:**
 ```
-┌─────────┬─────────┬──────┬────────┬──────┬─────┬──────┐
-│Strategy │ Symbol  │ Int. │ Trades │Win % │ PF  │ PnL% │
-├─────────┼─────────┼──────┼────────┼──────┼─────┼──────┤
-│ setup91 │ BTCUSDT │  1h  │   34   │ 35.3 │ 1.43│ +2.12│
-│ setup91 │ ETHUSDT │  1h  │   42   │ 23.8 │ 0.77│ -1.65│
-└─────────┴─────────┴──────┴────────┴──────┴─────┴──────┘
+┌───────────────┬─────────┬──────┬────────┬──────┬─────┬──────┐
+│ Strategy      │ Symbol  │ Int. │ Trades │Win % │ PF  │ PnL% │
+├───────────────┼─────────┼──────┼────────┼──────┼─────┼──────┤
+│ ema-crossover │ BTCUSDT │  1h  │   34   │ 35.3 │ 1.43│ +2.12│
+│ ema-crossover │ ETHUSDT │  1h  │   42   │ 23.8 │ 0.77│ -1.65│
+└───────────────┴─────────┴──────┴────────┴──────┴─────┴──────┘
 
 BEST RESULTS:
-✓ Highest PnL: setup91 (BTCUSDT 1h): +2.12%
-✓ Highest Win Rate: setup91 (BTCUSDT 1h): 35.3%
+✓ Highest PnL: ema-crossover (BTCUSDT 1h): +2.12%
+✓ Highest Win Rate: ema-crossover (BTCUSDT 1h): 35.3%
 ```
 
 ---
@@ -146,7 +146,7 @@ npm run backtest:walkforward -- \
 **Output:**
 ```
 ╔═══════════════════════════════════════════════╗
-║    WALK-FORWARD ANALYSIS - SETUP91            ║
+║    WALK-FORWARD ANALYSIS - EMA-CROSSOVER      ║
 ╠═══════════════════════════════════════════════╣
 ║ Created 3 walk-forward windows                ║
 ╚═══════════════════════════════════════════════╝
@@ -165,7 +165,7 @@ Robustness Assessment:
 ✓ Strategy is ROBUST
   Performance degradation is acceptable (<30%)
 
-✔ Results saved to: results/walkforward/ema-crossover_BTCUSDT_4h_wf_*.json
+✔ Results saved to: output/walkforward/ema-crossover_BTCUSDT_4h_wf_*.json
 ```
 
 ---
@@ -197,7 +197,7 @@ npm run backtest:montecarlo -- \
 **Expected output:**
 ```
 ╔═══════════════════════════════════════════════╗
-║    MONTE CARLO SIMULATION - SETUP91           ║
+║    MONTE CARLO SIMULATION - EMA-CROSSOVER     ║
 ╠═══════════════════════════════════════════════╣
 ║ Simulations: 1,000                            ║
 ║ Confidence Level: 95%                         ║
@@ -238,7 +238,7 @@ ASSESSMENT:
 ✓ Low probability of large drawdowns
 ✓ Even worst case is profitable
 
-✔ Results saved to: results/montecarlo/ema-crossover_BTCUSDT_4h_mc_*.json
+✔ Results saved to: output/montecarlo/ema-crossover_BTCUSDT_4h_mc_*.json
 ```
 
 ---
@@ -249,7 +249,7 @@ Analyze in Excel/Google Sheets:
 
 ```bash
 npm run backtest:export -- \
-  results/validations/ema-crossover_BTCUSDT_*.json \
+  output/validations/ema-crossover_BTCUSDT_*.json \
   --verbose
 ```
 
@@ -258,7 +258,7 @@ npm run backtest:export -- \
 CSV generated with:
 - 34 individual trades (entry, exit, PnL)
 - Final metrics (win rate, profit factor, etc.)
-- Saved to: results/comparisons/*.csv
+- Saved to: output/comparisons/*.csv
 
 Preview:
 Trade,Type,Entry Date,Entry Price,Exit Price,PnL ($),PnL (%)
@@ -332,16 +332,16 @@ npm run backtest:optimize -- --help
 
 ### List saved results
 ```bash
-ls -lh results/validations/
-ls -lh results/optimizations/
-ls -lh results/walkforward/
-ls -lh results/montecarlo/
-ls -lh results/comparisons/
+ls -lh output/validations/
+ls -lh output/optimizations/
+ls -lh output/walkforward/
+ls -lh output/montecarlo/
+ls -lh output/comparisons/
 ```
 
 ### View a specific result
 ```bash
-cat results/validations/ema-crossover_BTCUSDT_*.json | jq '.metrics'
+cat output/validations/ema-crossover_BTCUSDT_*.json | jq '.metrics'
 ```
 
 ---

@@ -29,7 +29,7 @@ vi.mock('@renderer/utils/trpc', () => ({
   },
 }));
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: wallet, wallets: [wallet] }) }));
-vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
+vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActions: () => undefined }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) => selector({
@@ -53,7 +53,7 @@ const openTheMenu = async () => {
       </ColorModeContext.Provider>
     </ChakraProvider>,
   );
-  await userEvent.click(await screen.findByRole('button', { name: 'Order options' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'trading.orders.options' }));
   return screen.findByRole('menuitem', { name: 'trading.orders.close', hidden: true });
 };
 

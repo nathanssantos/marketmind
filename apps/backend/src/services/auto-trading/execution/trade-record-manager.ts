@@ -8,46 +8,45 @@ import {
   type Wallet,
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
-import { storedFiboLevels, usedFiboLevels, type FiboLevel } from '../../fibonacci-pyramid-evaluator';
+import { generateIdSuffix } from '../../../utils/id';
+import { toStoredAmount, toStoredPrice } from '../../../utils/stored-decimals';
+import { storedFiboLevels, usedFiboLevels, type FiboLevel } from '../../pyramiding/fibonacci-pyramid-evaluator';
 import { positionMonitorService } from '../../position-monitor';
 import { getWebSocketService } from '../../websocket';
-import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
-import { withProtectionTurn } from '../../protection-turn';
-import type { EffectiveAutoTradingConfig } from '../../profile-applicator';
+import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection/protection-orders';
+import { withProtectionTurn } from '../../protection/protection-turn';
+import type { EffectiveAutoTradingConfig } from '../profile-applicator';
 import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { linkedOrderOf, placedLegOf } from '../../user-stream/placed-protection-leg';
 import { linkPlacedLegs } from '../../user-stream/protection-link-write';
-import { createBinanceFuturesClient, getPosition } from '../../binance-futures-client';
-import { logger } from '../../logger';
+import { createBinanceFuturesClient, getPosition } from '../../binance/binance-futures-client';
+import { logger } from '../../../logging/logger';
 import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
 import { forgetIntendedEntry } from '../../trading/intended-entry';
-import { QUANTITY_TOLERANCE } from '../../position-sync-open-entries';
+import { QUANTITY_TOLERANCE } from '../../position-sync/position-sync-open-entries';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import { areLevelsValidAt } from '../validation/entry-levels';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
-import type { LiveOrderResult } from './live-order-executor';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
+import { NO_PROTECTION_PLACED, type LiveOrderResult } from './live-order-executor';
 import type { PaperOrderResult } from './paper-order-executor';
-import { tradeRowOf } from './trade-row';
+import { priceWithSlippage, SLIPPAGE_PERCENT } from './slippage';
+import { storedAsJson, tradeRowOf } from './trade-row';
 
-export const createAndExecuteTrade = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  effectiveTakeProfit: number | undefined,
-  wallet: Wallet,
-  config: EffectiveAutoTradingConfig,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
-  isLiveExecution: boolean,
-  logBuffer: WatcherLogBuffer,
-  sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[],
-  executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>,
-  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>,
-  reachedFiboLevels: FiboLevel[] = []
-): Promise<string | null> => {
-  const setupId = `setup-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+const SETUP_LIFETIME_HOURS = 24;
 
+interface PlannedTrade {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  wallet: Wallet;
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  isLiveExecution: boolean;
+}
+
+const storeSetupDetection = async (watcher: ActiveWatcher, setup: TradingSetup): Promise<string> => {
+  const setupId = `setup-${Date.now()}-${generateIdSuffix()}`;
   const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + 24);
+  expiresAt.setHours(expiresAt.getHours() + SETUP_LIFETIME_HOURS);
 
   await db.insert(setupDetections).values({
     id: setupId,
@@ -66,81 +65,76 @@ export const createAndExecuteTrade = async (
   });
 
   log('> Created setup detection', { setupId });
+  return setupId;
+};
 
-  const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-  const quantityFormatted = dynamicSize.quantity.toFixed(8);
-  const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-  const positionValue = dynamicSize.quantity * setup.entryPrice;
-
+const logPlannedTrade = ({ watcher, setup, wallet, dynamicSize, isLiveExecution }: PlannedTrade): void => {
+  const { entryPrice, direction } = setup;
   log('> Final position size', {
-    positionValue: positionValue.toFixed(2),
-    entryPrice: setup.entryPrice,
-    quantity: quantityFormatted,
-    walletBalance: walletBalance.toFixed(2),
+    positionValue: (dynamicSize.quantity * entryPrice).toFixed(2),
+    entryPrice,
+    quantity: toStoredAmount(dynamicSize.quantity),
+    walletBalance: parseFloat(wallet.currentBalance ?? '0').toFixed(2),
     sizePercent: dynamicSize.sizePercent.toFixed(2),
   });
 
-  const SLIPPAGE_PERCENT = 0.1;
-  const commissionRate = getDefaultFee(watcher.marketType ?? 'FUTURES', 'TAKER');
-  const COMMISSION_PERCENT = commissionRate * 100;
-  const slippageFactor = setup.direction === 'LONG' ? (1 + SLIPPAGE_PERCENT / 100) : (1 - SLIPPAGE_PERCENT / 100);
-  const expectedEntryWithSlippage = setup.entryPrice * slippageFactor;
-
-  let entryOrderId: string | null = null;
-  let actualEntryPrice: number;
-  let actualQuantity: number;
-  let actualEntryFee: number | null = null;
-  let stopLossOrderId: string | null = null;
-  let takeProfitOrderId: string | null = null;
-  let stopLossAlgoId: string | null = null;
-  let takeProfitAlgoId: string | null = null;
-  let stopLossIsAlgo = false;
-  let takeProfitIsAlgo = false;
-  let orderListId: string | null = null;
-  let intendedEntryId: string | null | undefined;
-
+  const commissionPercent = getDefaultFee(watcher.marketType, 'TAKER') * 100;
   if (isLiveExecution) {
-    log('> Live execution - will use actual fill price from Binance', {
-      setupEntry: setup.entryPrice,
-      commissionPercent: COMMISSION_PERCENT,
-      direction: setup.direction,
-    });
-  } else {
-    log('> Paper trading - entry price adjusted for simulated slippage', {
-      originalEntry: setup.entryPrice,
-      expectedEntry: expectedEntryWithSlippage,
-      slippagePercent: SLIPPAGE_PERCENT,
-      commissionPercent: COMMISSION_PERCENT,
-      direction: setup.direction,
-    });
+    log('> Live execution - will use actual fill price from Binance', { setupEntry: entryPrice, commissionPercent, direction });
+    return;
   }
 
-  const useLimit = false;
+  log('> Paper trading - entry price adjusted for simulated slippage', {
+    originalEntry: entryPrice,
+    expectedEntry: priceWithSlippage(setup),
+    slippagePercent: SLIPPAGE_PERCENT,
+    commissionPercent,
+    direction,
+  });
+};
 
-  if (isLiveExecution) {
-    const liveResult = await executeLiveOrderFn(executionId, setupId);
-    if (!liveResult) return null;
+const asFilledEntry = (paper: PaperOrderResult | null): LiveOrderResult | null =>
+  paper && { ...NO_PROTECTION_PLACED, ...paper, entryOrderId: null, actualEntryFee: null };
 
-    entryOrderId = liveResult.entryOrderId;
-    actualEntryPrice = liveResult.actualEntryPrice;
-    actualQuantity = liveResult.actualQuantity;
-    actualEntryFee = liveResult.actualEntryFee;
-    stopLossOrderId = liveResult.stopLossOrderId;
-    takeProfitOrderId = liveResult.takeProfitOrderId;
-    stopLossAlgoId = liveResult.stopLossAlgoId;
-    takeProfitAlgoId = liveResult.takeProfitAlgoId;
-    stopLossIsAlgo = liveResult.stopLossIsAlgo;
-    takeProfitIsAlgo = liveResult.takeProfitIsAlgo;
-    orderListId = liveResult.orderListId;
-    intendedEntryId = liveResult.intendedEntryId;
-  } else {
-    const paperResult = await executePaperOrderFn(executionId, setupId);
-    if (!paperResult) return null;
+interface TradeToOpen {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  wallet: Wallet;
+  config: EffectiveAutoTradingConfig;
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  isLiveExecution: boolean;
+  logBuffer: WatcherLogBuffer;
+  sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[];
+  executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>;
+  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>;
+  reachedFiboLevels?: FiboLevel[];
+}
 
-    actualEntryPrice = paperResult.actualEntryPrice;
-    actualQuantity = paperResult.actualQuantity;
-  }
+export const createAndExecuteTrade = async ({
+  watcher,
+  setup,
+  effectiveTakeProfit,
+  wallet,
+  config,
+  dynamicSize,
+  isLiveExecution,
+  logBuffer,
+  sameDirectionPositions,
+  executeLiveOrderFn,
+  executePaperOrderFn,
+  reachedFiboLevels = [],
+}: TradeToOpen): Promise<string | null> => {
+  const setupId = await storeSetupDetection(watcher, setup);
+  const executionId = `exec-${Date.now()}-${generateIdSuffix()}`;
+  logPlannedTrade({ watcher, setup, wallet, dynamicSize, isLiveExecution });
 
+  const filled = isLiveExecution
+    ? await executeLiveOrderFn(executionId, setupId)
+    : asFilledEntry(await executePaperOrderFn(executionId, setupId));
+  if (!filled) return null;
+
+  const { actualEntryPrice, actualQuantity, actualEntryFee, intendedEntryId, ...linkedOrders } = filled;
   if (!isLiveExecution && !areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice: actualEntryPrice, config, logBuffer })) return null;
 
   let openedId = executionId;
@@ -149,33 +143,18 @@ export const createAndExecuteTrade = async (
       ...tradeRowOf({ watcher, setup, takeProfit: effectiveTakeProfit, setupId, config, entryPrice: actualEntryPrice, quantity: actualQuantity }),
       id: executionId,
       status: 'open',
-      entryOrderId,
       entryFee: actualEntryFee?.toString(),
-      stopLossOrderId,
-      takeProfitOrderId,
-      stopLossAlgoId,
-      takeProfitAlgoId,
-      stopLossIsAlgo,
-      takeProfitIsAlgo,
-      orderListId,
-      entryOrderType: useLimit ? 'LIMIT' : 'MARKET',
+      ...linkedOrders,
     });
     if (intendedEntryId) await forgetIntendedEntry(intendedEntryId);
 
-    const isPyramid = sameDirectionPositions.length > 0;
-    const primaryExecution = isPyramid ? sameDirectionPositions[0]! : null;
-
-    const isMerged = primaryExecution !== null && !useLimit && await handlePyramidMerge({
+    const [primaryExecution] = sameDirectionPositions;
+    const isMerged = primaryExecution !== undefined && await handlePyramidMerge({
       watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
-      entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
+      entryProtection: linkedOrders,
     });
-    if (isMerged) {
-      openedId = primaryExecution.id;
-    } else {
-      emitNewPosition(
-        watcher, setup, effectiveTakeProfit, executionId, actualEntryPrice, actualQuantity, useLimit, logBuffer
-      );
-    }
+    if (isMerged) openedId = primaryExecution.id;
+    else emitNewPosition({ watcher, setup, effectiveTakeProfit, executionId, actualEntryPrice, actualQuantity, logBuffer });
   } catch (dbError) {
     logBuffer.error('✗', 'Failed to insert trade execution', {
       executionId,
@@ -255,48 +234,42 @@ const resizeProtectionOfTheMerge = async ({ wallet, symbol, marketType, executio
   }
 };
 
-const handlePyramidMerge = async ({
-  watcher,
-  setup,
-  wallet,
-  executionId,
-  actualEntryPrice,
-  actualQuantity,
-  primaryExecution,
-  reachedFiboLevels,
-  logBuffer,
-  entryProtection,
-}: PyramidMergeParams): Promise<boolean> => {
-  const oldQty = parseFloat(primaryExecution.quantity);
-  const oldPrice = parseFloat(primaryExecution.entryPrice);
-  let newTotalQty = oldQty + actualQuantity;
-  let newAvgPrice = ((oldQty * oldPrice) + (actualQuantity * actualEntryPrice)) / newTotalQty;
+interface MergedSize {
+  quantity: number;
+  entryPrice: number;
+  liquidationPrice?: string;
+  holdsOnlyTheAdd: boolean;
+}
 
-  let pyramidLiqPrice: string | undefined;
-  let holdsOnlyTheAdd = false;
+const readMergedSize = async ({ watcher: { symbol }, wallet, primaryExecution, actualEntryPrice, actualQuantity }: PyramidMergeParams): Promise<MergedSize> => {
+  const oldQuantity = parseFloat(primaryExecution.quantity);
+  const quantity = oldQuantity + actualQuantity;
+  const entryPrice = ((oldQuantity * parseFloat(primaryExecution.entryPrice)) + (actualQuantity * actualEntryPrice)) / quantity;
+  const summed: MergedSize = { quantity, entryPrice, holdsOnlyTheAdd: false };
+
   try {
-    const rawClient = createBinanceFuturesClient(wallet);
-    const exchangePos = await getPosition(rawClient, watcher.symbol);
-    if (exchangePos) {
-      const exchQty = Math.abs(parseFloat(exchangePos.positionAmt));
-      const exchPrice = parseFloat(exchangePos.entryPrice);
-      holdsOnlyTheAdd = exchQty > 0 && exchQty <= actualQuantity + QUANTITY_TOLERANCE;
-      if (exchQty > 0) {
-        newTotalQty = exchQty;
-        newAvgPrice = exchPrice;
-      }
-      const lp = parseFloat(exchangePos.liquidationPrice || '0');
-      if (lp > 0) pyramidLiqPrice = lp.toString();
-    }
-  } catch (_e) {
-    logger.warn({ symbol: watcher.symbol }, '[OrderExecutor] Failed to sync position from exchange after pyramid');
-  }
+    const position = await getPosition(createBinanceFuturesClient(wallet), symbol);
+    if (!position) return summed;
 
-  const isMerged = !holdsOnlyTheAdd && await db.transaction(async (tx) => {
+    const heldQuantity = Math.abs(parseFloat(position.positionAmt));
+    const liquidationPrice = parseFloat(position.liquidationPrice || '0');
+    return {
+      ...(heldQuantity > 0 ? { quantity: heldQuantity, entryPrice: parseFloat(position.entryPrice) } : summed),
+      ...(liquidationPrice > 0 ? { liquidationPrice: liquidationPrice.toString() } : {}),
+      holdsOnlyTheAdd: heldQuantity > 0 && heldQuantity <= actualQuantity + QUANTITY_TOLERANCE,
+    };
+  } catch (error) {
+    logger.warn({ symbol, error: serializeError(error) }, '[OrderExecutor] Failed to sync position from exchange after pyramid');
+    return summed;
+  }
+};
+
+const mergeIntoPrimary = ({ primaryExecution, executionId, actualEntryPrice, reachedFiboLevels }: PyramidMergeParams, size: MergedSize): Promise<boolean> =>
+  db.transaction(async (tx) => {
     const merged = await tx.update(tradeExecutions).set({
-      entryPrice: newAvgPrice.toString(),
-      quantity: newTotalQty.toString(),
-      liquidationPrice: pyramidLiqPrice ?? primaryExecution.liquidationPrice,
+      entryPrice: size.entryPrice.toString(),
+      quantity: size.quantity.toString(),
+      liquidationPrice: size.liquidationPrice ?? primaryExecution.liquidationPrice,
       entryCount: (primaryExecution.entryCount ?? 1) + 1,
       firstEntryQuantity: primaryExecution.firstEntryQuantity ?? primaryExecution.quantity,
       lastEntryPrice: actualEntryPrice.toString(),
@@ -307,18 +280,14 @@ const handlePyramidMerge = async ({
     await tx.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
     return true;
   });
-  if (!isMerged) {
-    logBuffer.warn('!', 'The trade to add to closed first: the add stays as its own trade, with its own stop and target', { closedId: primaryExecution.id, executionId });
-    return false;
-  }
 
-  await withProtectionTurn(primaryExecution.id, () => resizeProtectionOfTheMerge({ wallet, symbol: watcher.symbol, marketType: watcher.marketType ?? 'FUTURES', executionId: primaryExecution.id, entryProtection }));
-
+const announceMerge = ({ watcher, setup, primaryExecution, actualEntryPrice, actualQuantity, logBuffer }: PyramidMergeParams, size: MergedSize): void => {
+  const { quantity, entryPrice } = size;
   logBuffer.addTradeExecution({
     setupType: setup.type,
     direction: setup.direction,
-    entryPrice: newAvgPrice.toFixed(6),
-    quantity: newTotalQty.toFixed(8),
+    entryPrice: toStoredPrice(entryPrice),
+    quantity: toStoredAmount(quantity),
     stopLoss: primaryExecution.stopLoss ?? undefined,
     takeProfit: primaryExecution.takeProfit ?? undefined,
     orderType: 'MARKET',
@@ -327,93 +296,109 @@ const handlePyramidMerge = async ({
 
   log('✓ Pyramided into existing position', {
     primaryId: primaryExecution.id,
-    newAvgPrice: newAvgPrice.toFixed(6),
-    newTotalQty: newTotalQty.toFixed(8),
-    addedQty: actualQuantity.toFixed(8),
-    addedPrice: actualEntryPrice.toFixed(6),
+    newAvgPrice: toStoredPrice(entryPrice),
+    newTotalQty: toStoredAmount(quantity),
+    addedQty: toStoredAmount(actualQuantity),
+    addedPrice: toStoredPrice(actualEntryPrice),
   });
 
-  const wsServicePyramid = getWebSocketService();
-  if (wsServicePyramid) {
-    wsServicePyramid.emitPositionUpdate(watcher.walletId, {
-      ...primaryExecution,
-      entryPrice: newAvgPrice.toString(),
-      quantity: newTotalQty.toString(),
-    });
+  getWebSocketService()?.emitPositionUpdate(watcher.walletId, {
+    ...primaryExecution,
+    entryPrice: entryPrice.toString(),
+    quantity: quantity.toString(),
+  });
+  notifyOpened(watcher, setup, {
+    title: `${setup.type} pyramid (${sideLabelOf(setup)})`,
+    body: `Added ${actualQuantity.toFixed(4)} ${watcher.symbol} @ ${actualEntryPrice.toFixed(2)} → total ${quantity.toFixed(4)}`,
+    executionId: primaryExecution.id,
+    entryPrice,
+  });
+};
 
-    const sideLabel = setup.direction === 'LONG' ? 'Long' : 'Short';
-    wsServicePyramid.emitTradeNotification(watcher.walletId, {
-      type: 'POSITION_OPENED',
-      title: `${setup.type} pyramid (${sideLabel})`,
-      body: `Added ${actualQuantity.toFixed(4)} ${watcher.symbol} @ ${actualEntryPrice.toFixed(2)} → total ${newTotalQty.toFixed(4)}`,
-      urgency: 'normal',
-      data: {
-        executionId: primaryExecution.id,
-        symbol: watcher.symbol,
-        side: setup.direction,
-        entryPrice: newAvgPrice.toString(),
-        exitPrice: '',
-        pnl: '',
-        pnlPercent: '',
-        exitReason: '',
-      },
-    });
+const handlePyramidMerge = async (merge: PyramidMergeParams): Promise<boolean> => {
+  const { watcher, wallet, executionId, primaryExecution, logBuffer, entryProtection } = merge;
+  const size = await readMergedSize(merge);
+  const isMerged = !size.holdsOnlyTheAdd && await mergeIntoPrimary(merge, size);
+  if (!isMerged) {
+    logBuffer.warn('!', 'The trade to add to closed first: the add stays as its own trade, with its own stop and target', { closedId: primaryExecution.id, executionId });
+    return false;
   }
+
+  await withProtectionTurn(primaryExecution.id, () =>
+    resizeProtectionOfTheMerge({ wallet, symbol: watcher.symbol, marketType: watcher.marketType, executionId: primaryExecution.id, entryProtection }));
+  announceMerge(merge, size);
   return true;
 };
 
-const emitNewPosition = (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  effectiveTakeProfit: number | undefined,
-  executionId: string,
-  actualEntryPrice: number,
-  actualQuantity: number,
-  useLimit: boolean,
-  logBuffer: WatcherLogBuffer
-): void => {
+const sideLabelOf = ({ direction }: TradingSetup): string => (direction === 'LONG' ? 'Long' : 'Short');
+
+const notifyOpened = ({ walletId, symbol }: ActiveWatcher, { direction }: TradingSetup, { title, body, executionId, entryPrice }: {
+  title: string;
+  body: string;
+  executionId: string;
+  entryPrice: number;
+}): void => {
+  getWebSocketService()?.emitTradeNotification(walletId, {
+    type: 'POSITION_OPENED',
+    title,
+    body,
+    urgency: 'normal',
+    data: {
+      executionId,
+      symbol,
+      side: direction,
+      entryPrice: entryPrice.toString(),
+      exitPrice: '',
+      pnl: '',
+      pnlPercent: '',
+      exitReason: '',
+    },
+  });
+};
+
+interface NewPosition {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  executionId: string;
+  actualEntryPrice: number;
+  actualQuantity: number;
+  logBuffer: WatcherLogBuffer;
+}
+
+const emitNewPosition = ({ watcher, setup, effectiveTakeProfit, executionId, actualEntryPrice, actualQuantity, logBuffer }: NewPosition): void => {
+  const { type: setupType, direction, stopLoss, fibonacciProjection } = setup;
+  const { walletId, symbol } = watcher;
+  const quantity = toStoredAmount(actualQuantity);
   logBuffer.addTradeExecution({
-    setupType: setup.type,
-    direction: setup.direction,
-    entryPrice: actualEntryPrice.toFixed(6),
-    quantity: actualQuantity.toFixed(8),
-    stopLoss: setup.stopLoss?.toFixed(6),
-    takeProfit: effectiveTakeProfit?.toFixed(6),
-    orderType: useLimit ? 'LIMIT' : 'MARKET',
+    setupType,
+    direction,
+    entryPrice: toStoredPrice(actualEntryPrice),
+    quantity,
+    stopLoss: stopLoss === undefined ? undefined : toStoredPrice(stopLoss),
+    takeProfit: effectiveTakeProfit === undefined ? undefined : toStoredPrice(effectiveTakeProfit),
+    orderType: 'MARKET',
     status: 'executed',
   });
 
-  const wsServiceOpen = getWebSocketService();
-  if (wsServiceOpen) {
-    wsServiceOpen.emitPositionUpdate(watcher.walletId, {
-      id: executionId,
-      symbol: watcher.symbol,
-      side: setup.direction,
-      status: 'open',
-      entryPrice: actualEntryPrice.toString(),
-      quantity: actualQuantity.toFixed(8),
-      stopLoss: setup.stopLoss?.toString(),
-      takeProfit: effectiveTakeProfit?.toString(),
-      setupType: setup.type,
-      fibonacciProjection: setup.fibonacciProjection,
-    });
+  getWebSocketService()?.emitPositionUpdate(walletId, {
+    id: executionId,
+    symbol,
+    side: direction,
+    status: 'open',
+    entryPrice: actualEntryPrice.toString(),
+    quantity,
+    stopLoss: stopLoss?.toString(),
+    takeProfit: effectiveTakeProfit?.toString(),
+    setupType,
+    fibonacciProjection: storedAsJson(fibonacciProjection),
+  });
 
-    const sideLabel = setup.direction === 'LONG' ? 'Long' : 'Short';
-    wsServiceOpen.emitTradeNotification(watcher.walletId, {
-      type: 'POSITION_OPENED',
-      title: `${setup.type} (${sideLabel})`,
-      body: `${sideLabel} ${watcher.symbol} @ ${actualEntryPrice.toFixed(2)}`,
-      urgency: 'normal',
-      data: {
-        executionId,
-        symbol: watcher.symbol,
-        side: setup.direction,
-        entryPrice: actualEntryPrice.toString(),
-        exitPrice: '',
-        pnl: '',
-        pnlPercent: '',
-        exitReason: '',
-      },
-    });
-  }
+  const sideLabel = sideLabelOf(setup);
+  notifyOpened(watcher, setup, {
+    title: `${setupType} (${sideLabel})`,
+    body: `${sideLabel} ${symbol} @ ${actualEntryPrice.toFixed(2)}`,
+    executionId,
+    entryPrice: actualEntryPrice,
+  });
 };

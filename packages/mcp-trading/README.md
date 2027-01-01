@@ -51,4 +51,4 @@ Set in `~/.claude.json` after `pnpm mcp:install`:
 - **User-scoped.** All read tools route through tRPC's `protectedProcedure`; the session cookie identifies the user.
 - **No DB access.** Unlike `@marketmind/mcp-backend`, this package never touches the DB directly — every operation goes through tRPC so backend-side authorization is enforced.
 
-See [`docs/MCP_TRADING_CONCEPT.md`](../../docs/MCP_TRADING_CONCEPT.md) for the full threat model and write-tool design.
+See [`docs/archive/MCP_TRADING_CONCEPT.md`](../../docs/archive/MCP_TRADING_CONCEPT.md) for the full threat model and write-tool design.

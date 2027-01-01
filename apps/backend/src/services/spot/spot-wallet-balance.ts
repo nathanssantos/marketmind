@@ -3,10 +3,10 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { wallets, type Wallet } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceClient } from '../binance-client';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { tellTheScreen } from '../stored-execution-broadcast';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceClient } from '../binance/binance-client';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { tellTheScreen } from '../executions/stored-execution-broadcast';
 
 export interface CoinsOfTheAccount {
   free: number | string;
@@ -34,7 +34,7 @@ export const spotWalletBalanceIn = (balances: AccountBalance[] | undefined): Spo
 
 export const storeSpotWalletBalance = async (walletId: string, balance: SpotWalletBalance): Promise<void> => {
   await db.update(wallets).set({ ...balance, updatedAt: new Date() }).where(eq(wallets.id, walletId));
-  tellTheScreen(walletId, (socket) => socket.emitWalletUpdate(walletId, { ...balance }));
+  tellTheScreen(walletId, (socket) => socket.emitWalletUpdate(walletId, balance));
 };
 
 export const refreshSpotWalletBalance = async (wallet: Wallet): Promise<SpotWalletBalance> => {

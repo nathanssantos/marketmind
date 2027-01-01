@@ -1,238 +1,142 @@
-import type { HighlightedCandle, Kline } from '@marketmind/types';
+import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { drawCandleLabel } from '@renderer/utils/canvas/drawingUtils';
-import { CHART_CONFIG, INDICATOR_COLORS } from '@shared/constants';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@shared/utils';
-import type { MutableRefObject } from 'react';
-import { useCallback, useRef } from 'react';
+import { CHART_CONFIG } from '@shared/constants';
+import type { RefObject } from 'react';
+import { useCallback } from 'react';
 import { isKlineBullishInclusive } from './utils/klineColor';
 
-interface HighlightedMapCache {
-  source: HighlightedCandle[];
-  map: Map<number, HighlightedCandle>;
-}
+const WIDE_KLINE_WIDTH = 100;
+const WIDE_KLINE_TO_WICK_RATIO = 30;
+const HOVER_GLOW_BLUR = 8;
 
 export interface UseKlineRendererProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
   enabled?: boolean;
   klineWickWidth?: number;
-  hoveredKlineIndexRef?: MutableRefObject<number | undefined>;
-  highlightedCandlesRef?: MutableRefObject<HighlightedCandle[]>;
+  hoveredKlineIndexRef?: RefObject<number | undefined>;
 }
 
 export interface UseKlineRendererReturn {
   render: () => void;
 }
 
-const HIGHLIGHT_LABEL_COLORS = {
-  trigger: INDICATOR_COLORS.HIGHLIGHT_TRIGGER,
-  confirmation: INDICATOR_COLORS.HIGHLIGHT_CONFIRMATION,
-  reference: INDICATOR_COLORS.HIGHLIGHT_REFERENCE,
-  context: INDICATOR_COLORS.HIGHLIGHT_CONTEXT,
+interface KlineShape {
+  bodyX: number;
+  bodyTop: number;
+  bodyBottom: number;
+  openY: number;
+  wickX: number;
+  wickTop: number;
+  wickBottom: number;
+}
+
+const wickWidthFor = (klineWidth: number, baseWickWidth: number): number =>
+  klineWidth > WIDE_KLINE_WIDTH ? Math.max(baseWickWidth, Math.round(klineWidth / WIDE_KLINE_TO_WICK_RATIO)) : baseWickWidth;
+
+const strokeWicks = (ctx: CanvasRenderingContext2D, shapes: KlineShape[], color: string, wickWidth: number): void => {
+  if (shapes.length === 0) return;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = wickWidth;
+  ctx.beginPath();
+  for (const { wickX, wickTop, wickBottom, bodyTop, bodyBottom } of shapes) {
+    if (wickTop < bodyTop) {
+      ctx.moveTo(wickX, wickTop);
+      ctx.lineTo(wickX, bodyTop);
+    }
+    if (wickBottom > bodyBottom) {
+      ctx.moveTo(wickX, bodyBottom);
+      ctx.lineTo(wickX, wickBottom);
+    }
+  }
+  ctx.stroke();
+};
+
+const fillBodies = (ctx: CanvasRenderingContext2D, shapes: KlineShape[], color: string, klineWidth: number, minHeight: number): void => {
+  if (shapes.length === 0) return;
+  ctx.fillStyle = color;
+  for (const { bodyX, bodyTop, bodyBottom, openY } of shapes) {
+    const bodyHeight = bodyBottom - bodyTop;
+    if (bodyHeight >= minHeight) ctx.fillRect(bodyX, bodyTop, klineWidth, bodyHeight);
+    else ctx.fillRect(bodyX, openY - minHeight / 2, klineWidth, minHeight);
+  }
 };
 
 export const useKlineRenderer = ({
   manager,
   colors,
   enabled = true,
-  klineWickWidth,
+  klineWickWidth = CHART_CONFIG.KLINE_WICK_WIDTH,
   hoveredKlineIndexRef,
-  highlightedCandlesRef,
 }: UseKlineRendererProps): UseKlineRendererReturn => {
-  // Cache the highlighted-index Map across frames keyed on the source
-  // array's identity. Building `new Map(highlightedCandles.map(...))`
-  // every frame allocated a Map + an intermediate tuple array per pan
-  // tick — pure GC pressure when the highlight set hadn't changed.
-  const highlightedMapCacheRef = useRef<HighlightedMapCache | null>(null);
-
   const render = useCallback((): void => {
     if (!manager || !enabled) return;
 
     const ctx = manager.getContext();
     const dimensions = manager.getDimensions();
-    const viewport = manager.getViewport();
-
     if (!ctx || !dimensions) return;
 
-    const visibleKlines = manager.getVisibleKlines();
-    const { klineWidth } = viewport;
+    const { klineWidth, start, end } = manager.getViewport();
     const { chartWidth, chartHeight } = dimensions;
+    const bodyOffsetX = (chartWidth / (end - start) - klineWidth) / 2;
+    const wickWidth = wickWidthFor(klineWidth, klineWickWidth);
+    const hoveredIndex = hoveredKlineIndexRef?.current;
 
-    const visibleRange = viewport.end - viewport.start;
-    const widthPerKline = chartWidth / visibleRange;
+    const bullishShapes: KlineShape[] = [];
+    const bearishShapes: KlineShape[] = [];
+    let hoveredShape: KlineShape | null = null;
+    let hoveredColor = colors.bullish;
+
+    let index = Math.floor(start) - 1;
+    for (const kline of manager.getVisibleKlines()) {
+      index += 1;
+      const x = manager.indexToX(index);
+      if (x + klineWidth < 0 || x > chartWidth) continue;
+
+      const openY = manager.priceToY(getKlineOpen(kline));
+      const closeY = manager.priceToY(getKlineClose(kline));
+      const highY = manager.priceToY(getKlineHigh(kline));
+      const lowY = manager.priceToY(getKlineLow(kline));
+      const isBullish = isKlineBullishInclusive(kline);
+      const bodyX = x + bodyOffsetX;
+      const shape: KlineShape = {
+        bodyX,
+        bodyTop: Math.min(openY, closeY),
+        bodyBottom: Math.max(openY, closeY),
+        openY,
+        wickX: bodyX + klineWidth / 2,
+        wickTop: Math.min(highY, lowY),
+        wickBottom: Math.max(highY, lowY),
+      };
+
+      if (index === hoveredIndex) {
+        hoveredShape = shape;
+        hoveredColor = isBullish ? colors.bullish : colors.bearish;
+      } else (isBullish ? bullishShapes : bearishShapes).push(shape);
+    }
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, chartWidth, chartHeight);
     ctx.clip();
 
-    const highlightedCandles = highlightedCandlesRef?.current ?? [];
-    let highlightedIndicesMap: Map<number, HighlightedCandle> | null = null;
-    if (highlightedCandles.length > 0) {
-      const cache = highlightedMapCacheRef.current;
-      if (cache?.source === highlightedCandles) {
-        highlightedIndicesMap = cache.map;
-      } else {
-        const map = new Map<number, HighlightedCandle>();
-        for (const c of highlightedCandles) map.set(c.index, c);
-        highlightedMapCacheRef.current = { source: highlightedCandles, map };
-        highlightedIndicesMap = map;
-      }
-    } else {
-      highlightedMapCacheRef.current = null;
-    }
+    strokeWicks(ctx, bullishShapes, colors.bullish, wickWidth);
+    strokeWicks(ctx, bearishShapes, colors.bearish, wickWidth);
+    fillBodies(ctx, bullishShapes, colors.bullish, klineWidth, wickWidth);
+    fillBodies(ctx, bearishShapes, colors.bearish, klineWidth, wickWidth);
 
-    const baseWickWidth = klineWickWidth ?? CHART_CONFIG.KLINE_WICK_WIDTH;
-    const scaledWickWidth = klineWidth > 100
-      ? Math.max(baseWickWidth, Math.round(klineWidth / 30))
-      : baseWickWidth;
-
-    interface KlineDraw {
-      klineX: number;
-      bodyTop: number;
-      bodyHeight: number;
-      wickX: number;
-      wickTop: number;
-      wickBottom: number;
-      bodyY: number;
-      isBullish: boolean;
-      isHovered: boolean;
-      actualIndex: number;
-      visualTopY: number;
-      kline: Kline;
-    }
-
-    const bullishDraws: KlineDraw[] = [];
-    const bearishDraws: KlineDraw[] = [];
-    const highlightedDraws: KlineDraw[] = [];
-
-    for (let i = 0; i < visibleKlines.length; i++) {
-      const kline = visibleKlines[i]!;
-      const actualIndex = Math.floor(viewport.start) + i;
-      const x = manager.indexToX(actualIndex);
-      if (x + klineWidth < 0 || x > chartWidth) continue;
-
-      const klineX = x + (widthPerKline - klineWidth) / 2;
-      const open = getKlineOpen(kline);
-      const close = getKlineClose(kline);
-      const openY = manager.priceToY(open);
-      const closeY = manager.priceToY(close);
-      const highY = manager.priceToY(getKlineHigh(kline));
-      const lowY = manager.priceToY(getKlineLow(kline));
-      const isBullish = isKlineBullishInclusive(kline);
-      const visualTopY = Math.min(highY, lowY);
-
-      const highlighted = highlightedIndicesMap?.get(actualIndex);
-      const hoveredIdx = hoveredKlineIndexRef?.current;
-      const isHovered = hoveredIdx === actualIndex || !!highlighted;
-
-      const bodyTop = Math.min(openY, closeY);
-      const bodyHeight = Math.max(openY, closeY) - bodyTop;
-      const wickTop = Math.min(highY, lowY);
-      const wickBottom = Math.max(highY, lowY);
-
-      const draw: KlineDraw = {
-        klineX,
-        bodyTop,
-        bodyHeight,
-        wickX: klineX + klineWidth / 2,
-        wickTop,
-        wickBottom,
-        bodyY: openY,
-        isBullish,
-        isHovered,
-        actualIndex,
-        visualTopY,
-        kline,
-      };
-
-      if (isHovered) highlightedDraws.push(draw);
-      else if (isBullish) bullishDraws.push(draw);
-      else bearishDraws.push(draw);
-    }
-
-    const strokeBatch = (list: KlineDraw[], color: string): void => {
-      if (list.length === 0) return;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = scaledWickWidth;
-      ctx.beginPath();
-      for (const d of list) {
-        if (d.wickTop < d.bodyTop) {
-          ctx.moveTo(d.wickX, d.wickTop);
-          ctx.lineTo(d.wickX, d.bodyTop);
-        }
-        if (d.wickBottom > d.bodyTop + d.bodyHeight) {
-          ctx.moveTo(d.wickX, d.bodyTop + d.bodyHeight);
-          ctx.lineTo(d.wickX, d.wickBottom);
-        }
-      }
-      ctx.stroke();
-    };
-
-    const fillBatch = (list: KlineDraw[], color: string): void => {
-      if (list.length === 0) return;
-      ctx.fillStyle = color;
-      for (const d of list) {
-        // Near-doji bodies (open ≈ close, with a sub-pixel delta)
-        // render as an invisible sliver if drawn at their true height.
-        // Force a minimum thickness equal to the wick width so the
-        // body remains perceptible at the user's pixel density.
-        if (d.bodyHeight >= scaledWickWidth) {
-          ctx.fillRect(d.klineX, d.bodyTop, klineWidth, d.bodyHeight);
-        } else {
-          ctx.fillRect(d.klineX, d.bodyY - scaledWickWidth / 2, klineWidth, scaledWickWidth);
-        }
-      }
-    };
-
-    strokeBatch(bullishDraws, colors.bullish);
-    strokeBatch(bearishDraws, colors.bearish);
-    fillBatch(bullishDraws, colors.bullish);
-    fillBatch(bearishDraws, colors.bearish);
-
-    for (const d of highlightedDraws) {
-      const color = d.isBullish ? colors.bullish : colors.bearish;
+    if (hoveredShape) {
       ctx.save();
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 8;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = scaledWickWidth;
-      ctx.beginPath();
-      if (d.wickTop < d.bodyTop) {
-        ctx.moveTo(d.wickX, d.wickTop);
-        ctx.lineTo(d.wickX, d.bodyTop);
-      }
-      if (d.wickBottom > d.bodyTop + d.bodyHeight) {
-        ctx.moveTo(d.wickX, d.bodyTop + d.bodyHeight);
-        ctx.lineTo(d.wickX, d.wickBottom);
-      }
-      ctx.stroke();
-      ctx.fillStyle = color;
-      if (d.bodyHeight >= scaledWickWidth) {
-        ctx.fillRect(d.klineX, d.bodyTop, klineWidth, d.bodyHeight);
-      } else {
-        ctx.fillRect(d.klineX, d.bodyY - scaledWickWidth / 2, klineWidth, scaledWickWidth);
-      }
+      ctx.shadowColor = hoveredColor;
+      ctx.shadowBlur = HOVER_GLOW_BLUR;
+      strokeWicks(ctx, [hoveredShape], hoveredColor, wickWidth);
+      fillBodies(ctx, [hoveredShape], hoveredColor, klineWidth, wickWidth);
       ctx.restore();
     }
 
-    if (highlightedIndicesMap && klineWidth >= 4) {
-      const lists: KlineDraw[][] = [bullishDraws, bearishDraws, highlightedDraws];
-
-      for (const list of lists) {
-        for (const d of list) {
-          const highlighted = highlightedIndicesMap.get(d.actualIndex);
-          if (!highlighted) continue;
-          const labelColor = HIGHLIGHT_LABEL_COLORS[highlighted.role] ?? HIGHLIGHT_LABEL_COLORS.context;
-          drawCandleLabel(ctx, d.klineX + klineWidth / 2, d.visualTopY, highlighted.offset.toString(), labelColor);
-        }
-      }
-    }
-
     ctx.restore();
-  }, [manager, colors, enabled, klineWickWidth, hoveredKlineIndexRef, highlightedCandlesRef]);
+  }, [manager, colors, enabled, klineWickWidth, hoveredKlineIndexRef]);
 
   return { render };
 };

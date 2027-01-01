@@ -3,7 +3,7 @@ import {
   parseNumeric,
   calculatePriceMovementPercent,
   calculateProfitPercent,
-} from '../../services/opportunity-cost-types';
+} from '../../services/auto-trading/opportunity-cost-types';
 
 describe('parseNumeric', () => {
   it('parses a valid numeric string', () => {
@@ -37,12 +37,12 @@ describe('parseNumeric', () => {
 
 describe('calculatePriceMovementPercent', () => {
   it('returns 0 when entry price is 0', () => {
-    expect(calculatePriceMovementPercent(0, 110, 90, 'LONG')).toBe(0);
-    expect(calculatePriceMovementPercent(0, 110, 90, 'SHORT')).toBe(0);
+    expect(calculatePriceMovementPercent(0, 110, 90)).toBe(0);
+    expect(calculatePriceMovementPercent(0, 110, 90)).toBe(0);
   });
 
   it('calculates max movement for LONG (up move larger)', () => {
-    const result = calculatePriceMovementPercent(100, 120, 95, 'LONG');
+    const result = calculatePriceMovementPercent(100, 120, 95);
     const upMove = ((120 - 100) / 100) * 100;
     const downMove = ((100 - 95) / 100) * 100;
     expect(result).toBe(Math.max(upMove, downMove));
@@ -50,7 +50,7 @@ describe('calculatePriceMovementPercent', () => {
   });
 
   it('calculates max movement for LONG (down move larger)', () => {
-    const result = calculatePriceMovementPercent(100, 102, 80, 'LONG');
+    const result = calculatePriceMovementPercent(100, 102, 80);
     const upMove = ((102 - 100) / 100) * 100;
     const downMove = ((100 - 80) / 100) * 100;
     expect(result).toBe(Math.max(upMove, downMove));
@@ -58,7 +58,7 @@ describe('calculatePriceMovementPercent', () => {
   });
 
   it('calculates max movement for SHORT (down move larger)', () => {
-    const result = calculatePriceMovementPercent(100, 105, 80, 'SHORT');
+    const result = calculatePriceMovementPercent(100, 105, 80);
     const downMove = ((100 - 80) / 100) * 100;
     const upMove = ((105 - 100) / 100) * 100;
     expect(result).toBe(Math.max(downMove, upMove));
@@ -66,7 +66,7 @@ describe('calculatePriceMovementPercent', () => {
   });
 
   it('calculates max movement for SHORT (up move larger)', () => {
-    const result = calculatePriceMovementPercent(100, 130, 98, 'SHORT');
+    const result = calculatePriceMovementPercent(100, 130, 98);
     const downMove = ((100 - 98) / 100) * 100;
     const upMove = ((130 - 100) / 100) * 100;
     expect(result).toBe(Math.max(downMove, upMove));
@@ -74,13 +74,13 @@ describe('calculatePriceMovementPercent', () => {
   });
 
   it('handles equal prices (no movement)', () => {
-    const result = calculatePriceMovementPercent(100, 100, 100, 'LONG');
+    const result = calculatePriceMovementPercent(100, 100, 100);
     expect(result).toBe(0);
   });
 
   it('LONG and SHORT return same value for symmetric movement', () => {
-    const longResult = calculatePriceMovementPercent(100, 110, 90, 'LONG');
-    const shortResult = calculatePriceMovementPercent(100, 110, 90, 'SHORT');
+    const longResult = calculatePriceMovementPercent(100, 110, 90);
+    const shortResult = calculatePriceMovementPercent(100, 110, 90);
     expect(longResult).toBe(shortResult);
   });
 });

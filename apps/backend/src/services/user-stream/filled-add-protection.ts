@@ -2,7 +2,7 @@ import type { PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, type TradeExecution } from '../../db/schema';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { moveProtectionToTheTicket, placeIndependentProtectionOfAdd } from '../trading/position-add-protection';
 import { emitEntryProtectionFailures } from './entry-protection-alert';
 import type { UserStreamContext } from './types';

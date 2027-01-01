@@ -154,7 +154,6 @@ trpc.wallet.create.useMutation({
   name: 'My Binance Wallet',
   walletType: 'testnet', // 'live' | 'testnet', default 'testnet'
   marketType: 'FUTURES', // 'SPOT' | 'FUTURES', default 'FUTURES'
-  exchange: 'BINANCE', // default
   apiKey: 'your_api_key',
   apiSecret: 'your_api_secret'
 })
@@ -318,7 +317,7 @@ Optional settings the desktop app sets when it embeds the backend (see `docs/EMB
 
 ## Logs
 
-Everything the backend logs through `src/services/logger.ts` goes to two places:
+Everything the backend logs through `src/logging/logger.ts` goes to two places:
 
 - **File** — `logs/app-YYYY-MM-DD.log`, one JSON object per line, one file per UTC day. It holds every level, with the whole error. A file above 50 MB continues in `app-YYYY-MM-DD.2.log`. Files older than 30 days are removed.
 - **Console** — one short line per event, from `LOG_LEVEL` up. A message that repeats is printed once and then counted: the next line comes after 1, 5, 15 and 30 minutes. A different order, leg, symbol or reason is a different message and is always printed. For warnings and errors, a changed price, counter or duration alone does not make a new message.
@@ -375,7 +374,7 @@ pnpm --filter @marketmind/backend db:migrate
 
 Both `BinanceKlineStreamService` (SPOT) and `BinanceFuturesKlineStreamService` (USDT-M futures) ship with a watchdog that detects partial Binance WS incidents and forces a reconnect. There is no synthesis fallback — when the stream stays silent past the threshold the chart's `StreamHealthDot` flips to degraded so the user knows updates are paused, and the connection cycles to recover.
 
-### Watchdog (`services/binance-kline-stream-base.ts`)
+### Watchdog (`services/binance/binance-kline-stream-base.ts`)
 
 - Each subscription tracks `lastMessageAt` + `healthStatus` (`'healthy' | 'degraded'`) + `lastReconnectAt`.
 - A 15 s interval checks every sub. Silence > 60 s flips `healthy → degraded`, emits `stream:health` on the socket, and triggers a forced reconnect (`closeAll(true)`, a fresh `start()` and a new subscription for each sub). The pause between forced reconnects starts at 120 s and doubles while the stream stays silent, up to 30 min.
@@ -384,7 +383,7 @@ Both `BinanceKlineStreamService` (SPOT) and `BinanceFuturesKlineStreamService` (
 - Any real frame arriving resets `lastMessageAt` via `recordMessageReceived`. If status was degraded, it flips back to healthy and emits.
 - New subscriptions created while any existing sub is already degraded inherit the degraded state immediately — avoids the 60 s blind spot when the user switches symbols mid-incident.
 
-### Custom-symbol kline emission (`services/custom-symbol-service.ts`)
+### Custom-symbol kline emission (`services/custom-symbols/custom-symbol-service.ts`)
 
 - Custom indices (e.g. PolitiFi) don't have a Binance kline stream. The service tracks a per-(symbol, interval) bucket; on every component price tick it patches the open candle (high/low/close), throttles `kline:update` emits to one per 250 ms, and persists a final closed bar via `persistKline` when the bucket boundary rolls.
 - This puts custom symbols on the same `kline:update` contract as Binance symbols — the renderer's `useKlineStream` consumes them with no special path.
@@ -403,7 +402,7 @@ A socket needs a valid session cookie, or the connection is refused. The rooms o
 
 ### Tuning
 
-Constants in `services/binance-kline-stream-base.ts`:
+Constants in `services/binance/binance-kline-stream-base.ts`:
 
 - `STREAM_HEALTH_CHECK_INTERVAL_MS` (15 s)
 - `STREAM_STALE_THRESHOLD_MS` (60 s) — how long a sub can be silent before being marked degraded

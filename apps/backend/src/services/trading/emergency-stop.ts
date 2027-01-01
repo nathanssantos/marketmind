@@ -1,9 +1,9 @@
 import type { EmergencyStopProblem, FuturesPosition } from '@marketmind/types';
 import { db } from '../../db';
-import { getPositions } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
-import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
-import { closeAfterAShortWait, takeTurn, type RequestTurn } from '../write-op-mutex';
+import { getPositions } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
+import { syncAndBroadcastLiveWalletSnapshot } from '../wallets/wallet-snapshot';
+import { closeAfterAShortWait, takeTurn } from '../executions/write-op-mutex';
 import { stopSymbol, type SymbolStop } from './emergency-stop-close';
 import { waitForAutomaticEntries } from './emergency-stop-entries';
 import { cancelEntries, readOpenOrders, readSymbolsWithOpenTrades, type ExchangeAccount, type OpenOrdersRead } from './emergency-stop-orders';
@@ -36,7 +36,7 @@ const symbolsOfOpenTrades = async (walletId: string): Promise<string[]> =>
   (await continueWhenRecordsFail({ walletId, step: 'read the symbols with an open trade', run: () => readSymbolsWithOpenTrades(walletId) })) ?? [];
 
 interface PassedLocks {
-  turn: RequestTurn;
+  turn: number;
   symbols: Set<string>;
   stillHeld: Set<string>;
 }
@@ -65,7 +65,7 @@ const runWhenFreeOrAfterTheLimit = <Result>({ walletId, symbol, passedLocks, run
   });
 };
 
-const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLocks: PassedLocks): Promise<Array<SymbolStop & { symbol: string }>> =>
+const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLocks: PassedLocks): Promise<(SymbolStop & { symbol: string })[]> =>
   Promise.all([...new Set(symbols)].map(async (symbol) => {
     try {
       const stop = await runWhenFreeOrAfterTheLimit({ walletId: account.wallet.id, symbol, passedLocks, run: () => stopSymbol(account, symbol) });
@@ -76,7 +76,7 @@ const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLo
     }
   }));
 
-const notClosedIn = (stops: Array<SymbolStop & { symbol: string }>): Set<string> =>
+const notClosedIn = (stops: (SymbolStop & { symbol: string })[]): Set<string> =>
   new Set(stops.filter(({ state }) => state === 'NOT_CLOSED').map(({ symbol }) => symbol));
 
 const readSymbolsLeft = async (account: ExchangeAccount, { symbols, stillHeld }: PassedLocks) => {

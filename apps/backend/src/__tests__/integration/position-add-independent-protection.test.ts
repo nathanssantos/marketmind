@@ -3,9 +3,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RISK_ALERT_TYPES } from '../../constants';
 import { orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { binanceFuturesUserStreamService, BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { encryptApiKey } from '../../services/encryption';
-import { priceCache } from '../../services/price-cache';
+import { binanceFuturesUserStreamService, BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/account/encryption';
+import { priceCache } from '../../services/market-data/price-cache';
 import { checkPaperPendingOrders } from '../../services/trading/paper-order-engine';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -272,8 +272,8 @@ vi.mock('binance', async () => {
   return { ...actual, USDMClient: FakeBinanceClient, MainClient: FakeBinanceClient };
 });
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>('../../services/min-notional-filter');
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>('../../services/auto-trading/min-notional-filter');
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return { ...actual, getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }) };
 });
@@ -560,8 +560,8 @@ describe('an add to an open futures position with SL/TP from the ticket and the 
 
     beforeEach(() => {
       stream = new BinanceFuturesUserStreamService();
-      vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
-      vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
+      vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => {});
+      vi.spyOn(binanceFuturesUserStreamService, 'scheduleProtectionResize').mockImplementation(() => {});
     });
 
     afterEach(() => {

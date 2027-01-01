@@ -12,8 +12,6 @@ describe('computePositionRisk', () => {
   });
 
   it('basic LONG: 10% size at 1x leverage, 5% stop → ~0.50% pure + ~0.0078% fees', () => {
-    // balance=1000, 10% size → notional 100 → qty 1. SL distance 5 (entry 100, SL 95) → loss 5.
-    // fees: (100 + 95) × 0.0004 = 0.078. Total 5.078 / 1000 = 0.5078%
     const r = computePositionRisk({
       entryPrice: 100, stopLossPrice: 95, sizePercent: 10, balance: 1000, leverage: 1, takerRate: 0.0004,
     });
@@ -27,8 +25,6 @@ describe('computePositionRisk', () => {
     const shortRisk = computePositionRisk({
       entryPrice: 100, stopLossPrice: 105, sizePercent: 10, balance: 1000, leverage: 1, takerRate: 0.0004,
     });
-    // Risk magnitude should be close; only fee notional differs slightly because
-    // exit notional uses stopLossPrice (which differs between long↑ vs short↑).
     expect(Math.abs(longRisk.exposurePercent - shortRisk.exposurePercent)).toBeLessThan(0.005);
   });
 
@@ -56,16 +52,10 @@ describe('computePositionRisk', () => {
     const r = computePositionRisk({
       entryPrice: 100, stopLossPrice: 100, sizePercent: 10, balance: 1000, leverage: 1, takerRate: 0.0004,
     });
-    // 0 loss + (100 + 100) × 0.0004 = 0.08 → 0.008%
     expect(r.exposurePercent).toBeCloseTo(0.008, 4);
   });
 
   it('100% size at 10x leverage with 0.5% stop hits ~5.8% (loss + fees)', () => {
-    // balance=10k, 100%×10 leverage → 100k notional, qty=2 BTC.
-    // SL distance 250 → loss 500. Fees: (100000 + 99500)×0.0004 = 79.8.
-    // Total 579.8 / 10000 = 5.798%. With leverage even a "small" 0.5%
-    // stop blows through the typical 2% warning threshold — exactly
-    // the kind of mistake the warning icon is meant to catch.
     const r = computePositionRisk({
       entryPrice: 50000, stopLossPrice: 49750, sizePercent: 100, balance: 10_000, leverage: 10, takerRate: 0.0004,
     });

@@ -5,6 +5,8 @@ import { fallbackPortCandidates, listenWithFallback } from '../../server/listen'
 
 const HOST = '127.0.0.1';
 
+const closeServer = (server: net.Server): Promise<void> => new Promise((done) => server.close(() => done()));
+
 const occupyPort = (): Promise<{ port: number; release: () => Promise<void> }> =>
   new Promise((resolve, reject) => {
     const blocker = net.createServer();
@@ -12,7 +14,7 @@ const occupyPort = (): Promise<{ port: number; release: () => Promise<void> }> =
     blocker.listen(0, HOST, () => {
       const address = blocker.address();
       if (typeof address !== 'object' || !address) return reject(new Error('no address'));
-      resolve({ port: address.port, release: () => new Promise((done) => blocker.close(() => done())) });
+      resolve({ port: address.port, release: () => closeServer(blocker) });
     });
   });
 

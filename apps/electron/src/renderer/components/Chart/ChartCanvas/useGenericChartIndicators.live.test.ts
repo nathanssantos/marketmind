@@ -1,5 +1,5 @@
 import type { Kline } from '@marketmind/types';
-import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
+import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import { useIndicatorStore } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { act, renderHook } from '@testing-library/react';
@@ -18,8 +18,9 @@ const klines = [1, 2, 3, 4].map((close, index) => klineOf(index, close));
 
 const renderIndicators = () => {
   const subscribers = new Set<() => void>();
+  let shown = klines;
   const klineSource: KlineSource = {
-    klinesRef: { current: klines },
+    getKlines: () => shown,
     subscribe: (callback) => {
       subscribers.add(callback);
       return () => subscribers.delete(callback);
@@ -28,9 +29,11 @@ const renderIndicators = () => {
   const markDirty = vi.fn();
   const isRecentlyPanning = vi.fn(() => false);
   const managerRef = { current: { markDirty, isRecentlyPanning } as unknown as CanvasManager };
-  const { result } = renderHook(() => useGenericChartIndicators(klines, {}, managerRef, null, klineSource, 'panel'));
+  const { result } = renderHook(() => 
+    useGenericChartIndicators({ klines, managerRef, liveDataTarget: null, klineSource, panelId: 'panel' }),
+  );
   const pushPrice = (close: number): void => {
-    klineSource.klinesRef.current = [...klines.slice(0, -1), klineOf(3, close)];
+    shown = [...klines.slice(0, -1), klineOf(3, close)];
     subscribers.forEach((notify) => notify());
   };
   const lastValue = (): number | null | undefined => [...result.current.outputsRef.current.values()][0]?.['value']?.at(-1);

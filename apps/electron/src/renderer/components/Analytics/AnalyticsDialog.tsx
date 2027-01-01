@@ -7,23 +7,19 @@ import { useActiveWallet } from '../../hooks/useActiveWallet';
 import { useBackendAnalytics } from '../../hooks/useBackendAnalytics';
 import { useDialogMount } from '../../hooks/useDialogMount';
 import { useUIStore } from '../../store/uiStore';
-import { createMockMarginRequirements, MarginInfoPanel } from '../MarginInfoPanel';
 import { PerformancePanel } from '../Trading/PerformancePanel';
 import { PerformanceCalendar } from './PerformanceCalendar';
 import { LongShortPanel } from './LongShortPanel';
 import { BestWorstTradeSection } from './BestWorstTradePanel';
 import { BreakdownTable } from './BreakdownTable';
 
-// V1_3 bundle follow-up — EquityCurveChart pulls recharts (~296 KB raw /
-// 83 KB gz). Lazy-load so the chunk only ships when the user opens the
-// Analytics modal.
 const EquityCurveChart = lazy(() =>
   import('./EquityCurveChart').then((m) => ({ default: m.EquityCurveChart })),
 );
 
 export const AnalyticsDialog = memo(() => {
   const { t } = useTranslation();
-  const { activeWallet, isIB: isIBWallet } = useActiveWallet();
+  const { activeWallet } = useActiveWallet();
   const activeWalletId = activeWallet?.id;
   const activeWalletCurrency = activeWallet?.currency ?? 'USDT';
 
@@ -37,11 +33,6 @@ export const AnalyticsDialog = memo(() => {
 
   const period = useUIStore((s) => s.performancePeriod);
   const { performance, setupStats } = useBackendAnalytics(activeWalletId ?? '', period);
-
-  const marginRequirements = useMemo(() => {
-    if (!isIBWallet) return null;
-    return createMockMarginRequirements();
-  }, [isIBWallet]);
 
   const setupRows = useMemo(
     () =>
@@ -73,7 +64,7 @@ export const AnalyticsDialog = memo(() => {
       isOpen={isAnalyticsOpen}
       onClose={handleClose}
       size="xl"
-      title={`${t('trading.tabs.analytics')}${activeWallet ? ` — ${activeWallet.name}` : ''}`}
+      title={activeWallet ? `${t('trading.tabs.analytics')} — ${activeWallet.name}` : t('trading.tabs.analytics')}
       description={t('analytics.dialogDescription')}
       hideFooter
     >
@@ -82,25 +73,21 @@ export const AnalyticsDialog = memo(() => {
           <PerformancePanel walletId={activeWalletId} currency={activeWalletCurrency} />
           {performance?.bestTrade || performance?.worstTrade ? (
             <BestWorstTradeSection
-              best={performance?.bestTrade ?? null}
-              worst={performance?.worstTrade ?? null}
+              best={performance.bestTrade}
+              worst={performance.worstTrade}
               currency={activeWalletCurrency}
             />
           ) : null}
           {(performance?.long ?? performance?.short) ? (
             <LongShortPanel
-              long={performance?.long ?? null}
-              short={performance?.short ?? null}
-              longestWinStreak={performance?.longestWinStreak ?? 0}
-              longestLossStreak={performance?.longestLossStreak ?? 0}
+              long={performance.long}
+              short={performance.short}
+              longestWinStreak={performance.longestWinStreak}
+              longestLossStreak={performance.longestLossStreak}
               currency={activeWalletCurrency}
             />
           ) : null}
-          <Suspense
-            fallback={
-              <LoadingSpinner />
-            }
-          >
+          <Suspense fallback={<LoadingSpinner />}>
             <EquityCurveChart walletId={activeWalletId} currency={activeWalletCurrency} />
           </Suspense>
           <PerformanceCalendar walletId={activeWalletId} currency={activeWalletCurrency} />
@@ -119,9 +106,6 @@ export const AnalyticsDialog = memo(() => {
             rows={symbolRows}
             currency={activeWalletCurrency}
           />
-          {marginRequirements && (
-            <MarginInfoPanel requirements={marginRequirements} />
-          )}
         </Stack>
       ) : (
         <EmptyState

@@ -9,7 +9,8 @@ const lastKlineAtOrBefore = (klines: readonly KlineWithTime[], time: number): nu
   let high = klines.length - 1;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    if (klines[middle]!.openTime <= time) low = middle;
+    const kline = klines[middle];
+    if (kline && kline.openTime <= time) low = middle;
     else high = middle - 1;
   }
   return low;
@@ -17,8 +18,10 @@ const lastKlineAtOrBefore = (klines: readonly KlineWithTime[], time: number): nu
 
 const timeStepOf = (klines: readonly KlineWithTime[]): number | undefined => {
   let step = Infinity;
-  for (let i = Math.max(1, klines.length - STEP_SAMPLE_SIZE); i < klines.length; i++) {
-    step = Math.min(step, klines[i]!.openTime - klines[i - 1]!.openTime);
+  let previous: KlineWithTime | undefined;
+  for (const kline of klines.slice(-(STEP_SAMPLE_SIZE + 1))) {
+    if (previous) step = Math.min(step, kline.openTime - previous.openTime);
+    previous = kline;
   }
   return Number.isFinite(step) && step > 0 ? step : undefined;
 };

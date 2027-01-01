@@ -10,8 +10,8 @@ import {
   timestamp,
   varchar
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { wallets } from './wallets';
+import { userIdColumn, users } from './auth';
+import { walletIdColumn } from './wallets';
 import { orders } from './orders';
 import { tradeExecutions } from './trading';
 
@@ -39,9 +39,7 @@ export const tradingSetups = pgTable('trading_setups', {
 
 export const setupDetections = pgTable('setup_detections', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   symbol: varchar({ length: 20 }).notNull(),
   interval: varchar({ length: 5 }).notNull(),
   setupType: varchar('setup_type', { length: 100 }).notNull(),
@@ -57,22 +55,18 @@ export const setupDetections = pgTable('setup_detections', {
   viewed: boolean().default(false),
   notified: boolean().default(false),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  userIdIdx: index('setup_detections_user_id_idx').on(table.userId),
-  symbolIntervalIdx: index('setup_detections_symbol_interval_idx').on(table.symbol, table.interval),
-  setupTypeIdx: index('setup_detections_setup_type_idx').on(table.setupType),
-  detectedAtIdx: index('setup_detections_detected_at_idx').on(table.detectedAt),
-  expiresAtIdx: index('setup_detections_expires_at_idx').on(table.expiresAt),
-}));
+}, (table) => [
+  index('setup_detections_user_id_idx').on(table.userId),
+  index('setup_detections_symbol_interval_idx').on(table.symbol, table.interval),
+  index('setup_detections_setup_type_idx').on(table.setupType),
+  index('setup_detections_detected_at_idx').on(table.detectedAt),
+  index('setup_detections_expires_at_idx').on(table.expiresAt),
+]);
 
 export const signalSuggestions = pgTable('signal_suggestions', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
+  walletId: walletIdColumn(),
   watcherId: varchar('watcher_id', { length: 255 }),
   symbol: varchar({ length: 20 }).notNull(),
   interval: varchar({ length: 5 }).notNull(),
@@ -93,11 +87,11 @@ export const signalSuggestions = pgTable('signal_suggestions', {
   expiresAt: timestamp('expires_at', { mode: 'date' }),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  userIdIdx: index('signal_suggestions_user_id_idx').on(table.userId),
-  walletIdIdx: index('signal_suggestions_wallet_id_idx').on(table.walletId),
-  statusIdx: index('signal_suggestions_status_idx').on(table.status),
-}));
+}, (table) => [
+  index('signal_suggestions_user_id_idx').on(table.userId),
+  index('signal_suggestions_wallet_id_idx').on(table.walletId),
+  index('signal_suggestions_status_idx').on(table.status),
+]);
 
 export type TradingSetup = typeof tradingSetups.$inferSelect;
 export type NewTradingSetup = typeof tradingSetups.$inferInsert;

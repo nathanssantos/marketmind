@@ -1,14 +1,14 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useOrderFlashStore } from '@renderer/store/orderFlashStore';
 import { ORDER_LINE_ANIMATION } from '@shared/constants';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useEffect } from 'react';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 
 export interface UseChartOverlayEffectsProps {
   manager: CanvasManager | null;
   allExecutions: BackendExecution[];
-  orderLoadingMapRef: MutableRefObject<Map<string, number>>;
+  orderLoadingMapRef: RefObject<Map<string, number>>;
   backendExecutions: unknown;
   exchangeOpenOrders: unknown;
   exchangeAlgoOrders: unknown;
@@ -36,7 +36,7 @@ export const useChartOverlayEffects = ({
     const now = Date.now();
     let cleared = false;
     for (const [loadingId, startTime] of orderLoadingMapRef.current.entries()) {
-      if (now - startTime > ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS || activeIds.has(loadingId) === false) {
+      if (now - startTime > ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS || !activeIds.has(loadingId)) {
         orderLoadingMapRef.current.delete(loadingId);
         cleared = true;
       }

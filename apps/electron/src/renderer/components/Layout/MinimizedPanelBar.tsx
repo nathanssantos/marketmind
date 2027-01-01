@@ -41,8 +41,8 @@ function MinimizedPanelBarComponent() {
           <Text fontSize="xs" color="fg.muted">
             {isChartPanel(panel) ? `${panel.timeframe} ${panel.chartType}` : t(getPanelDef(panel.kind).titleKey)}
           </Text>
-          <TooltipWrapper label="Restore" showArrow>
-            <IconButton aria-label="Restore" size="2xs" variant="ghost" onClick={(e) => { e.stopPropagation(); handleRestore(panel.id); }}>
+          <TooltipWrapper label={t('common.restore')} showArrow>
+            <IconButton aria-label={t('common.restore')} size="2xs" variant="ghost" onClick={(e) => { e.stopPropagation(); handleRestore(panel.id); }}>
               <LuMaximize2 />
             </IconButton>
           </TooltipWrapper>

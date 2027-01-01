@@ -3,8 +3,9 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { SCREENER } from '../constants/screener';
 import { userPreferences } from '../db/schema';
-import { getScreenerService, getIndicatorCatalog, getPresets, getPresetById } from '../services/screener';
+import { getPresetById, getScreenerService, INDICATOR_CATALOG, SCREENER_PRESETS } from '../services/screener';
 import { protectedProcedure, router } from '../trpc';
+import { generateShortId } from '../utils/id';
 import { notFound, preconditionFailed } from '../utils/trpc-errors';
 
 const screenerIndicatorIdSchema = z.enum([
@@ -38,9 +39,7 @@ const screenerConfigSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
   description: z.string().optional(),
-  assetClass: z.enum(['CRYPTO', 'STOCKS']),
   marketType: z.enum(['SPOT', 'FUTURES']),
-  exchange: z.enum(['BINANCE', 'INTERACTIVE_BROKERS']).optional(),
   interval: z.string(),
   filters: z.array(filterConditionSchema).max(SCREENER.MAX_FILTERS),
   sortBy: z.enum([
@@ -66,7 +65,6 @@ export const screenerRouter = router({
   runPreset: protectedProcedure
     .input(z.object({
       presetId: z.string(),
-      assetClass: z.enum(['CRYPTO', 'STOCKS']),
       marketType: z.enum(['SPOT', 'FUTURES']),
       interval: z.string(),
     }))
@@ -76,7 +74,6 @@ export const screenerRouter = router({
 
       const config: ScreenerConfig = {
         ...preset.config,
-        assetClass: input.assetClass,
         marketType: input.marketType,
         interval: input.interval as TimeInterval,
         isPreset: true,
@@ -87,13 +84,9 @@ export const screenerRouter = router({
       return service.runScreener(config);
     }),
 
-  getPresets: protectedProcedure
-    .input(z.object({ assetClass: z.enum(['CRYPTO', 'STOCKS']).optional() }).optional())
-    .query(({ input }) => getPresets(input?.assetClass)),
+  getPresets: protectedProcedure.query(() => SCREENER_PRESETS),
 
-  getAvailableIndicators: protectedProcedure
-    .input(z.object({ assetClass: z.enum(['CRYPTO', 'STOCKS']).optional() }).optional())
-    .query(({ input }) => getIndicatorCatalog(input?.assetClass)),
+  getAvailableIndicators: protectedProcedure.query(() => INDICATOR_CATALOG),
 
   saveScreener: protectedProcedure
     .input(z.object({
@@ -112,7 +105,7 @@ export const screenerRouter = router({
         throw preconditionFailed(`Maximum ${SCREENER.SAVED_SCREENER_MAX} saved screeners allowed`);
       }
 
-      const id = `saved_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const id = `saved_${Date.now()}_${generateShortId()}`;
       const now = new Date().toISOString();
 
       const value = JSON.stringify({

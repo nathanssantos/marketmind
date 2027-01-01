@@ -15,9 +15,6 @@ const { socketHandlers } = vi.hoisted(() => ({ socketHandlers: new Map<string, S
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
-vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
-  useIndicatorVisibility: () => ({ needsOrderFlowMetrics: false, needsVolumeProfile: false }),
-}));
 vi.mock('@renderer/services/socketBus', () => ({
   socketBus: {
     on: (event: string, handler: (payload: unknown) => void) => {
@@ -31,7 +28,7 @@ vi.mock('@renderer/services/socketBus', () => ({
   },
 }));
 
-import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { RealtimeTradingSyncProvider } from '@renderer/context/RealtimeTradingSyncContext';
 import { useConnectionStore } from '@renderer/store/connectionStore';
 import { trpc } from '@renderer/utils/trpc';

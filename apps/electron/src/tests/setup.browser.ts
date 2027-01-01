@@ -13,32 +13,40 @@ vi.mock('react-i18next', () => ({
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+const noUpdateEvents = {
+  onChecking: vi.fn(),
+  onAvailable: vi.fn(),
+  onNotAvailable: vi.fn(),
+  onDownloadProgress: vi.fn(),
+  onDownloaded: vi.fn(),
+  onError: vi.fn(),
+};
+
 window.electron = {
-  ipcRenderer: {
-    on: vi.fn(),
-    send: vi.fn(),
-    invoke: vi.fn(),
-    removeListener: vi.fn(),
-  },
-  clipboard: {
-    writeText: vi.fn(),
-  },
+  backend: { url: null },
   app: {
-    getVersion: vi.fn(() => packageJson.version),
-    getName: vi.fn(() => 'MarketMind'),
+    getDataDir: vi.fn().mockResolvedValue(null),
+    openDataDir: vi.fn().mockResolvedValue(undefined),
   },
-  autoUpdater: {
-    checkForUpdates: vi.fn(),
-    onUpdateAvailable: vi.fn(),
-    onUpdateDownloaded: vi.fn(),
-    onDownloadProgress: vi.fn(),
-    onError: vi.fn(),
-    quitAndInstall: vi.fn(),
+  update: {
+    checkForUpdates: vi.fn().mockResolvedValue({ success: true }),
+    downloadUpdate: vi.fn().mockResolvedValue({ success: true }),
+    installUpdate: vi.fn().mockResolvedValue({ success: true }),
+    getInfo: vi.fn().mockResolvedValue({ currentVersion: packageJson.version }),
+    startAutoCheck: vi.fn().mockResolvedValue({ success: true }),
+    stopAutoCheck: vi.fn().mockResolvedValue({ success: true }),
+    ...noUpdateEvents,
   },
-  storage: {
-    get: vi.fn(),
-    set: vi.fn(),
-    delete: vi.fn(),
-    clear: vi.fn(),
+  notification: {
+    show: vi.fn().mockResolvedValue({ success: true }),
+    isSupported: vi.fn().mockResolvedValue(true),
   },
-} as any;
+  window: {
+    openChart: vi.fn().mockResolvedValue({ success: true }),
+    getChartWindows: vi.fn().mockResolvedValue([]),
+  },
+  zoom: {
+    setFactor: vi.fn(),
+    getFactor: vi.fn(() => 1),
+  },
+};

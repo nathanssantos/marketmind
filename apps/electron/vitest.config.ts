@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    expect: { requireAssertions: true },
     environment: 'jsdom',
     setupFiles: ['./src/tests/setup.ts', './src/tests/chakra-first-render.tsx'],
     exclude: ['**/*.browser.test.{ts,tsx}', '**/node_modules/**', '**/e2e/**'],

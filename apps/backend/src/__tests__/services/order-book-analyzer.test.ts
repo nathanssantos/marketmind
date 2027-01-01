@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/order-book-analyzer';
+import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/market-data/order-book-analyzer';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -22,6 +22,10 @@ vi.mock('binance', () => ({
 
       if (symbol === 'EMPTY') {
         return { bids: [], asks: [] };
+      }
+
+      if (symbol === 'MOSTLY_BIDS') {
+        return { bids: [[50000, 3]], asks: [[50010, 1]] };
       }
 
       return {
@@ -109,18 +113,11 @@ describe('OrderBookAnalyzerService', () => {
       expect(result.midPrice).toBe(50005);
     });
 
-    it('should detect liquidity walls', async () => {
+    it('counts the levels with at least three times the average quantity as walls', async () => {
       const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
 
-      expect(Array.isArray(result.bidWalls)).toBe(true);
-      expect(Array.isArray(result.askWalls)).toBe(true);
-
-      if (result.bidWalls.length > 0) {
-        expect(result.bidWalls[0]).toHaveProperty('price');
-        expect(result.bidWalls[0]).toHaveProperty('quantity');
-        expect(result.bidWalls[0]).toHaveProperty('totalValue');
-        expect(result.bidWalls[0]).toHaveProperty('percentFromPrice');
-      }
+      expect(result.bidWallCount).toBe(1);
+      expect(result.askWallCount).toBe(1);
     });
 
     it('should handle empty order book', async () => {
@@ -149,34 +146,19 @@ describe('OrderBookAnalyzerService', () => {
     });
   });
 
-  describe('getBatchOrderBookAnalysis', () => {
-    it('should analyze multiple symbols', async () => {
-      const results = await service.getBatchOrderBookAnalysis(
-        ['BTCUSDT', 'ETHUSDT'],
-        'FUTURES'
-      );
-
-      expect(results.size).toBe(2);
-      expect(results.has('BTCUSDT')).toBe(true);
-      expect(results.has('ETHUSDT')).toBe(true);
-    });
-  });
-
   describe('pressure detection', () => {
     it('should detect buying pressure when bid volume significantly higher', async () => {
-      const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
+      const result = await service.getOrderBookAnalysis('MOSTLY_BIDS', 'FUTURES');
 
-      if (result.imbalanceRatio > 1.2) {
-        expect(result.pressure).toBe('BUYING');
-      }
+      expect(result.imbalanceRatio).toBeCloseTo(3);
+      expect(result.pressure).toBe('BUYING');
     });
 
     it('should detect selling pressure when ask volume significantly higher', async () => {
       const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
 
-      if (result.imbalanceRatio < 0.8) {
-        expect(result.pressure).toBe('SELLING');
-      }
+      expect(result.imbalanceRatio).toBeLessThan(0.8);
+      expect(result.pressure).toBe('SELLING');
     });
   });
 
@@ -191,11 +173,6 @@ describe('OrderBookAnalyzerService', () => {
       const result2 = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
 
       expect(result1.timestamp.getTime()).not.toBe(result2.timestamp.getTime());
-    });
-
-    it('should allow setting custom cache TTL', () => {
-      service.setCacheTTL(5000);
-      expect(service).toBeDefined();
     });
   });
 

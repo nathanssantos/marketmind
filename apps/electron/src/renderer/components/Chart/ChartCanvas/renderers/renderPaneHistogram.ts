@@ -1,53 +1,38 @@
-import { CHART_CONFIG } from '@shared/constants';
-import {
-  getCachedVisibleRange,
-  createDynamicValueToY,
-  drawHistogramBars,
-  drawPanelValueTag,
-} from '../../utils/oscillatorRendering';
-import { getOscillatorSetup } from '../../hooks/useOscillatorSetup';
+import { drawHistogramBars, drawPanelValueTag, getCachedVisibleRange } from '../../utils/oscillatorRendering';
+import { getOscillatorSetup, valueToYBetween } from '../../utils/oscillatorSetup';
 import type { GenericRenderer } from './types';
-import { getInstanceParam } from './types';
+import { paneIdOf, primarySeriesOf, textParam } from './types';
 
 const DEFAULT_POSITIVE_COLOR = '#26a69a';
-const DEFAULT_NEGATIVE_COLOR = '#ef5350';
+const NEGATIVE_COLOR = '#ef5350';
+const BAR_SHARE_OF_KLINE = 0.8;
 
-export const renderPaneHistogram: GenericRenderer = (ctx, input) => {
-  const paneId = input.definition.render.paneId ?? input.definition.type;
-  const setup = getOscillatorSetup(ctx.manager, true, paneId);
-  if (!setup) return;
+export const renderPaneHistogram: GenericRenderer = ({ manager }, input) => {
+  const setup = getOscillatorSetup(manager, paneIdOf(input.definition));
+  const series = primarySeriesOf(input);
+  if (!setup || !series) return;
 
-  const { ctx: canvasCtx, chartWidth, panelTop, panelHeight, visibleStart, visibleEnd, indexToX, klineWidth } = setup;
-  const primaryOutput = input.definition.outputs[0]?.key;
-  if (!primaryOutput) return;
-  const series = input.values[primaryOutput];
-  if (!series) return;
-
-  const range = getCachedVisibleRange(ctx.manager, series, visibleStart, visibleEnd);
+  const { ctx, chartWidth, visibleStart, visibleEnd, indexToX, klineWidth } = setup;
+  const range = getCachedVisibleRange(manager, series, visibleStart, visibleEnd);
   if (!range.hasData) return;
 
   const minValue = Math.min(0, range.min);
   const maxValue = Math.max(0, range.max);
-  const safeMax = minValue === maxValue ? maxValue + 1 : maxValue;
+  const valueToY = valueToYBetween(setup, minValue, minValue === maxValue ? maxValue + 1 : maxValue);
+  const positiveColor = textParam(input, 'color') ?? DEFAULT_POSITIVE_COLOR;
+  const barWidth = Math.max(1, klineWidth * BAR_SHARE_OF_KLINE);
 
-  const flipped = ctx.manager.isFlipped();
-  const valueToY = createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, minValue, safeMax, flipped);
-  const zeroY = valueToY(0);
-
-  const positiveColor = getInstanceParam<string>(input.instance, input.definition, 'color') ?? DEFAULT_POSITIVE_COLOR;
-
-  drawHistogramBars(
-    canvasCtx,
-    series,
+  drawHistogramBars({
+    ctx,
+    values: series,
     visibleStart,
     visibleEnd,
     indexToX,
     valueToY,
-    zeroY,
+    zeroY: valueToY(0),
     positiveColor,
-    DEFAULT_NEGATIVE_COLOR,
-    Math.max(1, klineWidth * 0.8),
-  );
-
-  drawPanelValueTag(canvasCtx, series, visibleStart, visibleEnd, valueToY, chartWidth, positiveColor);
+    negativeColor: NEGATIVE_COLOR,
+    barWidth,
+  });
+  drawPanelValueTag({ ctx, values: series, visibleStart, visibleEnd, valueToY, chartWidth, color: positiveColor });
 };

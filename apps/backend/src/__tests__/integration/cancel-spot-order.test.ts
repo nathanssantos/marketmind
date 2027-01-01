@@ -6,12 +6,12 @@ import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpe
 
 vi.mock('binance', async () => (await import('../helpers/fake-spot-account')).binanceSdkWithFakeSpotAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => (await import('../helpers/live-spot-wallet')).spotFilters }),
 }));
 
-import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { binanceUserStreamService } from '../../services/binance/binance-user-stream';
 
 const { SYMBOL } = fakeSpotAccount;
 const QUANTITY = 0.01;

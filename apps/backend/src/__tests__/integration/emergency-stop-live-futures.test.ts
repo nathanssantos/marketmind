@@ -6,18 +6,18 @@ import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestAutoTradingConfig, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 import { autoTradingConfig, tradeExecutions, wallets } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { positionMonitorService } from '../../services/position-monitor';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { withWriteLock } from '../../services/executions/write-op-mutex';
 
 const book = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: vi.fn(() => book.client),
 }));
 
-vi.mock('../../services/min-notional-filter', () => {
+vi.mock('../../services/auto-trading/min-notional-filter', () => {
   const filters = { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 };
   const symbolFilters = new Map(['BTCUSDT', 'ETHUSDT', 'SOLUSDT'].map((symbol) => [symbol, filters]));
   return { getMinNotionalFilterService: vi.fn(() => ({ getSymbolFilters: vi.fn().mockResolvedValue(symbolFilters) })) };

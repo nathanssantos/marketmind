@@ -19,20 +19,20 @@ vi.mock('../../../db/schema', () => ({
   tradeExecutions: {},
 }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
   cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
   getOrderEntryFee: vi.fn().mockResolvedValue(null),
   getPosition: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
 const mockInvalidateExecutionCache = vi.fn();
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: (...args: unknown[]) => mockInvalidateExecutionCache(...args) },
 }));
 
@@ -55,7 +55,7 @@ const createMockCtx = (): UserStreamContext => ({
   withPyramidLock: vi.fn(async (_w: string, _s: string, fn: () => Promise<void>) => { await fn(); }),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn(),
   closeResidualPosition: vi.fn(),
   verifyAlgoFillProcessed: vi.fn(),
@@ -104,8 +104,6 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       takeProfitOrderId: null,
     };
 
-    // select #1: pendingEntryExecution → empty (not a pyramid path)
-    // select #2: open executions for symbol → [openExec]
     let callNum = 0;
     mockDbSelect.mockImplementation(() => {
       callNum++;

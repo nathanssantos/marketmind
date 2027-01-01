@@ -8,8 +8,8 @@ const streams = vi.hoisted(() => ({
   socket: { hasOrderFlowViewers: vi.fn(), emitOrderFlowMetrics: vi.fn() },
 }));
 
-vi.mock('../../binance-agg-trade-stream', () => ({ binanceAggTradeStreamService: streams.trades }));
-vi.mock('../../binance-depth-stream', () => ({ binanceDepthStreamService: streams.depth }));
+vi.mock('../../binance/binance-agg-trade-stream', () => ({ binanceAggTradeStreamService: streams.trades }));
+vi.mock('../../binance/binance-depth-stream', () => ({ binanceDepthStreamService: streams.depth }));
 vi.mock('../../websocket', () => ({ getWebSocketService: () => streams.socket }));
 
 import { OrderFlowService } from '../order-flow-service';
@@ -53,7 +53,6 @@ describe('OrderFlowService', () => {
     expect(streams.trades.subscribe).toHaveBeenCalledWith(SYMBOL);
     expect(streams.depth.subscribe).toHaveBeenCalledWith(SYMBOL);
     expect(streams.socket.emitOrderFlowMetrics.mock.calls).toEqual([[SYMBOL, expect.objectContaining({ cvd: 2, spread: 2, imbalanceRatio: 0.5 })]]);
-    expect(service.getVolumeProfile(SYMBOL)?.poc).toBe(TRADE.price);
   });
 
   it('counts each trade once when a second viewer opens the same symbol', () => {
@@ -74,6 +73,5 @@ describe('OrderFlowService', () => {
 
     expect(service.isWatching(SYMBOL)).toBe(false);
     expect(streams.socket.emitOrderFlowMetrics).not.toHaveBeenCalled();
-    expect(service.getVolumeProfile(SYMBOL)).toBeNull();
   });
 });

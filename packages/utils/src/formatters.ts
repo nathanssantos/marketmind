@@ -2,24 +2,26 @@ export interface FormatPriceOptions {
   decimals?: number;
 }
 
-export const formatPrice = (value: number, options: FormatPriceOptions = {}): string => {
-  if (options.decimals !== undefined) return value.toFixed(options.decimals);
-  return Math.abs(value) >= 1 ? value.toFixed(2) : value.toFixed(6);
-};
-
 export interface FormatPriceDisplayOptions {
   abbreviated?: boolean;
 }
 
-export const formatPriceDisplay = (
-  value: number,
-  options: FormatPriceDisplayOptions = {},
-): string => {
-  const abbreviated = options.abbreviated ?? true;
-  const abs = Math.abs(value);
-  if (abbreviated && abs >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (abbreviated && abs >= 1_000) return `${(value / 1_000).toFixed(2)}K`;
-  if (abs >= 1) return value.toFixed(2);
-  if (abs >= 0.01) return value.toFixed(4);
-  return value.toFixed(8);
+const MILLION = 1_000_000;
+const THOUSAND = 1_000;
+const SMALLEST_FOUR_DECIMAL_PRICE = 0.01;
+
+const WHOLE_PRICE_DECIMALS = 2;
+const FRACTIONAL_PRICE_DECIMALS = 6;
+const SMALL_PRICE_DECIMALS = 4;
+const TINY_PRICE_DECIMALS = 8;
+
+export const formatPrice = (value: number, { decimals }: FormatPriceOptions = {}): string =>
+  value.toFixed(decimals ?? (Math.abs(value) >= 1 ? WHOLE_PRICE_DECIMALS : FRACTIONAL_PRICE_DECIMALS));
+
+export const formatPriceDisplay = (value: number, { abbreviated = true }: FormatPriceDisplayOptions = {}): string => {
+  const size = Math.abs(value);
+  if (abbreviated && size >= MILLION) return `${(value / MILLION).toFixed(WHOLE_PRICE_DECIMALS)}M`;
+  if (abbreviated && size >= THOUSAND) return `${(value / THOUSAND).toFixed(WHOLE_PRICE_DECIMALS)}K`;
+  if (size >= 1) return value.toFixed(WHOLE_PRICE_DECIMALS);
+  return value.toFixed(size >= SMALLEST_FOUR_DECIMAL_PRICE ? SMALL_PRICE_DECIMALS : TINY_PRICE_DECIMALS);
 };

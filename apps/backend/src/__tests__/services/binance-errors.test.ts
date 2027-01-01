@@ -5,7 +5,7 @@ import {
   isBenignMarginTypeError,
   isOrderNotFound,
   isTimestampError,
-} from '../../services/binance-errors';
+} from '../../services/binance/binance-errors';
 
 describe('binance-errors classifier', () => {
   describe('binanceErrorCode', () => {

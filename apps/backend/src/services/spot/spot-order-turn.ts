@@ -1,5 +1,5 @@
-import { logger, serializeError } from '../logger';
-import { withWriteLock } from '../write-op-mutex';
+import { logger, serializeError } from '../../logging/logger';
+import { withWriteLock } from '../executions/write-op-mutex';
 import { confirmSpotOrdersOrLeaveThem } from './confirm-spot-orders';
 import { settleSpotOrderInTurn, type SettledSpotOrder, type SpotOrderLookup } from './settle-spot-order';
 import { keepSpotProtectionInStepInTurn } from './spot-protection';

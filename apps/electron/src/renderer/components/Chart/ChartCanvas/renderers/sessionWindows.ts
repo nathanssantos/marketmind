@@ -11,41 +11,39 @@ export interface SessionWindow {
 
 const windowsByEvents = new WeakMap<MarketEvent[], SessionWindow[]>();
 
-const sessionWindowsFrom = (events: MarketEvent[]): SessionWindow[] => {
+const opensBySessionOf = (events: MarketEvent[]): Map<string, MarketEvent[]> => {
   const opensBySession = new Map<string, MarketEvent[]>();
+  for (const event of events) {
+    const { sessionId, type } = event;
+    if (type !== 'market_open') continue;
+    const opens = opensBySession.get(sessionId);
+    if (opens) opens.push(event);
+    else opensBySession.set(sessionId, [event]);
+  }
+  return opensBySession;
+};
+
+const latestTimestampBefore = (events: MarketEvent[], timestamp: number): number =>
+  events.reduce((latest, event) => (event.timestamp < timestamp ? Math.max(latest, event.timestamp) : latest), -Infinity);
+
+const sessionWindowsFrom = (events: MarketEvent[]): SessionWindow[] => {
+  const opensBySession = opensBySessionOf(events);
   const windows: SessionWindow[] = [];
 
   for (const event of events) {
-    const sessionId = event.metadata?.['sessionId'] as string | undefined;
-    if (!sessionId || event.type !== 'market_open') continue;
-    const list = opensBySession.get(sessionId) ?? [];
-    list.push(event);
-    opensBySession.set(sessionId, list);
-  }
-
-  for (const event of events) {
-    const sessionId = event.metadata?.['sessionId'] as string | undefined;
-    if (!sessionId || event.type !== 'market_close') continue;
+    const { sessionId, type } = event;
+    if (type !== 'market_close') continue;
 
     const session = getSessionById(sessionId);
-    if (!session) continue;
+    const openTimestamp = latestTimestampBefore(opensBySession.get(sessionId) ?? [], event.timestamp);
+    if (!session || openTimestamp === -Infinity) continue;
 
-    const opens = opensBySession.get(sessionId);
-    if (!opens) continue;
-
-    let bestOpen: MarketEvent | undefined;
-    for (const o of opens) {
-      if (o.timestamp < event.timestamp && (!bestOpen || o.timestamp > bestOpen.timestamp)) bestOpen = o;
-    }
-
-    if (bestOpen) {
-      windows.push({
-        sessionId,
-        openTimestamp: bestOpen.timestamp,
-        closeTimestamp: event.timestamp,
-        color: session.color ?? INDICATOR_COLORS.SESSION_BOUNDARY_DEFAULT,
-      });
-    }
+    windows.push({
+      sessionId,
+      openTimestamp,
+      closeTimestamp: event.timestamp,
+      color: session.color ?? INDICATOR_COLORS.SESSION_BOUNDARY_DEFAULT,
+    });
   }
 
   return windows;

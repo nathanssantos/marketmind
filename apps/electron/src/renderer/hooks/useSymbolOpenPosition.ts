@@ -20,10 +20,10 @@ export const useSymbolOpenPosition = (symbol: string, marketType: MarketType): S
   );
 
   return useMemo(() => {
-    const open = (tradeExecutions ?? []).filter((e) => e.symbol === symbol && (e.marketType ?? 'FUTURES') === marketType);
-    if (open.length === 0) return null;
-    const side = open[0]!.side;
-    const quantity = open.filter((e) => e.side === side).reduce((sum, e) => sum + parseFloat(e.quantity), 0);
+    const [first, ...others] = (tradeExecutions ?? []).filter((e) => e.symbol === symbol && (e.marketType ?? 'FUTURES') === marketType);
+    if (!first) return null;
+    const { side } = first;
+    const quantity = [first, ...others].filter((e) => e.side === side).reduce((sum, e) => sum + parseFloat(e.quantity), 0);
     return quantity > 0 ? { side, quantity } : null;
   }, [tradeExecutions, symbol, marketType]);
 };

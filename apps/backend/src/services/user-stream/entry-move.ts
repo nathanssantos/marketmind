@@ -1,6 +1,6 @@
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
-export const ENTRY_MOVE_WAIT_MS = 60_000;
+const ENTRY_MOVE_WAIT_MS = 60_000;
 
 export interface EntryMove {
   walletId: string;

@@ -2,7 +2,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -13,10 +13,10 @@ const resizeRuns: Array<Promise<unknown>> = [];
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -31,20 +31,20 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-vi.mock('../../services/user-stream/debounced-sltp-update', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/user-stream/debounced-sltp-update')>();
+vi.mock('../../services/user-stream/resize-protection', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/user-stream/resize-protection')>();
   return {
     ...original,
-    executeDebouncedSlTpUpdate: (...resize: Parameters<typeof original.executeDebouncedSlTpUpdate>) => {
-      const run = original.executeDebouncedSlTpUpdate(...resize);
+    resizeProtection: (...resize: Parameters<typeof original.resizeProtection>) => {
+      const run = original.resizeProtection(...resize);
       resizeRuns.push(run);
       return run;
     },
   };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { SIZE_INCREASE_COALESCE_MS } from '../../services/user-stream/debounced-sltp-update';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { SIZE_INCREASE_COALESCE_MS } from '../../services/user-stream/protection-resize-scheduler';
 import { runEntryPlacement } from '../../services/user-stream/entry-placement';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -196,7 +196,7 @@ describe('a resize asked for while the entry still places its stop and target', 
     const executionId = await holdPositionWithoutLinks(GROWN_QUANTITY);
     const placed = createDeferred();
     const placement = runEntryPlacement(executionId, () => placed.promise);
-    stream.scheduleDebouncedSlTpUpdate(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
+    stream.scheduleProtectionResize(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
     await afterTheResizeTimer();
 
     const nextFill = vi.fn(async () => undefined);
@@ -213,7 +213,7 @@ describe('a resize asked for while the entry still places its stop and target', 
     const executionId = await holdPositionWithoutLinks(GROWN_QUANTITY);
     await submitProtection(FIRST_PART);
 
-    stream.scheduleDebouncedSlTpUpdate(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
+    stream.scheduleProtectionResize(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
     await resizeRan();
 
     expect(fakeFuturesAccount.workingProtection()).toEqual(stopAndTargetFor(GROWN_QUANTITY));
@@ -224,7 +224,7 @@ describe('a resize asked for while the entry still places its stop and target', 
     const executionId = await holdPositionWithoutLinks(GROWN_QUANTITY);
     const placedByHand = await submitProtection(FIRST_PART, OWNER_CLIENT_ID);
 
-    stream.scheduleDebouncedSlTpUpdate(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
+    stream.scheduleProtectionResize(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
     await resizeRan();
 
     expect(fakeFuturesAccount.workingAlgoIds()).toEqual([...placedByHand, ...(await linkedIds())]);
@@ -235,7 +235,7 @@ describe('a resize asked for while the entry still places its stop and target', 
     await submitProtection(FIRST_PART);
     const read = vi.spyOn(fakeFuturesAccount.Client.prototype, 'getOpenAlgoOrders').mockRejectedValue({ code: -1000, message: 'An unknown error occurred.' });
 
-    stream.scheduleDebouncedSlTpUpdate(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
+    stream.scheduleProtectionResize(executionId, wallet.id, SYMBOL, { sizeIncreased: true });
     await vi.waitFor(() => expect(read).toHaveBeenCalled(), { timeout: 5_000 });
     await afterTheResizeTimer();
     await Promise.all(resizeRuns);

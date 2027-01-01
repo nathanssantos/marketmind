@@ -2,12 +2,11 @@ import { Box, Flex, HStack, Stack } from '@chakra-ui/react';
 import type { MarketType, TradingProfile } from '@marketmind/types';
 import { Badge, Button, DirectionModeSelector, EmptyState, FormSection, LoadingSpinner } from '@renderer/components/ui';
 import type { DirectionMode } from '@renderer/components/ui';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuPause, LuPlus } from 'react-icons/lu';
 import type { ActiveWatcher } from './types';
 import { WatcherCardCompact } from './WatcherCardCompact';
-
-export type { DirectionMode } from '@renderer/components/ui';
 
 export interface WatchersListProps {
   activeWatchers: ActiveWatcher[];
@@ -39,8 +38,49 @@ export const WatchersList = ({
   directionMode,
   onDirectionModeChange,
   isPendingConfig,
-}: WatchersListProps) => {
+}: WatchersListProps): ReactElement => {
   const { t } = useTranslation();
+
+  const renderWatchers = (): ReactElement => {
+    if (isLoading) {
+      return (
+        <Box p={4}>
+          <LoadingSpinner />
+        </Box>
+      );
+    }
+
+    if (activeWatchers.length === 0 && persistedWatchers === 0) {
+      return (
+        <EmptyState
+          dashed
+          title={t('tradingProfiles.watchers.empty')}
+          action={{ label: t('tradingProfiles.watchers.addFirst'), onClick: onAddWatcher }}
+        />
+      );
+    }
+
+    return (
+      <Stack gap={1}>
+        {activeWatchers.map((watcher) => {
+          const profile = watcher.profileId ? getProfileById(watcher.profileId) : null;
+
+          return (
+            <WatcherCardCompact
+              key={watcher.watcherId}
+              symbol={watcher.symbol}
+              interval={watcher.interval}
+              profileName={profile?.name ?? watcher.profileName}
+              marketType={watcher.marketType}
+              isRunning={isRunning}
+              onStop={() => onStopWatcher(watcher.symbol, watcher.interval, watcher.marketType)}
+              isStopping={isStoppingWatcher}
+            />
+          );
+        })}
+      </Stack>
+    );
+  };
 
   return (
     <FormSection
@@ -83,36 +123,7 @@ export const WatchersList = ({
           </Button>
         </Flex>
 
-        {isLoading ? (
-          <Box p={4}>
-            <LoadingSpinner />
-          </Box>
-        ) : activeWatchers.length === 0 && persistedWatchers === 0 ? (
-          <EmptyState
-            dashed
-            title={t('tradingProfiles.watchers.empty')}
-            action={{ label: t('tradingProfiles.watchers.addFirst'), onClick: onAddWatcher }}
-          />
-        ) : (
-          <Stack gap={1}>
-            {activeWatchers.map((watcher) => {
-              const profile = watcher.profileId ? getProfileById(watcher.profileId) : null;
-
-              return (
-                <WatcherCardCompact
-                  key={watcher.watcherId}
-                  symbol={watcher.symbol}
-                  interval={watcher.interval}
-                  profileName={profile?.name ?? watcher.profileName}
-                  marketType={watcher.marketType}
-                  isRunning={isRunning}
-                  onStop={() => onStopWatcher(watcher.symbol, watcher.interval, watcher.marketType)}
-                  isStopping={isStoppingWatcher}
-                />
-              );
-            })}
-          </Stack>
-        )}
+        {renderWatchers()}
       </Stack>
     </FormSection>
   );

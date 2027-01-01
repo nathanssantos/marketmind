@@ -8,11 +8,11 @@ import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { validateExecutionChecks } from '../../services/auto-trading/validation/execution-validator';
 import type { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
 import * as walletDrawdown from '../../services/income-events/walletDrawdown';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
-import { applyProfileOverrides } from '../../services/profile-applicator';
-import { pyramidingService } from '../../services/pyramiding';
-import { riskManagerService } from '../../services/risk-manager';
+import { applyProfileOverrides } from '../../services/auto-trading/profile-applicator';
+import { pyramidingService } from '../../services/pyramiding/pyramiding';
+import { riskManagerService } from '../../services/executions/risk-manager';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 
@@ -44,9 +44,16 @@ describe('the limits of an automatic entry', () => {
     const signal = { type: 'test', direction: 'LONG', entryPrice: ENTRY_PRICE, stopLoss: 98, takeProfit: 110, ...setup } as TradingSetup;
     const logBuffer = new WatcherLogBuffer('watcher', 'BTCUSDT', '1h', 'FUTURES');
     const rejections = vi.spyOn(logBuffer, 'addRejection');
-    const accepted = await validateExecutionChecks(
-      watcher, signal, config, [], [], allFiltersPass, () => ({ active: true, watchers }), WALLET_BALANCE, logBuffer,
-    );
+    const accepted = await validateExecutionChecks({
+      watcher,
+      setup: signal,
+      config,
+      cycleKlines: [],
+      filterValidator: allFiltersPass,
+      getWatcherStatus: () => ({ active: true, watchers }),
+      walletBalance: WALLET_BALANCE,
+      logBuffer,
+    });
     accepted?.release();
     return { accepted, reason: rejections.mock.calls[0]?.[0].details?.['reason'] };
   };
@@ -231,7 +238,7 @@ describe('the limits of an automatic entry', () => {
 
     it('reads the closed trades of a wallet without income events', async () => {
       const config = await configure({ maxDrawdownEnabled: true, maxDrawdownPercent: '15' });
-      await openTrade({ symbol: 'ETHUSDT', status: 'closed', pnl: '-200', closedAt: daysAgo(2) });
+      await openTrade({ symbol: 'ETHUSDT', status: 'closed', exitPrice: '80', pnl: '-200', closedAt: daysAgo(2) });
 
       expect((await checkEntry({ config })).reason).toBe('Maximum drawdown limit exceeded (20.00% > 15%)');
     });

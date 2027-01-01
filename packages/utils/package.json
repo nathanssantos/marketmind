@@ -11,6 +11,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./backend-discovery": {
+      "types": "./dist/backendDiscovery.d.ts",
+      "import": "./dist/backendDiscovery.js",
+      "default": "./dist/backendDiscovery.js"
     }
   },
   "scripts": {

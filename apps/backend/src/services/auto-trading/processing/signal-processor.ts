@@ -1,4 +1,4 @@
-import type { Kline } from '@marketmind/types';
+import type { Kline, TradingSetup } from '@marketmind/types';
 import { getNextOpenTime, TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import {
@@ -12,8 +12,8 @@ import {
   tradingProfiles,
   wallets,
 } from '../../../db/schema';
-import type { CandleSeriesKey } from '../../candle-series-key';
-import { prefetchKlinesAsync } from '../../kline-prefetch';
+import type { CandleSeriesKey } from '../../klines/candle-series-key';
+import { prefetchKlinesAsync } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
 import type { PineStrategyLoader } from '../../pine/PineStrategyLoader';
 import type { StrategyPlots } from '../../pine/strategy-plots';
@@ -23,12 +23,12 @@ import {
   outputBatchResults,
   WatcherLogBuffer,
   type WatcherResult,
-} from '../../watcher-batch-logger';
+} from '../watcher-batch-logger';
 import { serializeError } from '../../../utils/errors';
 import type { AutoTradingConfig, SignalSuggestion } from '../../../db/schema';
-import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
-import { binanceNow } from '../../binance-time-sync';
-import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
+import { applyProfileOverrides, enabledStrategyIdsOf } from '../profile-applicator';
+import { binanceNow } from '../../binance/binance-time-sync';
+import { newestClosedOpenTimeOf } from '../../klines/newest-closed-candle';
 import { type ActiveWatcher, createWatcherId, type SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
 import { closeTradesTheirStrategyLeft } from './strategy-exits';
@@ -44,6 +44,7 @@ const BATCH_SIZE = parseInt(
   process.env['WATCHER_BATCH_SIZE'] ?? String(AUTO_TRADING_BATCH.WATCHER_BATCH_SIZE),
   10
 );
+const LONGEST_ROTATION_RECHECK_MS = 5_000;
 const VERBOSE_BATCH_LOGS = process.env['VERBOSE_BATCH_LOGS'] === 'true';
 
 const seriesOf = ({ symbol, interval, marketType }: ActiveWatcher): CandleSeriesKey => ({ symbol, interval, marketType });
@@ -57,6 +58,52 @@ const isTooLateToEnter = ({ openTime }: Kline, interval: TimeInterval): boolean 
   const closedAt = getNextOpenTime(openTime, interval);
   const { ENTRY_MAX_DELAY_MS, ENTRY_MAX_DELAY_OF_INTERVAL } = AUTO_TRADING_TIMING;
   return binanceNow() - closedAt > Math.min(ENTRY_MAX_DELAY_MS, (closedAt - openTime) * ENTRY_MAX_DELAY_OF_INTERVAL);
+};
+
+interface EntrySettings {
+  walletBalance: number;
+  effectiveConfig: AutoTradingConfig | null;
+  enabledIds: string[];
+}
+
+const readEntrySettings = async ({ walletId, profileId, enabledStrategies }: ActiveWatcher): Promise<EntrySettings> => {
+  const [[walletRow], [baseConfig]] = await Promise.all([
+    db.select({ currentBalance: wallets.currentBalance })
+      .from(wallets).where(eq(wallets.id, walletId)).limit(1),
+    db.select().from(autoTradingConfig)
+      .where(eq(autoTradingConfig.walletId, walletId)).limit(1),
+  ]);
+  const [profileRow] = baseConfig && profileId
+    ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, profileId)).limit(1)
+    : [];
+
+  return {
+    walletBalance: parseFloat(walletRow?.currentBalance ?? '0'),
+    effectiveConfig: baseConfig ? applyProfileOverrides(baseConfig, profileRow) : null,
+    enabledIds: enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? enabledStrategies,
+  };
+};
+
+interface SetupsToExecute {
+  detectedSetups: TradingSetup[];
+  watcher: ActiveWatcher;
+  closedKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+}
+
+interface EntryScan {
+  watcher: ActiveWatcher;
+  lastCandle: Kline;
+  strategies: PineStrategy[];
+  enabledIds: string[];
+  logBuffer: WatcherLogBuffer;
+}
+
+const strategiesThatMayEnter = ({ watcher, lastCandle, strategies, enabledIds, logBuffer }: EntryScan): PineStrategy[] => {
+  const isLate = isTooLateToEnter(lastCandle, watcher.interval as TimeInterval);
+  if (watcher.takesNoEntries) logBuffer.log('~', 'The coin left the ranking: only its open trade is followed');
+  if (isLate) logBuffer.warn('!', 'The candle closed too long ago: no entry is taken from it', { closeTime: new Date(lastCandle.closeTime).toISOString() });
+  return watcher.takesNoEntries || isLate ? [] : strategies.filter((s) => enabledIds.includes(s.metadata.id));
 };
 
 export interface SuggestedTradeRequest {
@@ -85,7 +132,7 @@ export class SignalProcessor {
   private pendingResults: WatcherResult[] = [];
   private pendingCycleId: number | null = null;
   private pendingCycleStartTime: Date | null = null;
-  private walletEconomyMode: Map<string, boolean> = new Map();
+  private walletEconomyMode = new Map<string, boolean>();
   private readonly recheckCounts = new Map<string, number>();
 
   constructor(
@@ -110,15 +157,15 @@ export class SignalProcessor {
     const watcher = activeWatchers.get(suggestion.watcherId ?? '');
     if (!watcher) return { executionId: null, refusal: WATCHER_STOPPED };
 
-    const [strategies, closedKlines] = await Promise.all([
-      this.config.strategies.loadAllCached(),
-      liveStrategyHub.open(seriesOf(watcher), newestClosedOpenTime(watcher)),
-    ]);
-    const suggested = strategies.filter(({ metadata }) => metadata.id === suggestion.strategyId);
+    const closedKlines = await liveStrategyHub.open(seriesOf(watcher), newestClosedOpenTime(watcher));
     const logBuffer = new WatcherLogBuffer(suggestion.watcherId ?? '', watcher.symbol, watcher.interval, watcher.marketType, watcher.profileName);
-    const executionId = await this.deps.executeSetupSafe(
-      watcher, setupOfSuggestion(suggestion), suggested, closedKlines, logBuffer, positionSizePercent ? { positionSizePercent } : {}
-    );
+    const executionId = await this.deps.executeSetupSafe({
+      watcher,
+      setup: setupOfSuggestion(suggestion),
+      cycleKlines: closedKlines,
+      logBuffer,
+      choices: positionSizePercent ? { positionSizePercent } : {},
+    });
 
     const result = logBuffer.toResult('success', undefined, closedKlines.length);
     emitLogsToWebSocket([result], activeWatchers);
@@ -276,58 +323,21 @@ export class SignalProcessor {
 
     if (!areExitsChecked) {
       const { failed } = await closeTradesTheirStrategyLeft({ watcher, lastCandle, strategies, evaluateLastCandle, logBuffer });
-      if (failed === 0) watcher.exitsCheckedOpenTime = lastCandle.openTime;
-      else if (this.checkAgainShortly(watcherId)) return logBuffer.toResult('pending', 'Closing a trade again shortly');
-      else setTimeout(() => this.queueWatcherProcessing(watcherId), AUTO_TRADING_TIMING.EXIT_RECHECK_MS);
+      const willCloseAgainShortly = this.settleExitCheck(watcher, lastCandle, failed);
+      if (willCloseAgainShortly) return logBuffer.toResult('pending', 'Closing a trade again shortly');
     }
     if (areEntriesDecided) {
       this.recheckCounts.delete(watcherId);
       return logBuffer.toResult('skipped', 'Already processed');
     }
 
-    if (this.deps.isWalletPaused(watcher.walletId)) {
-      logBuffer.log('~', 'Wallet paused (no free capital)');
-      return logBuffer.toResult('skipped', 'Wallet paused - no free capital');
-    }
-
-    const [[walletRow], [baseConfig]] = await Promise.all([
-      db.select({ currentBalance: wallets.currentBalance })
-        .from(wallets).where(eq(wallets.id, watcher.walletId)).limit(1),
-      db.select().from(autoTradingConfig)
-        .where(eq(autoTradingConfig.walletId, watcher.walletId)).limit(1),
-    ]);
-
-    const [profileRow] = baseConfig && watcher.profileId
-      ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, watcher.profileId)).limit(1)
-      : [];
-    const effectiveConfig: AutoTradingConfig | null = baseConfig ? applyProfileOverrides(baseConfig, profileRow) : null;
-
-    const walletBalance = parseFloat(walletRow?.currentBalance ?? '0');
-    const wasInEconomyMode = this.walletEconomyMode.get(watcher.walletId) ?? false;
-
-    if (walletBalance <= TRADING_DEFAULTS.MIN_TRADE_VALUE_USD) {
-      this.walletEconomyMode.set(watcher.walletId, true);
-      logBuffer.log('~', 'Economy mode - no available capital', {
-        balance: walletBalance.toFixed(2),
-      });
+    const { walletBalance, effectiveConfig, enabledIds } = await readEntrySettings(watcher);
+    if (this.isWaitingForCapital(watcher.walletId, walletBalance, logBuffer)) {
       return logBuffer.toResult('skipped', 'Economy mode - waiting for capital');
     }
 
-    if (wasInEconomyMode) {
-      this.walletEconomyMode.set(watcher.walletId, false);
-      logBuffer.log('>', 'Waking up from economy mode', {
-        balance: walletBalance.toFixed(2),
-      });
-      void this.rotateInBackground();
-    }
-
+    const enabledStrategies = strategiesThatMayEnter({ watcher, lastCandle, strategies, enabledIds, logBuffer });
     const directionMode = effectiveConfig?.directionMode ?? 'auto';
-
-    const enabledIds = enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? watcher.enabledStrategies;
-    const isLate = isTooLateToEnter(lastCandle, watcher.interval as TimeInterval);
-    const enabledStrategies = watcher.takesNoEntries || isLate ? [] : strategies.filter((s) => enabledIds.includes(s.metadata.id));
-    if (watcher.takesNoEntries) logBuffer.log('~', 'The coin left the ranking: only its open trade is followed');
-    if (isLate) logBuffer.warn('!', 'The candle closed too long ago: no entry is taken from it', { closeTime: new Date(lastCandle.closeTime).toISOString() });
 
     logBuffer.log('>', 'Scanning for setups', {
       strategies: enabledStrategies.length,
@@ -335,10 +345,15 @@ export class SignalProcessor {
       klines: closedKlines.length,
     });
 
-    const detectedSetups = await runSetupDetection(
-      closedKlines, enabledStrategies, effectiveConfig, directionMode, watcher, logBuffer,
-      evaluateLastCandle
-    );
+    const detectedSetups = await runSetupDetection({
+      closedKlines,
+      filteredStrategies: enabledStrategies,
+      effectiveConfig,
+      directionMode,
+      watcher,
+      logBuffer,
+      evaluateLastCandle,
+    });
 
     watcher.lastProcessedCandleOpenTime = lastCandle.openTime;
     this.recheckCounts.delete(watcherId);
@@ -351,30 +366,59 @@ export class SignalProcessor {
 
     if (detectedSetups.length === 0) {
       logBuffer.log('·', 'No setups found');
-      watcher.lastProcessedTime = Date.now();
-      return logBuffer.toResult('success', undefined, closedKlines.length);
-    }
-
-    const effectiveTradingMode = effectiveConfig?.tradingMode ?? 'auto';
-
-    if (effectiveTradingMode === 'semi_assisted') {
-      await handleSemiAssistedSetups(
-        detectedSetups, watcher, watcherId, effectiveConfig,
-        enabledStrategies, closedKlines, lastCandle, this.deps, logBuffer
-      );
-      watcher.lastProcessedTime = Date.now();
-      return logBuffer.toResult('success', undefined, closedKlines.length);
-    }
-
-    for (const setup of detectedSetups) {
-      const executed = await this.deps.executeSetupSafe(watcher, setup, enabledStrategies, closedKlines, logBuffer);
-      if (executed) {
-        logBuffer.incrementTrades();
-      }
+    } else if (effectiveConfig?.tradingMode === 'semi_assisted') {
+      await handleSemiAssistedSetups({
+        detectedSetups,
+        watcher,
+        watcherId,
+        effectiveConfig,
+        closedKlines,
+        lastCandle,
+        deps: this.deps,
+        logBuffer,
+      });
+    } else {
+      await this.executeSetups({ detectedSetups, watcher, closedKlines, logBuffer });
     }
 
     watcher.lastProcessedTime = Date.now();
     return logBuffer.toResult('success', undefined, closedKlines.length);
+  }
+
+  private async executeSetups({ detectedSetups, watcher, closedKlines, logBuffer }: SetupsToExecute): Promise<void> {
+    for (const setup of detectedSetups) {
+      const executed = await this.deps.executeSetupSafe({ watcher, setup, cycleKlines: closedKlines, logBuffer });
+      if (executed) logBuffer.incrementTrades();
+    }
+  }
+
+  private settleExitCheck(watcher: ActiveWatcher, { openTime }: Kline, failed: number): boolean {
+    const watcherId = createWatcherId(watcher);
+    if (failed === 0) {
+      watcher.exitsCheckedOpenTime = openTime;
+      return false;
+    }
+    if (this.checkAgainShortly(watcherId)) return true;
+    setTimeout(() => this.queueWatcherProcessing(watcherId), AUTO_TRADING_TIMING.EXIT_RECHECK_MS);
+    return false;
+  }
+
+  private isWaitingForCapital(walletId: string, walletBalance: number, logBuffer: WatcherLogBuffer): boolean {
+    const wasInEconomyMode = this.walletEconomyMode.get(walletId) ?? false;
+    const balance = walletBalance.toFixed(2);
+
+    if (walletBalance <= TRADING_DEFAULTS.MIN_TRADE_VALUE_USD) {
+      this.walletEconomyMode.set(walletId, true);
+      logBuffer.log('~', 'Economy mode - no available capital', { balance });
+      return true;
+    }
+
+    if (wasInEconomyMode) {
+      this.walletEconomyMode.set(walletId, false);
+      logBuffer.log('>', 'Waking up from economy mode', { balance });
+      void this.rotateInBackground();
+    }
+    return false;
   }
 
   private async loadKlinesData(
@@ -432,7 +476,7 @@ export class SignalProcessor {
         if (remainingMs > 0 && remainingMs < 10 * TIME_MS.MINUTE) {
           setTimeout(() => {
             this.queueWatcherProcessing(watcherId);
-          }, Math.min(remainingMs + 100, 5000));
+          }, Math.min(remainingMs + 100, LONGEST_ROTATION_RECHECK_MS));
         }
 
         return logBuffer.toResult('pending', `Rotation sync: ${Math.ceil(remainingMs / 1000)}s`);
@@ -455,5 +499,4 @@ export class SignalProcessor {
 
     return null;
   }
-
 }

@@ -12,7 +12,6 @@ import { BacktestForm } from './BacktestForm';
 import { BacktestProgress } from './BacktestProgress';
 import { BacktestResults } from './BacktestResults';
 import { RecentRunsPanel } from './RecentRunsPanel';
-import type { BacktestResult } from '@marketmind/types';
 
 export const BacktestDialog = () => {
   const { t } = useTranslation();
@@ -61,7 +60,7 @@ export const BacktestDialog = () => {
 
       {run.status === 'success' && run.result?.status === 'COMPLETED' && (
         <BacktestResults
-          result={run.result as BacktestResult}
+          result={run.result}
           onRunAnother={() => run.reset()}
         />
       )}

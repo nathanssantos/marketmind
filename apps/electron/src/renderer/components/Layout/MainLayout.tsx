@@ -1,14 +1,13 @@
-import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsContext';
+import { GlobalActionsContext, type GlobalActions } from '@/renderer/context/GlobalActionsContext';
 import { useDisclosure } from '@/renderer/hooks';
 import { useBacktestDialogStore } from '@/renderer/store/backtestDialogStore';
-import { usePreferencesStore } from '@/renderer/store/preferencesStore';
 import { useScreenerStore } from '@/renderer/store/screenerStore';
 import { useUIStore } from '@/renderer/store/uiStore';
 import { perfMonitor } from '@/renderer/utils/canvas/perfMonitor';
 import { exposeGlobalActionsForE2E } from '@/renderer/utils/e2eBridge';
 import { Box, Flex } from '@chakra-ui/react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AdvancedControlsConfig } from '../Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { Timeframe } from '../Chart/TimeframeSelector';
 import type { ChartType, MarketType } from '@marketmind/types';
 import { AnalyticsDialog } from '../Analytics';
@@ -28,12 +27,11 @@ import { GridEditFloatingActions } from './GridEditFloatingActions';
 import { Toolbar } from './Toolbar';
 
 interface MainLayoutProps {
-  onOpenSymbolSelector?: () => void;
-  advancedConfig: AdvancedControlsConfig;
-  onAdvancedConfigChange: (config: AdvancedControlsConfig) => void;
+  advancedConfig: ChartAppearanceConfig;
+  onAdvancedConfigChange: (config: ChartAppearanceConfig) => void;
   symbol: string;
-  marketType?: MarketType;
-  onMarketTypeChange?: (marketType: MarketType) => void;
+  marketType: MarketType;
+  onMarketTypeChange: (marketType: MarketType) => void;
   timeframe: Timeframe;
   onChartTypeChange: (type: ChartType) => void;
   onSymbolChange: (symbol: string) => void;
@@ -42,7 +40,6 @@ interface MainLayoutProps {
 }
 
 const MainLayoutComponent = ({
-  onOpenSymbolSelector,
   advancedConfig,
   onAdvancedConfigChange,
   symbol,
@@ -56,12 +53,13 @@ const MainLayoutComponent = ({
 }: MainLayoutProps) => {
   perfMonitor.recordComponentRender('MainLayout');
   const settingsDialog = useDisclosure();
+  const { open: openSettingsDialog, close: closeSettingsDialog } = settingsDialog;
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>(DEFAULT_SETTINGS_TAB);
   const isWalletsDialogOpen = useUIStore((s) => s.isWalletsDialogOpen);
   const isTradingProfilesDialogOpen = useUIStore((s) => s.isTradingProfilesDialogOpen);
 
   const closeAll = useCallback(() => {
-    settingsDialog.close();
+    closeSettingsDialog();
     const ui = useUIStore.getState();
     ui.setOrdersDialogOpen(false);
     ui.setAnalyticsOpen(false);
@@ -69,40 +67,29 @@ const MainLayoutComponent = ({
     ui.setTradingProfilesDialogOpen(false);
     useBacktestDialogStore.getState().closeBacktest();
     useScreenerStore.getState().setScreenerOpen(false);
-    // Sidebars are gone in v1.10 — their content lives in grid panels.
-    // Closing every panel programmatically isn't part of "closeAll" today
-    // since users would lose their workspace; if needed in the future, the
-    // hook would call layoutStore.removePanel for each non-chart panel.
-    void usePreferencesStore.getState();
-  }, []);
+  }, [closeSettingsDialog]);
 
-  const globalActions = useMemo(() => ({
-    openSettings: (tab?: SettingsTab) => {
+  const globalActions = useMemo<GlobalActions>(() => ({
+    openSettings: (tab) => {
       setSettingsInitialTab(tab ?? DEFAULT_SETTINGS_TAB);
-      settingsDialog.open();
+      openSettingsDialog();
     },
-    openSymbolSelector: () => onOpenSymbolSelector?.(),
-    navigateToSymbol: (symbol: string, marketType?: MarketType) => onNavigateToSymbol?.(symbol, marketType),
-    closeAll,
-    setTimeframe: (tf: Timeframe) => onTimeframeChange(tf),
-    setChartType: (type: ChartType) => onChartTypeChange(type),
-    setMarketType: (mt: MarketType) => onMarketTypeChange?.(mt),
-  }), [onOpenSymbolSelector, onNavigateToSymbol, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
+    navigateToSymbol: (symbol, marketType) => onNavigateToSymbol?.(symbol, marketType),
+  }), [openSettingsDialog, onNavigateToSymbol]);
 
   useEffect(() => {
     exposeGlobalActionsForE2E({
+      ...globalActions,
       openSettings: (tab) => globalActions.openSettings(tab as SettingsTab | undefined),
-      openSymbolSelector: globalActions.openSymbolSelector,
-      navigateToSymbol: globalActions.navigateToSymbol,
-      closeAll: globalActions.closeAll,
-      setTimeframe: (tf) => globalActions.setTimeframe(tf as Timeframe),
-      setChartType: (t) => globalActions.setChartType(t as ChartType),
-      setMarketType: (mt) => globalActions.setMarketType(mt),
+      closeAll,
+      setTimeframe: (tf) => onTimeframeChange(tf as Timeframe),
+      setChartType: (type) => onChartTypeChange(type as ChartType),
+      setMarketType: onMarketTypeChange,
     });
-  }, [globalActions]);
+  }, [globalActions, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
 
   return (
-    <GlobalActionsProvider actions={globalActions}>
+    <GlobalActionsContext value={globalActions}>
       <Box width="100vw" height="100vh" overflow="hidden">
         <Toolbar
           symbol={symbol}
@@ -160,7 +147,7 @@ const MainLayoutComponent = ({
           onClose={() => useUIStore.getState().setTradingProfilesDialogOpen(false)}
         />
       </Box>
-    </GlobalActionsProvider>
+    </GlobalActionsContext>
   );
 };
 

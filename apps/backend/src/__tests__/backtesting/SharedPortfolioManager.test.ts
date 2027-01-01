@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { TRADING_DEFAULTS } from '@marketmind/types';
-import { TIME_MS } from '../../constants';
 import {
   SharedPortfolioManager,
   type PortfolioConfig,
@@ -14,11 +13,6 @@ const createPortfolioConfig = (overrides: Partial<PortfolioConfig> = {}): Portfo
   maxConcurrentPositions: 5,
   dailyLossLimitPercent: TRADING_DEFAULTS.DAILY_LOSS_LIMIT_PERCENT,
   cooldownMinutes: TRADING_DEFAULTS.COOLDOWN_MINUTES,
-  useStochasticFilter: false,
-  useStochasticRecoveryFilter: false,
-  useMomentumTimingFilter: false,
-  useAdxFilter: false,
-  useTrendFilter: false,
   minRiskRewardRatio: TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO,
   ...overrides,
 });
@@ -339,38 +333,6 @@ describe('SharedPortfolioManager', () => {
 
       expect(portfolio.getMaxDrawdown()).toBeGreaterThan(0);
       expect(portfolio.getMaxDrawdownPercent()).toBeCloseTo(20.02, 1);
-    });
-
-    it('should provide complete state snapshot', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
-      const setup = createSetup();
-      portfolio.openPosition(setup, 'BTCUSDT', '4h', 10, Date.now());
-
-      const state = portfolio.getState();
-
-      expect(state.equity).toBe(10000);
-      expect(state.peakEquity).toBe(10000);
-      expect(state.openPositions).toHaveLength(1);
-      expect(state.closedTrades).toBe(0);
-      expect(state.currentExposure).toBe(1000);
-    });
-  });
-
-  describe('Bars in trade', () => {
-    const FOUR_HOURS_MS = 4 * TIME_MS.HOUR;
-    const candleAfterEntry = (entryTime: number, index: number) => {
-      const openTime = entryTime + index * FOUR_HOURS_MS;
-      return { openTime, closeTime: openTime + FOUR_HOURS_MS - 1 };
-    };
-
-    it('counts a candle once when it is read again on a later event', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig());
-      const entryTime = Date.UTC(2026, 0, 5);
-      const position = portfolio.openPosition(createSetup(), 'BTCUSDT', '4h', 10, entryTime);
-
-      for (const index of [1, 1, 2, 1, 2, 3]) portfolio.countClosedCandle(position.id, candleAfterEntry(entryTime, index));
-
-      expect(position.barsInTrade).toBe(3);
     });
   });
 });

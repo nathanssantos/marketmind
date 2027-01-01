@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { eq, and } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, tradeExecutions } from '../../src/db/schema';
-import { createBinanceFuturesClient, getPositions } from '../../src/services/binance-futures-client';
+import { createBinanceFuturesClient, getPositions } from '../../src/services/binance/binance-futures-client';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 
@@ -36,7 +36,7 @@ async function main() {
     console.log({
       symbol: p.symbol, positionSide: p.positionSide, positionAmt: p.positionAmt,
       entryPrice: p.entryPrice, leverage: p.leverage, marginType: p.marginType,
-      unrealizedProfit: p.unRealizedProfit, liquidationPrice: p.liquidationPrice,
+      unrealizedProfit: p.unrealizedPnl, liquidationPrice: p.liquidationPrice,
     });
   }
   if (nonZero.length === 0) console.log('NONE — Binance has no open position');

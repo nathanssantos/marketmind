@@ -5,10 +5,11 @@ import type {
   SimpleBacktestInput,
 } from '@marketmind/types';
 import { useCallback, useState } from 'react';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 import { useSocketEvent } from './socket/useSocketEvent';
 
-export type BacktestRunStatus = 'idle' | 'running' | 'success' | 'failed';
+type BacktestRunStatus = 'idle' | 'running' | 'success' | 'failed';
 
 interface BacktestRunState {
   backtestId: string | null;
@@ -26,7 +27,19 @@ const INITIAL_STATE: BacktestRunState = {
   error: null,
 };
 
-export const useBacktestRun = () => {
+export interface BacktestRun {
+  status: BacktestRunStatus;
+  progress: BacktestProgressPayload | null;
+  backtestId: string | null;
+  error: string | null;
+  result: RouterOutputs['backtest']['getResult'] | undefined;
+  isFetchingResult: boolean;
+  start: (input: SimpleBacktestInput) => Promise<void>;
+  reset: () => void;
+  viewResult: (id: string) => void;
+}
+
+export const useBacktestRun = (): BacktestRun => {
   const [state, setState] = useState<BacktestRunState>(INITIAL_STATE);
 
   const runMutation = trpc.backtest.run.useMutation();
@@ -101,5 +114,5 @@ export const useBacktestRun = () => {
     start,
     reset,
     viewResult,
-  } as const;
+  };
 };

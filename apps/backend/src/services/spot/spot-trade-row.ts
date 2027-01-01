@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import type { SentSpotOrder, SpotOrderType } from './spot-order-request';
 
 export interface SpotMarket {

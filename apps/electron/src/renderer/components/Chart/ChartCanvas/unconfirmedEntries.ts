@@ -1,4 +1,4 @@
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import { parseCloseTarget } from './closeOrderTargetParser';
 
 const PRICE_TOLERANCE_WITHOUT_TICK = 0.001;

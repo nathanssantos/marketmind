@@ -88,15 +88,15 @@ vi.mock('../../exchange', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: () => Promise.resolve(new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]])),
   }),
 }));
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => ({}),
   getAccountInfo: () => Promise.resolve({ totalWalletBalance: EXCHANGE_BALANCE }),
   getPositions: () => Promise.resolve([]),

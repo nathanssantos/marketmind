@@ -30,7 +30,7 @@ const mapper: CoordinateMapper = {
   getKlineTime: () => undefined,
 };
 
-const themeColors = {
+const colors = {
   fibonacci: LEVEL_COLORS,
   drawing: { fibKeyLevel: KEY_LEVEL_COLOR, fibGolden: GOLDEN_COLOR },
 } as unknown as ChartThemeColors;
@@ -97,7 +97,17 @@ const draw = (shape: FibonacciDrawing): DrawnFibonacci => {
     textAlign: 'left',
     textBaseline: 'middle',
   };
-  renderFibonacci(ctx as unknown as CanvasRenderingContext2D, shape, mapper, false, 1000, 800, themeColors);
+  renderFibonacci({
+    ctx: ctx as unknown as CanvasRenderingContext2D,
+    drawing: shape,
+    mapper,
+    isSelected: false,
+    chartHeight: 1000,
+    chartWidth: 800,
+    colors,
+    barsLabel: 'bars',
+    getRiskContext: () => null,
+  });
   return { labels, lines };
 };
 

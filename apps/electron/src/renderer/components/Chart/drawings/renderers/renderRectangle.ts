@@ -1,14 +1,11 @@
-import type { RectangleDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { RectangleDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, showsPart } from '@marketmind/chart-studies';
-import { hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import { FILL_OPACITY } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderRectangle = (
-  ctx: CanvasRenderingContext2D,
-  drawing: RectangleDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderRectangle = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<RectangleDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
 
   const left = Math.min(x1, x2);

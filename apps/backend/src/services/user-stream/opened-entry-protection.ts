@@ -2,8 +2,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Wallet } from '../../db/schema';
 import { placeEntryProtection, type EntryProtectionResult, type ProtectionLevels } from '../trading/entry-protection';
-import { logger } from '../logger';
-import { cancelProtectionOrder } from '../protection-orders';
+import { logger } from '../../logging/logger';
+import { cancelProtectionOrder } from '../protection/protection-orders';
 import { emitEntryProtectionFailures } from './entry-protection-alert';
 import { runEntryPlacement } from './entry-placement';
 import type { UserStreamContext } from './types';
@@ -37,11 +37,11 @@ const independentLevelsToPlace = (entryOrder: EntryOrderProtection | undefined):
 
 const hasLevels = (levels: ProtectionLevels): boolean => !!levels.stopLoss || !!levels.takeProfit;
 
-type PlacedLegOrder = { algoId: string | null; orderId: string | null; isAlgo: boolean };
+interface PlacedLegOrder { algoId: string | null; orderId: string | null; isAlgo: boolean }
 
 const isPlaced = ({ algoId, orderId }: PlacedLegOrder): boolean => !!(algoId ?? orderId);
 
-const linkStopLoss = ({ id, stopLoss }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+const linkStopLoss = ({ id, stopLoss }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<{ id: string }[]> =>
   db
     .update(tradeExecutions)
     .set({ stopLossAlgoId: algoId, stopLossOrderId: orderId, stopLossIsAlgo: isAlgo, updatedAt: new Date() })
@@ -55,7 +55,7 @@ const linkStopLoss = ({ id, stopLoss }: OpenedExecution, { algoId, orderId, isAl
     )
     .returning({ id: tradeExecutions.id });
 
-const linkTakeProfit = ({ id, takeProfit }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+const linkTakeProfit = ({ id, takeProfit }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<{ id: string }[]> =>
   db
     .update(tradeExecutions)
     .set({ takeProfitAlgoId: algoId, takeProfitOrderId: orderId, takeProfitIsAlgo: isAlgo, updatedAt: new Date() })

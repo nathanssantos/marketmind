@@ -9,6 +9,8 @@ interface CryptoIconProps {
     cursor?: string;
 }
 
+const SMALLEST_INITIAL_PX = 8;
+
 const extractBaseAsset = (symbol: string): string => {
     const quoteAssets = ['USDT', 'USDC', 'BUSD', 'BTC', 'ETH', 'BNB', 'EUR', 'GBP', 'TRY', 'BRL', 'FDUSD', 'TUSD'];
 
@@ -59,7 +61,7 @@ const CryptoIconComponent = ({ symbol, size = 16, onClick, cursor }: CryptoIconP
                 display="flex"
                 alignItems="center"
                 justifyContent="center"
-                fontSize={`${Math.max(size * 0.5, 8)}px`}
+                fontSize={`${Math.max(size * 0.5, SMALLEST_INITIAL_PX)}px`}
                 fontWeight="bold"
                 color="white"
                 flexShrink={0}

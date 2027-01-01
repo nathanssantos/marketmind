@@ -49,9 +49,9 @@ export const createFakeFuturesBook = () => {
   let entryGate: Promise<void> | null = null;
   let entryRequests = 0;
   let unreadableOrders = new Set<string>();
-  let beforeCloseAnswer: (closeNumber: number) => Promise<void> | void = () => undefined;
+  let beforeCloseAnswer: (closeNumber: number) => Promise<void> | void = (_closeNumber) => undefined;
   let accountPositionReads = 0;
-  let beforePositionAnswer: (read: PositionRead) => Promise<void> | void = () => undefined;
+  let beforePositionAnswer: (read: PositionRead) => Promise<void> | void = (_read) => undefined;
 
   const newId = (): string => String(nextId++);
   const unknownOrder = () => Object.assign(new Error('Unknown order sent.'), { code: -2011 });

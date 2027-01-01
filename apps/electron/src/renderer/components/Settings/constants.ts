@@ -31,13 +31,6 @@ export interface SettingsTabDef {
   group: SettingsGroup;
   icon: IconType;
   labelKey: string;
-  /**
-   * When `true`, the tab is hidden in production builds. Used for admin /
-   * local-only surfaces (e.g. Data → Kline Maintenance) that don't
-   * make sense for end users — the prod backend keeps a single shared
-   * kline catalog distributed to all clients, so per-user maintenance
-   * UI is dev-only.
-   */
   devOnly?: boolean;
 }
 

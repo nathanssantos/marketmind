@@ -38,7 +38,7 @@ describe('useOrderLinesRenderer', () => {
 
     mockManager = {
       getContext: vi.fn(() => mockCtx),
-      getDimensions: vi.fn(() => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575, volumeHeight: 0 })),
+      getDimensions: vi.fn(() => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575 })),
       getViewport: vi.fn(() => ({ start: 0, end: 5, klineWidth: 100 })),
       priceToY: vi.fn((price: number) => 300 - (price - 100) * 5),
       getKlines: vi.fn(() => mockKlines),
@@ -50,20 +50,21 @@ describe('useOrderLinesRenderer', () => {
 
   describe('renderOrderLines', () => {
     it('should not render when manager is null', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(null, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: null, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       result.current.renderOrderLines();
       expect(mockCtx.save).not.toHaveBeenCalled();
     });
 
     it('should not render when no orders and trading disabled', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, false, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: false, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       result.current.renderOrderLines();
       expect(mockCtx.save).not.toHaveBeenCalled();
     });
 
-    it('should render when trading enabled with no orders', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+    it('should not render when trading is enabled but there is nothing to draw', () => {
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       result.current.renderOrderLines();
+      expect(mockCtx.save).not.toHaveBeenCalled();
     });
 
     it('should drain buffered indicator price tags even when no orders or pending setups', () => {
@@ -71,11 +72,11 @@ describe('useOrderLinesRenderer', () => {
       vi.mocked(drawPriceTag).mockClear();
       queuePriceTag(mockManager, { priceText: '102.50', y: 280, fillColor: '#2196f3', width: 60 });
 
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, false, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: false, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       result.current.renderOrderLines();
 
       expect(drawPriceTag).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(drawPriceTag).mock.calls[0]?.[1]).toBe('102.50');
+      expect(vi.mocked(drawPriceTag).mock.calls[0]?.[0].priceText).toBe('102.50');
     });
 
     it('should render when backend executions provided', () => {
@@ -90,14 +91,32 @@ describe('useOrderLinesRenderer', () => {
         status: 'open',
         setupType: 'test-setup',
       }];
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null), mockExecutions));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null), executions: mockExecutions }));
       result.current.renderOrderLines();
+      expect(vi.mocked(mockCtx.fillText).mock.calls.map(([text]) => text)).toContain('L (1)');
+    });
+  });
+
+  describe('the stop and the target of a position', () => {
+    it('draws each line once', () => {
+      const execution: BackendExecution = {
+        id: 'exec-1', symbol: 'BTCUSDT', side: 'LONG', entryPrice: '100', quantity: '1',
+        stopLoss: '95', takeProfit: '110', status: 'open', setupType: null,
+      };
+      const { result } = renderHook(() =>
+        useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null), executions: [execution] }),
+      );
+      result.current.renderOrderLines();
+
+      const linesAt = (price: number) => vi.mocked(mockCtx.moveTo).mock.calls.filter(([x, y]) => x === 0 && y === mockManager.priceToY(price));
+      expect(linesAt(95)).toHaveLength(1);
+      expect(linesAt(110)).toHaveLength(1);
     });
   });
 
   describe('hook return value', () => {
     it('should return render function and helper methods', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       expect(result.current.renderOrderLines).toBeTypeOf('function');
       expect(result.current.getClickedOrderId).toBeTypeOf('function');
       expect(result.current.getOrderAtPosition).toBeTypeOf('function');
@@ -108,7 +127,7 @@ describe('useOrderLinesRenderer', () => {
 
   describe('getClickedOrderId', () => {
     it('should return null when no close button clicked', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       const clickedId = result.current.getClickedOrderId(0, 0);
       expect(clickedId).toBeNull();
     });
@@ -143,14 +162,14 @@ describe('useOrderLinesRenderer', () => {
     const renderWithLines = (trailingStopLines: TrailingStopLine[], execution: BackendExecution = openLong) => {
       vi.mocked(drawPriceTag).mockClear();
       const { result } = renderHook(() =>
-        useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null), [execution], undefined, true, undefined, undefined, trailingStopLines),
+        useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null), executions: [execution], trailingStopLines }),
       );
       result.current.renderOrderLines();
       return result.current;
     };
 
     const drawnLabels = (): string[] => vi.mocked(mockCtx.fillText).mock.calls.map(([text]) => text);
-    const priceTagAt = (y: number): string | undefined => vi.mocked(drawPriceTag).mock.calls.find((call) => call[2] === y)?.[1];
+    const priceTagAt = (y: number): string | undefined => vi.mocked(drawPriceTag).mock.calls.find(([tag]) => tag.y === y)?.[0].priceText;
     const horizontalLineDrawnAt = (y: number): boolean =>
       vi.mocked(mockCtx.moveTo).mock.calls.some(([x, lineY]) => x === 0 && lineY === y) &&
       vi.mocked(mockCtx.lineTo).mock.calls.some(([x, lineY]) => x === CHART_WIDTH && lineY === y);
@@ -322,7 +341,7 @@ describe('useOrderLinesRenderer', () => {
 
   describe('getOrderAtPosition', () => {
     it('should return null when no order at position', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       const order = result.current.getOrderAtPosition(0, 0);
       expect(order).toBeNull();
     });
@@ -330,7 +349,7 @@ describe('useOrderLinesRenderer', () => {
 
   describe('getHoveredOrder', () => {
     it('should return null when no order hovered', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       const order = result.current.getHoveredOrder(0, 0);
       expect(order).toBeNull();
     });
@@ -338,7 +357,7 @@ describe('useOrderLinesRenderer', () => {
 
   describe('getSLTPAtPosition', () => {
     it('should return null when no SLTP at position', () => {
-      const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
+      const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));
       const sltp = result.current.getSLTPAtPosition(0, 0);
       expect(sltp).toBeNull();
     });

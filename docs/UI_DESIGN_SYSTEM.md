@@ -6,12 +6,12 @@
 > - **Where do primitives live?** `@marketmind/ui` (Tier 1 + Tier 2) or `apps/electron/src/renderer/components/ui/` (Tier 3 — i18n / runtime-coupled). Always import via `@renderer/components/ui` from app-site.
 > - **Where do tokens live?** `@marketmind/tokens` — `MM.*` constants for spacing/typography/dialog sizes, `semanticTokenColors` for color tokens, `getPnLColor` helper.
 > - **What's the design language reference?** This document.
-> - **What's the per-component catalog?** `packages/ui-core/README.md`.
+> - **What's the per-component catalog?** `packages/ui/README.md`.
 > - **What about creation flows / "Create X" buttons?** `docs/UI_CREATION_FLOWS.md`.
 
 ## The 13 dialog rules (v1.6)
 
-These are the contracts every dialog honors. Codified by `scripts/audit/dialog-rules.mjs --strict`:
+These are the contracts every dialog honors. Codified by `scripts/audit/dialog-rules.mjs`:
 
 1. **Creation lives in dedicated dialogs, never in tabs.** A "+ Create X" button in a list view opens a dedicated `<DialogShell>`-based dialog for that one action.
 2. **Settings is for *preferences and account state*, not *records you create*.** Wallets, trading profiles, custom symbols, watchers, screener saved sets — those go in dedicated management surfaces.
@@ -36,8 +36,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 | `MM.spacing.section.gap` | 4 (16px) | Between sections in a dialog or tab — matches VSCode density |
 | `MM.spacing.row.gap` | 2.5 (10px) | Between rows inside a section |
 | `MM.spacing.inline.gap` | 1.5 (6px) | Inline groups (icon + label, badges) |
-| `MM.spacing.inlineTight.gap` | 1 (4px) | Compact inline (Callout compact mode) |
-| `MM.spacing.dialogPadding` | 3 (12px) | Dialog body padding (legacy — prefer `MM.dialog.bodyPadding`) |
 | `MM.spacing.sectionPadding` | 2.5 (10px) | Section content padding |
 
 ### Typography — `MM.typography.*` + `MM.font.*`
@@ -68,8 +66,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 
 | Token | Value | Use |
 |---|---|---|
-| `MM.buttonSize.primary` | `'xs'` | Default size for primary actions |
-| `MM.buttonSize.secondary` | `'2xs'` | Secondary / cancel |
 | `MM.buttonSize.nav` | `'2xs'` | Pagination / prev-next nav |
 
 ### Loading — `MM.spinner.*`
@@ -77,7 +73,6 @@ These are the contracts every dialog honors. Codified by `scripts/audit/dialog-r
 | Token | Value | Use |
 |---|---|---|
 | `MM.spinner.panel` | `{ size: 'md', py: 6 }` | Dashboard-style panel loading state |
-| `MM.spinner.inline` | `{ size: 'sm', py: 0 }` | Inline within a row |
 
 ## Color — semantic tokens only
 
@@ -162,7 +157,7 @@ Use `<PanelHeader>` (with `borderBottom`):
 |---|---|---|
 | `color="red.500"` | hardcoded shade literal | semantic token (`trading.loss`, `red.fg`) |
 | `_dark={{ bg: 'gray.700' }}` | semantic tokens auto-resolve light/dark | use `bg.muted` |
-| `<Dialog.Root>` outside `ui-core/` | hand-rolled dialog | `<DialogShell>` |
+| `<Dialog.Root>` outside `packages/ui` | hand-rolled dialog | `<DialogShell>` |
 | `maxW="1100px"` on `Dialog.Content` | raw width literal | `<DialogShell size="xl">` |
 | `t('foo.bar', 'Default text')` | en JSON should be canonical | drop fallback; ensure key exists in JSON |
 | `interface XxxDialogProps { isOpen; onClose; ... }` (without `extends DialogControlProps`) | duplicate boilerplate | `extends DialogControlProps from @marketmind/types` |
@@ -171,5 +166,5 @@ Use `<PanelHeader>` (with `borderBottom`):
 ## Maintaining this document
 
 - Update when adding a new design token or changing a default.
-- The catalog of components lives in `packages/ui-core/README.md` — link, don't duplicate.
+- The catalog of components lives in `packages/ui/README.md` — link, don't duplicate.
 - Anti-patterns table mirrors the audit script. Keep in sync.

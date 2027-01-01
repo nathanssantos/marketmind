@@ -36,7 +36,7 @@ const SOURCE_SUFFIX: Record<NonNullable<PositionCloseToastInput['source']>, stri
   MANUAL: '',
 };
 
-export function buildPositionClosedToast(input: PositionCloseToastInput): TradeNotificationPayload {
+function buildPositionClosedToast(input: PositionCloseToastInput): TradeNotificationPayload {
   const { executionId, symbol, side, exitPrice, pnl, pnlPercent, exitReason, source = 'EXIT_FILL' } = input;
   const isProfit = pnl >= 0;
   const reasonLabel = REASON_LABELS[exitReason] ?? exitReason;
@@ -82,7 +82,7 @@ const OPEN_SOURCE_SUFFIX: Record<NonNullable<PositionOpenedToastInput['source']>
   MANUAL_FILL: ' (manual)',
 };
 
-export function buildPositionOpenedToast(input: PositionOpenedToastInput): TradeNotificationPayload {
+function buildPositionOpenedToast(input: PositionOpenedToastInput): TradeNotificationPayload {
   const { executionId, symbol, side, entryPrice, quantity, source = 'LIMIT_FILL' } = input;
   const suffix = OPEN_SOURCE_SUFFIX[source];
 
@@ -118,7 +118,7 @@ export interface PositionPyramidedToastInput {
   newQuantity: number;
 }
 
-export function buildPositionPyramidedToast(input: PositionPyramidedToastInput): TradeNotificationPayload {
+function buildPositionPyramidedToast(input: PositionPyramidedToastInput): TradeNotificationPayload {
   const { executionId, symbol, side, addedQuantity, addedPrice, newAvgEntryPrice, newQuantity } = input;
   return {
     type: 'POSITION_PYRAMIDED',
@@ -152,7 +152,7 @@ export interface PositionPartialCloseToastInput {
   partialPnl: number;
 }
 
-export function buildPositionPartialCloseToast(input: PositionPartialCloseToastInput): TradeNotificationPayload {
+function buildPositionPartialCloseToast(input: PositionPartialCloseToastInput): TradeNotificationPayload {
   const { executionId, symbol, side, closedQuantity, remainingQuantity, exitPrice, partialPnl } = input;
   const isProfit = partialPnl >= 0;
   return {

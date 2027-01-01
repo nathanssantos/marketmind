@@ -28,8 +28,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
@@ -37,16 +37,16 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { positionSyncService } from '../../services/position-sync';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync/position-sync';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -173,8 +173,8 @@ describe('exit fill and account report of the same reduction', () => {
     stream = new BinanceFuturesUserStreamService();
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate(stream, executionId, wallet, symbol));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, wallet, symbol) => {
+      resizes.push(resizeProtection({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -403,7 +403,7 @@ describe('exit fill and account report of the same reduction', () => {
   });
 
   it('resizes the stop and the target through the real wait', async () => {
-    vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+    vi.mocked(stream.scheduleProtectionResize).mockRestore();
     await openEntry('0.003');
 
     await deliveries['account report first'](reports('0.002', { filled: '0.001' }));
@@ -525,7 +525,7 @@ describe('exit fill and account report of the same reduction', () => {
 
       api.leaveOnExchange('0');
       api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
-      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+      await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'STOP_LOSS' });
 
       await expectClosedOnce(entry);
     });
@@ -538,7 +538,7 @@ describe('exit fill and account report of the same reduction', () => {
       expect(resizes).toEqual([]);
       expect(openSizes('STOP_MARKET')).toEqual([]);
 
-      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+      await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FIRST_FILL_TIME, exitReason: 'STOP_LOSS' });
       await settle();
 
       expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.003, partialProfit: 0 }]);

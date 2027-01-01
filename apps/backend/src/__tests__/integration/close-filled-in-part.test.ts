@@ -3,8 +3,8 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
-import { encryptApiKey } from '../../services/encryption';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { FuturesAccountUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { fakeFuturesAccount, type MarketOrderPlan } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -15,10 +15,10 @@ const notifications = vi.hoisted(() => ({ sent: [] as Array<{ title: string; mes
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -39,10 +39,11 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { EXCHANGE_SETTLEMENT } from '../../services/trading/reverse-live-position';
-import { executeDebouncedSlTpUpdate, RESIZE_DEBOUNCE_MS } from '../../services/user-stream/debounced-sltp-update';
+import { RESIZE_DEBOUNCE_MS } from '../../services/user-stream/protection-resize-scheduler';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -157,8 +158,8 @@ describe('a manual close of a live futures position that fills in part', () => {
     stream.invalidateWalletCache(wallet.id);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
     vi.spyOn(stream, 'closeResidualPosition');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((id, walletId, symbol) => {
-      resizesDue.push(() => executeDebouncedSlTpUpdate(stream, id, walletId, symbol));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((id, walletId, symbol) => {
+      resizesDue.push(() => resizeProtection({ ctx: stream, executionId: id, walletId, symbol }));
     });
 
     const caller = createAuthenticatedCaller(user, session);
@@ -366,7 +367,7 @@ describe('a manual close of a live futures position that fills in part', () => {
   });
 
   it.each(ROUTES)('%s fits the stop of every entry to its share of the rest', async (route) => {
-    vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+    vi.mocked(stream.scheduleProtectionResize).mockRestore();
     const secondStop = await new fakeFuturesAccount.Client().submitNewAlgoOrder({
       symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: String(SECOND_STOP_PRICE), quantity: String(QUANTITY), reduceOnly: 'true',
     });
@@ -419,7 +420,7 @@ describe('a manual close of a live futures position that fills in part', () => {
     });
 
     it('does not hold the close back while the price does not answer', async () => {
-      let answer: (candles: unknown) => void = () => undefined;
+      let answer: (candles: unknown) => void = (_candles) => undefined;
       priceOfBnb.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
 
       await close['trading.closeTradeExecution']();

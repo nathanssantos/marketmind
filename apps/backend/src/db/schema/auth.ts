@@ -20,42 +20,35 @@ export const users = pgTable('users', {
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 });
 
+export const userIdColumn = () =>
+  varchar('user_id', { length: 255 })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
+const singleUseTokenColumns = () => ({
+  id: varchar({ length: 255 }).primaryKey(),
+  userId: userIdColumn(),
+  expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
+  used: boolean().default(false).notNull(),
+  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+});
+
 export const sessions = pgTable('sessions', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   userAgent: varchar('user_agent', { length: 500 }),
   ip: varchar({ length: 64 }),
 });
 
-export const passwordResetTokens = pgTable('password_reset_tokens', {
-  id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
-  used: boolean().default(false).notNull(),
-  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-});
+export const passwordResetTokens = pgTable('password_reset_tokens', singleUseTokenColumns());
 
-export const emailVerificationTokens = pgTable('email_verification_tokens', {
-  id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
-  used: boolean().default(false).notNull(),
-  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-});
+export const emailVerificationTokens = pgTable('email_verification_tokens', singleUseTokenColumns());
 
 export const twoFactorCodes = pgTable('two_factor_codes', {
   id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  userId: userIdColumn(),
   code: varchar({ length: 6 }).notNull(),
   expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
   used: boolean().default(false).notNull(),

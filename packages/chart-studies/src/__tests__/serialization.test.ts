@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { serializeDrawingData, deserializeDrawingData } from '../serialization';
 import type { LineDrawing, PencilDrawing, FibonacciDrawing, TrendLineDrawing, VerticalLineDrawing, HighlighterDrawing, PitchforkDrawing, GannFanDrawing } from '../types';
 
@@ -58,40 +58,24 @@ describe('deserializeDrawingData', () => {
     const result = deserializeDrawingData('line', data, baseProps);
     expect(result).not.toBeNull();
     expect(result!.type).toBe('line');
-    if (result!.type === 'line') {
-      expect(result!.startIndex).toBe(5);
-      expect(result!.endPrice).toBe(200);
-    }
+    assert(result!.type === 'line');
+    expect(result!.startIndex).toBe(5);
+    expect(result!.endPrice).toBe(200);
   });
 
-  it('deserializes ruler drawing', () => {
+  it.each(['ruler', 'rectangle', 'area'] as const)('deserializes %s drawing', (type) => {
     const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('ruler', data, baseProps);
+    const result = deserializeDrawingData(type, data, baseProps);
     expect(result).not.toBeNull();
-    expect(result!.type).toBe('ruler');
-  });
-
-  it('deserializes rectangle drawing', () => {
-    const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('rectangle', data, baseProps);
-    expect(result).not.toBeNull();
-    expect(result!.type).toBe('rectangle');
-  });
-
-  it('deserializes area drawing', () => {
-    const data = JSON.stringify({ startIndex: 0, startPrice: 50, endIndex: 10, endPrice: 150 });
-    const result = deserializeDrawingData('area', data, baseProps);
-    expect(result).not.toBeNull();
-    expect(result!.type).toBe('area');
+    expect(result!.type).toBe(type);
   });
 
   it('deserializes pencil drawing', () => {
     const data = JSON.stringify({ points: [{ index: 0, price: 100 }, { index: 5, price: 200 }] });
     const result = deserializeDrawingData('pencil', data, baseProps);
     expect(result).not.toBeNull();
-    if (result!.type === 'pencil') {
-      expect(result!.points).toHaveLength(2);
-    }
+    assert(result!.type === 'pencil');
+    expect(result!.points).toHaveLength(2);
   });
 
   it('deserializes fibonacci drawing', () => {
@@ -103,10 +87,9 @@ describe('deserializeDrawingData', () => {
     });
     const result = deserializeDrawingData('fibonacci', data, baseProps);
     expect(result).not.toBeNull();
-    if (result!.type === 'fibonacci') {
-      expect(result!.direction).toBe('up');
-      expect(result!.levels).toHaveLength(1);
-    }
+    assert(result!.type === 'fibonacci');
+    expect(result!.direction).toBe('up');
+    expect(result!.levels).toHaveLength(1);
   });
 
   it('returns null for invalid JSON', () => {
@@ -160,19 +143,17 @@ describe('deserializeDrawingData', () => {
     const result = deserializeDrawingData('verticalLine', data, baseProps);
     expect(result).not.toBeNull();
     expect(result!.type).toBe('verticalLine');
-    if (result!.type === 'verticalLine') {
-      expect(result!.index).toBe(10);
-      expect(result!.price).toBe(500);
-    }
+    assert(result!.type === 'verticalLine');
+    expect(result!.index).toBe(10);
+    expect(result!.price).toBe(500);
   });
 
   it('deserializes highlighter drawing', () => {
     const data = JSON.stringify({ points: [{ index: 0, price: 100 }, { index: 3, price: 150 }] });
     const result = deserializeDrawingData('highlighter', data, baseProps);
     expect(result).not.toBeNull();
-    if (result!.type === 'highlighter') {
-      expect(result!.points).toHaveLength(2);
-    }
+    assert(result!.type === 'highlighter');
+    expect(result!.points).toHaveLength(2);
   });
 
   it('deserializes pitchfork drawing', () => {
@@ -180,10 +161,9 @@ describe('deserializeDrawingData', () => {
     const result = deserializeDrawingData('pitchfork', data, baseProps);
     expect(result).not.toBeNull();
     expect(result!.type).toBe('pitchfork');
-    if (result!.type === 'pitchfork') {
-      expect(result!.widthIndex).toBe(5);
-      expect(result!.widthPrice).toBe(150);
-    }
+    assert(result!.type === 'pitchfork');
+    expect(result!.widthIndex).toBe(5);
+    expect(result!.widthPrice).toBe(150);
   });
 
   it('roundtrips trendLine correctly', () => {

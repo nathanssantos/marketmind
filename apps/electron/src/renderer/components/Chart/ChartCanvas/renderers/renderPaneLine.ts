@@ -1,58 +1,43 @@
-import { CHART_CONFIG, OSCILLATOR_CONFIG } from '@shared/constants';
 import { getEffectiveOscillatorThresholds } from '@marketmind/trading-core';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { OSCILLATOR_CONFIG } from '@shared/constants';
+import type { ValueSeries } from '../../seriesValues';
 import {
-  createDynamicValueToY,
-  createNormalizedValueToY,
   drawLineOnPanel,
-  drawPanelValueTag,
   drawOscillatorBand,
+  drawPanelValueTag,
   getCachedVisibleRange,
 } from '../../utils/oscillatorRendering';
-import { getOscillatorSetup } from '../../hooks/useOscillatorSetup';
-import type { GenericRenderer } from './types';
-import { getInstanceParam } from './types';
+import { getOscillatorSetup, valueToYBetween, valueToYOfFixedRange, type OscillatorSetup } from '../../utils/oscillatorSetup';
 import { PANE_LINE_COLORS } from './paneColors';
+import type { GenericRenderer } from './types';
+import { numberParam, paneIdOf, primarySeriesOf, textParam } from './types';
 
 const DEFAULT_LINE_COLOR = '#2196f3';
-const DEFAULT_LINE_WIDTH = OSCILLATOR_CONFIG.LINE_WIDTH;
 
-export const renderPaneLine: GenericRenderer = (ctx, input) => {
-  const paneId = input.definition.render.paneId ?? input.definition.type;
-  const setup = getOscillatorSetup(ctx.manager, true, paneId);
-  if (!setup) return;
+const valueToYOfVisibleRange = (manager: CanvasManager, setup: OscillatorSetup, series: ValueSeries): ((value: number) => number) => {
+  const { hasData, min, max } = getCachedVisibleRange(manager, series, setup.visibleStart, setup.visibleEnd);
+  return hasData ? valueToYBetween(setup, min, max) : valueToYBetween(setup, 0, 1);
+};
 
-  const { ctx: canvasCtx, chartWidth, panelTop, panelHeight, visibleStart, visibleEnd, indexToX } = setup;
-  const primaryOutput = input.definition.outputs[0]?.key;
-  if (!primaryOutput) return;
-  const series = input.values[primaryOutput];
-  if (!series) return;
+export const renderPaneLine: GenericRenderer = ({ manager }, input) => {
+  const { definition, instance } = input;
+  const paneId = paneIdOf(definition);
+  const setup = getOscillatorSetup(manager, paneId);
+  const series = primarySeriesOf(input);
+  if (!setup || !series) return;
 
-  const flipped = ctx.manager.isFlipped();
-  const valueRange = input.definition.valueRange;
-  const valueToY = valueRange
-    ? (() => {
-        if (valueRange.min === 0 && valueRange.max === 100) {
-          return createNormalizedValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, flipped);
-        }
-        return createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, valueRange.min, valueRange.max, flipped);
-      })()
-    : (() => {
-        const range = getCachedVisibleRange(ctx.manager, series, visibleStart, visibleEnd);
-        if (!range.hasData) return createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, 0, 1, flipped);
-        return createDynamicValueToY(panelTop, panelHeight, CHART_CONFIG.PANEL_PADDING, range.min, range.max, flipped);
-      })();
+  const { ctx, chartWidth, visibleStart, visibleEnd, indexToX } = setup;
+  const { valueRange } = definition;
+  const valueToY = valueRange ? valueToYOfFixedRange(setup, valueRange) : valueToYOfVisibleRange(manager, setup, series);
 
-  const color = PANE_LINE_COLORS[paneId]
-    ?? getInstanceParam<string>(input.instance, input.definition, 'color')
-    ?? DEFAULT_LINE_COLOR;
-  const lineWidth = (getInstanceParam<number>(input.instance, input.definition, 'lineWidth') ?? DEFAULT_LINE_WIDTH);
-
-  const { oversold, overbought } = getEffectiveOscillatorThresholds(input.definition, input.instance.params);
+  const { oversold, overbought } = getEffectiveOscillatorThresholds(definition, instance.params);
   if (typeof oversold === 'number' && typeof overbought === 'number' && valueRange) {
-    drawOscillatorBand({ ctx: canvasCtx, chartWidth, valueToY, oversold, overbought });
+    drawOscillatorBand({ ctx, chartWidth, valueToY, oversold, overbought });
   }
 
-  drawLineOnPanel(canvasCtx, series, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth);
-
-  drawPanelValueTag(canvasCtx, series, visibleStart, visibleEnd, valueToY, chartWidth, color);
+  const color = PANE_LINE_COLORS[paneId] ?? textParam(input, 'color') ?? DEFAULT_LINE_COLOR;
+  const lineWidth = numberParam(input, 'lineWidth') ?? OSCILLATOR_CONFIG.LINE_WIDTH;
+  drawLineOnPanel({ ctx, values: series, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth });
+  drawPanelValueTag({ ctx, values: series, visibleStart, visibleEnd, valueToY, chartWidth, color });
 };

@@ -7,7 +7,7 @@ vi.mock('../../kline-maintenance', () => ({
   })),
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn(),
 }));
 
@@ -24,7 +24,7 @@ const mockBinanceUnsubscribe = vi.fn();
 const mockFuturesSubscribe = vi.fn();
 const mockFuturesUnsubscribe = vi.fn();
 
-vi.mock('../../binance-kline-stream', () => ({
+vi.mock('../../binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: mockBinanceSubscribe,
     unsubscribe: mockBinanceUnsubscribe,
@@ -37,7 +37,7 @@ vi.mock('../../binance-kline-stream', () => ({
 
 import { BtcStreamManager } from '../processing/btc-stream-manager';
 import type { ActiveWatcher, BtcStreamManagerDeps } from '../types';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 
 const createDeps = (overrides: Partial<BtcStreamManagerDeps> = {}): BtcStreamManagerDeps => ({
   getCachedConfig: vi.fn().mockResolvedValue({ useBtcCorrelationFilter: true }),
@@ -51,7 +51,6 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   symbol: 'ETHUSDT',
   interval: '1h',
   marketType: 'FUTURES' as MarketType,
-  exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
   stopTimer: () => {},
@@ -76,7 +75,7 @@ describe('BtcStreamManager', () => {
       });
       manager = new BtcStreamManager(deps);
 
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
 
       expect(prefetchKlines).not.toHaveBeenCalled();
       expect(mockFuturesSubscribe).not.toHaveBeenCalled();
@@ -86,15 +85,15 @@ describe('BtcStreamManager', () => {
       deps = createDeps({ getCachedConfig: vi.fn().mockResolvedValue(null) });
       manager = new BtcStreamManager(deps);
 
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       expect(prefetchKlines).not.toHaveBeenCalled();
     });
 
     it('should skip if already subscribed to this stream', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       vi.clearAllMocks();
 
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       expect(prefetchKlines).not.toHaveBeenCalled();
     });
 
@@ -104,12 +103,12 @@ describe('BtcStreamManager', () => {
       deps = createDeps({ getActiveWatchers: vi.fn(() => watchers) });
       manager = new BtcStreamManager(deps);
 
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       expect(prefetchKlines).not.toHaveBeenCalled();
     });
 
     it('should subscribe to FUTURES stream', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
 
       expect(prefetchKlines).toHaveBeenCalledWith(
         expect.objectContaining({ symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' })
@@ -119,7 +118,7 @@ describe('BtcStreamManager', () => {
     });
 
     it('should subscribe to SPOT stream', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'SPOT');
+      await manager.ensureBtcKlineStream('w1', '1h', 'SPOT');
 
       expect(mockBinanceSubscribe).toHaveBeenCalledWith('BTCUSDT', '1h');
       expect(manager.isStreamSubscribed('BTCUSDT', '1h', 'SPOT')).toBe(true);
@@ -131,7 +130,7 @@ describe('BtcStreamManager', () => {
         forceCheckSymbol: vi.fn().mockRejectedValue(new Error('maintenance failed')),
       } as never);
 
-      await expect(manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES')).resolves.not.toThrow();
+      await expect(manager.ensureBtcKlineStream('w1', '1h', 'FUTURES')).resolves.not.toThrow();
       expect(mockFuturesSubscribe).toHaveBeenCalled();
     });
   });
@@ -143,7 +142,7 @@ describe('BtcStreamManager', () => {
     });
 
     it('should not unsubscribe if active watchers exist for interval', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
 
       const watchers = new Map<string, ActiveWatcher>();
       watchers.set('key', createWatcher({ symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES' }));
@@ -155,7 +154,7 @@ describe('BtcStreamManager', () => {
     });
 
     it('should unsubscribe FUTURES stream when no more watchers', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       vi.clearAllMocks();
 
       await manager.cleanupBtcKlineStreamIfNeeded('1h', 'FUTURES');
@@ -165,7 +164,7 @@ describe('BtcStreamManager', () => {
     });
 
     it('should unsubscribe SPOT stream when no more watchers', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'SPOT');
+      await manager.ensureBtcKlineStream('w1', '1h', 'SPOT');
       vi.clearAllMocks();
 
       await manager.cleanupBtcKlineStreamIfNeeded('1h', 'SPOT');
@@ -180,7 +179,7 @@ describe('BtcStreamManager', () => {
     });
 
     it('should return true for subscribed stream', async () => {
-      await manager.ensureBtcKlineStream('w1', 'u1', '1h', 'FUTURES');
+      await manager.ensureBtcKlineStream('w1', '1h', 'FUTURES');
       expect(manager.isStreamSubscribed('BTCUSDT', '1h', 'FUTURES')).toBe(true);
     });
   });

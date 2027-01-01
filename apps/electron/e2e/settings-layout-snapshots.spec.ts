@@ -28,8 +28,6 @@ const SNAPSHOTS_FIXTURE = [
 ];
 
 const openLayoutsSection = async (page: Page) => {
-  // Settings is a top-level toolbar button — Account-menu → Settings
-  // menuitem was the old path before the toolbar refactor.
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('tab', { name: 'Data' }).click();
@@ -42,7 +40,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => [],
       },
     });
@@ -60,7 +57,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => SNAPSHOTS_FIXTURE,
       },
     });
@@ -85,12 +81,7 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
       klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
       overrides: {
         'wallet.list': () => WALLET_FIXTURE,
-        'wallet.listActive': () => WALLET_FIXTURE,
         'layout.listSnapshots': () => SNAPSHOTS_FIXTURE,
-        // Don't override layout.get — let the renderer fall through to its
-        // default state (1 tab + 3 presets with real panels). Overriding
-        // with empty grids would make the chart canvas never mount and
-        // waitForChartReady would time out.
         'layout.restoreSnapshot': () => ({ success: true }),
       },
     });
@@ -103,8 +94,6 @@ test.describe('Settings → Data — Layout History (V1_5 B.1)', () => {
     const confirmHeading = page.getByText('Restore this layout snapshot?');
     await expect(confirmHeading).toBeVisible();
 
-    // Two dialogs now — Settings + confirmation. Scope confirm click to the
-    // confirmation dialog by anchoring on its heading's nearest dialog ancestor.
     const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Restore this layout snapshot?' });
     await confirmDialog.getByRole('button', { name: 'Restore', exact: true }).click();
 

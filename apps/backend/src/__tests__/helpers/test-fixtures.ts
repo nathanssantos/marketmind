@@ -11,8 +11,6 @@ type Wallet = typeof schema.wallets.$inferSelect;
 type TradingProfile = typeof schema.tradingProfiles.$inferSelect;
 type TradeExecution = typeof schema.tradeExecutions.$inferSelect;
 type ActiveWatcher = typeof schema.activeWatchers.$inferSelect;
-type Kline = typeof schema.klines.$inferSelect;
-type SetupDetection = typeof schema.setupDetections.$inferSelect;
 type Order = typeof schema.orders.$inferSelect;
 type AutoTradingConfig = typeof schema.autoTradingConfig.$inferSelect;
 
@@ -26,7 +24,6 @@ export interface CreateWalletOptions {
   name?: string;
   walletType?: 'live' | 'testnet' | 'paper';
   marketType?: 'SPOT' | 'FUTURES';
-  exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS';
   initialBalance?: string;
   currentBalance?: string;
   totalDeposits?: string;
@@ -79,28 +76,6 @@ export interface CreateActiveWatcherOptions {
   interval?: string;
   marketType?: MarketType;
   isManual?: boolean;
-}
-
-export interface CreateKlinesOptions {
-  symbol?: string;
-  interval?: string;
-  marketType?: MarketType;
-  count?: number;
-  startTime?: Date;
-  basePrice?: number;
-}
-
-export interface CreateSetupDetectionOptions {
-  userId: string;
-  symbol?: string;
-  interval?: string;
-  setupType?: string;
-  direction?: PositionSide;
-  entryPrice?: string;
-  stopLoss?: string;
-  takeProfit?: string;
-  confidence?: number;
-  expiresAt?: Date;
 }
 
 export interface CreateOrderOptions {
@@ -187,12 +162,6 @@ export const DEFAULT_ADDITIONAL_FILTERS_CONFIG = {
   directionMode: 'auto' as const,
 };
 
-export const DEFAULT_AUTO_TRADING_CONFIG_EXTRAS = {
-  ...DEFAULT_PYRAMID_CONFIG,
-  ...DEFAULT_TRAILING_STOP_USER_CONFIG,
-  ...DEFAULT_VOLUME_FILTER_CONFIG,
-  ...DEFAULT_ADDITIONAL_FILTERS_CONFIG,
-};
 
 const hashPassword = async (password: string): Promise<string> => {
   return hash(password, {
@@ -259,7 +228,6 @@ export const createTestWallet = async (options: CreateWalletOptions): Promise<Wa
     apiSecret = 'paper-trading',
     agentTradingEnabled = false,
     marketType = 'FUTURES',
-    exchange = 'BINANCE',
     createdAt,
   } = options;
 
@@ -280,7 +248,6 @@ export const createTestWallet = async (options: CreateWalletOptions): Promise<Wa
     isActive: true,
     agentTradingEnabled,
     marketType,
-    exchange,
     ...(createdAt ? { createdAt } : {}),
   }).returning();
 
@@ -441,93 +408,6 @@ export const createTestActiveWatcher = async (options: CreateActiveWatcherOption
   return watcher;
 };
 
-export const createTestKlines = async (options: CreateKlinesOptions = {}): Promise<Kline[]> => {
-  const db = getTestDatabase();
-  const {
-    symbol = 'BTCUSDT',
-    interval = '1h',
-    marketType = 'FUTURES',
-    count = 100,
-    startTime = new Date(Date.now() - count * 60 * 60 * 1000),
-    basePrice = 50000,
-  } = options;
-
-  const klines: Kline[] = [];
-  const intervalMs = getIntervalMs(interval);
-
-  for (let i = 0; i < count; i++) {
-    const openTime = new Date(startTime.getTime() + i * intervalMs);
-    const closeTime = new Date(openTime.getTime() + intervalMs - 1);
-
-    const volatility = 0.02;
-    const change = (Math.random() - 0.5) * 2 * volatility;
-    const open = basePrice * (1 + change);
-    const close = open * (1 + (Math.random() - 0.5) * volatility);
-    const high = Math.max(open, close) * (1 + Math.random() * volatility * 0.5);
-    const low = Math.min(open, close) * (1 - Math.random() * volatility * 0.5);
-    const volume = 100 + Math.random() * 900;
-
-    const [kline] = await db.insert(schema.klines).values({
-      symbol,
-      interval,
-      marketType,
-      openTime,
-      closeTime,
-      open: open.toFixed(8),
-      high: high.toFixed(8),
-      low: low.toFixed(8),
-      close: close.toFixed(8),
-      volume: volume.toFixed(8),
-      quoteVolume: (volume * close).toFixed(8),
-      trades: Math.floor(100 + Math.random() * 500),
-      takerBuyBaseVolume: (volume * 0.5).toFixed(8),
-      takerBuyQuoteVolume: (volume * close * 0.5).toFixed(8),
-    }).returning();
-
-    if (kline) klines.push(kline);
-  }
-
-  return klines;
-};
-
-export const createTestSetupDetection = async (options: CreateSetupDetectionOptions): Promise<SetupDetection> => {
-  const db = getTestDatabase();
-  const {
-    userId,
-    symbol = 'BTCUSDT',
-    interval = '1h',
-    setupType = 'larry-williams-9.1',
-    direction = 'LONG',
-    entryPrice = '50000',
-    stopLoss = '49000',
-    takeProfit = '52000',
-    confidence = 75,
-    expiresAt = new Date(Date.now() + 4 * 60 * 60 * 1000),
-  } = options;
-
-  const detectionId = generateEntityId();
-
-  const [detection] = await db.insert(schema.setupDetections).values({
-    id: detectionId,
-    userId,
-    symbol,
-    interval,
-    setupType,
-    direction,
-    entryPrice,
-    stopLoss,
-    takeProfit,
-    confidence,
-    expiresAt,
-    riskReward: '2.00',
-    detectedAt: new Date(),
-  }).returning();
-
-  if (!detection) throw new Error('Failed to create test setup detection');
-
-  return detection;
-};
-
 export const createTestAutoTradingConfig = async (options: CreateAutoTradingConfigOptions): Promise<AutoTradingConfig> => {
   const db = getTestDatabase();
   const {
@@ -562,18 +442,3 @@ export const createTestAutoTradingConfig = async (options: CreateAutoTradingConf
   return config;
 };
 
-const getIntervalMs = (interval: string): number => {
-  const units: Record<string, number> = {
-    m: 60 * 1000,
-    h: 60 * 60 * 1000,
-    d: 24 * 60 * 60 * 1000,
-    w: 7 * 24 * 60 * 60 * 1000,
-  };
-
-  const match = interval.match(/^(\d+)([mhdw])$/);
-  if (!match) return 60 * 60 * 1000;
-
-  const value = parseInt(match[1] ?? '1', 10);
-  const unit = match[2] ?? 'h';
-  return value * (units[unit] ?? 60 * 60 * 1000);
-};

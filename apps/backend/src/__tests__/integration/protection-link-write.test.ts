@@ -15,7 +15,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof exchange.clientFor>[0]) => exchange.clientFor(wallet),
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
   })),
@@ -24,11 +24,11 @@ vi.mock('../../services/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
 }));
 
-vi.mock('../../services/binance-futures-orders', () => ({
+vi.mock('../../services/binance/binance-futures-orders', () => ({
   getOpenOrders: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
@@ -45,15 +45,15 @@ vi.mock('../../services/websocket', () => ({
   }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: mockWarn, error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: (error: unknown) => String(error),
 }));
 
-import { OrderSyncService } from '../../services/order-sync';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import type { UserStreamContext } from '../../services/user-stream/types';
 
 const SYMBOL = 'BTCUSDT';
@@ -97,7 +97,7 @@ const openGrownPosition = async () => {
     takeProfitAlgoId: oldTarget.algoId,
   });
   const ctx = { getCachedWallet: async () => wallet } as unknown as UserStreamContext;
-  const resize = () => executeDebouncedSlTpUpdate(ctx, execution.id, wallet.id, SYMBOL);
+  const resize = () => resizeProtection({ ctx, executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
   return { caller: createAuthenticatedCaller(user, session), execution, oldStop, oldTarget, resize };
 };
 
@@ -292,10 +292,14 @@ describe('resized protection orders whose ids could not be written to the execut
       const { execution, placed } = await resizeWithoutWritingTheIds();
       await acceptWritesToExecutions();
 
-      const firstMove = await applyStopLossUpdate(execution, Number(STOP_SET_BY_HAND), Number(STOP));
+      const firstMove = await applyStopLossUpdate({ execution, newStopLoss: Number(STOP_SET_BY_HAND), oldStopLoss: Number(STOP) });
       expect([firstMove, idsOnExchange(), await linkedIds(execution.id)]).toEqual([false, placed, placed]);
 
-      const nextMove = await applyStopLossUpdate(await readRow(execution.id), Number(STOP_SET_BY_HAND), Number(STOP));
+      const nextMove = await applyStopLossUpdate({
+        execution: await readRow(execution.id),
+        newStopLoss: Number(STOP_SET_BY_HAND),
+        oldStopLoss: Number(STOP),
+      });
       const afterTheMove = idsOnExchange();
       expect(nextMove).toBe(true);
       expect(afterTheMove.stop).not.toBe(placed.stop);
@@ -305,7 +309,7 @@ describe('resized protection orders whose ids could not be written to the execut
     it('hold a trailing move back, with no notice, while they still cannot be written', async () => {
       const { execution, placed } = await resizeWithoutWritingTheIds();
 
-      const moved = await applyStopLossUpdate(execution, Number(STOP_SET_BY_HAND), Number(STOP));
+      const moved = await applyStopLossUpdate({ execution, newStopLoss: Number(STOP_SET_BY_HAND), oldStopLoss: Number(STOP) });
 
       expect(moved).toBe(false);
       expect(idsOnExchange()).toEqual(placed);

@@ -36,7 +36,6 @@ describe('DEFAULT_CONFLUENCE_TEMPLATE', () => {
     const seedLabels = DEFAULT_CONFLUENCE_TEMPLATE.map((e) => e.seedLabel);
     expect(seedLabels).toContain('RSI 2');
     expect(seedLabels).toContain('Stoch 14');
-    // RSI 14 was dropped from the seed in v1.13.x — see confluenceDefaults.ts
     expect(seedLabels).not.toContain('RSI 14');
 
     const timeframes = new Set(DEFAULT_CONFLUENCE_TEMPLATE.map((e) => e.timeframe));
@@ -52,25 +51,17 @@ describe('DEFAULT_CONFLUENCE_TEMPLATE', () => {
 
   it('ships EMA 21 trend filter for 15m..1M only, with priceAbove (LONG) / priceBelow (SHORT)', () => {
     const ema21 = DEFAULT_CONFLUENCE_TEMPLATE.filter((e) => e.seedLabel === 'EMA 21');
-    // 6 TFs × 2 sides = 12 entries
     expect(ema21).toHaveLength(12);
 
-    // EMA 21 is excluded on 1m / 5m — 21 candles of MA at those TFs is noise, not a trend.
     const ema21Tfs = new Set(ema21.map((e) => e.timeframe));
     expect(ema21Tfs).toEqual(new Set(['15m', '1h', '4h', '1d', '1w', '1M']));
 
-    // LONG side uses priceAbove (price ABOVE the moving average = bullish trend filter).
-    // SHORT side uses priceBelow.
     for (const entry of ema21) {
       if (entry.side === 'LONG') expect(entry.op).toBe('priceAbove');
       else expect(entry.op).toBe('priceBelow');
-      // EMA 21 entries don't carry a numeric threshold — the catalog op
-      // compares against live price, not a configured value.
       expect(entry.threshold).toBeUndefined();
     }
 
-    // Weights mirror the same TF ladder: base 2.0 + TF_WEIGHTS[tf]
-    //   15m=3.0, 1h=3.5, 4h=4.0, 1d=4.5, 1w=5.0, 1M=5.5
     const expectedWeights: Record<string, number> = {
       '15m': 3.0, '1h': 3.5, '4h': 4.0, '1d': 4.5, '1w': 5.0, '1M': 5.5,
     };
@@ -83,7 +74,7 @@ describe('DEFAULT_CONFLUENCE_TEMPLATE', () => {
   it('pairs LONG and SHORT entries for direction-aware ops', () => {
     const longEntries = DEFAULT_CONFLUENCE_TEMPLATE.filter((e) => e.side === 'LONG');
     const shortEntries = DEFAULT_CONFLUENCE_TEMPLATE.filter((e) => e.side === 'SHORT');
-    expect(longEntries.length).toBe(shortEntries.length);
+    expect(longEntries).toHaveLength(shortEntries.length);
   });
 
   it('weights scale strictly monotonically, +0.5 per TF step, with 1m as the floor', () => {
@@ -97,15 +88,10 @@ describe('DEFAULT_CONFLUENCE_TEMPLATE', () => {
         expect(sorted[i]!.weight).toBeCloseTo(sorted[i - 1]!.weight + 0.5, 5);
       }
       const w = (tf: string) => entries.find((e) => e.timeframe === tf)!.weight;
-      // 1m is the floor at the indicator's base weight.
       const expectedBase = seedLabel === 'RSI 2' ? 2.0 : 1.0;
       expect(w('1m')).toBe(expectedBase);
-      // 1M caps the ladder at base + 3.5 (1m=0 .. 1M=+3.5, 8 steps total).
       expect(w('1M')).toBeCloseTo(expectedBase + 3.5, 5);
     }
-    // RSI 2 premium-weighted over Stoch 14 at every timeframe — that's
-    // the invariant the matrix exists to preserve, including on the new
-    // 1w/1M extensions.
     for (const tf of ALL_TFS) {
       const stoch = DEFAULT_CONFLUENCE_TEMPLATE.find((e) => e.seedLabel === 'Stoch 14' && e.timeframe === tf && e.side === 'LONG')!.weight;
       const rsi2 = DEFAULT_CONFLUENCE_TEMPLATE.find((e) => e.seedLabel === 'RSI 2' && e.timeframe === tf && e.side === 'LONG')!.weight;

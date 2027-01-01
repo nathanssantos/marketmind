@@ -1,48 +1,13 @@
-export {
-  insertIncomeEvent,
-  insertIncomeEventsBatch,
-  type InsertIncomeEventInput,
-} from './insertIncomeEvent';
+export { getDailyIncomeSum } from './dailyAggregate';
 
-export {
-  linkIncomeToExecution,
-  type LinkIncomeToExecutionInput,
-} from './matcher';
+export { synthesizePaperClose } from './synthesizePaperClose';
 
-export {
-  getDailyIncomeSum,
-  getDailyIncomeBreakdown,
-  getEquityCurvePoints,
-  type DailyIncomeQuery,
-  type DailyIncomeBucket,
-  type EquityCurvePoint,
-} from './dailyAggregate';
+export { syncWalletIncome,  startIncomeSync } from './syncFromBinance';
 
-export {
-  synthesizePaperClose,
-  type SynthesizePaperCloseInput,
-} from './synthesizePaperClose';
+export { emitPositionClose } from './emitPositionClose';
 
-export { nextSyntheticTranId, isSyntheticTranId } from './syntheticTranId';
+export { computeMaxDrawdown } from './maxDrawdown';
 
-export {
-  syncWalletIncome,
-  syncAllWalletsIncome,
-  runIncomeSyncOnce,
-  startIncomeSync,
-  stopIncomeSync,
-  type WalletSyncResult,
-  type SyncOptions,
-  type StartIncomeSyncOptions,
-} from './syncFromBinance';
-
-export {
-  emitPositionClose,
-  type EmitPositionCloseInput,
-} from './emitPositionClose';
-
-export { computeDrawdown, computeMaxDrawdown, EQUITY_CURVE_TYPES } from './maxDrawdown';
-
-export { listUnrecordedResults, toEquityPoints, totalOf, type UnrecordedResult } from './unrecordedResults';
+export { listUnrecordedResults, totalOf } from './unrecordedResults';
 
 export { getWalletDrawdownPercent, readEquitySteps } from './walletDrawdown';

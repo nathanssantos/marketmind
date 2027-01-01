@@ -61,7 +61,7 @@ npm run backtest:validate -- \
 - Win rate, profit factor, Sharpe ratio
 - Max drawdown and commissions
 - Automatic interpretation of results
-- JSON file automatically saved to `results/validations/`
+- JSON file automatically saved to `output/validations/`
 
 ### 2. Optimize parameters
 
@@ -87,7 +87,7 @@ npm run backtest:optimize -- \
 - Top 10 best results in a table
 - Aggregated statistics (average win rate, PnL, etc.)
 - Automatic recommendation of the best configuration
-- JSON file saved to `results/optimizations/`
+- JSON file saved to `output/optimizations/`
 
 ### 3. Compare results
 
@@ -95,8 +95,8 @@ Compare multiple backtests side by side:
 
 ```bash
 npm run backtest:compare -- \
-  results/validations/ema-crossover_BTCUSDT_*.json \
-  results/validations/ema-crossover_ETHUSDT_*.json
+  output/validations/ema-crossover_BTCUSDT_*.json \
+  output/validations/ema-crossover_ETHUSDT_*.json
 ```
 
 **Output:**
@@ -142,7 +142,7 @@ Export results for analysis in Excel/Sheets:
 
 ```bash
 npm run backtest:export -- \
-  results/validations/ema-crossover_BTCUSDT_*.json \
+  output/validations/ema-crossover_BTCUSDT_*.json \
   --output my-analysis.csv \
   --verbose
 ```
@@ -220,7 +220,7 @@ npm run backtest:validate -- \
   --capital 1000 --stop-loss 2 --take-profit 6
 
 # Compare results
-npm run backtest:compare -- results/validations/ema-crossover_*USDT_4h_*.json
+npm run backtest:compare -- output/validations/ema-crossover_*USDT_4h_*.json
 ```
 
 ### Example 4: Timeframe Comparison
@@ -238,7 +238,7 @@ npm run backtest:validate -- --strategy ema-crossover --symbol BTCUSDT --interva
 npm run backtest:validate -- --strategy ema-crossover --symbol BTCUSDT --interval 1d --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
 
 # Compare
-npm run backtest:compare -- results/validations/ema-crossover_BTCUSDT_*.json
+npm run backtest:compare -- output/validations/ema-crossover_BTCUSDT_*.json
 ```
 
 ### Example 5: Full Walk-Forward Analysis
@@ -415,6 +415,8 @@ The built-in strategies trade live only on `1d`. The CLI accepts any timeframe.
 
 ## ⚙️ Parameters and Options
 
+`--param` accepts the settings of the engine (`stopLossPercent`, `takeProfitPercent`, `minConfidence`, `positionSizePercent`, ...) and the `input.*` names of the chosen `.pine` file. An unknown name is refused with the list of valid ones. The stop and the target of the strategy win over `stopLossPercent` and `takeProfitPercent`.
+
 ### Command: `validate`
 
 | Parameter | Required | Default | Description |
@@ -425,13 +427,20 @@ The built-in strategies trade live only on `1d`. The CLI accepts any timeframe.
 | `--start` | ✅ | - | Start date (YYYY-MM-DD) |
 | `--end` | ✅ | - | End date (YYYY-MM-DD) |
 | `--capital` | ❌ | 1000 | Initial capital in USD |
-| `--stop-loss` | ❌ | 2 | Stop loss in % |
-| `--take-profit` | ❌ | 6 | Take profit in % |
-| `--min-confidence` | ❌ | 70 | Minimum setup confidence (0-100) |
-| `--max-position` | ❌ | 10 | Maximum position size (% of capital) |
+| `--stop-loss` | ❌ | - | Stop loss in %, for a strategy that gives none |
+| `--take-profit` | ❌ | - | Take profit in %, for a strategy that gives none |
+| `--min-confidence` | ❌ | - | Minimum setup confidence (0-100) |
+| `--position-size` | ❌ | 10 | Position size (% of the equity) |
+| `--max-concurrent` | ❌ | 10 | Positions open at the same time |
+| `--max-exposure` | ❌ | 100 | Total exposure (% of the equity) |
+| `--daily-loss-limit` | ❌ | no limit | Daily loss (% of the capital) that stops new trades |
 | `--commission` | ❌ | 0.1 | Commission per trade (%) |
-| `--use-algorithmic-levels` | ❌ | false | Use SL/TP calculated by the strategy |
-| `--only-with-trend` | ❌ | true | Only trades aligned with EMA200 |
+| `--with-trend` | ❌ | false | Only trades on the side of the trend EMA |
+| `--trend-period` | ❌ | - | EMA period of the trend filter (9, 21, 50, 70, 100, 200) |
+| `--use-adx-filter` | ❌ | - | Direction by ADX (`--no-use-adx-filter` turns it off) |
+| `--use-cooldown` | ❌ | false | Wait between trades, as the robot does |
+| `--cooldown-minutes` | ❌ | 15 | Minutes of the wait |
+| `--only-long` | ❌ | false | Only LONG positions |
 | `--verbose` | ❌ | false | Show detailed trade-by-trade logs |
 
 ### Command: `optimize`
@@ -444,7 +453,17 @@ The built-in strategies trade live only on `1d`. The CLI accepts any timeframe.
 | `--start` | ✅ | - | Start date |
 | `--end` | ✅ | - | End date |
 | `--param` | ✅ | - | Parameter to optimize (format: name=val1,val2,val3) |
-| `--capital` | ❌ | 1000 | Initial capital |
+| `--capital` | ❌ | 1000 | Initial capital in USD |
+| `--stop-loss` | ❌ | - | Stop loss in %, for a strategy that gives none |
+| `--take-profit` | ❌ | - | Take profit in %, for a strategy that gives none |
+| `--min-confidence` | ❌ | - | Minimum setup confidence (0-100) |
+| `--position-size` | ❌ | 10 | Position size (% of the equity) |
+| `--max-concurrent` | ❌ | 10 | Positions open at the same time |
+| `--max-exposure` | ❌ | 100 | Total exposure (% of the equity) |
+| `--daily-loss-limit` | ❌ | no limit | Daily loss (% of the capital) that stops new trades |
+| `--commission` | ❌ | 0.1 | Commission per trade (%) |
+| `--with-trend` | ❌ | false | Only trades on the side of the trend EMA |
+| `--preset` | ❌ | - | conservative, balanced, aggressive or trendfollowing |
 | `--parallel` | ❌ | 4 | Number of parallel workers (1-16) |
 | `--sort-by` | ❌ | totalPnlPercent | Metric to sort results by |
 | `--top` | ❌ | 10 | Number of top results to display |
@@ -469,7 +488,16 @@ This will test **3 × 3 × 3 = 27 combinations**.
 | `--start` | ✅ | - | Start date |
 | `--end` | ✅ | - | End date |
 | `--param` | ✅ | - | Parameter to optimize (format: name=val1,val2,val3) |
-| `--capital` | ❌ | 1000 | Initial capital |
+| `--capital` | ❌ | 1000 | Initial capital in USD |
+| `--stop-loss` | ❌ | - | Stop loss in %, for a strategy that gives none |
+| `--take-profit` | ❌ | - | Take profit in %, for a strategy that gives none |
+| `--min-confidence` | ❌ | - | Minimum setup confidence (0-100) |
+| `--position-size` | ❌ | 10 | Position size (% of the equity) |
+| `--max-concurrent` | ❌ | 10 | Positions open at the same time |
+| `--max-exposure` | ❌ | 100 | Total exposure (% of the equity) |
+| `--daily-loss-limit` | ❌ | no limit | Daily loss (% of the capital) that stops new trades |
+| `--commission` | ❌ | 0.1 | Commission per trade (%) |
+| `--with-trend` | ❌ | false | Only trades on the side of the trend EMA |
 | `--training-months` | ❌ | 6 | Training window size (months) |
 | `--testing-months` | ❌ | 2 | Testing window size (months) |
 | `--step-months` | ❌ | 2 | Step to advance windows (months) |
@@ -485,13 +513,15 @@ This will test **3 × 3 × 3 = 27 combinations**.
 | `--start` | ✅ | - | Start date |
 | `--end` | ✅ | - | End date |
 | `--capital` | ❌ | 1000 | Initial capital in USD |
-| `--stop-loss` | ❌ | 2 | Stop loss in % |
-| `--take-profit` | ❌ | 6 | Take profit in % |
-| `--min-confidence` | ❌ | 70 | Minimum setup confidence (0-100) |
-| `--max-position` | ❌ | 10 | Maximum position size (% of capital) |
+| `--stop-loss` | ❌ | - | Stop loss in %, for a strategy that gives none |
+| `--take-profit` | ❌ | - | Take profit in %, for a strategy that gives none |
+| `--min-confidence` | ❌ | - | Minimum setup confidence (0-100) |
+| `--position-size` | ❌ | 10 | Position size (% of the equity) |
+| `--max-concurrent` | ❌ | 10 | Positions open at the same time |
+| `--max-exposure` | ❌ | 100 | Total exposure (% of the equity) |
+| `--daily-loss-limit` | ❌ | no limit | Daily loss (% of the capital) that stops new trades |
 | `--commission` | ❌ | 0.1 | Commission per trade (%) |
-| `--use-algorithmic-levels` | ❌ | false | Use SL/TP calculated by the strategy |
-| `--only-with-trend` | ❌ | true | Only trades aligned with EMA200 |
+| `--with-trend` | ❌ | false | Only trades on the side of the trend EMA |
 | `--simulations` | ❌ | 1000 | Number of Monte Carlo simulations (100-100000) |
 | `--confidence-level` | ❌ | 0.95 | Confidence level (0.80-0.99) |
 | `--verbose` | ❌ | false | Show detailed logs |
@@ -507,11 +537,15 @@ This will test **3 × 3 × 3 = 27 combinations**.
 | `--end` | ✅ | - | End date |
 | `--param` | ✅ | - | Parameter to analyze (format: name=val1,val2,val3) |
 | `--capital` | ❌ | 1000 | Initial capital in USD |
-| `--min-confidence` | ❌ | 70 | Minimum setup confidence (0-100) |
-| `--max-position` | ❌ | 10 | Maximum position size (% of capital) |
+| `--stop-loss` | ❌ | - | Stop loss in %, for a strategy that gives none |
+| `--take-profit` | ❌ | - | Take profit in %, for a strategy that gives none |
+| `--min-confidence` | ❌ | - | Minimum setup confidence (0-100) |
+| `--position-size` | ❌ | 10 | Position size (% of the equity) |
+| `--max-concurrent` | ❌ | 10 | Positions open at the same time |
+| `--max-exposure` | ❌ | 100 | Total exposure (% of the equity) |
+| `--daily-loss-limit` | ❌ | no limit | Daily loss (% of the capital) that stops new trades |
 | `--commission` | ❌ | 0.1 | Commission per trade (%) |
-| `--use-algorithmic-levels` | ❌ | false | Use SL/TP calculated by the strategy |
-| `--only-with-trend` | ❌ | true | Only trades aligned with EMA200 |
+| `--with-trend` | ❌ | false | Only trades on the side of the trend EMA |
 | `--metric` | ❌ | sharpeRatio | Metric to analyze (sharpeRatio, totalReturn, profitFactor, winRate) |
 | `--verbose` | ❌ | false | Show detailed results per parameter |
 
@@ -577,7 +611,7 @@ The CLI provides automatic interpretation of results:
 Results are automatically saved to:
 
 ```
-results/
+output/
 ├── validations/              # validate results
 │   ├── ema-crossover_BTCUSDT_1h_2024-12-07T00-22-57.json
 │   └── ema-crossover_ETHUSDT_1h_2024-12-07T00-23-06.json
@@ -615,7 +649,7 @@ results/
 
 **Solution:**
 - Increase `--take-profit` or decrease `--stop-loss`
-- Or use `--use-algorithmic-levels` to let the strategy calculate SL/TP
+- Or leave both options out: most strategies bring their own SL/TP
 
 ### Warning: "Grid search will test X combinations. This may take a long time."
 
@@ -630,7 +664,7 @@ results/
 
 **Cause:** Result file does not exist
 
-**Solution:** Check the file path (use `ls results/validations/`)
+**Solution:** Check the file path (use `ls output/validations/`)
 
 ---
 
@@ -695,8 +729,8 @@ Use filters to find only viable strategies:
 ## 📚 Additional Resources
 
 - **Source code**: `/apps/backend/src/cli/`
-- **Results**: `/apps/backend/results/`
-- **Strategies**: `/apps/backend/src/services/setup-detection/`
+- **Results**: `/apps/backend/output/`
+- **Strategies**: `/apps/backend/strategies/builtin/`
 
 ---
 

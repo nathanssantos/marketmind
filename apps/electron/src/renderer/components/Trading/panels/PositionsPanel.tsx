@@ -6,5 +6,3 @@ export const PositionsPanel = () => (
     <PortfolioPositionsList />
   </Box>
 );
-
-export default PositionsPanel;

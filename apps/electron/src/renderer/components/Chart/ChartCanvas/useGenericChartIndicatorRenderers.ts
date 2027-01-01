@@ -1,73 +1,69 @@
 import type { IndicatorDefinition } from '@marketmind/trading-core';
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
+import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { MutableRefObject } from 'react';
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { IndicatorOutputs } from './useGenericChartIndicators';
-import type { GenericRenderer as GenericRendererFn, GenericRendererExternal } from './renderers';
-import { getCustomRenderer, getRenderer } from './renderers';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { drawPanelBackground } from '../utils/oscillatorRendering';
+import { followInstancesOfPanel } from './instancesOfPanel';
+import { getCustomRenderer, getRenderer, type GenericRenderer, type GenericRendererExternal } from './renderers';
+import { paneIdOf } from './renderers/types';
 
 export interface UseGenericChartIndicatorRenderersProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
-  outputsRef: MutableRefObject<Map<string, IndicatorOutputs>>;
+  outputsRef: RefObject<Map<string, IndicatorOutputs>>;
   external?: GenericRendererExternal;
-  /**
-   * Grid-panel ID this chart is rendering into. When set, only
-   * indicator instances bound to this panel are rendered. When
-   * undefined (detached window etc.), all instances are rendered
-   * — legacy behavior.
-   */
   panelId?: string;
 }
-
-const filterByPanelId = (
-  instances: IndicatorInstance[],
-  panelId: string | undefined,
-): IndicatorInstance[] => {
-  if (panelId === undefined) return instances;
-  return instances.filter((inst) => inst.panelId === panelId);
-};
 
 export interface UseGenericChartIndicatorRenderersResult {
   renderAllOverlayIndicators: () => void;
   renderAllPanelIndicators: () => void;
   renderAllCustomIndicators: () => void;
-  renderInstance: (instanceId: string) => void;
 }
 
-interface ResolvedInstance {
+interface DrawableIndicator {
   instance: IndicatorInstance;
   definition: IndicatorDefinition;
+  renderer: GenericRenderer;
 }
 
-const isOverlayKind = (kind: string): boolean => kind.startsWith('overlay-');
-const isPaneKind = (kind: string): boolean => kind.startsWith('pane-');
-const isCustomKind = (kind: string): boolean => kind === 'custom';
+interface DrawableIndicators {
+  overlays: DrawableIndicator[];
+  panes: Map<string, DrawableIndicator[]>;
+  customs: DrawableIndicator[];
+}
 
-const getPanelId = (definition: IndicatorDefinition): string =>
-  definition.render.paneId ?? definition.type;
-
-const resolveRenderer = (definition: IndicatorDefinition): GenericRendererFn | undefined => {
-  if (isCustomKind(definition.render.kind)) {
-    const id = definition.render.rendererId;
-    return id ? getCustomRenderer(id) : undefined;
-  }
-  return getRenderer(definition.render.kind);
+const rendererOf = ({ render }: IndicatorDefinition): GenericRenderer | undefined => {
+  if (render.kind !== 'custom') return getRenderer(render.kind);
+  return render.rendererId ? getCustomRenderer(render.rendererId) : undefined;
 };
 
-const buildResolved = (instances: IndicatorInstance[]): ResolvedInstance[] => {
-  const list: ResolvedInstance[] = [];
-  for (const instance of instances) {
-    if (!instance.visible) continue;
-    const definition = INDICATOR_CATALOG[instance.catalogType];
-    if (!definition) continue;
-    list.push({ instance, definition });
+const groupDrawables = (instances: IndicatorInstance[]): DrawableIndicators => {
+  const drawables: DrawableIndicators = { overlays: [], panes: new Map(), customs: [] };
+  const byZIndex = [...instances].sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+  for (const instance of byZIndex) {
+    const definition = instance.visible ? INDICATOR_CATALOG[instance.catalogType] : undefined;
+    const renderer = definition && rendererOf(definition);
+    if (!renderer) continue;
+    const drawable = { instance, definition, renderer };
+    const { kind } = definition.render;
+    if (kind === 'custom') {
+      drawables.customs.push(drawable);
+    } else if (kind.startsWith('overlay-')) {
+      drawables.overlays.push(drawable);
+    } else {
+      const paneId = paneIdOf(definition);
+      const pane = drawables.panes.get(paneId);
+      if (pane) pane.push(drawable);
+      else drawables.panes.set(paneId, [drawable]);
+    }
   }
-  return list.sort((a, b) => (a.instance.zIndex ?? 0) - (b.instance.zIndex ?? 0));
+  return drawables;
 };
 
 export const useGenericChartIndicatorRenderers = ({
@@ -77,166 +73,66 @@ export const useGenericChartIndicatorRenderers = ({
   external,
   panelId,
 }: UseGenericChartIndicatorRenderersProps): UseGenericChartIndicatorRenderersResult => {
-  const externalRef = useRef<GenericRendererExternal | undefined>(external);
-  externalRef.current = external;
-  const colorsRef = useRef(colors);
-  colorsRef.current = colors;
-  const panelIdRef = useRef(panelId);
-  panelIdRef.current = panelId;
+  const externalRef = useLatestRef(external);
+  const colorsRef = useLatestRef(colors);
+  const drawablesRef = useRef<DrawableIndicators | null>(null);
 
-  const resolvedRef = useRef<ResolvedInstance[]>(
-    buildResolved(filterByPanelId(useIndicatorStore.getState().instances, panelId)),
-  );
-  const instancesRef = useRef<IndicatorInstance[]>(
-    filterByPanelId(useIndicatorStore.getState().instances, panelId),
+  useEffect(
+    () => followInstancesOfPanel(panelId, (instances) => {
+      drawablesRef.current = groupDrawables(instances);
+      manager?.markDirty('all');
+    }),
+    [manager, panelId],
   );
 
   useEffect(() => {
-    const filtered = filterByPanelId(useIndicatorStore.getState().instances, panelIdRef.current);
-    instancesRef.current = filtered;
-    resolvedRef.current = buildResolved(filtered);
-    manager?.markDirty('all');
-    const unsubscribe = useIndicatorStore.subscribe((state) => {
-      const filteredNext = filterByPanelId(state.instances, panelIdRef.current);
-      instancesRef.current = filteredNext;
-      resolvedRef.current = buildResolved(filteredNext);
-      manager?.markDirty('all');
-    });
-    return unsubscribe;
-  }, [manager, panelId]);
+    manager?.markDirty('klines');
+  }, [manager, external?.marketEvents]);
 
-  const renderInstance = useCallback(
-    (instanceId: string) => {
-      if (!manager) return;
-      const entry = resolvedRef.current.find((r) => r.instance.id === instanceId);
-      if (!entry) return;
-      const renderer = resolveRenderer(entry.definition);
-      if (!renderer) return;
-      const values = outputsRef.current.get(instanceId);
-      if (!values) return;
-
-      const panelSetup = isPaneKind(entry.definition.render.kind)
-        ? (() => {
-            const cctx = manager.getContext();
-            const dims = manager.getDimensions();
-            const info = manager.getPanelInfo(getPanelId(entry.definition));
-            if (!cctx || !dims || !info) return null;
-            return { ctx: cctx, dimensions: dims, panelInfo: info };
-          })()
-        : null;
-
-      if (panelSetup) {
-        const { ctx: cctx, dimensions: dims, panelInfo: info } = panelSetup;
-        cctx.save();
-        drawPanelBackground({ ctx: cctx, panelY: info.y, panelHeight: info.height, chartWidth: dims.chartWidth });
-      }
-
-      renderer(
-        { manager, colors: colorsRef.current, external: externalRef.current },
-        { instance: entry.instance, definition: entry.definition, values },
-      );
-
-      if (panelSetup) panelSetup.ctx.restore();
-    },
-    [manager, outputsRef],
-  );
+  const drawAll = useCallback((target: CanvasManager, drawables: DrawableIndicator[]): void => {
+    const context = { manager: target, colors: colorsRef.current, external: externalRef.current };
+    for (const { instance, definition, renderer } of drawables) {
+      const values = outputsRef.current.get(instance.id);
+      if (values) renderer(context, { instance, definition, values });
+    }
+  }, [outputsRef, colorsRef, externalRef]);
 
   const renderAllOverlayIndicators = useCallback(() => {
-    if (!manager) return;
-    const outputs = outputsRef.current;
-    const resolvedList = resolvedRef.current;
-    const canvasCtx = manager.getContext();
-    const dimensions = manager.getDimensions();
-    if (!canvasCtx || !dimensions) return;
+    const ctx = manager?.getContext();
+    const dimensions = manager?.getDimensions();
+    const overlays = drawablesRef.current?.overlays;
+    if (!manager || !ctx || !dimensions || !overlays?.length) return;
 
-    let overlayCount = 0;
-    for (const { definition } of resolvedList) {
-      if (isOverlayKind(definition.render.kind)) overlayCount++;
-    }
-    if (overlayCount === 0) return;
-
-    // Clip extends to the full canvas width (not just chartWidth) so that
-    // overlay renderers can draw their price-axis tag in the right-side
-    // price scale area. Lines themselves are kline-index-bounded and stay
-    // within the chart area regardless.
-    canvasCtx.save();
-    canvasCtx.beginPath();
-    canvasCtx.rect(0, 0, dimensions.width, dimensions.chartHeight);
-    canvasCtx.clip();
-    for (const { instance, definition } of resolvedList) {
-      if (!isOverlayKind(definition.render.kind)) continue;
-      const renderer = getRenderer(definition.render.kind);
-      if (!renderer) continue;
-      const values = outputs.get(instance.id);
-      if (!values) continue;
-      renderer({ manager, colors: colorsRef.current, external: externalRef.current }, { instance, definition, values });
-    }
-    canvasCtx.restore();
-  }, [manager, outputsRef]);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, dimensions.width, dimensions.chartHeight);
+    ctx.clip();
+    drawAll(manager, overlays);
+    ctx.restore();
+  }, [manager, drawAll]);
 
   const renderAllPanelIndicators = useCallback(() => {
-    if (!manager) return;
-    const outputs = outputsRef.current;
-    const canvasCtx = manager.getContext();
-    const dimensions = manager.getDimensions();
-    if (!canvasCtx || !dimensions) return;
+    const ctx = manager?.getContext();
+    const dimensions = manager?.getDimensions();
+    if (!manager || !ctx || !dimensions) return;
 
-    interface PanelEntry {
-      instance: IndicatorInstance;
-      definition: IndicatorDefinition;
-      renderer: GenericRendererFn;
-      values: IndicatorOutputs;
-    }
-    const groups = new Map<string, PanelEntry[]>();
-    const panelOrder: string[] = [];
-
-    for (const { instance, definition } of resolvedRef.current) {
-      if (!isPaneKind(definition.render.kind)) continue;
-      const renderer = getRenderer(definition.render.kind);
-      if (!renderer) continue;
-      const values = outputs.get(instance.id);
-      if (!values) continue;
-      const panelId = getPanelId(definition);
-      let bucket = groups.get(panelId);
-      if (!bucket) {
-        bucket = [];
-        groups.set(panelId, bucket);
-        panelOrder.push(panelId);
-      }
-      bucket.push({ instance, definition, renderer, values });
-    }
-
-    for (const panelId of panelOrder) {
-      const entries = groups.get(panelId)!;
-      const panelInfo = manager.getPanelInfo(panelId);
-      if (panelInfo) {
-        canvasCtx.save();
-        drawPanelBackground({ ctx: canvasCtx, panelY: panelInfo.y, panelHeight: panelInfo.height, chartWidth: dimensions.chartWidth });
-      }
-      for (const { instance, definition, renderer, values } of entries) {
-        renderer({ manager, colors: colorsRef.current, external: externalRef.current }, { instance, definition, values });
-      }
-      if (panelInfo) canvasCtx.restore();
-    }
-  }, [manager, outputsRef]);
+    const hasValues = ({ instance }: DrawableIndicator): boolean => outputsRef.current.has(instance.id);
+    drawablesRef.current?.panes.forEach((drawables, paneId) => {
+      if (!drawables.some(hasValues)) return;
+      const pane = manager.getPanelInfo(paneId);
+      ctx.save();
+      if (pane) drawPanelBackground({ ctx, panelY: pane.y, panelHeight: pane.height, chartWidth: dimensions.chartWidth });
+      drawAll(manager, drawables);
+      ctx.restore();
+    });
+  }, [manager, outputsRef, drawAll]);
 
   const renderAllCustomIndicators = useCallback(() => {
-    if (!manager) return;
-    const outputs = outputsRef.current;
-    for (const { instance, definition } of resolvedRef.current) {
-      if (!isCustomKind(definition.render.kind)) continue;
-      const id = definition.render.rendererId;
-      if (!id) continue;
-      const renderer = getCustomRenderer(id);
-      if (!renderer) continue;
-      const values = outputs.get(instance.id);
-      if (!values) continue;
-      renderer({ manager, colors: colorsRef.current, external: externalRef.current }, { instance, definition, values });
-    }
-  }, [manager, outputsRef]);
+    if (manager && drawablesRef.current) drawAll(manager, drawablesRef.current.customs);
+  }, [manager, drawAll]);
 
   return useMemo(
-    () => ({ renderAllOverlayIndicators, renderAllPanelIndicators, renderAllCustomIndicators, renderInstance }),
-    [renderAllOverlayIndicators, renderAllPanelIndicators, renderAllCustomIndicators, renderInstance],
+    () => ({ renderAllOverlayIndicators, renderAllPanelIndicators, renderAllCustomIndicators }),
+    [renderAllOverlayIndicators, renderAllPanelIndicators, renderAllCustomIndicators],
   );
 };

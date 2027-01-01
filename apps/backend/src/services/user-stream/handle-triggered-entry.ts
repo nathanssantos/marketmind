@@ -1,7 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { readPendingEntry } from './entry-order-rows';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';

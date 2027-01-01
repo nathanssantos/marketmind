@@ -1,8 +1,8 @@
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { HighlightedCandle, MarketType } from '@marketmind/types';
-import type { MutableRefObject } from 'react';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import type { MarketType } from '@marketmind/types';
+import type { RefObject } from 'react';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import { useGridRenderer } from '../useGridRenderer';
 import { useKlineRenderer } from '../useKlineRenderer';
 import { useLineChartRenderer } from '../useLineChartRenderer';
@@ -14,13 +14,12 @@ export interface UseChartBaseRenderersProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
   chartType: string;
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   showGrid: boolean;
   showCurrentPriceLine: boolean;
   showCrosshair: boolean;
-  hoveredKlineIndexRef: MutableRefObject<number | undefined>;
-  highlightedCandlesRef: React.MutableRefObject<HighlightedCandle[]>;
-  mousePositionRef: React.MutableRefObject<{ x: number; y: number } | null>;
+  hoveredKlineIndexRef: RefObject<number | undefined>;
+  mousePositionRef: React.RefObject<{ x: number; y: number } | null>;
   timeframe: string;
   symbol?: string;
   marketType?: MarketType;
@@ -30,8 +29,8 @@ export interface UseChartBaseRenderersResult {
   renderGrid: () => void;
   renderKlines: () => void;
   renderLineChart: () => void;
-  renderCurrentPriceLine_Line: () => void;
-  renderCurrentPriceLine_Label: () => void;
+  renderCurrentPriceLine: () => void;
+  renderCurrentPriceLabel: () => void;
   renderCrosshairPriceLine: () => void;
   renderWatermark: () => void;
 }
@@ -45,7 +44,6 @@ export const useChartBaseRenderers = ({
   showCurrentPriceLine,
   showCrosshair,
   hoveredKlineIndexRef,
-  highlightedCandlesRef,
   mousePositionRef,
   timeframe,
   symbol,
@@ -64,14 +62,10 @@ export const useChartBaseRenderers = ({
     manager,
     colors,
     enabled: chartType !== 'line',
-    ...(advancedConfig?.rightMargin !== undefined && {
-      rightMargin: advancedConfig.rightMargin,
-    }),
     ...(advancedConfig?.klineWickWidth !== undefined && {
       klineWickWidth: advancedConfig.klineWickWidth,
     }),
     hoveredKlineIndexRef,
-    highlightedCandlesRef,
   });
 
   const { render: renderLineChart } = useLineChartRenderer({
@@ -83,7 +77,7 @@ export const useChartBaseRenderers = ({
     }),
   });
 
-  const { renderLine: renderCurrentPriceLine_Line, renderLabel: renderCurrentPriceLine_Label } =
+  const { renderLine: renderCurrentPriceLine, renderLabel: renderCurrentPriceLabel } =
     useCurrentPriceLineRenderer({
       manager,
       colors,
@@ -122,8 +116,8 @@ export const useChartBaseRenderers = ({
     renderGrid,
     renderKlines,
     renderLineChart,
-    renderCurrentPriceLine_Line,
-    renderCurrentPriceLine_Label,
+    renderCurrentPriceLine,
+    renderCurrentPriceLabel,
     renderCrosshairPriceLine,
     renderWatermark,
   };

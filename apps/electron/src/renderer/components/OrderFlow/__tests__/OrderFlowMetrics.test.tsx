@@ -22,7 +22,6 @@ vi.mock('@renderer/hooks/useOrderFlowMetrics', () => ({
     spread: 0.5,
     largeBuyVol: 0,
     largeSellVol: 0,
-    metricsHistory: () => [],
   }),
 }));
 

@@ -6,12 +6,20 @@ import {
   useKeyboardShortcutStore,
 } from '@renderer/services/keyboardShortcuts';
 
+type Shortcut = ReturnType<typeof useKeyboardShortcutStore.getState>['shortcuts'][string];
+
+const isChartFocused = (): boolean =>
+  document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute(CHART_CANVAS_DATA_ATTR);
+
+const isAvailable = (shortcut: Shortcut, target: EventTarget | null): boolean => {
+  if (isTypingTarget(target) && !shortcut.allowInTypingTarget) return false;
+  if (shortcut.scope === 'chart-focus' && !isChartFocused()) return false;
+  return shortcut.when?.() ?? true;
+};
+
 export const KeyboardShortcutDispatcher = (): null => {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target;
-      const typing = isTypingTarget(target);
-
       const { shortcuts, helpOpen, setHelpOpen } = useKeyboardShortcutStore.getState();
 
       if (event.key === 'Escape' && helpOpen) {
@@ -20,20 +28,8 @@ export const KeyboardShortcutDispatcher = (): null => {
         return;
       }
 
-      const allShortcuts = Object.values(shortcuts);
-
-      for (const shortcut of allShortcuts) {
-        if (!matchesShortcut(event, shortcut.keys)) continue;
-
-        if (typing && !shortcut.allowInTypingTarget) continue;
-
-        if (shortcut.scope === 'chart-focus') {
-          const active = document.activeElement;
-          if (!active || !(active instanceof HTMLElement)) continue;
-          if (!active.hasAttribute(CHART_CANVAS_DATA_ATTR)) continue;
-        }
-
-        if (shortcut.when && !shortcut.when()) continue;
+      for (const shortcut of Object.values(shortcuts)) {
+        if (!matchesShortcut(event, shortcut.keys) || !isAvailable(shortcut, event.target)) continue;
 
         if (shortcut.preventDefault !== false) event.preventDefault();
         shortcut.action(event);

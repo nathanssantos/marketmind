@@ -11,13 +11,13 @@ vi.mock('binance', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
 vi.mock('../../utils/errors', () => ({ serializeError: (e: unknown) => e }));
-vi.mock('../../services/binance-client', () => ({ silentWsLogger: {} }));
+vi.mock('../../services/binance/binance-client', () => ({ silentWsLogger: {} }));
 
-import { BinanceWebSocketStreamBase } from '../../services/binance-ws-stream-base';
+import { BinanceWebSocketStreamBase } from '../../services/binance/binance-ws-stream-base';
 
 class TestStream extends BinanceWebSocketStreamBase {
   protected readonly label = 'Test';
@@ -72,7 +72,6 @@ describe('BinanceWebSocketStreamBase', () => {
     reconnect(undefined);
     reconnect(undefined);
     expect(s.reconnectCount).toBe(1);
-    // After the dedupe window, a fresh reconnect fires again.
     vi.advanceTimersByTime(2000);
     reconnect(undefined);
     expect(s.reconnectCount).toBe(2);
@@ -84,7 +83,6 @@ describe('BinanceWebSocketStreamBase', () => {
     s.stop();
     expect(s.stopHookCount).toBe(1);
     expect(mockCloseAll).toHaveBeenCalledWith(true);
-    // restart works (client was nulled)
     mockOn.mockClear();
     s.start();
     expect(mockOn).toHaveBeenCalled();

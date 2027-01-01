@@ -72,47 +72,24 @@ describe('ChartSettingsTab', () => {
         mockSetEnableShiftAltOrderEntry.mockClear();
     });
 
-    it('renders reset button', () => {
+    it.each([
+        ['renders reset button', ['settings.resetToDefaults']],
+        ['renders chart dimensions section', [/settings\.chart\.chartDimensions/]],
+        ['renders right margin field', ['settings.chart.rightMargin', 'settings.chart.rightMarginHelper']],
+        ['renders volume height ratio field', ['settings.chart.volumeHeightRatio', 'settings.chart.volumeHeightRatioHelper']],
+        ['displays current config values', ['settings.chart.rightMargin', 'settings.chart.volumeHeightRatio']],
+        ['renders kline spacing field', ['settings.chart.klineSpacing']],
+        ['renders grid settings section', ['settings.chart.gridSettings']],
+        ['renders line style field', ['settings.chart.lineStyle']],
+        ['renders padding settings section', ['settings.chart.chartPadding']],
+        ['renders trading section with shift/alt order entry toggle', ['settings.chart.trading', 'settings.chart.enableShiftAltOrderEntry', 'settings.chart.enableShiftAltOrderEntryHelper']],
+        ['renders color palette section with all palettes', ['settings.chart.colorPalette', 'TradingView', 'Classic B&W', 'Binance', 'Blue & Orange', 'Night Owl']],
+    ])('%s', (_name, texts) => {
         renderWithChakra(
             <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
         );
 
-        expect(screen.getByText('settings.resetToDefaults')).toBeDefined();
-    });
-
-    it('renders chart dimensions section', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText(/settings\.chart\.chartDimensions/)).toBeDefined();
-    });
-
-    it('renders right margin field', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.rightMargin')).toBeDefined();
-        expect(screen.getByText('settings.chart.rightMarginHelper')).toBeDefined();
-    });
-
-    it('renders volume height ratio field', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.volumeHeightRatio')).toBeDefined();
-        expect(screen.getByText('settings.chart.volumeHeightRatioHelper')).toBeDefined();
-    });
-
-    it('displays current config values', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.rightMargin')).toBeDefined();
-        expect(screen.getByText('settings.chart.volumeHeightRatio')).toBeDefined();
+        for (const text of texts) expect(screen.getByText(text)).toBeDefined();
     });
 
     it('calls onConfigChange when reset button is clicked', () => {
@@ -124,46 +101,6 @@ describe('ChartSettingsTab', () => {
         fireEvent.click(resetButton);
 
         expect(mockOnConfigChange).toHaveBeenCalled();
-    });
-
-    it('calls onConfigChange when value changes', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.rightMargin')).toBeDefined();
-    });
-
-    it('renders kline spacing field', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.klineSpacing')).toBeDefined();
-    });
-
-    it('renders grid settings section', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.gridSettings')).toBeDefined();
-    });
-
-    it('renders line style field', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.lineStyle')).toBeDefined();
-    });
-
-    it('renders padding settings section', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.chartPadding')).toBeDefined();
     });
 
     it('handles invalid numeric input gracefully', () => {
@@ -356,16 +293,6 @@ describe('ChartSettingsTab', () => {
         });
     });
 
-    it('renders trading section with shift/alt order entry toggle', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.trading')).toBeDefined();
-        expect(screen.getByText('settings.chart.enableShiftAltOrderEntry')).toBeDefined();
-        expect(screen.getByText('settings.chart.enableShiftAltOrderEntryHelper')).toBeDefined();
-    });
-
     it('renders breakeven lines toggle (off by default)', () => {
         renderWithChakra(
             <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
@@ -375,20 +302,6 @@ describe('ChartSettingsTab', () => {
         expect(screen.getByText('chart.controls.showBreakevenLinesHelper')).toBeDefined();
         const toggle = screen.getByTestId('chart-show-breakeven-lines');
         expect(toggle).toBeDefined();
-    });
-
-
-    it('renders color palette section with all palettes', () => {
-        renderWithChakra(
-            <ChartSettingsTab config={mockConfig} onConfigChange={mockOnConfigChange} />
-        );
-
-        expect(screen.getByText('settings.chart.colorPalette')).toBeDefined();
-        expect(screen.getByText('TradingView')).toBeDefined();
-        expect(screen.getByText('Classic B&W')).toBeDefined();
-        expect(screen.getByText('Binance')).toBeDefined();
-        expect(screen.getByText('Blue & Orange')).toBeDefined();
-        expect(screen.getByText('Night Owl')).toBeDefined();
     });
 
     it('renders shift/alt order entry checkbox', () => {

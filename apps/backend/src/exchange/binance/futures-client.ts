@@ -14,8 +14,9 @@ import type {
   LeverageBracket,
   MarginModifyResult,
   OrderEntryFeeResult,
+  PositionFeesLookup,
 } from '../futures-client';
-import type { ExchangeCredentials, ExchangeId } from '../types';
+import type { ExchangeCredentials } from '../types';
 import {
   cancelAllFuturesAlgoOrders,
   cancelAllFuturesOrders,
@@ -40,9 +41,9 @@ import {
   setMarginType as binanceSetMarginType,
   submitFuturesAlgoOrder,
   submitFuturesOrder,
-} from '../../services/binance-futures-client';
-import { createBinanceFuturesClientFromCredentials } from '../../services/binance-client';
-import { guardBinanceCall } from '../../services/binance-api-cache';
+} from '../../services/binance/binance-futures-client';
+import { createBinanceFuturesClientFromCredentials } from '../../services/binance/binance-client';
+import { guardBinanceCall } from '../../services/binance/binance-api-cache';
 
 const MARGIN_MODIFY_TYPE_MAP: Record<string, '0' | '1'> = {
   ADD: '1',
@@ -50,13 +51,9 @@ const MARGIN_MODIFY_TYPE_MAP: Record<string, '0' | '1'> = {
 };
 
 export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
-  readonly exchangeId: ExchangeId = 'BINANCE';
   private client: USDMClient;
 
   constructor(credentials: ExchangeCredentials) {
-    // Single construction path — applies the process-wide time offset so
-    // this client signs with a corrected timestamp (was the -1021 source
-    // on the SL/TP path, which builds its client here via getFuturesClient).
     this.client = createBinanceFuturesClientFromCredentials(credentials);
   }
 
@@ -78,10 +75,6 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
 
   async setMarginType(symbol: string, marginType: MarginType): Promise<void> {
     return binanceSetMarginType(this.client, symbol, marginType);
-  }
-
-  async setPositionMode(dualSidePosition: boolean): Promise<void> {
-    await guardBinanceCall(() => this.client.setPositionMode({ dualSidePosition: dualSidePosition ? 'true' : 'false' }));
   }
 
   async modifyIsolatedMargin(
@@ -164,15 +157,8 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
     return binanceGetLastClosingTrade(this.client, symbol, side, openedAt);
   }
 
-  async getAllTradeFeesForPosition(
-    symbol: string,
-    side: PositionSide,
-    openedAt: number,
-    closedAt?: number,
-    entryOrderId?: string | null,
-    exitOrderId?: string | null,
-  ): Promise<AllTradeFeesResult | null> {
-    return binanceGetAllTradeFeesForPosition(this.client, symbol, side, openedAt, closedAt, entryOrderId, exitOrderId);
+  async getAllTradeFeesForPosition(lookup: PositionFeesLookup): Promise<AllTradeFeesResult | null> {
+    return binanceGetAllTradeFeesForPosition({ client: this.client, ...lookup });
   }
 
   async getOrderEntryFee(

@@ -106,7 +106,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.reversePosition/i }));
 
     await waitFor(() => expect(reversePositionMock).toHaveBeenCalledTimes(1));
@@ -120,7 +120,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.closePosition'));
-    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.closePosition/i }));
 
     await waitFor(() => expect(closePositionAndCancelOrdersMock).toHaveBeenCalledTimes(1));
@@ -135,7 +135,7 @@ describe('PositionActionsPopover', () => {
     await user.click(await findMenuItem('futures.closePosition'));
 
     expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.8 BTCUSDT')).toBeInTheDocument();
-    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('trading.dialogs.chartClose.message.allEntries 2 BTCUSDT')).toBeInTheDocument();
   });
 
   it('does not mention other entries when the side has a single one', async () => {
@@ -145,7 +145,7 @@ describe('PositionActionsPopover', () => {
     await user.click(await findMenuItem('futures.closePosition'));
 
     expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.5 BTCUSDT')).toBeInTheDocument();
-    expect(screen.queryByText(/chartClose\.allEntries/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chartClose\.message\.allEntries/)).not.toBeInTheDocument();
   });
 
   it('surfaces a toast and keeps popover open when reverse mutation rejects', async () => {
@@ -155,11 +155,10 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.reversePosition/i }));
 
     await waitFor(() => expect(errorMock).toHaveBeenCalledWith('futures.reverseFailed', 'boom'));
-    // onOpenChange must NOT be called with false on error — popover stays open for retry
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
@@ -170,7 +169,7 @@ describe('PositionActionsPopover', () => {
     renderPopover({ onOpenChange });
 
     await user.click(await findMenuItem('futures.closePosition'));
-    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest('[role="dialog"]')!;
+    const dialog = (await screen.findByText('futures.closePositionConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     await user.click(within(dialog).getByRole('button', { name: /futures\.closePosition/i }));
 
     await waitFor(() => expect(errorMock).toHaveBeenCalledWith('futures.closePositionFailed', 'nope'));
@@ -182,8 +181,7 @@ describe('PositionActionsPopover', () => {
     renderPopover();
 
     await user.click(await findMenuItem('futures.reversePosition'));
-    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest('[role="dialog"]')!;
-    // Find the cancel button — Chakra ConfirmationDialog renders one labeled with the cancel key
+    const dialog = (await screen.findByText('futures.reverseConfirmTitle')).closest<HTMLElement>('[role="dialog"]')!;
     const cancelBtn = within(dialog).getByRole('button', { name: /common\.cancel/i });
     await user.click(cancelBtn);
 

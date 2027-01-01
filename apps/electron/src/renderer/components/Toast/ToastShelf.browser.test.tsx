@@ -93,7 +93,9 @@ describe('notices that stay until closed', () => {
 
     refuseProtectionOf('BTCUSDT', TARGET_REFUSAL);
 
-    await expectReadable('BTCUSDT', `${REFUSAL}\n${TARGET_REFUSAL}`);
+    const bothRefusals = `${REFUSAL}\n${TARGET_REFUSAL}`;
+    await expectReadable('BTCUSDT', bothRefusals);
+    expect(await noticeOf('BTCUSDT')).toHaveTextContent(bothRefusals, { normalizeWhitespace: false });
   });
 
   it('keeps a single notice at the bottom right corner', async () => {

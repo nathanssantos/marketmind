@@ -14,7 +14,6 @@ describe('indicatorStore (instances API)', () => {
   it('starts with no instances', () => {
     const { result } = renderHook(() => useIndicatorStore());
     expect(result.current.instances).toEqual([]);
-    expect(result.current.getVisibleInstances()).toEqual([]);
   });
 
   it('addInstance appends and returns a generated id', () => {
@@ -108,41 +107,6 @@ describe('indicatorStore (instances API)', () => {
     });
     expect(result.current.instances).toHaveLength(1);
     expect(result.current.instances[0]?.userIndicatorId).toBe('ui-2');
-  });
-
-  it('reorderInstances applies the given order', () => {
-    const { result } = renderHook(() => useIndicatorStore());
-    let a = '', b = '', c = '';
-    act(() => {
-      a = result.current.addInstance({ userIndicatorId: 'a', catalogType: 'rsi', params: {}, visible: true });
-      b = result.current.addInstance({ userIndicatorId: 'b', catalogType: 'rsi', params: {}, visible: true });
-      c = result.current.addInstance({ userIndicatorId: 'c', catalogType: 'rsi', params: {}, visible: true });
-    });
-    act(() => {
-      result.current.reorderInstances([c, a, b]);
-    });
-    expect(result.current.instances.map((i) => i.id)).toEqual([c, a, b]);
-  });
-
-  it('getVisibleInstances filters out hidden instances', () => {
-    const { result } = renderHook(() => useIndicatorStore());
-    act(() => {
-      result.current.addInstance({ userIndicatorId: 'a', catalogType: 'rsi', params: {}, visible: true });
-      result.current.addInstance({ userIndicatorId: 'b', catalogType: 'rsi', params: {}, visible: false });
-    });
-    expect(result.current.getVisibleInstances()).toHaveLength(1);
-    expect(result.current.getVisibleInstances()[0]?.userIndicatorId).toBe('a');
-  });
-
-  it('getInstancesByPaneId filters by paneId', () => {
-    const { result } = renderHook(() => useIndicatorStore());
-    act(() => {
-      result.current.addInstance({ userIndicatorId: 'a', catalogType: 'rsi', params: {}, visible: true, paneId: 'p1' });
-      result.current.addInstance({ userIndicatorId: 'b', catalogType: 'rsi', params: {}, visible: true, paneId: 'p2' });
-      result.current.addInstance({ userIndicatorId: 'c', catalogType: 'rsi', params: {}, visible: true, paneId: 'p1' });
-    });
-    const p1 = result.current.getInstancesByPaneId('p1');
-    expect(p1.map((i) => i.userIndicatorId).sort()).toEqual(['a', 'c']);
   });
 
   describe('hydrate', () => {

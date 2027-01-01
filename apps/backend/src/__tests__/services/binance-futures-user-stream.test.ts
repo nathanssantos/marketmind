@@ -14,7 +14,7 @@ import {
 } from '../helpers/binance-mock';
 
 const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient } = vi.hoisted(() => {
-  let mockWsClient: MockWebSocketClient | undefined;
+  const created: { client?: MockWebSocketClient } = {};
 
   interface MockWebSocketClient {
     on: ReturnType<typeof vi.fn>;
@@ -42,14 +42,14 @@ const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient 
       });
       this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
-      mockWsClient = this;
+      created.client = this;
     }
   }
 
   return {
     MockWebsocketClient,
-    getMockWsClient: () => mockWsClient,
-    setMockWsClient: (client: MockWebSocketClient | undefined) => { mockWsClient = client; },
+    getMockWsClient: () => created.client,
+    setMockWsClient: (client: MockWebSocketClient | undefined) => { created.client = client; },
   };
 });
 
@@ -63,7 +63,7 @@ const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue({ status: 'CANCELLED' });
 const mockCancelAlgoOrderOnTheClient = vi.fn().mockResolvedValue({ code: '200', msg: 'success' });
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     cancelOrder: vi.fn().mockResolvedValue({ status: 'CANCELED' }),
     getOrder: vi.fn().mockResolvedValue({ status: 'CANCELED', origQty: '0.5', executedQty: '0', avgPrice: '0' }),
@@ -91,7 +91,7 @@ const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, alg
 const mockUpdateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999003', isAlgoOrder: true });
 const mockUpdateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999004', isAlgoOrder: true });
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
   cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
@@ -100,19 +100,19 @@ vi.mock('../../services/protection-orders', () => ({
   updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
 }));
 
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: {
     syncWallet: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: {
     invalidateExecutionCache: vi.fn(),
   },
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: vi.fn((encrypted) => `decrypted_${encrypted}`),
 }));
 
@@ -159,14 +159,14 @@ vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) 
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
-vi.mock('../../services/user-stream/debounced-sltp-update', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/user-stream/debounced-sltp-update')>();
-  return { ...actual, executeDebouncedSlTpUpdate: vi.fn(actual.executeDebouncedSlTpUpdate) };
+vi.mock('../../services/user-stream/resize-protection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/resize-protection')>();
+  return { ...actual, resizeProtection: vi.fn(actual.resizeProtection) };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -182,11 +182,11 @@ const streamWorkSources: StartedWorkSource[] = [
   vi.mocked(handleMarginCall),
   vi.mocked(handleConditionalOrderReject),
   vi.mocked(handleAlgoOrderUpdate),
-  vi.mocked(executeDebouncedSlTpUpdate),
+  vi.mocked(resizeProtection),
   vi.mocked(cancelStoredProtectionOrders),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'cancelPendingEntryOrders'),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'closeResidualPosition'),
-  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtection: () => Promise<unknown> }, 'resizeProtection'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtectionInTurn: () => Promise<unknown> }, 'resizeProtectionInTurn'),
 ];
 
 const startedStreamWork = (): unknown[] =>
@@ -313,7 +313,6 @@ describe('BinanceFuturesUserStreamService', () => {
       service.stop();
     });
   });
-
 
   describe('handleOrderUpdate - stop loss filled', () => {
     it('should close position when stop loss is filled', async () => {
@@ -516,7 +515,7 @@ describe('BinanceFuturesUserStreamService', () => {
       service.stop();
     });
 
-    it('should emit wallet update with position data from account update', async () => {
+    it('tells the screen the balance of an account update', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -544,15 +543,7 @@ describe('BinanceFuturesUserStreamService', () => {
 
       await deliver(event);
 
-      expect(mockEmitWalletUpdate).toHaveBeenCalledWith(
-        wallet.id,
-        expect.objectContaining({
-          reason: 'ORDER',
-          positions: expect.arrayContaining([
-            expect.objectContaining({ s: 'BTCUSDT' }),
-          ]),
-        })
-      );
+      expect(mockEmitWalletUpdate).toHaveBeenCalledWith(wallet.id, { balances: [expect.objectContaining({ a: 'USDT', wb: '10000' })] });
 
       service.stop();
     });
@@ -1407,7 +1398,7 @@ describe('BinanceFuturesUserStreamService', () => {
       vi.useRealTimers();
     });
 
-    it('should trigger scheduleDebouncedSlTpUpdate when partial close happens with existing SL/TP', async () => {
+    it('should trigger scheduleProtectionResize when partial close happens with existing SL/TP', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -1541,7 +1532,7 @@ describe('BinanceFuturesUserStreamService', () => {
       });
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
-      const scheduled = vi.spyOn(service, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+      const scheduled = vi.spyOn(service, 'scheduleProtectionResize').mockImplementation(() => undefined);
       return { wallet, executionId, service, scheduled };
     };
 
@@ -1560,7 +1551,13 @@ describe('BinanceFuturesUserStreamService', () => {
       const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
       mockGetPosition.mockResolvedValueOnce(exchangePositionOf('0.15'));
 
-      await service.mergeIntoExistingPosition(wallet.id, 'BTCUSDT', executionId, 0.05, 50100);
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.05,
+        addedPrice: 50100,
+      });
 
       expect(scheduled).toHaveBeenCalledTimes(1);
       expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased: true });
@@ -1589,20 +1586,6 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('mergeIntoExistingPosition — pyramid double-count race', () => {
-    // Regression: 2026-05-14 04:26 BTCUSDT. The three WS events of a
-    // pyramid fill (TRADE_LITE + ACCOUNT_UPDATE + ORDER_TRADE_UPDATE)
-    // arrive in the same WS frame and dispatch in parallel via `void`.
-    // If `handle-account-events` syncPositionsFromAccountUpdate wins
-    // the race, it writes `quantity = exchangeAbsQty` (the POST-fill
-    // size) to the DB before `mergeIntoExistingPosition` runs. The old
-    // additive math (`existingQty + addedQty`) then double-counts the
-    // fill — concretely observed: position 0.221 → exchange reports
-    // 0.331 → DB now 0.331; merge adds 0.110 → DB ends at 0.441.
-    // Symptom: the debounced SL/TP update placed a SL sized for the
-    // bogus 0.441 (algoId 4000001309952396 q="0.441") while the real
-    // exchange position was 0.331. Next ACCOUNT_UPDATE / position-sync
-    // corrected the DB but the over-sized SL stayed live until the
-    // next debounced refresh.
     it('uses exchange positionAmt/entryPrice over additive math (race-safe)', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
@@ -1615,9 +1598,6 @@ describe('BinanceFuturesUserStreamService', () => {
       });
 
       const executionId = generateEntityId();
-      // Seed the DB in the racy state: handle-account-events already
-      // wrote the post-fill size (0.331) before mergeIntoExistingPosition
-      // got a chance to run.
       await db.insert(tradeExecutions).values({
         id: executionId,
         userId: user.id,
@@ -1646,22 +1626,20 @@ describe('BinanceFuturesUserStreamService', () => {
         positionSide: 'BOTH',
       });
 
-      await service.mergeIntoExistingPosition(
-        wallet.id,
-        'BTCUSDT',
-        executionId,
-        0.110,
-        79298.9,
-        undefined,
-        'pyramid race test',
-      );
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.110,
+        addedPrice: 79298.9,
+        logContext: 'pyramid race test',
+      });
 
       const [updated] = await db
         .select()
         .from(tradeExecutions)
         .where(eq(tradeExecutions.id, executionId));
 
-      // Must be 0.331 (exchange authority) — NOT 0.441 (additive).
       expect(parseFloat(updated!.quantity)).toBe(0.331);
       expect(parseFloat(updated!.entryPrice)).toBeCloseTo(79305.30966767, 5);
 
@@ -1701,24 +1679,21 @@ describe('BinanceFuturesUserStreamService', () => {
 
       mockGetPosition.mockRejectedValueOnce(new Error('exchange unavailable'));
 
-      await service.mergeIntoExistingPosition(
-        wallet.id,
-        'BTCUSDT',
-        executionId,
-        0.110,
-        79298.9,
-        undefined,
-        'pyramid fallback test',
-      );
+      await service.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        executionId: executionId,
+        addedQuantity: 0.110,
+        addedPrice: 79298.9,
+        logContext: 'pyramid fallback test',
+      });
 
       const [updated] = await db
         .select()
         .from(tradeExecutions)
         .where(eq(tradeExecutions.id, executionId));
 
-      // Fallback: 0.221 + 0.110 = 0.331 (additive — exchange unavailable).
       expect(parseFloat(updated!.quantity)).toBe(0.331);
-      // Fallback entry price is the weighted average.
       expect(parseFloat(updated!.entryPrice)).toBeCloseTo(
         ((0.221 * 79308.5) + (0.110 * 79298.9)) / 0.331,
         4,

@@ -50,7 +50,7 @@ export interface ValidationCheck {
   reason?: string;
 }
 
-export type SetupOutcome = 'executed' | 'blocked' | 'pending' | 'failed';
+type SetupOutcome = 'executed' | 'blocked' | 'pending' | 'failed';
 
 export interface SetupValidationEntry {
   setupType: string;
@@ -156,12 +156,6 @@ export interface RotationLogEntry {
   data?: Record<string, unknown>;
 }
 
-export interface KlineValidationEntry {
-  symbol: string;
-  gapsFilled: number;
-  corruptedFixed: number;
-}
-
 export interface RotationResult {
   walletId: string;
   startTime: Date;
@@ -175,9 +169,7 @@ export interface RotationResult {
   added: string[];
   removed: string[];
   kept: number;
-  skippedInsufficientKlines: string[];
   skippedInsufficientCapital: string[];
-  klineValidations: KlineValidationEntry[];
   hasChanges: boolean;
   logs: RotationLogEntry[];
 }

@@ -1,38 +1,33 @@
 import { checkEntryLevels } from '@marketmind/risk';
-import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
-import type { PineStrategy } from '../../pine/types';
+import { TIME_MS, type Kline, type PositionSide, type TradingSetup } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../../db';
-import type {
-  autoTradingConfig} from '../../../db/schema';
-import {
-  tradeExecutions,
-  tradingProfiles,
-} from '../../../db/schema';
-import { applyProfileOverrides, type EffectiveAutoTradingConfig } from '../../profile-applicator';
+import { type autoTradingConfig, tradeExecutions, type TradeExecution, tradingProfiles } from '../../../db/schema';
+import { applyProfileOverrides, type EffectiveAutoTradingConfig } from '../profile-applicator';
 import { isDirectionAllowed, isSideAllowedOnMarket } from '../../../utils/trading-validation';
-import { cooldownService } from '../../cooldown';
-import type { FiboLevel } from '../../fibonacci-pyramid-evaluator';
-import { pyramidingService } from '../../pyramiding';
-import { riskManagerService } from '../../risk-manager';
-import { walletLockService } from '../../wallet-lock';
-import { buildFilterConfigFromDb } from '../../../utils/filters/filter-registry';
-import type { FilterValidator} from './filter-validator';
-import { type FilterValidatorConfig, type FilterValidatorDeps } from './filter-validator';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import { type CooldownCheck, cooldownService } from '../cooldown';
+import type { FiboLevel } from '../../pyramiding/fibonacci-pyramid-evaluator';
+import { pyramidingService } from '../../pyramiding/pyramiding';
+import { riskManagerService } from '../../executions/risk-manager';
+import { walletLockService } from '../../wallets/wallet-lock';
+import { buildFilterConfigFromDb } from '../../filters/filter-registry';
+import type { FilterValidator, FilterValidatorConfig, FilterValidatorDeps } from './filter-validator';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
-import { minRewardToRiskOf } from './entry-levels';
+import { isBeyondEntry, minRewardToRiskOf } from './entry-levels';
 import { calculateFibonacciTakeProfit } from './fibonacci-calculator';
 
+type AutoTradingRow = typeof autoTradingConfig.$inferSelect;
+
 export interface ExecutionValidatorDeps extends FilterValidatorDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<typeof autoTradingConfig.$inferSelect | null>;
+  getCachedConfig: (walletId: string) => Promise<AutoTradingRow | null>;
 }
 
 export const resolveConfig = async (
   deps: ExecutionValidatorDeps,
   watcher: ActiveWatcher
 ): Promise<EffectiveAutoTradingConfig | null> => {
-  let config: EffectiveAutoTradingConfig | null = await deps.getCachedConfig(watcher.walletId, watcher.userId);
+  let config: EffectiveAutoTradingConfig | null = await deps.getCachedConfig(watcher.walletId);
   if (config && watcher.profileId) {
     const [profileRow] = await db.select().from(tradingProfiles)
       .where(eq(tradingProfiles.id, watcher.profileId)).limit(1);
@@ -41,10 +36,18 @@ export const resolveConfig = async (
   return config;
 };
 
+interface TpConfig {
+  tpCalculationMode: NonNullable<AutoTradingRow['tpCalculationMode']>;
+  effectiveFibLevel: NonNullable<AutoTradingRow['fibonacciTargetLevelLong']>;
+  fibonacciSwingRange: NonNullable<AutoTradingRow['fibonacciSwingRange']>;
+  fibonacciTargetLevelLong: NonNullable<AutoTradingRow['fibonacciTargetLevelLong']>;
+  fibonacciTargetLevelShort: NonNullable<AutoTradingRow['fibonacciTargetLevelShort']>;
+}
+
 export const resolveTpConfig = (
-  config: typeof autoTradingConfig.$inferSelect | null,
+  config: AutoTradingRow | null,
   direction: PositionSide
-) => {
+): TpConfig => {
   const tpCalculationMode = config?.tpCalculationMode ?? 'default';
   const fibonacciTargetLevelLong = config?.fibonacciTargetLevelLong ?? config?.fibonacciTargetLevel ?? '2';
   const fibonacciTargetLevelShort = config?.fibonacciTargetLevelShort ?? config?.fibonacciTargetLevel ?? '1.272';
@@ -54,16 +57,18 @@ export const resolveTpConfig = (
   return { tpCalculationMode, effectiveFibLevel, fibonacciSwingRange, fibonacciTargetLevelLong, fibonacciTargetLevelShort };
 };
 
-export const buildFilterConfig = (config: typeof autoTradingConfig.$inferSelect): FilterValidatorConfig => ({
+const DEFAULT_OBV_LOOKBACK = { LONG: 7, SHORT: 5 } as const;
+
+export const buildFilterConfig = (config: AutoTradingRow): FilterValidatorConfig => ({
   ...buildFilterConfigFromDb(config),
   volumeFilterConfig: {
     longConfig: {
       useObvCheck: config.useObvCheckLong ?? false,
-      obvLookback: config.volumeFilterObvLookbackLong ?? 7,
+      obvLookback: config.volumeFilterObvLookbackLong ?? DEFAULT_OBV_LOOKBACK.LONG,
     },
     shortConfig: {
       useObvCheck: config.useObvCheckShort ?? true,
-      obvLookback: config.volumeFilterObvLookbackShort ?? 5,
+      obvLookback: config.volumeFilterObvLookbackShort ?? DEFAULT_OBV_LOOKBACK.SHORT,
     },
   },
 } as FilterValidatorConfig);
@@ -72,7 +77,7 @@ export const validateRiskReward = (
   setup: TradingSetup,
   effectiveTakeProfit: number | undefined,
   tpCalculationMode: string,
-  config: typeof autoTradingConfig.$inferSelect | null,
+  config: AutoTradingRow | null,
   logBuffer: WatcherLogBuffer
 ): { valid: boolean } => {
   if (setup.stopLoss && effectiveTakeProfit) {
@@ -149,38 +154,53 @@ export const validateRiskReward = (
   return { valid: true };
 };
 
-export const validateSetupFilters = async (
-  deps: ExecutionValidatorDeps,
-  filterValidator: FilterValidator,
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  strategies: PineStrategy[],
-  cycleKlines: Kline[],
-  logBuffer: WatcherLogBuffer
-): Promise<boolean> => {
+interface TargetRequest {
+  setup: TradingSetup;
+  cycleKlines: Kline[];
+  interval: string;
+  tpConfig: TpConfig;
+}
+
+const readUsableTarget = async ({ setup, cycleKlines, interval, tpConfig }: TargetRequest): Promise<number | undefined | 'none'> => {
+  if (tpConfig.tpCalculationMode !== 'fibonacci') return setup.takeProfit;
+  const target = await calculateFibonacciTakeProfit({
+    klines: cycleKlines,
+    direction: setup.direction,
+    fibonacciTargetLevel: tpConfig.effectiveFibLevel,
+    interval,
+    swingRange: tpConfig.fibonacciSwingRange,
+  });
+  return target !== null && isBeyondEntry(setup, target) ? target : 'none';
+};
+
+const listActivePositions = (walletId: string): Promise<TradeExecution[]> =>
+  db
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, walletId), inArray(tradeExecutions.status, ['open', 'pending'])));
+
+const findOpposite = (positions: TradeExecution[], { symbol }: ActiveWatcher, direction: PositionSide): TradeExecution | undefined =>
+  positions.find((pos) => pos.symbol === symbol && pos.side !== direction);
+
+const findManual = (positions: TradeExecution[], { symbol }: ActiveWatcher): TradeExecution | undefined =>
+  positions.find((pos) => pos.symbol === symbol && !pos.setupType);
+
+interface SetupToFilter {
+  deps: ExecutionValidatorDeps;
+  filterValidator: FilterValidator;
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  cycleKlines: Kline[];
+  logBuffer: WatcherLogBuffer;
+}
+
+export const validateSetupFilters = async ({ deps, filterValidator, watcher, setup, cycleKlines, logBuffer }: SetupToFilter): Promise<boolean> => {
   const config = await resolveConfig(deps, watcher);
-  const { tpCalculationMode, effectiveFibLevel, fibonacciSwingRange } = resolveTpConfig(config, setup.direction);
+  const tpConfig = resolveTpConfig(config, setup.direction);
+  const takeProfit = await readUsableTarget({ setup, cycleKlines, interval: watcher.interval, tpConfig });
+  if (takeProfit === 'none') return false;
 
-  let effectiveTakeProfit = setup.takeProfit;
-
-  if (tpCalculationMode === 'fibonacci') {
-    const fibTarget = await calculateFibonacciTakeProfit(
-      cycleKlines, setup.entryPrice, setup.direction,
-      effectiveFibLevel, watcher.interval, fibonacciSwingRange
-    );
-
-    if (fibTarget !== null) {
-      const isValidTarget = setup.direction === 'LONG'
-        ? fibTarget > setup.entryPrice
-        : fibTarget < setup.entryPrice;
-      if (isValidTarget) effectiveTakeProfit = fibTarget;
-      else return false;
-    } else {
-      return false;
-    }
-  }
-
-  const rrValidation = validateRiskReward(setup, effectiveTakeProfit, tpCalculationMode, config, logBuffer);
+  const rrValidation = validateRiskReward(setup, takeProfit, tpConfig.tpCalculationMode, config, logBuffer);
   if (!rrValidation.valid) return false;
 
   const cooldownCheck = await cooldownService.checkCooldown(
@@ -188,46 +208,28 @@ export const validateSetupFilters = async (
   );
   if (cooldownCheck.inCooldown) return false;
 
-  const directionMode = config?.directionMode ?? 'auto';
-  if (!isDirectionAllowed(directionMode, setup.direction)) return false;
+  if (!isDirectionAllowed(config?.directionMode ?? 'auto', setup.direction)) return false;
   if (!isSideAllowedOnMarket(watcher.marketType, setup.direction)) return false;
 
   if (!config) return false;
 
-  const filterConfig = buildFilterConfig(config);
-
-  const filterValidation = await filterValidator.validateFilters(
-    watcher, setup, filterConfig, cycleKlines, strategies, logBuffer
-  );
+  const filterValidation = await filterValidator.validateFilters({
+    watcher,
+    setup,
+    config: buildFilterConfig(config),
+    cycleKlines,
+    logBuffer,
+  });
   if (!filterValidation.passed) return false;
 
-  const activePositions = await db
-    .select()
-    .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.walletId, watcher.walletId),
-        inArray(tradeExecutions.status, ['open', 'pending'])
-      )
-    );
-
-  const manualPosition = activePositions.find(
-    (pos) => pos.symbol === watcher.symbol && !pos.setupType
-  );
-  if (manualPosition) return false;
-
-  const oppositePosition = activePositions.find(
-    (pos) => pos.symbol === watcher.symbol && pos.side !== setup.direction
-  );
-  if (oppositePosition) return false;
-
-  return true;
+  const activePositions = await listActivePositions(watcher.walletId);
+  return !findManual(activePositions, watcher) && !findOpposite(activePositions, watcher, setup.direction);
 };
 
 export interface ExecutionChecksResult {
   passed: boolean;
-  openPositions: (typeof tradeExecutions.$inferSelect)[];
-  sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[];
+  openPositions: TradeExecution[];
+  sameDirectionPositions: TradeExecution[];
   dynamicSize: { quantity: number; sizePercent: number; reason?: string };
   reachedFiboLevels: FiboLevel[];
   activeWatchersForWallet: number;
@@ -235,130 +237,205 @@ export interface ExecutionChecksResult {
   release: () => void;
 }
 
-export const validateExecutionChecks = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  config: EffectiveAutoTradingConfig,
-  cycleKlines: Kline[],
-  strategies: PineStrategy[],
-  filterValidator: FilterValidator,
-  getWatcherStatus: (walletId: string) => { active: boolean; watchers: number },
-  walletBalance: number,
-  logBuffer: WatcherLogBuffer,
-  limits: EffectiveAutoTradingConfig = config
-): Promise<ExecutionChecksResult | null> => {
-  const effectiveMaxPositionSize = parseFloat(config.maxPositionSize);
+interface SetupRefusal {
+  check: string;
+  value?: string;
+  reason: string;
+  rejection: string;
+  outcome: string;
+  details?: Record<string, string | number | boolean | null>;
+}
+
+const refuseSetup = (setup: TradingSetup, logBuffer: WatcherLogBuffer, refusal: SetupRefusal): null => {
+  const { check, value, reason, rejection, outcome, details } = refusal;
+  logBuffer.addValidationCheck({ name: check, passed: false, ...(value === undefined ? {} : { value }), reason });
+  logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: rejection, ...(details ? { details } : {}) });
+  logBuffer.completeSetupValidation('blocked', outcome);
+  return null;
+};
+
+const cooldownRefusal = ({ cooldownUntil, reason }: CooldownCheck): SetupRefusal => {
+  const remainingMs = cooldownUntil ? cooldownUntil.getTime() - Date.now() : 0;
+  const remainingMinutes = Math.ceil(remainingMs / TIME_MS.MINUTE);
+  return {
+    check: 'Cooldown',
+    value: `${remainingMinutes}m remaining`,
+    reason: reason ?? 'Active',
+    rejection: 'Cooldown active',
+    outcome: 'Cooldown active',
+    details: { remainingMinutes, cooldownReason: reason ?? 'N/A' },
+  };
+};
+
+const findPositionConflict = (openPositions: TradeExecution[], watcher: ActiveWatcher, { direction }: TradingSetup, logBuffer: WatcherLogBuffer): SetupRefusal | null => {
+  const opposite = findOpposite(openPositions, watcher, direction);
+  if (opposite) {
+    const reason = 'Opposite position exists';
+    return { check: 'Position Conflict', value: opposite.side, reason, rejection: reason, outcome: reason, details: { existingDirection: opposite.side } };
+  }
+  logBuffer.addValidationCheck({ name: 'Position Conflict', passed: true, reason: 'No conflict' });
+
+  const manual = findManual(openPositions, watcher);
+  if (manual) {
+    const reason = 'Manual position exists on symbol';
+    return { check: 'Manual Position Guard', value: manual.side, reason, rejection: reason, outcome: reason, details: { manualPositionSide: manual.side } };
+  }
+  logBuffer.addValidationCheck({ name: 'Manual Position Guard', passed: true, reason: 'No manual position' });
+  return null;
+};
+
+interface PyramidRequest {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  config: EffectiveAutoTradingConfig;
+  cycleKlines: Kline[];
+  existingPositions: number;
+  logBuffer: WatcherLogBuffer;
+}
+
+const checkPyramiding = async ({ watcher, setup, config, cycleKlines, existingPositions, logBuffer }: PyramidRequest): Promise<FiboLevel[] | null> => {
+  if (existingPositions === 0) return [];
+  if (!config.pyramidingEnabled) {
+    const reason = 'Pyramiding disabled';
+    return refuseSetup(setup, logBuffer, { check: 'Pyramiding', value: `${existingPositions} positions`, reason, rejection: reason, outcome: reason, details: { existingPositions } });
+  }
+
+  const evaluation = await pyramidingService.evaluatePyramidByMode({
+    userId: watcher.userId, walletId: watcher.walletId, symbol: watcher.symbol, direction: setup.direction, config,
+    currentPrice: setup.entryPrice, klines: cycleKlines, stopLoss: setup.stopLoss ?? null,
+  });
+  const { currentEntries, maxEntries, mode = 'static', reason, adxValue = null } = evaluation;
+  const value = `${currentEntries}/${maxEntries}`;
+
+  if (!evaluation.canPyramid) {
+    return refuseSetup(setup, logBuffer, {
+      check: 'Pyramiding', value, reason, rejection: reason, outcome: reason, details: { currentEntries, maxEntries, mode, adxValue },
+    });
+  }
+
+  logBuffer.addValidationCheck({ name: 'Pyramiding', passed: true, value, reason: 'Allowed' });
+  logBuffer.log('>', 'Pyramiding opportunity', {
+    currentEntries,
+    suggestedSize: evaluation.suggestedSize,
+    mode,
+    adxValue,
+    adjustedScaleFactor: evaluation.adjustedScaleFactor ?? null,
+    fiboLevel: evaluation.fiboTriggerLevel ?? null,
+  });
+  return evaluation.fiboReachedLevels ?? [];
+};
+
+interface RiskRequest {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  limits: EffectiveAutoTradingConfig;
+  openPositions: TradeExecution[];
+  addsToExecutionId: string | undefined;
+  quantity: number;
+}
+
+const checkRiskBehindTheLock = async ({ watcher, setup, limits, openPositions, addsToExecutionId, quantity }: RiskRequest): Promise<{ isValid: boolean; reason?: string }> => {
+  const heldNow = await db.select({ id: tradeExecutions.id }).from(tradeExecutions).where(and(
+    eq(tradeExecutions.walletId, watcher.walletId), eq(tradeExecutions.symbol, watcher.symbol), eq(tradeExecutions.status, 'open')
+  ));
+  const heldWhenChecked = new Set(openPositions.filter(({ symbol }) => symbol === watcher.symbol).map(({ id }) => id));
+  const anotherEntryWentFirst = heldNow.some(({ id }) => !heldWhenChecked.has(id));
+  if (anotherEntryWentFirst) return { isValid: false, reason: 'Another entry on the symbol went first' };
+
+  return riskManagerService.validateNewPosition({
+    walletId: watcher.walletId,
+    config: limits,
+    entry: { side: setup.direction, entryPrice: setup.entryPrice, quantity, stopLoss: setup.stopLoss, addsToExecutionId },
+  });
+};
+
+const findSideRefusal = (watcher: ActiveWatcher, setup: TradingSetup, { directionMode }: EffectiveAutoTradingConfig, logBuffer: WatcherLogBuffer): SetupRefusal | null => {
+  if (!isDirectionAllowed(directionMode, setup.direction)) {
+    const directionLabel = directionMode.replace('_', ' ');
+    return {
+      check: 'Direction Mode', value: setup.direction, reason: `${directionLabel} mode`,
+      rejection: `Direction mode: ${directionMode}`, outcome: `Direction mode: ${directionLabel}`,
+    };
+  }
+  logBuffer.addValidationCheck({ name: 'Direction Mode', passed: true, reason: directionMode });
+
+  if (isSideAllowedOnMarket(watcher.marketType, setup.direction)) return null;
+  return {
+    check: 'Spot Side', value: setup.direction, reason: 'Spot cannot short',
+    rejection: 'Spot wallets cannot open short positions', outcome: 'Spot cannot short',
+  };
+};
+
+interface ExecutionToCheck {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  config: EffectiveAutoTradingConfig;
+  cycleKlines: Kline[];
+  filterValidator: FilterValidator;
+  getWatcherStatus: (walletId: string) => { active: boolean; watchers: number };
+  walletBalance: number;
+  logBuffer: WatcherLogBuffer;
+  limits?: EffectiveAutoTradingConfig;
+}
+
+export const validateExecutionChecks = async ({
+  watcher,
+  setup,
+  config,
+  cycleKlines,
+  filterValidator,
+  getWatcherStatus,
+  walletBalance,
+  logBuffer,
+  limits = config,
+}: ExecutionToCheck): Promise<ExecutionChecksResult | null> => {
+  const refuse = (refusal: SetupRefusal): null => refuseSetup(setup, logBuffer, refusal);
+  const pass = (name: string, reason: string): void => logBuffer.addValidationCheck({ name, passed: true, reason });
 
   const [activePositions, cooldownCheck] = await Promise.all([
-    db.select().from(tradeExecutions).where(
-      and(eq(tradeExecutions.walletId, watcher.walletId), inArray(tradeExecutions.status, ['open', 'pending']))
-    ),
+    listActivePositions(watcher.walletId),
     cooldownService.checkCooldown(
       { strategyId: setup.type, symbol: watcher.symbol, interval: watcher.interval, walletId: watcher.walletId }, config
     ),
   ]);
-
   const openPositions = activePositions.filter(p => p.status === 'open');
 
-  if (cooldownCheck.inCooldown) {
-    const remainingMs = cooldownCheck.cooldownUntil ? cooldownCheck.cooldownUntil.getTime() - Date.now() : 0;
-    const remainingMinutes = Math.ceil(remainingMs / 60000);
-    logBuffer.addValidationCheck({ name: 'Cooldown', passed: false, value: `${remainingMinutes}m remaining`, reason: cooldownCheck.reason ?? 'Active' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Cooldown active', details: { remainingMinutes, cooldownReason: cooldownCheck.reason ?? 'N/A' } });
-    logBuffer.completeSetupValidation('blocked', 'Cooldown active');
-    return null;
-  }
-  logBuffer.addValidationCheck({ name: 'Cooldown', passed: true, reason: 'OK' });
+  if (cooldownCheck.inCooldown) return refuse(cooldownRefusal(cooldownCheck));
+  pass('Cooldown', 'OK');
 
-  const directionMode = config.directionMode ?? 'auto';
-  if (!isDirectionAllowed(directionMode, setup.direction)) {
-    const directionLabel = directionMode.replace('_', ' ');
-    logBuffer.addValidationCheck({ name: 'Direction Mode', passed: false, value: setup.direction, reason: `${directionLabel} mode` });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: `Direction mode: ${directionMode}` });
-    logBuffer.completeSetupValidation('blocked', `Direction mode: ${directionLabel}`);
-    return null;
-  }
-  logBuffer.addValidationCheck({ name: 'Direction Mode', passed: true, reason: directionMode });
+  const sideRefusal = findSideRefusal(watcher, setup, config, logBuffer);
+  if (sideRefusal) return refuse(sideRefusal);
 
-  if (!isSideAllowedOnMarket(watcher.marketType, setup.direction)) {
-    logBuffer.addValidationCheck({ name: 'Spot Side', passed: false, value: setup.direction, reason: 'Spot cannot short' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Spot wallets cannot open short positions' });
-    logBuffer.completeSetupValidation('blocked', 'Spot cannot short');
-    return null;
+  const { passed, rejectionReason, rejectionDetails } =
+    await filterValidator.validateFilters({ watcher, setup, config: buildFilterConfig(config), cycleKlines, logBuffer });
+  if (!passed) {
+    return refuse({
+      check: 'Filters',
+      reason: rejectionReason ?? 'Failed',
+      rejection: rejectionReason ?? 'Filter validation failed',
+      outcome: rejectionReason ?? 'Filter failed',
+      details: rejectionDetails as SetupRefusal['details'],
+    });
   }
+  pass('Filters', 'All passed');
 
-  const filterConfig = buildFilterConfig(config);
-  const filterValidation = await filterValidator.validateFilters(watcher, setup, filterConfig, cycleKlines, strategies, logBuffer);
-
-  if (!filterValidation.passed) {
-    logBuffer.addValidationCheck({ name: 'Filters', passed: false, reason: filterValidation.rejectionReason ?? 'Failed' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: filterValidation.rejectionReason ?? 'Filter validation failed', details: filterValidation.rejectionDetails as Record<string, string | number | boolean | null> | undefined });
-    logBuffer.completeSetupValidation('blocked', filterValidation.rejectionReason ?? 'Filter failed');
-    return null;
-  }
-  logBuffer.addValidationCheck({ name: 'Filters', passed: true, reason: 'All passed' });
-
-  const oppositeDirectionPosition = openPositions.find((pos) => pos.symbol === watcher.symbol && pos.side !== setup.direction);
-  if (oppositeDirectionPosition) {
-    logBuffer.addValidationCheck({ name: 'Position Conflict', passed: false, value: oppositeDirectionPosition.side, reason: 'Opposite position exists' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Opposite position exists', details: { existingDirection: oppositeDirectionPosition.side } });
-    logBuffer.completeSetupValidation('blocked', 'Opposite position exists');
-    return null;
-  }
-  logBuffer.addValidationCheck({ name: 'Position Conflict', passed: true, reason: 'No conflict' });
-
-  const manualPosition = openPositions.find((pos) => pos.symbol === watcher.symbol && !pos.setupType);
-  if (manualPosition) {
-    logBuffer.addValidationCheck({ name: 'Manual Position Guard', passed: false, value: manualPosition.side, reason: 'Manual position exists on symbol' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Manual position exists on symbol', details: { manualPositionSide: manualPosition.side } });
-    logBuffer.completeSetupValidation('blocked', 'Manual position exists on symbol');
-    return null;
-  }
-  logBuffer.addValidationCheck({ name: 'Manual Position Guard', passed: true, reason: 'No manual position' });
+  const conflict = findPositionConflict(openPositions, watcher, setup, logBuffer);
+  if (conflict) return refuse(conflict);
 
   const sameDirectionPositions = openPositions.filter((pos) => pos.symbol === watcher.symbol && pos.side === setup.direction);
-
-  let reachedFiboLevels: FiboLevel[] = [];
-
-  if (sameDirectionPositions.length > 0) {
-    if (!config.pyramidingEnabled) {
-      logBuffer.addValidationCheck({ name: 'Pyramiding', passed: false, value: `${sameDirectionPositions.length} positions`, reason: 'Pyramiding disabled' });
-      logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Pyramiding disabled', details: { existingPositions: sameDirectionPositions.length } });
-      logBuffer.completeSetupValidation('blocked', 'Pyramiding disabled');
-      return null;
-    }
-
-    const stopLoss = setup.stopLoss ?? null;
-    const pyramidEval = await pyramidingService.evaluatePyramidByMode({
-      userId: watcher.userId, walletId: watcher.walletId, symbol: watcher.symbol, direction: setup.direction, config,
-      currentPrice: setup.entryPrice, klines: cycleKlines, stopLoss,
-    });
-
-    if (!pyramidEval.canPyramid) {
-      logBuffer.addValidationCheck({ name: 'Pyramiding', passed: false, value: `${pyramidEval.currentEntries}/${pyramidEval.maxEntries}`, reason: pyramidEval.reason ?? 'Cannot pyramid' });
-      logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: pyramidEval.reason ?? 'Cannot pyramid', details: { currentEntries: pyramidEval.currentEntries, maxEntries: pyramidEval.maxEntries, mode: pyramidEval.mode ?? 'static', adxValue: pyramidEval.adxValue ?? null } });
-      logBuffer.completeSetupValidation('blocked', pyramidEval.reason ?? 'Cannot pyramid');
-      return null;
-    }
-
-    logBuffer.addValidationCheck({ name: 'Pyramiding', passed: true, value: `${pyramidEval.currentEntries}/${pyramidEval.maxEntries}`, reason: 'Allowed' });
-    logBuffer.log('>', 'Pyramiding opportunity', { currentEntries: pyramidEval.currentEntries, suggestedSize: pyramidEval.suggestedSize, mode: pyramidEval.mode ?? 'static', adxValue: pyramidEval.adxValue ?? null, adjustedScaleFactor: pyramidEval.adjustedScaleFactor ?? null, fiboLevel: pyramidEval.fiboTriggerLevel ?? null });
-    reachedFiboLevels = pyramidEval.fiboReachedLevels ?? [];
-  }
+  const reachedFiboLevels = await checkPyramiding({ watcher, setup, config, cycleKlines, existingPositions: sameDirectionPositions.length, logBuffer });
+  if (!reachedFiboLevels) return null;
 
   const activeWatchersForWallet = getWatcherStatus(watcher.walletId).watchers;
-
   const dynamicSize = await pyramidingService.calculateDynamicPositionSize({
     userId: watcher.userId, walletId: watcher.walletId, symbol: watcher.symbol, direction: setup.direction, config,
     walletBalance, entryPrice: setup.entryPrice, marketType: watcher.marketType,
     activeWatchersCount: activeWatchersForWallet > 0 ? activeWatchersForWallet : undefined,
   });
-
   if (dynamicSize.quantity <= 0) {
-    logBuffer.addValidationCheck({ name: 'Position Sizing', passed: false, reason: dynamicSize.reason ?? 'Zero quantity' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Zero quantity from sizing', details: { reason: dynamicSize.reason } });
-    logBuffer.completeSetupValidation('blocked', 'Zero quantity');
-    return null;
+    return refuse({
+      check: 'Position Sizing', reason: dynamicSize.reason, rejection: 'Zero quantity from sizing', outcome: 'Zero quantity', details: { reason: dynamicSize.reason },
+    });
   }
   logBuffer.addValidationCheck({ name: 'Position Sizing', passed: true, value: dynamicSize.quantity.toFixed(4), reason: 'OK' });
 
@@ -366,19 +443,8 @@ export const validateExecutionChecks = async (
 
   let riskValidation: { isValid: boolean; reason?: string };
   try {
-    const heldNow = await db.select({ id: tradeExecutions.id }).from(tradeExecutions).where(and(
-      eq(tradeExecutions.walletId, watcher.walletId), eq(tradeExecutions.symbol, watcher.symbol), eq(tradeExecutions.status, 'open')
-    ));
-    const heldWhenChecked = new Set(openPositions.filter(({ symbol }) => symbol === watcher.symbol).map(({ id }) => id));
-    const anotherEntryWentFirst = heldNow.some(({ id }) => !heldWhenChecked.has(id));
-
-    riskValidation = anotherEntryWentFirst ? { isValid: false, reason: 'Another entry on the symbol went first' } : await riskManagerService.validateNewPosition({
-      walletId: watcher.walletId,
-      config: limits,
-      entry: {
-        side: setup.direction, entryPrice: setup.entryPrice, quantity: dynamicSize.quantity, stopLoss: setup.stopLoss,
-        addsToExecutionId: sameDirectionPositions[0]?.id,
-      },
+    riskValidation = await checkRiskBehindTheLock({
+      watcher, setup, limits, openPositions, addsToExecutionId: sameDirectionPositions[0]?.id, quantity: dynamicSize.quantity,
     });
   } catch (error) {
     release();
@@ -387,12 +453,13 @@ export const validateExecutionChecks = async (
 
   if (!riskValidation.isValid) {
     release();
-    logBuffer.addValidationCheck({ name: 'Risk Management', passed: false, reason: riskValidation.reason ?? 'Failed' });
-    logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Risk validation failed', details: { reason: riskValidation.reason ?? 'Unknown' } });
-    logBuffer.completeSetupValidation('blocked', riskValidation.reason ?? 'Risk validation failed');
-    return null;
+    const { reason } = riskValidation;
+    return refuse({
+      check: 'Risk Management', reason: reason ?? 'Failed', rejection: 'Risk validation failed', outcome: reason ?? 'Risk validation failed',
+      details: { reason: reason ?? 'Unknown' },
+    });
   }
-  logBuffer.addValidationCheck({ name: 'Risk Management', passed: true, reason: 'OK' });
+  pass('Risk Management', 'OK');
 
   return {
     passed: true,
@@ -401,7 +468,7 @@ export const validateExecutionChecks = async (
     dynamicSize,
     reachedFiboLevels,
     activeWatchersForWallet,
-    effectiveMaxPositionSize,
+    effectiveMaxPositionSize: parseFloat(config.maxPositionSize),
     release,
   };
 };

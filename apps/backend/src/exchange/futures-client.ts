@@ -1,6 +1,5 @@
-import type { FeeAsPaid } from '../services/commission-in-quote-asset';
+import type { FeeAsPaid } from '../services/wallets/commission-in-quote-asset';
 import type { FuturesAccount, FuturesLeverage, FuturesOrder, FuturesOrderType, FuturesPosition, MarginType, PositionSide } from '@marketmind/types';
-import type { ExchangeId } from './types';
 
 export interface FuturesOrderParams {
   symbol: string;
@@ -75,9 +74,9 @@ export interface IncomeHistoryRecord {
   income: string;
   asset: string;
   time: number;
-  info: string;
+  info?: string;
   tranId: number;
-  tradeId: string;
+  tradeId?: string;
 }
 
 export interface AccountTradeRecord {
@@ -136,16 +135,22 @@ export interface CommissionRate {
   takerCommissionRate: number;
 }
 
-export interface IExchangeFuturesClient {
-  readonly exchangeId: ExchangeId;
+export interface PositionFeesLookup {
+  symbol: string;
+  side: PositionSide;
+  openedAt: number;
+  closedAt?: number;
+  entryOrderId?: string | null;
+  exitOrderId?: string | null;
+}
 
+export interface IExchangeFuturesClient {
   getAccountInfo(): Promise<FuturesAccount>;
   getPositions(): Promise<FuturesPosition[]>;
   getPosition(symbol: string): Promise<FuturesPosition | null>;
 
   setLeverage(symbol: string, leverage: number): Promise<FuturesLeverage>;
   setMarginType(symbol: string, marginType: MarginType): Promise<void>;
-  setPositionMode(dualSidePosition: boolean): Promise<void>;
   modifyIsolatedMargin(
     symbol: string,
     amount: number,
@@ -173,14 +178,7 @@ export interface IExchangeFuturesClient {
     side: PositionSide,
     openedAt: number
   ): Promise<ClosingTradeResult | null>;
-  getAllTradeFeesForPosition(
-    symbol: string,
-    side: PositionSide,
-    openedAt: number,
-    closedAt?: number,
-    entryOrderId?: string | null,
-    exitOrderId?: string | null,
-  ): Promise<AllTradeFeesResult | null>;
+  getAllTradeFeesForPosition(lookup: PositionFeesLookup): Promise<AllTradeFeesResult | null>;
   getOrderEntryFee(symbol: string, orderId: string): Promise<OrderEntryFeeResult | null>;
 
   getLeverageBrackets(symbol: string): Promise<LeverageBracket[]>;

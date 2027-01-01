@@ -1,11 +1,11 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceClient } from '../binance-client';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
-import { withWriteLock } from '../write-op-mutex';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceClient } from '../binance/binance-client';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
+import { withWriteLock } from '../executions/write-op-mutex';
 import { confirmSpotOrdersInTurn } from './confirm-spot-orders';
 import { settleOrEndSpotOrderInTurn } from './settle-spot-order';
 import { followWithProtection } from './spot-order-turn';

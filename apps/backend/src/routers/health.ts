@@ -1,13 +1,12 @@
 import { z } from 'zod';
+import { APP_VERSION } from '../constants/app-version';
 import { publicProcedure, router } from '../trpc';
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../services/binance-kline-stream';
-import { binanceFuturesUserStreamService } from '../services/binance-futures-user-stream';
 
 export const healthRouter = router({
   check: publicProcedure.query(() => ({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    version: '0.31.0',
+    version: APP_VERSION,
   })),
 
   ping: publicProcedure
@@ -16,21 +15,4 @@ export const healthRouter = router({
       pong: true,
       echo: input.message ?? 'No message provided',
     })),
-
-  streams: publicProcedure.query(() => {
-    const spotKlineSubs = binanceKlineStreamService.getActiveSubscriptions();
-    const futuresKlineSubs = binanceFuturesKlineStreamService.getActiveSubscriptions();
-    const userStreamWallets = binanceFuturesUserStreamService.getHealthSnapshot();
-
-    return {
-      timestamp: new Date().toISOString(),
-      kline: {
-        spot: spotKlineSubs,
-        futures: futuresKlineSubs,
-      },
-      userStream: {
-        wallets: userStreamWallets,
-      },
-    };
-  }),
 });

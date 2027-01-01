@@ -3,13 +3,13 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { logger, serializeError } from '../logger';
-import { isConditionalOrderType } from '../order-sync-matching';
+import { logger, serializeError } from '../../logging/logger';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 import { readPendingEntry } from '../user-stream/entry-order-rows';
 import { getWebSocketService } from '../websocket';
 import { isFuturesClientOrderIdIssuedByTheApp, SubmitOutcomeUnreadError } from './submit-outcome-recovery';
 
-export const NEW_ENTRY_IN_DOUBT = 'UNCONFIRMED';
+const NEW_ENTRY_IN_DOUBT = 'UNCONFIRMED';
 export const MOVED_ENTRY_IN_DOUBT = 'UNCONFIRMED_MOVE';
 export const STATUSES_IN_DOUBT = [NEW_ENTRY_IN_DOUBT, MOVED_ENTRY_IN_DOUBT];
 

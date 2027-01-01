@@ -15,5 +15,3 @@ export const OrderBookPanel = () => {
     </Box>
   );
 };
-
-export default OrderBookPanel;

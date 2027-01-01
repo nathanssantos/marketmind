@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useOrderFlashStore } from '@renderer/store/orderFlashStore';
 import { useChartOverlayEffects } from '../useChartOverlayEffects';
+import { renderOrderPreview } from '../chartPreviewRenderers';
 import { useChartRenderPipeline, type UseChartRenderPipelineProps } from '../useChartRenderPipeline';
 
 vi.mock('../chartPreviewRenderers', () => ({
@@ -30,22 +31,23 @@ const makeManager = () => {
   return { manager, steps, drawFrame: () => drawFrame() };
 };
 
+const pipelineProps = (overrides: Partial<Record<keyof UseChartRenderPipelineProps, unknown>>): UseChartRenderPipelineProps => ({
+  colors: {},
+  allExecutions: [],
+  baseRenderers: everyRenderer(),
+  genericRenderers: everyRenderer(),
+  renderOrderLines: () => false,
+  renderGridPreview: vi.fn(),
+  renderDrawings: vi.fn(),
+  renderEventScale: vi.fn(),
+  renderCandlePatterns: vi.fn(),
+  renderStrategies: vi.fn(),
+  ...overrides,
+} as unknown as UseChartRenderPipelineProps);
+
 const frameSteps = (orderLinesAnimate: boolean): string[] => {
   const { manager, steps, drawFrame } = makeManager();
-  renderHook(() =>
-    useChartRenderPipeline({
-      manager,
-      colors: {},
-      allExecutions: [],
-      baseRenderers: everyRenderer(),
-      genericRenderers: everyRenderer(),
-      renderOrderLines: () => orderLinesAnimate,
-      renderGridPreview: vi.fn(),
-      renderDrawings: vi.fn(),
-      renderEventScale: vi.fn(),
-      renderStrategies: vi.fn(),
-    } as unknown as UseChartRenderPipelineProps),
-  );
+  renderHook(() => useChartRenderPipeline(pipelineProps({ manager, renderOrderLines: () => orderLinesAnimate })));
   drawFrame();
   return steps;
 };
@@ -59,6 +61,18 @@ describe('repainting the order lines', () => {
 
   it('rests when no line on screen is animating', () => {
     expect(frameSteps(false)).toEqual(['clean']);
+  });
+
+  it('draws the preview tags with the colours of the theme in use', () => {
+    const { manager, drawFrame } = makeManager();
+    const dark = { background: 'black', text: 'white' };
+    const light = { background: 'white', text: 'black' };
+    const { rerender } = renderHook(({ colors }) => useChartRenderPipeline(pipelineProps({ manager, colors })), { initialProps: { colors: dark } });
+
+    rerender({ colors: light });
+    drawFrame();
+
+    expect(vi.mocked(renderOrderPreview).mock.lastCall?.[2]).toEqual(light);
   });
 
   it('paints once when an order flashes, and leaves the rest to the drawing', () => {

@@ -1,19 +1,20 @@
 import type { Order } from '@marketmind/types';
 import type { OrdersFilterOption, OrdersSortOption } from '@renderer/store/uiStore';
-import { isOrderActive, isOrderPending } from '@shared/utils';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
 import { useMemo } from 'react';
 
+const BELONGS_TO_FILTER: Partial<Record<OrdersFilterOption, (order: Order) => boolean>> = {
+  pending: isOrderPending,
+  active: isOrderActive,
+  filled: ({ status }) => status === 'FILLED',
+  closed: ({ closedAt }) => !!closedAt,
+  cancelled: ({ status }) => status === 'CANCELED' || status === 'REJECTED',
+  expired: ({ status }) => status === 'EXPIRED' || status === 'EXPIRED_IN_MATCH',
+};
+
 export const filterOrders = (orders: Order[], filterStatus: OrdersFilterOption): Order[] => {
-  return orders.filter((order) => {
-    if (filterStatus === 'all') return true;
-    if (filterStatus === 'pending') return isOrderPending(order);
-    if (filterStatus === 'active') return isOrderActive(order);
-    if (filterStatus === 'filled') return order.status === 'FILLED';
-    if (filterStatus === 'closed') return !!order.closedAt;
-    if (filterStatus === 'cancelled') return order.status === 'CANCELED' || order.status === 'REJECTED';
-    if (filterStatus === 'expired') return order.status === 'EXPIRED' || order.status === 'EXPIRED_IN_MATCH';
-    return true;
-  });
+  const belongs = BELONGS_TO_FILTER[filterStatus];
+  return belongs ? orders.filter(belongs) : orders;
 };
 
 export const sortOrders = (orders: Order[], sortBy: OrdersSortOption): Order[] => {

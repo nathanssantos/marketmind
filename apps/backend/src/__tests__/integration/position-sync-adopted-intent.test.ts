@@ -18,8 +18,8 @@ const emitRiskAlert = vi.fn();
 const emitPositionUpdate = vi.fn();
 const orderBook = createFakeFuturesExchange();
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => exchange,
 }));
 
@@ -28,7 +28,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof orderBook.clientFor>[0]) => orderBook.clientFor(wallet),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { tickSize: 0.1, stepSize: 0.001 }]]),
   }),
@@ -38,8 +38,8 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitRiskAlert, emitPositionUpdate: (...update: unknown[]) => emitPositionUpdate(...update), emitOrderUpdate: vi.fn(), emitWalletUpdate: vi.fn() }),
 }));
 
-import { MAX_OLDER_TRADE_PAGES, TRADES_PER_PAGE } from '../../services/position-opening-order';
-import { PositionSyncService } from '../../services/position-sync';
+import { MAX_OLDER_TRADE_PAGES, TRADES_PER_PAGE } from '../../services/position-sync/position-opening-order';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.003';

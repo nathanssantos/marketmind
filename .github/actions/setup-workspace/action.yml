@@ -1,0 +1,31 @@
+name: Set up the workspace
+description: Install pnpm, Node.js and the dependencies, and build the shared packages
+
+inputs:
+  install-flags:
+    description: Extra flags for pnpm install
+    default: ''
+  build-packages:
+    description: Build packages/* after the install
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: 'pnpm'
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile ${{ inputs.install-flags }}
+
+    - name: Build shared packages
+      if: inputs.build-packages == 'true'
+      shell: bash
+      run: pnpm --filter "./packages/*" build

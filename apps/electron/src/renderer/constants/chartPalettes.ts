@@ -7,25 +7,27 @@ export interface ChartPalette {
   grid: string;
 }
 
-export const CHART_PALETTES: Record<string, { light: ChartPalette; dark: ChartPalette }> = {
-  default: {
-    light: {
-      id: 'default',
-      name: 'TradingView',
-      bullish: '#16a34a',
-      bearish: '#dc2626',
-      background: '#ffffff',
-      grid: 'rgba(226, 232, 240, 0.8)',
-    },
-    dark: {
-      id: 'default',
-      name: 'TradingView',
-      bullish: '#26a69a',
-      bearish: '#ef5350',
-      background: '#1e222d',
-      grid: 'rgba(42, 46, 57, 0.5)',
-    },
+const DEFAULT_PALETTE: Record<'light' | 'dark', ChartPalette> = {
+  light: {
+    id: 'default',
+    name: 'TradingView',
+    bullish: '#16a34a',
+    bearish: '#dc2626',
+    background: '#ffffff',
+    grid: 'rgba(226, 232, 240, 0.8)',
   },
+  dark: {
+    id: 'default',
+    name: 'TradingView',
+    bullish: '#26a69a',
+    bearish: '#ef5350',
+    background: '#1e222d',
+    grid: 'rgba(42, 46, 57, 0.5)',
+  },
+};
+
+const CHART_PALETTES: Partial<Record<string, Record<'light' | 'dark', ChartPalette>>> = {
+  default: DEFAULT_PALETTE,
   classic: {
     light: {
       id: 'classic',
@@ -103,4 +105,4 @@ export const CHART_PALETTES: Record<string, { light: ChartPalette; dark: ChartPa
 export const PALETTE_IDS = Object.keys(CHART_PALETTES);
 
 export const getPalette = (id: string, colorMode: 'light' | 'dark'): ChartPalette =>
-  CHART_PALETTES[id]?.[colorMode] ?? CHART_PALETTES['default']![colorMode];
+  (CHART_PALETTES[id] ?? DEFAULT_PALETTE)[colorMode];

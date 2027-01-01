@@ -37,11 +37,7 @@ vi.mock('@renderer/utils/canvas/priceTagUtils', async (importOriginal) => {
   return { ...actual, drawPriceTag: vi.fn(() => ({ width: 64, height: 18 })) };
 });
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
-vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => ({ watcherStatus: undefined }) }));
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
-vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
-  useIndicatorVisibility: () => ({ needsOrderFlowMetrics: false, needsVolumeProfile: false }),
-}));
 vi.mock('@renderer/hooks/socket', () => ({ useSocketEvent: () => undefined, useSymbolStreamSubscription: () => undefined }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
   useOrderQuantity: () => ({ getQuantity: () => '0', isReady: true, notReadyReason: undefined }),
@@ -50,10 +46,9 @@ vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn()
 
 import '@renderer/i18n';
 import i18n from 'i18next';
-import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useOrderLinesRenderer } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
@@ -149,7 +144,7 @@ const createCanvasManager = (): CanvasManager => {
   };
   return {
     getContext: () => context,
-    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575, volumeHeight: 0 }),
+    getDimensions: () => ({ width: 800, height: 600, chartWidth: 728, chartHeight: 575 }),
     getViewport: () => ({ start: 0, end: 5, klineWidth: 100 }),
     priceToY: (price: number) => 300 - (price - ENTRY_PRICE) * 5,
     getKlines: () => [{ openTime: 1000, closeTime: 2000, open: '100', high: '105', low: '95', close: '102', volume: '1000' }],
@@ -168,13 +163,15 @@ const useChartSlTpLines = (manager: CanvasManager) => {
     marketType: 'FUTURES',
     manager,
     backendWalletId: tradingData.backendWalletId,
-    backendExecutions: tradingData.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: tradingData.backendExecutions,
     allExecutions: tradingData.allExecutions,
     setOptimisticExecutions: tradingData.setOptimisticExecutions,
     orderLoadingMapRef: tradingData.orderLoadingMapRef,
     orderFlashMapRef: tradingData.orderFlashMapRef,
-    closingSnapshotsRef: tradingData.closingSnapshotsRef,
-    setClosingVersion: tradingData.setClosingVersion,
+    keepClosingRow: tradingData.keepClosingRow,
+    releaseClosingRow: tradingData.releaseClosingRow,
+    keepCancellingRow: tradingData.keepCancellingRow,
+    releaseCancellingRow: tradingData.releaseCancellingRow,
     applyOptimistic: tradingData.applyOptimistic,
     clearOptimistic: tradingData.clearOptimistic,
     blockOrderId: tradingData.blockOrderId,
@@ -182,17 +179,15 @@ const useChartSlTpLines = (manager: CanvasManager) => {
     latestKlinesPriceRef: useRef(ENTRY_PRICE),
     setOrderToClose: () => undefined,
   });
-  const { renderOrderLines } = useOrderLinesRenderer(
+  const { renderOrderLines } = useOrderLinesRenderer({
     manager,
-    tradingData.hasTradingEnabled,
-    useRef<string | null>(null),
-    tradingData.allExecutions,
-    undefined,
-    true,
-    tradingData.orderLoadingMapRef,
-    tradingData.orderFlashMapRef,
-    tradingData.trailingStopLines,
-  );
+    hasTradingEnabled: tradingData.hasTradingEnabled,
+    hoveredOrderIdRef: useRef<string | null>(null),
+    executions: tradingData.allExecutions,
+    orderLoadingMapRef: tradingData.orderLoadingMapRef,
+    orderFlashMapRef: tradingData.orderFlashMapRef,
+    trailingStopLines: tradingData.trailingStopLines,
+  });
   return { handleUpdateOrder, updateTsConfig, renderOrderLines };
 };
 
@@ -212,7 +207,7 @@ const renderChartSlTpLines = (backend: FakeBackend) => {
   const drawnPrices = (): string[] => {
     vi.mocked(drawPriceTag).mockClear();
     result.current.renderOrderLines();
-    return vi.mocked(drawPriceTag).mock.calls.map(([, priceText]) => priceText);
+    return vi.mocked(drawPriceTag).mock.calls.map(([{ priceText }]) => priceText);
   };
   const dragTo = (prices: { stopLoss?: number; takeProfit?: number }): void => {
     act(() => {

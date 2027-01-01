@@ -30,46 +30,6 @@ export const INTERVAL_MS: Record<TimeInterval, number> = {
   '1y': TIME_MS.YEAR,
 };
 
-export const INTERVAL_MINUTES: Record<TimeInterval, number> = {
-  '1s': 1 / 60,
-  '1m': 1,
-  '3m': 3,
-  '5m': 5,
-  '15m': 15,
-  '30m': 30,
-  '1h': 60,
-  '2h': 120,
-  '4h': 240,
-  '6h': 360,
-  '8h': 480,
-  '12h': 720,
-  '1d': 1_440,
-  '3d': 4_320,
-  '1w': 10_080,
-  '1M': 43_200,
-  '1y': 525_600,
-};
-
-export const ALL_INTERVALS: TimeInterval[] = [
-  '1s',
-  '1m',
-  '3m',
-  '5m',
-  '15m',
-  '30m',
-  '1h',
-  '2h',
-  '4h',
-  '6h',
-  '8h',
-  '12h',
-  '1d',
-  '3d',
-  '1w',
-  '1M',
-  '1y',
-];
-
 export const UI_INTERVALS: TimeInterval[] = [
   '1m',
   '3m',
@@ -89,24 +49,6 @@ export const UI_INTERVALS: TimeInterval[] = [
   '1y',
 ];
 
-export const BINANCE_NATIVE_INTERVALS: TimeInterval[] = [
-  '1s',
-  '1m',
-  '3m',
-  '5m',
-  '15m',
-  '30m',
-  '1h',
-  '2h',
-  '4h',
-  '6h',
-  '8h',
-  '12h',
-  '1d',
-  '3d',
-  '1w',
-  '1M',
-];
 
 export const STRATEGY_SIGNAL_INTERVALS = [
   '1m',
@@ -142,12 +84,6 @@ export const BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1d',
 ];
 
-export const OPTIMIZATION_TIMEFRAMES: TimeInterval[] = [
-  '1h',
-  '2h',
-  '4h',
-];
-
 export const BATCH_BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1m',
   '5m',
@@ -158,10 +94,6 @@ export const BATCH_BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1d',
   '1w',
 ];
-
-export type TimeMsConstants = typeof TIME_MS;
-export type IntervalMsConstants = typeof INTERVAL_MS;
-export type IntervalMinutesConstants = typeof INTERVAL_MINUTES;
 
 const DAYS_PER_WEEK = 7;
 const DAYS_FROM_MONDAY_TO_SUNDAY = 6;

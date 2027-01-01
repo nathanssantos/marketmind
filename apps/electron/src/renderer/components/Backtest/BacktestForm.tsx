@@ -70,13 +70,13 @@ export const BacktestForm = ({ onClose, onRun }: BacktestFormProps) => {
 
       <Box flexShrink={0} pt={2} borderTopWidth="1px" borderColor="border">
         <HStack justify="space-between">
-          {!isValid ? (
-            <Text fontSize={MM.font.body.size} color="fg.error">
-              {t('backtest.form.invalid', { count: validation.error?.issues.length ?? 0 })}
-            </Text>
-          ) : (
+          {validation.success ? (
             <Text fontSize={MM.font.body.size} color="fg.muted">
               {t('backtest.form.ready')}
+            </Text>
+          ) : (
+            <Text fontSize={MM.font.body.size} color="fg.error">
+              {t('backtest.form.invalid', { count: validation.error.issues.length })}
             </Text>
           )}
           <HStack gap={MM.spacing.inline.gap}>

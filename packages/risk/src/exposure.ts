@@ -1,4 +1,4 @@
-import type { ExposureConfig, ExposureCalculation, PositionLike, OrderSizeValidation } from './types';
+import type { ExposureConfig, ExposureCalculation, PositionLike } from './types';
 
 export const calculateDynamicExposure = (
   walletBalance: number,
@@ -26,14 +26,6 @@ export const calculateMaxPositionValue = (
   return (walletBalance * maxPositionSizePercent) / 100;
 };
 
-export const calculateMaxTotalExposure = (
-  walletBalance: number,
-  maxPositionSizePercent: number,
-  maxConcurrentPositions: number
-): number => {
-  return (walletBalance * maxPositionSizePercent * maxConcurrentPositions) / 100;
-};
-
 export const calculateMaxDailyLoss = (
   walletBalance: number,
   dailyLossLimitPercent: number
@@ -47,31 +39,6 @@ export const calculateDrawdownPercent = (
 ): number => {
   if (initialBalance <= 0) return 0;
   return ((initialBalance - currentBalance) / initialBalance) * 100;
-};
-
-export const validateOrderSizePure = (
-  walletBalance: number,
-  orderValue: number,
-  maxPositionSizePercent: number
-): OrderSizeValidation => {
-  const maxAllowed = (walletBalance * maxPositionSizePercent) / 100;
-
-  if (orderValue > maxAllowed) {
-    return {
-      isValid: false,
-      reason: `Order size ${orderValue.toFixed(2)} exceeds maximum ${maxAllowed.toFixed(2)}`,
-      maxAllowed,
-    };
-  }
-
-  return { isValid: true, maxAllowed };
-};
-
-export const calculateExposureUtilization = (
-  totalValue: number,
-  maxAllowed: number
-): number => {
-  return maxAllowed > 0 ? (totalValue / maxAllowed) * 100 : 0;
 };
 
 export const canOpenNewPosition = (

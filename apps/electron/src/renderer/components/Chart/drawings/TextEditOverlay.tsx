@@ -3,7 +3,10 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { createDrawingMapper } from '@renderer/utils/canvas/canvasHelpers';
 import { INDICATOR_COLORS } from '@shared/constants';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
+import { useOnChange } from '@renderer/hooks/useOnChange';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+const MIN_HEIGHT_IN_FONT_SIZES = 1.5;
 
 interface TextEditOverlayProps {
   manager: CanvasManager | null;
@@ -15,36 +18,21 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
   const selectedDrawingId = useDrawingStore(s => s.selectedDrawingId);
   const key = compositeKey(symbol, interval);
   const drawings = useDrawingStore(s => s.drawingsByKey[key]);
-  const [editing, setEditing] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const selectedDrawing = useMemo(() => drawings?.find(d => d.id === selectedDrawingId) ?? null, [drawings, selectedDrawingId]);
-  const isTextDrawing = selectedDrawing?.type === 'text';
-  const textDrawing = isTextDrawing ? (selectedDrawing) : null;
+  const textDrawing = selectedDrawing?.type === 'text' ? selectedDrawing : null;
+  const textDrawingId = textDrawing?.id;
+
+  const [isDone, setIsDone] = useState(false);
+  useOnChange([textDrawingId], () => setIsDone(false));
+  const isEditing = textDrawing?.text === '' && !isDone;
 
   useEffect(() => {
-    if (textDrawing?.text === '' && textDrawing.id !== editingId) {
-      setEditing(true);
-      setEditingId(textDrawing.id);
-    }
-  }, [textDrawing, editingId]);
-
-  useEffect(() => {
-    if (!editing) return;
-    const ta = textareaRef.current;
-    if (ta) {
-      ta.focus();
-      ta.select();
-    }
-  }, [editing]);
-
-  useEffect(() => {
-    if (!isTextDrawing) {
-      setEditing(false);
-      setEditingId(null);
-    }
-  }, [isTextDrawing]);
+    if (!isEditing) return;
+    textareaRef.current?.focus();
+    textareaRef.current?.select();
+  }, [isEditing, textDrawingId]);
 
   const handleBlur = useCallback(() => {
     if (!textDrawing) return;
@@ -55,7 +43,7 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
     } else {
       store.updateDrawing(textDrawing.id, { text: val });
     }
-    setEditing(false);
+    setIsDone(true);
   }, [textDrawing, symbol, interval]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -68,17 +56,18 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
       if (textDrawing && !textareaRef.current?.value.trim()) {
         useDrawingStore.getState().deleteDrawing(textDrawing.id, symbol, interval);
       }
-      setEditing(false);
+      setIsDone(true);
     }
   }, [handleBlur, textDrawing, symbol, interval]);
 
-  if (!textDrawing || !editing || !manager) return null;
+  if (!textDrawing || !isEditing || !manager) return null;
 
   const x = manager.indexToCenterX(resolveDrawingIndex(textDrawing.index, textDrawing.time, createDrawingMapper(manager)));
   const y = manager.priceToY(textDrawing.price);
 
   return (
     <textarea
+      key={textDrawing.id}
       ref={textareaRef}
       defaultValue={textDrawing.text}
       onBlur={handleBlur}
@@ -89,7 +78,7 @@ export const TextEditOverlay = ({ manager, symbol, interval }: TextEditOverlayPr
         left: `${x}px`,
         top: `${y - textDrawing.text.split('\n').length * textDrawing.fontSize * TEXT_LINE_HEIGHT}px`,
         minWidth: '120px',
-        minHeight: `${textDrawing.fontSize * 1.5}px`,
+        minHeight: `${textDrawing.fontSize * MIN_HEIGHT_IN_FONT_SIZES}px`,
         font: `${textDrawing.fontWeight} ${textDrawing.fontSize}px sans-serif`,
         color: textDrawing.color ?? INDICATOR_COLORS.LABEL_TEXT,
         background: 'rgba(0, 0, 0, 0.6)',

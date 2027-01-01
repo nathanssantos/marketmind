@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { autoTradingConfig } from '../../db/schema';
 import { appRouter } from '../../trpc/router';
 import { applyConfigFieldsToUpdate } from '../../utils/config-field-registry';
-import { applyFilterInputToUpdate } from '../../utils/filters/filter-registry';
+import { applyFilterInputToUpdate } from '../../services/filters/filter-registry';
 
 const updateConfigRoute: { _def: { inputs: unknown[] } } = appRouter.autoTrading.updateConfig;
 const [updateConfigInput] = updateConfigRoute._def.inputs;

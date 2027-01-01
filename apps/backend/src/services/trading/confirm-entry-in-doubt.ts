@@ -2,7 +2,7 @@ import type { USDMClient } from 'binance';
 import { DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import type { Order, TradeExecution } from '../../db/schema';
 import { conflict } from '../../utils/trpc-errors';
-import { guardBinanceCall } from '../binance-api-cache';
+import { guardBinanceCall } from '../binance/binance-api-cache';
 import {
   createBinanceFuturesClient,
   findFuturesAlgoOrderByClientId,
@@ -10,13 +10,13 @@ import {
   getConfiguredLeverage,
   getPosition,
   type FuturesAlgoOrder,
-} from '../binance-futures-client';
-import { ORDER_LOOKUP_LIMIT_MS, withinReadLimit, withinTimeLimit } from '../bounded-exchange-call';
+} from '../binance/binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinReadLimit, withinTimeLimit } from '../binance/bounded-exchange-call';
 import { walletQueries } from '../database/walletQueries';
-import { logger, serializeError } from '../logger';
-import { isConditionalOrderType } from '../order-sync-matching';
-import { findPlaceOfOrder, type PlaceOfOrder } from '../position-opening-order';
-import { roundQuantity } from '../user-stream/entry-order-rows';
+import { logger, serializeError } from '../../logging/logger';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
+import { findPlaceOfOrder, type PlaceOfOrder } from '../position-sync/position-opening-order';
+import { withoutFloatNoise } from '../user-stream/entry-order-rows';
 import { handleEndedEntryOrder } from '../user-stream/handle-ended-entry-order';
 import { handleEntryPart } from '../user-stream/handle-entry-part';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
@@ -40,7 +40,7 @@ const CHECK_INTERVAL_MS = 15_000;
 export const ABSENCE_IS_CERTAIN_AFTER_MS = 15_000;
 const WORKING_STATUSES: ReadonlySet<string> = new Set(['NEW', 'PARTIALLY_FILLED']);
 
-export type EntryCheck = 'CONFIRMED' | 'NEVER_ARRIVED' | 'STILL_IN_DOUBT';
+type EntryCheck = 'CONFIRMED' | 'NEVER_ARRIVED' | 'STILL_IN_DOUBT';
 
 interface ExecutedOrder {
   orderId: string;
@@ -107,7 +107,7 @@ const settleAbsence = async (client: USDMClient, order: Order): Promise<EntryChe
 const openWhatWasExecuted = async (order: Order, found: OrderFound, pendingExecutionId: string): Promise<void> => {
   const { walletId, symbol } = order;
   const { orderId, orderQuantity, executedQuantity, averagePrice, status } = found;
-  const { binanceFuturesUserStreamService: ctx } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService: ctx } = await import('../binance/binance-futures-user-stream');
   const report = { ctx, walletId, symbol, orderId, orderQuantity, executedQuantity, averagePrice, ...FEE_NOT_REPORTED };
   if (!WORKING_STATUSES.has(status)) return handleEndedEntryOrder({ ...report, status });
   await handleEntryPart({ ...report, pendingExecutionId, lastFilledPrice: averagePrice, filledAt: Date.now(), mayBeCountedAlready: true });
@@ -117,7 +117,7 @@ const isOver = ({ status, placedByTheTrigger }: OrderFound): boolean => !!placed
 
 const quantityToOpen = ({ status, orderQuantity, executedQuantity }: OrderFound, isHeld: boolean): number | null => {
   if (executedQuantity > 0 && isHeld) return orderQuantity;
-  return WORKING_STATUSES.has(status) ? roundQuantity(orderQuantity - executedQuantity) : null;
+  return WORKING_STATUSES.has(status) ? withoutFloatNoise(orderQuantity - executedQuantity) : null;
 };
 
 const readHeldPosition = async (client: USDMClient, order: Order): Promise<{ positionAmt: number; positionSide: string } | null> => {
@@ -133,11 +133,10 @@ const findPlaceOfExecutedOrder = async (client: USDMClient, order: Order, execut
   return heldAfterwards?.positionAmt === held.positionAmt ? place : 'NOT_KNOWN';
 };
 
-const forgetEntryOfAPastPosition = async (client: USDMClient, order: Order, { orderId }: OrderFound): Promise<EntryCheck> => {
-  if (!(await forgetEntryInDoubt(order))) return 'CONFIRMED';
+const forgetEntryOfAPastPosition = async (client: USDMClient, order: Order, { orderId }: OrderFound): Promise<void> => {
+  if (!(await forgetEntryInDoubt(order))) return;
   logger.warn({ walletId: order.walletId, symbol: order.symbol, clientOrderId: order.orderId, orderId }, '[EntryInDoubt] The position this entry opened is already closed, entry forgotten');
   await cancelMovedEntry(client, order);
-  return 'CONFIRMED';
 };
 
 const settleOrderOfAGoneEntry = async (client: USDMClient, order: Order, found: OrderFound): Promise<EntryCheck> => {
@@ -162,7 +161,10 @@ const settleFound = async (client: USDMClient, order: Order, found: OrderFound):
   const executed = placedByTheTrigger ?? { orderId, executedQuantity };
   const place = executed.executedQuantity > 0 ? await findPlaceOfExecutedOrder(client, order, executed) : null;
   if (place === 'NOT_KNOWN' || (place === 'BEFORE_THE_POSITION' && wasJustSent(order))) return 'STILL_IN_DOUBT';
-  if (place === 'BEFORE_THE_POSITION' && isOver(found)) return forgetEntryOfAPastPosition(client, order, found);
+  if (place === 'BEFORE_THE_POSITION' && isOver(found)) {
+    await forgetEntryOfAPastPosition(client, order, found);
+    return 'CONFIRMED';
+  }
 
   const isHeld = executedQuantity > 0 && place === 'IN_THE_POSITION';
   const quantity = quantityToOpen(found, isHeld);
@@ -194,7 +196,7 @@ const checkEntry = async (order: Order): Promise<EntryCheck> => {
 
 const checksUnderWay = new Map<string, Promise<EntryCheck>>();
 
-export const confirmEntryInDoubt = (order: Order): Promise<EntryCheck> => {
+const confirmEntryInDoubt = (order: Order): Promise<EntryCheck> => {
   const underWay = checksUnderWay.get(order.orderId);
   if (underWay) return underWay;
   const check = checkEntry(order).finally(() => checksUnderWay.delete(order.orderId));

@@ -6,5 +6,3 @@ export const OrdersPanel = () => (
     <OrdersList />
   </Box>
 );
-
-export default OrdersPanel;

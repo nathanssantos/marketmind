@@ -2,17 +2,17 @@ import type { TradingSetup } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, tradeExecutions, wallets, type Wallet } from '../../db/schema';
-import { autoTradingService } from '../../services/auto-trading';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingService } from '../../services/auto-trading/auto-trading';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
-import { encryptApiKey } from '../../services/encryption';
+import { getDynamicSymbolRotationService } from '../../services/auto-trading/dynamic-symbol-rotation';
+import { encryptApiKey } from '../../services/account/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
 import { claimAutomaticEntry, forgetAutomaticEntries, isAutomaticEntryInProgress } from '../../services/trading/automatic-entry-claims';
 import { waitForAutomaticEntries } from '../../services/trading/emergency-stop-entries';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { createFakeFuturesBook } from '../helpers/fake-futures-book';
 import { lockTable, waitForQuietDatabase } from '../helpers/table-lock';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -28,19 +28,19 @@ const book = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: vi.fn(() => book.client),
   createBinanceFuturesClientFromCredentials: vi.fn(() => book.client),
 }));
 
-vi.mock('../../services/binance-exchange-info', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-exchange-info')>()),
+vi.mock('../../services/binance/binance-exchange-info', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-exchange-info')>()),
   getAvailableSymbols: async () => [SYMBOL],
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([SYMBOL, OTHER_SYMBOL].map((symbol) => [symbol, { stepSize: 0.001, tickSize: 0.1, minNotional: 5, minQty: 0.001 }])),
     validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),
@@ -72,11 +72,11 @@ const enterFromWatcher = async (wallet: Wallet, watcherLog: WatcherLogBuffer): P
     getCachedConfig: async () => config, getWatcherStatus: () => ({ active: true, watchers: 0 }),
   } as unknown as ConstructorParameters<typeof OrderExecutor>[0]);
   const watcher = {
-    walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+    walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
     enabledStrategies: [], isManual: false, lastProcessedTime: 0,
   } as unknown as ActiveWatcher;
   const setup = { ...LONG_SETUP, stopLoss: 49_000, takeProfit: 55_000, riskRewardRatio: 5 } as TradingSetup;
-  await executor.executeSetupSafe(watcher, setup, [], [], watcherLog);
+  await executor.executeSetupSafe({ watcher, setup, cycleKlines: [], logBuffer: watcherLog });
 };
 
 const expectNothingLeftOnTheExchange = (): void => {
@@ -233,7 +233,7 @@ describe('auto-trading during an emergency stop', () => {
     const watcher = { walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES' } as ActiveWatcher;
     await stopEverything();
 
-    const entry = await executeLiveOrder({ watcher, setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet, config: configReadBefore!, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES') });
+    const entry = await executeLiveOrder({ watcher, setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet, config: configReadBefore!, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES') });
 
     expect(entry).toBeNull();
     expect(exchange.entryRequests()).toBe(0);

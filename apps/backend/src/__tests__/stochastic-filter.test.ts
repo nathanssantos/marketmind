@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { checkStochasticCondition, STOCHASTIC_FILTER } from '../utils/filters';
+import { checkStochasticCondition, STOCHASTIC_FILTER } from '../services/filters';
 
 const createKline = (open: number, high: number, low: number, close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -18,33 +18,20 @@ const createKline = (open: number, high: number, low: number, close: number, ind
 
 const MIN_KLINES = STOCHASTIC_FILTER.K_PERIOD + STOCHASTIC_FILTER.K_SMOOTHING + STOCHASTIC_FILTER.D_PERIOD + 20;
 
+const PRICE_CHANGES: Record<'oversold' | 'overbought' | 'neutral', { even: number; odd: number; end?: number }> = {
+  oversold: { even: 1.2, odd: -0.3, end: -1.8 },
+  overbought: { even: -1.2, odd: 0.3, end: 1.8 },
+  neutral: { even: 0.8, odd: -0.8 },
+};
+
 const createKlinesForSlowStoch = (targetK: 'oversold' | 'overbought' | 'neutral'): Kline[] => {
   const klines: Kline[] = [];
   let price = 100;
 
   for (let i = 0; i < MIN_KLINES; i += 1) {
-    let change: number;
-
-    switch (targetK) {
-      case 'oversold':
-        if (i < MIN_KLINES / 2) {
-          change = (i % 2 === 0) ? 1.2 : -0.3;
-        } else {
-          change = -1.8;
-        }
-        break;
-      case 'overbought':
-        if (i < MIN_KLINES / 2) {
-          change = (i % 2 === 0) ? -1.2 : 0.3;
-        } else {
-          change = 1.8;
-        }
-        break;
-      case 'neutral':
-      default:
-        change = (i % 2 === 0) ? 0.8 : -0.8;
-        break;
-    }
+    const { even, odd, end } = PRICE_CHANGES[targetK];
+    const startChange = i % 2 === 0 ? even : odd;
+    const change = end === undefined || i < MIN_KLINES / 2 ? startChange : end;
 
     const open = price;
     price = Math.max(price + change, 10);

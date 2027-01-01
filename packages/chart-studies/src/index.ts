@@ -1,12 +1,10 @@
 export type {
   DrawingType,
-  DrawingBase,
   LineDrawing,
   RulerDrawing,
   RectangleDrawing,
   AreaDrawing,
   PencilDrawing,
-  FibonacciLevel,
   FibonacciDrawing,
   ArrowDrawing,
   RayDrawing,
@@ -25,15 +23,11 @@ export type {
   Drawing,
   FilledShapeDrawing,
   ShapePart,
-  DrawingHandle,
   CoordinateMapper,
 } from './types';
 
 export {
-  HIT_THRESHOLD,
   HANDLE_RADIUS,
-  HANDLE_HIT_RADIUS,
-  PENCIL_HIT_THRESHOLD,
   DRAWING_COLORS,
   DEFAULT_LINE_WIDTH,
   DEFAULT_FONT_SIZE,
@@ -41,16 +35,7 @@ export {
   GANN_ANGLES,
 } from './constants';
 
-export {
-  pointToLineDistance,
-  pointInRect,
-  pointNearRectBorder,
-  pointNearPath,
-  pointNearHandle,
-  hitTestDrawing,
-  hitTestDrawings,
-} from './hit-testing';
-export type { HitTestResult } from './hit-testing';
+export { hitTestDrawings } from './hit-testing';
 
 export {
   serializeDrawingData,
@@ -66,7 +51,8 @@ export {
   resolveDrawingIndices,
   translateDrawing,
 } from './anchors';
-export type { AnchorHandle, AnchorPoint, DrawingAnchor, DrawingResolver } from './anchors';
+export { duplicateDrawing, type DuplicateOptions } from './duplicateDrawing';
+export type { AnchorHandle, AnchorPoint } from './anchors';
 export {
   GOLDEN_ZONE_END,
   GOLDEN_ZONE_START,
@@ -74,7 +60,6 @@ export {
   fibonacciLinesOf,
   fibonacciPriceAt,
 } from './fibonacciLines';
-export type { FibonacciLine } from './fibonacciLines';
-export { klineIndexAt, klineTimeAt } from './klineTimeline';
+export {  klineTimeAt } from './klineTimeline';
 export type { KlineWithTime } from './klineTimeline';
 export { resolveDrawingIndex } from './resolveIndex';

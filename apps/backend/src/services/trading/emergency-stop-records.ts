@@ -1,4 +1,4 @@
-import { logger, serializeError } from '../logger';
+import { logger, serializeError } from '../../logging/logger';
 
 const RECORDS_LIMIT_MS = 2_000;
 

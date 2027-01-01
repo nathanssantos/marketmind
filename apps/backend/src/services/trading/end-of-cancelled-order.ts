@@ -2,13 +2,13 @@ import type { MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, type Wallet } from '../../db/schema';
-import { isOrderNotFound } from '../binance-errors';
-import { createBinanceFuturesClient } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
+import { isOrderNotFound } from '../binance/binance-errors';
+import { createBinanceFuturesClient } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
 import { createMarketClient, type CancelOrderResult } from '../market-client-factory';
 import type { SettledSpotOrder } from '../spot/settle-spot-order';
 import { settleSpotOrder } from '../spot/spot-order-turn';
-import { tellTheScreen } from '../stored-execution-broadcast';
+import { tellTheScreen } from '../executions/stored-execution-broadcast';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { cancelLiveConditionalEntry, isEntryOrder } from './cancel-live-conditional-entry';
 import {
@@ -19,7 +19,7 @@ import {
   type EndingOfAnOrder,
 } from './cancelled-live-entry';
 import { ENDED_ORDER_STATUSES } from './ended-order-statuses';
-import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange } from '../binance/binance-error-handler';
 
 export type CancelAnswer = 'CANCELED' | 'EXECUTED' | 'NOT_CONFIRMED';
 
@@ -35,7 +35,6 @@ interface OrderToCancel {
 }
 
 const CONDITIONAL_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
-const EXCHANGE_THAT_REPORTS_NO_FILLS = 'INTERACTIVE_BROKERS';
 const CANCELLED: EndOfCancelledOrder = { answer: 'CANCELED', areRowsLeftAsTheyAre: false };
 const EXECUTED: EndOfCancelledOrder = { answer: 'EXECUTED', areRowsLeftAsTheyAre: true };
 const NOT_CONFIRMED: EndOfCancelledOrder = { answer: 'NOT_CONFIRMED', areRowsLeftAsTheyAre: true };
@@ -73,7 +72,6 @@ const readUnlessItFails = async (order: OrderToCancel, read: () => Promise<EndOf
 
 const cancelLiveSpotOrder = async (order: OrderToCancel): Promise<EndOfCancelledOrder> => {
   const cancelled = await cancelOnTheExchange(order, 'SPOT');
-  if (order.wallet.exchange === EXCHANGE_THAT_REPORTS_NO_FILLS) return cancelled ? CANCELLED : NOT_CONFIRMED;
 
   let settled: SettledSpotOrder | null;
   try {

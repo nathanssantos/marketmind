@@ -170,14 +170,6 @@ describe('classifyExchangeOrders — algo orders (STOP_MARKET / TAKE_PROFIT_MARK
   });
 
   it('skips reduce-only algos from BOTH orphan and tracked buckets — they are TP/SL leftovers, not entry candidates', () => {
-    // Real-world scenario: user drags a TP line on the chart. Backend
-    // cancels the old algo + creates a new one. For a few hundred ms,
-    // Binance's getOpenAlgoOrders still returns the OLD algoId, but
-    // our exec already references the NEW one. Pre-fix, the OLD
-    // appeared as an "orphan" and rendered as a phantom entry order
-    // line on the chart at the OLD trigger price. Fix: reduce-only
-    // algos can never open a position by definition — they're always
-    // leftovers and must be hidden from the entry-line renderer.
     const out = classifyExchangeOrders(
       [],
       [],
@@ -208,13 +200,13 @@ describe('classifyExchangeOrders — mixed buckets', () => {
     const out = classifyExchangeOrders(
       [exec({ entryOrderId: 'e1', stopLossAlgoId: 'sl1' })],
       [
-        order({ orderId: 'e1' }), // execution-linked entry → skip
-        order({ orderId: 'manual1', side: 'BUY' }), // manual entry tracked in DB
-        order({ orderId: 'leftover1' }), // not in DB or execution → orphan
+        order({ orderId: 'e1' }),
+        order({ orderId: 'manual1', side: 'BUY' }),
+        order({ orderId: 'leftover1' }),
       ],
       [
-        algo({ algoId: 'sl1' }), // execution-linked SL → skip
-        algo({ algoId: 'unknownAlgo' }), // orphan algo
+        algo({ algoId: 'sl1' }),
+        algo({ algoId: 'unknownAlgo' }),
       ],
       ['manual1'],
     );

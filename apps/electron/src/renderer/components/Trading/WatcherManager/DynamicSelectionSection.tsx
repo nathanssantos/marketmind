@@ -1,75 +1,60 @@
 import { Box, Flex, HStack, Spinner, Stack, Text } from '@chakra-ui/react';
-import type { MarketType, TimeInterval } from '@marketmind/types';
 import { Button, Callout, FormRow, FormSection, Switch } from '@renderer/components/ui';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChartBar, LuRefreshCw, LuZap } from 'react-icons/lu';
-import type { DirectionMode } from './WatchersList';
-import { QuickStartSection, type BtcTrendInfo, type BtcTrendStatus } from './QuickStartSection';
+import type { QuickStart } from '../useQuickStart';
+import { QuickStartSection } from './QuickStartSection';
 
-export interface RotationStatus {
+interface RotationStatus {
   isActive: boolean;
   nextRotation: string | null;
 }
 
 export interface DynamicSelectionSectionProps {
-  isIB?: boolean;
-  directionMode?: DirectionMode;
+  quickStart: QuickStart;
+  isStarting: boolean;
   isAutoRotationEnabled: boolean;
   onAutoRotationToggle: (value: boolean) => void;
   rotationStatus?: RotationStatus;
   isLoadingRotationStatus: boolean;
   onTriggerRotation: () => void;
   isTriggeringRotation: boolean;
-  quickStartMarketType: MarketType;
-  quickStartTimeframe: TimeInterval;
-  quickStartCount: number;
-  effectiveMax: number;
-  isLoadingMax: boolean;
-  filteredSymbolsCount: number;
-  isLoadingFiltered: boolean;
-  isStartingWatchersBulk: boolean;
-  btcTrendStatus?: BtcTrendStatus;
-  btcTrendInfo?: BtcTrendInfo | null;
-  skippedTrendCount?: number;
-  showBtcTrend: boolean;
-  formatCapitalTooltip: () => string;
-  onMarketTypeChange: (type: MarketType) => void;
-  onTimeframeChange: (timeframe: TimeInterval) => void;
-  onCountChange: (count: number) => void;
-  onQuickStart: () => void;
   onViewRankings: () => void;
   isPending: boolean;
 }
 
+const RotationStatusLine = ({ isLoading, status }: { isLoading: boolean; status?: RotationStatus }): ReactElement => {
+  const { t } = useTranslation();
+  if (isLoading) return <Spinner size="xs" />;
+  if (!status?.isActive) {
+    return (
+      <Text fontSize="xs" color="fg.muted">
+        {t('tradingProfiles.dynamicSelection.rotationInactive')}
+      </Text>
+    );
+  }
+  return (
+    <Text fontSize="xs" color="green.fg">
+      {t('tradingProfiles.dynamicSelection.nextRotation', {
+        time: status.nextRotation ? new Date(status.nextRotation).toLocaleTimeString() : '-',
+      })}
+    </Text>
+  );
+};
+
 export const DynamicSelectionSection = ({
-  isIB,
-  directionMode,
+  quickStart,
+  isStarting,
   isAutoRotationEnabled,
   onAutoRotationToggle,
   rotationStatus,
   isLoadingRotationStatus,
   onTriggerRotation,
   isTriggeringRotation,
-  quickStartMarketType,
-  quickStartTimeframe,
-  quickStartCount,
-  effectiveMax,
-  isLoadingMax,
-  filteredSymbolsCount,
-  isLoadingFiltered,
-  isStartingWatchersBulk,
-  btcTrendStatus,
-  btcTrendInfo,
-  skippedTrendCount = 0,
-  showBtcTrend,
-  formatCapitalTooltip,
-  onMarketTypeChange,
-  onTimeframeChange,
-  onCountChange,
-  onQuickStart,
   onViewRankings,
   isPending,
-}: DynamicSelectionSectionProps) => {
+}: DynamicSelectionSectionProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
@@ -90,27 +75,7 @@ export const DynamicSelectionSection = ({
       description={t('tradingProfiles.dynamicSelection.description')}
     >
       <Stack gap={4}>
-        <QuickStartSection
-          isIB={isIB}
-          directionMode={directionMode}
-          marketType={quickStartMarketType}
-          timeframe={quickStartTimeframe}
-          count={quickStartCount}
-          effectiveMax={effectiveMax}
-          isLoadingMax={isLoadingMax}
-          filteredSymbolsCount={filteredSymbolsCount}
-          isLoadingFiltered={isLoadingFiltered}
-          isStarting={isStartingWatchersBulk}
-          btcTrendStatus={btcTrendStatus}
-          btcTrendInfo={btcTrendInfo}
-          skippedTrendCount={skippedTrendCount}
-          showBtcTrend={showBtcTrend}
-          formatCapitalTooltip={formatCapitalTooltip}
-          onMarketTypeChange={onMarketTypeChange}
-          onTimeframeChange={onTimeframeChange}
-          onCountChange={onCountChange}
-          onQuickStart={onQuickStart}
-        />
+        <QuickStartSection quickStart={quickStart} isStarting={isStarting} />
 
         <FormRow
           label={t('tradingProfiles.dynamicSelection.autoRotation')}
@@ -129,21 +94,7 @@ export const DynamicSelectionSection = ({
               <Text fontSize="sm" fontWeight="medium">
                 {t('tradingProfiles.dynamicSelection.rotationStatus')}
               </Text>
-              {isLoadingRotationStatus ? (
-                <Spinner size="xs" />
-              ) : rotationStatus?.isActive ? (
-                <Text fontSize="xs" color="green.fg">
-                  {t('tradingProfiles.dynamicSelection.nextRotation', {
-                    time: rotationStatus.nextRotation
-                      ? new Date(rotationStatus.nextRotation).toLocaleTimeString()
-                      : '-',
-                  })}
-                </Text>
-              ) : (
-                <Text fontSize="xs" color="fg.muted">
-                  {t('tradingProfiles.dynamicSelection.rotationInactive')}
-                </Text>
-              )}
+              <RotationStatusLine isLoading={isLoadingRotationStatus} status={rotationStatus} />
             </Box>
             <Button
               size="sm"

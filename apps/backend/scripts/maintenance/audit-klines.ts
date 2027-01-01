@@ -1,8 +1,9 @@
+import { sleep } from '@marketmind/utils';
 import { Command } from 'commander';
 import { db } from '../../src/db/index.js';
 import { klines } from '../../src/db/schema.js';
 import { and, eq, desc } from 'drizzle-orm';
-import type { Interval } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
 
 const program = new Command();
 
@@ -18,12 +19,27 @@ program
 
 const options = program.opts();
 
+type BinanceKline = [
+  openTime: number,
+  open: string,
+  high: string,
+  low: string,
+  close: string,
+  volume: string,
+  closeTime: number,
+  quoteVolume: string,
+  trades: number,
+  takerBuyBaseVolume: string,
+  takerBuyQuoteVolume: string,
+  ignored: string,
+];
+
 const fetchFromBinance = async (
   symbol: string,
   interval: string,
   openTime: number,
   marketType: string
-): Promise<any> => {
+): Promise<BinanceKline | null> => {
   const baseUrl = marketType === 'FUTURES'
     ? 'https://fapi.binance.com/fapi/v1/klines'
     : 'https://api.binance.com/api/v3/klines';
@@ -33,8 +49,8 @@ const fetchFromBinance = async (
   );
 
   if (!response.ok) return null;
-  const data = await response.json();
-  return data[0];
+  const [kline] = await response.json() as BinanceKline[];
+  return kline ?? null;
 };
 
 const main = async () => {
@@ -44,7 +60,7 @@ const main = async () => {
   const dbKlines = await db.query.klines.findMany({
     where: and(
       eq(klines.symbol, options.symbol),
-      eq(klines.interval, options.interval as Interval),
+      eq(klines.interval, options.interval as TimeInterval),
       eq(klines.marketType, options.marketType)
     ),
     orderBy: [desc(klines.openTime)],
@@ -125,7 +141,7 @@ const main = async () => {
           .where(
             and(
               eq(klines.symbol, options.symbol),
-              eq(klines.interval, options.interval as Interval),
+              eq(klines.interval, options.interval as TimeInterval),
               eq(klines.marketType, options.marketType),
               eq(klines.openTime, kline.openTime)
             )
@@ -134,7 +150,7 @@ const main = async () => {
       }
     }
 
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await sleep(200);
   }
 
   console.log(`\n=== Summary ===`);

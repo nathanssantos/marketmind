@@ -39,7 +39,7 @@ vi.mock('../../../db/schema', () => ({
 
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
   cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
@@ -49,13 +49,13 @@ vi.mock('../../../utils/id', () => ({
   generateEntityId: vi.fn(() => 'generated-id'),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
 const mockInvalidateExecutionCache = vi.fn();
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: (...args: unknown[]) => mockInvalidateExecutionCache(...args) },
 }));
 
@@ -83,7 +83,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   withPyramidLock: vi.fn(),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),
@@ -108,9 +108,17 @@ describe('handleManualOrderFill', () => {
 
   it('should return early when no manual order found', async () => {
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
@@ -126,11 +134,6 @@ describe('handleManualOrderFill', () => {
       entryPrice: '50000',
       quantity: '0.1',
     };
-    // Select call sequence with the race-guard check added:
-    //   1) manual-order fetch        → [manualOrder]
-    //   2) opposite-side existing?   → [] (none)
-    //   3) same-side existing? (race)→ [] (no concurrent insert)
-    //   4) re-read inserted exec     → [insertedExec]
     let selectCallCount = 0;
     mockDbSelect.mockImplementation(() => ({
       from: vi.fn().mockReturnValue({
@@ -148,28 +151,25 @@ describe('handleManualOrderFill', () => {
     mockGetPosition.mockResolvedValueOnce({ leverage: '5', liquidationPrice: '42000' });
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).toHaveBeenCalled();
     expect(mockInvalidateExecutionCache).toHaveBeenCalledWith('BTCUSDT');
     expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', insertedExec);
-    expect(mockEmitOrderUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
-      id: 'generated-id',
-      orderId: '12345',
-      symbol: 'BTCUSDT',
-      side: 'LONG',
-      status: 'open',
-    }));
+    expect(mockEmitOrderUpdate).toHaveBeenCalledWith('wallet-1', { orderId: '12345', avgPrice: expect.any(String) });
   });
 
   it('skips execution creation when same-side open exec already exists (race with position-sync)', async () => {
-    // Race: position-sync ran between handleOrderUpdate's dispatch and
-    // this handler's INSERT, picked up the Binance position as
-    // "unknown" and inserted an exec for it. Without this guard,
-    // handleManualOrderFill ALSO inserts → Portfolio briefly sums two
-    // open execs → exposure displayed at 2× the real position size.
     const manualOrder = { walletId: 'wallet-1', orderId: '12345', type: 'MARKET', origQty: '0.1' };
     const concurrentExec = { id: 'sync-inserted-1' };
     let selectCallCount = 0;
@@ -179,19 +179,26 @@ describe('handleManualOrderFill', () => {
           limit: vi.fn().mockImplementation(() => {
             selectCallCount++;
             if (selectCallCount === 1) return Promise.resolve([manualOrder]);
-            if (selectCallCount === 2) return Promise.resolve([]); // no opposite
-            return Promise.resolve([concurrentExec]); // same-side already there
+            if (selectCallCount === 2) return Promise.resolve([]);
+            return Promise.resolve([concurrentExec]);
           }),
         }),
       }),
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
-    // No insert, no emit — position-sync owns the row.
     expect(mockDbInsert).not.toHaveBeenCalled();
     expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
   });
@@ -213,9 +220,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
@@ -236,9 +251,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).toHaveBeenCalled();
     const insertValues = mockDbInsert.mock.results[0]?.value.values;
@@ -264,9 +287,17 @@ describe('handleManualOrderFill', () => {
     }));
 
     const ctx = createMockCtx();
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'SELL', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'SELL',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     const insertValues = mockDbInsert.mock.results[0]?.value.values;
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
@@ -294,9 +325,17 @@ describe('handleManualOrderFill', () => {
       getCachedWallet: vi.fn().mockResolvedValue(null),
     });
 
-    await handleManualOrderFill(
-      ctx, 'wallet-1', 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', 0
-    );
+    await handleManualOrderFill({
+      ctx,
+      walletId: 'wallet-1',
+      symbol: 'BTCUSDT',
+      orderSide: 'BUY',
+      orderId: 12345,
+      avgPrice: '50000',
+      lastFilledPrice: '50000',
+      executedQty: '0.1',
+      openExecutionCount: 0,
+    });
 
     expect(mockDbInsert).not.toHaveBeenCalled();
   });

@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { describe, expect, it, vi } from 'vitest';
 import type { CoordinateMapper, HorizontalLineDrawing } from '@marketmind/chart-studies';
 
@@ -22,9 +23,6 @@ const mapper: CoordinateMapper = {
   getKlineTime: () => undefined,
 };
 
-// Mapper that always returns an in-bounds y. Used for tests focused on
-// price formatting / color / etc where the y-clamp logic isn't the
-// subject — keeps the test from short-circuiting via `y < 0 || y > h`.
 const alwaysInBoundsMapper: CoordinateMapper = {
   priceToY: () => 500,
   yToPrice: () => 500,
@@ -64,24 +62,37 @@ const makeMockCtx = () => ({
   lineWidth: 0,
 });
 
+const renderAt800px = (ctx: ReturnType<typeof makeMockCtx>, isSelected: boolean): void =>
+  renderHorizontalLine({
+    ctx: ctx as unknown as CanvasRenderingContext2D,
+    drawing: baseDrawing,
+    mapper,
+    isSelected,
+    chartWidth: 800,
+    chartHeight: 600,
+    colors: getChartColors('dark'),
+    barsLabel: 'bars',
+    getRiskContext: () => null,
+  });
+
 describe('renderHorizontalLine', () => {
   it('strokes a line from left edge (0) to chartWidth at priceToY(price)', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
-    expect(ctx.moveTo).toHaveBeenCalledWith(0, 750); // y = 1000-250 = 750
+    renderAt800px(ctx, false);
+    expect(ctx.moveTo).toHaveBeenCalledWith(0, 750);
     expect(ctx.lineTo).toHaveBeenCalledWith(800, 750);
     expect(ctx.stroke).toHaveBeenCalled();
   });
 
   it('does NOT call drawPriceTag — the tag renders separately outside the clip', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
+    renderAt800px(ctx, false);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
 
   it('leaves the grip handle to the shared handles', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, true, 800);
+    renderAt800px(ctx, true);
     expect(ctx.arc).not.toHaveBeenCalled();
   });
 });
@@ -91,22 +102,17 @@ describe('renderHorizontalLineTag', () => {
     const ctx = makeMockCtx();
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, 800, 1000);
     expect(drawPriceTag).toHaveBeenCalledTimes(1);
-    const args = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
-    expect(args[1]).toBe('250.0000');
-    expect(args[2]).toBe(750); // y = priceToY(250) = 1000-250
-    expect(args[3]).toBe(800); // x = chartWidth (tag overlays price scale)
+    expect(drawPriceTag).toHaveBeenCalledWith(expect.objectContaining({ priceText: '250.0000', y: 750, x: 800 }));
   });
 
   it('skips rendering when the line is above the chart bounds', () => {
     const ctx = makeMockCtx();
-    // priceToY(1500) = 1000-1500 = -500 < 0
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, { ...baseDrawing, price: 1500 }, mapper, 800, 600);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
 
   it('skips rendering when the line is below the chart bounds', () => {
     const ctx = makeMockCtx();
-    // priceToY(0) = 1000 > 600 (chartHeight)
     renderHorizontalLineTag(ctx as unknown as CanvasRenderingContext2D, { ...baseDrawing, price: 0 }, mapper, 800, 600);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
@@ -121,8 +127,7 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const fillColor = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![4];
-    expect(fillColor).toBe('#abcdef');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ fillColor: '#abcdef' }));
   });
 
   it('formats large prices (≥1000) with 2 decimals, no thousands separator', () => {
@@ -135,8 +140,7 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const formatted = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1];
-    expect(formatted).toBe('78605.60');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ priceText: '78605.60' }));
   });
 
   it('formats sub-1 prices with 8 decimals', () => {
@@ -149,7 +153,6 @@ describe('renderHorizontalLineTag', () => {
       800,
       1000,
     );
-    const formatted = (drawPriceTag as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1];
-    expect(formatted).toBe('0.00012340');
+    expect(drawPriceTag).toHaveBeenLastCalledWith(expect.objectContaining({ priceText: '0.00012340' }));
   });
 });

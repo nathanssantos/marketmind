@@ -61,4 +61,3 @@ export const FILTER_DEFAULTS = {
   fvgFilterProximityPercent: 0.5,
 } as const;
 
-export type FilterDefaults = typeof FILTER_DEFAULTS;

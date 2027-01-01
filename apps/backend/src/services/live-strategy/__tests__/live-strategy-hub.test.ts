@@ -1,6 +1,6 @@
 import { TIME_MS, type Kline } from '@marketmind/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CandleSeriesKey } from '../../candle-series-key';
+import type { CandleSeriesKey } from '../../klines/candle-series-key';
 import type { PineStrategy } from '../../pine/types';
 import { LIVE_STRATEGY } from '../constants';
 import { LiveStrategyHub } from '../live-strategy-hub';

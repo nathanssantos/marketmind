@@ -4,7 +4,7 @@ const mockEmit = vi.fn();
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitMarkPriceUpdate: mockEmit }),
 }));
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -27,7 +27,7 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceMarkPriceStreamService } from '../../services/binance-mark-price-stream';
+import { BinanceMarkPriceStreamService } from '../../services/binance/binance-mark-price-stream';
 
 describe('BinanceMarkPriceStreamService', () => {
   let service: BinanceMarkPriceStreamService;
@@ -43,12 +43,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('parses a markPriceUpdate payload (Binance "beautified" form) into a MarkPriceUpdate and caches it', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-
-    // Simulate the WS push. Cast to any because we're injecting via the
-    // private client created in start().
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -62,21 +56,19 @@ describe('BinanceMarkPriceStreamService', () => {
       nextFundingTime: 1_700_001_000_000,
     });
 
-    expect(observer).toHaveBeenCalledTimes(1);
-    const update = observer.mock.calls[0]![0];
+    expect(mockEmit).toHaveBeenCalledTimes(1);
+    const update = mockEmit.mock.calls[0]![1];
     expect(update.symbol).toBe('BTCUSDT');
     expect(update.markPrice).toBe(79826.30);
     expect(update.fundingRate).toBe(0.0001);
     expect(update.nextFundingTime).toBe(1_700_001_000_000);
 
-    // Cache is populated with the same values.
     const cached = service.getCached('BTCUSDT');
     expect(cached).toBeTruthy();
     expect(cached!.markPrice).toBe(79826.30);
   });
 
   it('parses a markPriceUpdate payload in raw form (e/p/r/T fields)', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -97,7 +89,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('emits the update via the WebSocket service to the per-symbol room', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -119,21 +110,15 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('ignores non-markPriceUpdate events', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({ eventType: 'kline', symbol: 'BTCUSDT' });
     fakeClient.emitMessage({ e: 'aggTrade', s: 'BTCUSDT' });
 
-    expect(observer).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it('rejects messages with non-positive markPrice (defensive)', () => {
-    const observer = vi.fn();
-    service.onMarkPriceUpdate(observer);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -142,7 +127,7 @@ describe('BinanceMarkPriceStreamService', () => {
       markPrice: '0',
     });
 
-    expect(observer).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
     expect(service.getCached('BTCUSDT')).toBeNull();
   });
 
@@ -151,7 +136,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('returns null from getCached when value is older than maxAgeMs', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { emitMessage: (d: unknown) => void };
 
     fakeClient.emitMessage({
@@ -165,11 +149,8 @@ describe('BinanceMarkPriceStreamService', () => {
       nextFundingTime: Date.now() + 60_000,
     });
 
-    // Just inserted — fresh.
     expect(service.getCached('BTCUSDT', 1_000)).toBeTruthy();
 
-    // Force the receivedAt to look stale.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cache = (service as any).cache as Map<string, { receivedAt: number }>;
     const entry = cache.get('BTCUSDT')!;
     entry.receivedAt = Date.now() - 60_000;
@@ -178,7 +159,6 @@ describe('BinanceMarkPriceStreamService', () => {
   });
 
   it('subscribes the requested symbol once (idempotent)', () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fakeClient = (service as any).client as { subscribeMarkPrice: ReturnType<typeof vi.fn> };
     const spy = vi.spyOn(fakeClient, 'subscribeMarkPrice');
 

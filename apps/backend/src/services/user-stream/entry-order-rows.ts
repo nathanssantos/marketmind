@@ -4,7 +4,7 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 
 const QUANTITY_DECIMALS = 8;
 
-export const roundQuantity = (quantity: number): number => Number(quantity.toFixed(QUANTITY_DECIMALS));
+export const withoutFloatNoise = (quantity: number): number => Number(quantity.toFixed(QUANTITY_DECIMALS));
 
 export interface EntryOrderProgress {
   orderQuantity: number;
@@ -14,7 +14,7 @@ export interface EntryOrderProgress {
 
 export const quantityNotOpenedYet = ({ orderQuantity, executedQuantity, restingQuantity }: EntryOrderProgress): number => {
   const alreadyOpened = Math.max(0, orderQuantity - restingQuantity);
-  return Math.max(0, roundQuantity(executedQuantity - alreadyOpened));
+  return Math.max(0, withoutFloatNoise(executedQuantity - alreadyOpened));
 };
 
 export const readPendingEntry = async (executionId: string): Promise<TradeExecution | undefined> => {

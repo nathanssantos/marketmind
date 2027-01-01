@@ -4,10 +4,12 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChevronRight, LuChevronsRight } from 'react-icons/lu';
 
+const DISTANCE_FROM_TIME_SCALE_PX = 33;
+
 export interface ChartNavigationProps {
-    onResetView: () => void;
-    onNextKline: () => void;
-    totalPanelHeight?: number;
+    readonly onResetView: () => void;
+    readonly onNextKline: () => void;
+    readonly totalPanelHeight?: number;
 }
 
 export const ChartNavigation = ({ onResetView, onNextKline, totalPanelHeight = 0 }: ChartNavigationProps): ReactElement => {
@@ -16,7 +18,7 @@ export const ChartNavigation = ({ onResetView, onNextKline, totalPanelHeight = 0
     return (
         <HStack
             position="absolute"
-            bottom={`${33 + totalPanelHeight}px`}
+            bottom={`${DISTANCE_FROM_TIME_SCALE_PX + totalPanelHeight}px`}
             right="72px"
             gap={0.5}
             zIndex={10}

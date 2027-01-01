@@ -12,7 +12,6 @@ allowBuilds:
   '@embedded-postgres/linux-x64': true
   '@embedded-postgres/windows-x64': true
   '@playwright/browser-chromium': false
-  '@scarf/scarf': false
   canvas: true
   cpu-features: false
   electron-winstaller: true

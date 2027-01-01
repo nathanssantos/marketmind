@@ -4,10 +4,9 @@ import { EXIT_REASON, RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constant
 import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
-import { logger } from '../logger';
-import { QUANTITY_TOLERANCE, sideOfPosition } from '../position-sync-open-entries';
+import { logger } from '../../logging/logger';
+import { QUANTITY_TOLERANCE, sideOfPosition } from '../position-sync/position-sync-open-entries';
 import { getWebSocketService } from '../websocket';
-import type { RequestTurn } from '../write-op-mutex';
 import {
   type AutomaticEntryTarget,
   closeAfterUnknownSubmit,
@@ -107,7 +106,7 @@ interface AutomaticEntrySend<T> {
   symbol: string;
   marketType: MarketType;
   side: 'BUY' | 'SELL';
-  turn: RequestTurn;
+  turn: number;
   send: () => Promise<T>;
 }
 

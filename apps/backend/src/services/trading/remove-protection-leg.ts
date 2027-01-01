@@ -1,22 +1,22 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { isPaperWallet } from '../binance-client';
+import { isPaperWallet } from '../binance/binance-client';
 import { walletQueries } from '../database/walletQueries';
-import type { ProtectionOrderField } from '../execution-manager';
-import { logger, serializeError } from '../logger';
-import { reasonProtectionOrderStays } from '../protection-orders';
-import { withProtectionTurn } from '../protection-turn';
+import type { ProtectionOrderField } from '../executions/execution-manager';
+import { logger, serializeError } from '../../logging/logger';
+import { reasonProtectionOrderStays } from '../protection/protection-orders';
+import { withProtectionTurn } from '../protection/protection-turn';
 import { changeSpotProtection } from '../spot/spot-protection';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
-import { isLiveBinanceSpotWallet } from '../wallet-snapshot';
-import { withWriteLock } from '../write-op-mutex';
+import { isLiveBinanceSpotWallet } from '../wallets/wallet-snapshot';
+import { withWriteLock } from '../executions/write-op-mutex';
 
 const MAX_TRIES = 3;
 
-export const EXECUTION_NOT_FOUND = 'Execution not found';
-export const EXECUTION_NOT_OPEN = 'Execution is not open or pending';
+const EXECUTION_NOT_FOUND = 'Execution not found';
+const EXECUTION_NOT_OPEN = 'Execution is not open or pending';
 export const ENTRY_JOINED_THE_POSITION = 'The entry filled before this could be removed. Check the open position.';
 export const LEG_KEEPS_MOVING = 'It was changed again while it was being removed. Nothing was removed. Try again.';
 
@@ -103,6 +103,17 @@ const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrder
     return cleared;
   });
 
+interface LegToCancel {
+  wallet: Wallet;
+  execution: TradeExecution;
+  leg: LegOnRow;
+}
+
+const cancelOrderOfLeg = async ({ wallet, execution: { symbol, marketType }, leg }: LegToCancel): Promise<string | null> => {
+  if (!hasOrder(leg) || isPaperWallet(wallet)) return null;
+  return reasonProtectionOrderStays({ wallet, symbol, marketType: marketType ?? 'FUTURES', algoId: leg.algoId, orderId: leg.orderId });
+};
+
 const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
   const { executionId, field } = request;
   const walletId = wallet.id;
@@ -115,12 +126,10 @@ const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Prom
     const leg = legOf(execution, field);
     if (!leg.level && !hasOrder(leg)) return { removed: true, walletId };
 
-    if (hasOrder(leg) && !isPaperWallet(wallet)) {
-      const reason = await reasonProtectionOrderStays({ wallet, symbol: execution.symbol, marketType: execution.marketType ?? 'FUTURES', algoId: leg.algoId, orderId: leg.orderId });
-      if (reason !== null) {
-        logger.warn({ executionId, field, ...leg, reason }, '[ProtectionOrders] Protection order not cancelled, its link is kept');
-        return { removed: false, walletId, reason };
-      }
+    const reason = await cancelOrderOfLeg({ wallet, execution, leg });
+    if (reason !== null) {
+      logger.warn({ executionId, field, ...leg, reason }, '[ProtectionOrders] Protection order not cancelled, its link is kept');
+      return { removed: false, walletId, reason };
     }
 
     const cleared = await clearWhileTheRowHolds(execution, field);
@@ -181,7 +190,7 @@ export const removeProtectionLeg = async (request: LegRemovalRequest): Promise<L
 
   await waitForEntryPlacement(execution.id);
   const partsSeen = await readPartsOpenedFrom(execution);
-  const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
   return withWriteLock(wallet.id, execution.symbol, () =>
     binanceFuturesUserStreamService.withPyramidLock(wallet.id, execution.symbol, () => removeFromRestingEntry(request, wallet, execution, partsSeen))
   );

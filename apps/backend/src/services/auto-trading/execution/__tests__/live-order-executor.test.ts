@@ -1,20 +1,6 @@
-/**
- * Coverage for the leverage-respect contract in live-order-executor.
- *
- * Regression: previously every auto-trade entry on a FUTURES symbol
- * called `setFuturesLeverage(symbol, config.leverage ?? 1)`. When the
- * watcher's autoTradingConfig.leverage was null (the common "use
- * whatever is configured for this symbol" case), the `?? 1` fallback
- * silently RESET the user's manually-configured leverage on Binance
- * to 1x on every fill. This test pins the new behavior: when
- * config.leverage is null/undefined, setFuturesLeverage is NOT called
- * and Binance keeps whatever the user configured via the popover.
- */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Hoisted mocks — vi.mock() is hoisted to file top, so any factory
-// that closes over module-scope variables must use vi.hoisted().
 const { setFuturesLeverageMock, setFuturesMarginTypeMock, executeBinanceOrderMock } = vi.hoisted(() => ({
   setFuturesLeverageMock: vi.fn().mockResolvedValue(undefined),
   setFuturesMarginTypeMock: vi.fn().mockResolvedValue(undefined),
@@ -27,7 +13,7 @@ const { setFuturesLeverageMock, setFuturesMarginTypeMock, executeBinanceOrderMoc
   }),
 }));
 
-vi.mock('../../../auto-trading', () => ({
+vi.mock('../../auto-trading', () => ({
   autoTradingService: {
     setFuturesLeverage: setFuturesLeverageMock,
     setFuturesMarginType: setFuturesMarginTypeMock,
@@ -59,10 +45,6 @@ vi.mock('../protection-order-handler', () => ({
     takeProfitIsAlgo: false,
     orderListId: null,
   }),
-}));
-
-vi.mock('../utils', () => ({
-  log: vi.fn(),
 }));
 
 import { executeLiveOrder } from '../live-order-executor';
@@ -117,14 +99,10 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
     expect(setFuturesLeverageMock).not.toHaveBeenCalled();
-    // Margin type still gets set — that's a separate concern from
-    // user-configured leverage.
     expect(setFuturesMarginTypeMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', 'CROSSED');
   });
 
@@ -143,8 +121,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -161,8 +137,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -179,8 +153,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -188,9 +160,6 @@ describe('live-order-executor — leverage respect', () => {
   });
 
   it('DOES call setFuturesLeverage with 1 when config.leverage is explicitly 1 (intentional 1x watcher)', async () => {
-    // Edge case: user explicitly wanted leverage=1 on this auto-trader.
-    // We respect the literal value — only null/undefined is "fall back
-    // to user's symbol leverage".
     await executeLiveOrder({
       watcher: baseWatcher as never,
       setup: baseSetup as never,
@@ -200,8 +169,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -218,8 +185,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 

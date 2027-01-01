@@ -1,13 +1,10 @@
 import type { CoordinateMapper, FilledShapeDrawing } from '@marketmind/chart-studies';
 import { describe, expect, it, vi } from 'vitest';
-import { renderArea } from './renderArea';
-import { renderChannel } from './renderChannel';
-import { renderEllipse } from './renderEllipse';
-import { renderPriceRange } from './renderPriceRange';
-import { renderRectangle } from './renderRectangle';
+import { getChartColors } from '@marketmind/tokens';
+import { renderDrawing } from './renderDrawing';
 
 const CHART = 1000;
-const COLORS = { crosshair: '#111111', bullish: '#22c55e', bearish: '#ef4444' };
+const COLORS = getChartColors('dark');
 const mapper: CoordinateMapper = {
   priceToY: (price) => CHART - price,
   yToPrice: (y) => CHART - y,
@@ -35,15 +32,13 @@ const paintOf = (type: FilledShapeDrawing['type'], extra: Partial<FilledShapeDra
     ellipse: vi.fn(), setLineDash: vi.fn(), fillText: vi.fn(),
   };
   const target = ctx as unknown as CanvasRenderingContext2D;
-  if (drawing.type === 'rectangle') renderRectangle(target, drawing, mapper, false);
-  if (drawing.type === 'ellipse') renderEllipse(target, drawing, mapper, false);
-  if (drawing.type === 'area') renderArea(target, drawing, mapper, false, COLORS);
-  if (drawing.type === 'priceRange') renderPriceRange(target, drawing, mapper, false);
-  if (drawing.type === 'channel') renderChannel(target, drawing, mapper, false, CHART, CHART);
+  renderDrawing({
+    ctx: target, drawing, mapper, isSelected: false, chartWidth: CHART, chartHeight: CHART, colors: COLORS, barsLabel: 'bars', getRiskContext: () => null,
+  });
   return paint;
 };
 
-const LABEL_BACKGROUND = 'rgba(0, 0, 0, 0.7)';
+const LABEL_BACKGROUND = COLORS.drawing.labelBg;
 const shapeFillsOf = (paint: { fillColors: string[] }): string[] => paint.fillColors.filter((color) => color !== LABEL_BACKGROUND);
 
 describe.each<FilledShapeDrawing['type']>(['rectangle', 'ellipse', 'area', 'priceRange', 'channel'])('%s', (type) => {

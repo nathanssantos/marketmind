@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  INDICATOR_CATALOG,
-  INDICATOR_TYPES,
-  getIndicatorDefinition,
-  getDefaultParamsForType,
-} from '../../indicators/catalog';
+import { INDICATOR_CATALOG, getDefaultParamsForType } from '../../indicators/catalog';
 import { DEFAULT_USER_INDICATOR_SEEDS } from '../../indicators/defaults';
 
 describe('INDICATOR_CATALOG', () => {
@@ -17,23 +12,10 @@ describe('INDICATOR_CATALOG', () => {
   });
 
   it('every entry has matching outputKey when evaluator.outputKey is set', () => {
-    for (const def of Object.values(INDICATOR_CATALOG)) {
-      if (def.evaluator.outputKey) {
-        const keys = def.outputs.map((o) => o.key);
-        expect(keys).toContain(def.evaluator.outputKey);
-      }
-    }
-  });
+    const definitions = Object.values(INDICATOR_CATALOG).filter(({ evaluator }) => evaluator.outputKey);
 
-  it('INDICATOR_TYPES lists all catalog types', () => {
-    expect(INDICATOR_TYPES.length).toBe(Object.keys(INDICATOR_CATALOG).length);
-    for (const type of INDICATOR_TYPES) {
-      expect(INDICATOR_CATALOG[type]).toBeDefined();
-    }
-  });
-
-  it('getIndicatorDefinition returns undefined for unknown type', () => {
-    expect(getIndicatorDefinition('nonexistent')).toBeUndefined();
+    expect(definitions.length).toBeGreaterThan(0);
+    for (const { evaluator, outputs } of definitions) expect(outputs.map(({ key }) => key)).toContain(evaluator.outputKey);
   });
 
   it('getDefaultParamsForType returns all param defaults for a known type', () => {

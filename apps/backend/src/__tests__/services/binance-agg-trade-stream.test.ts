@@ -4,7 +4,7 @@ const mockEmit = vi.fn();
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitAggTradeUpdate: mockEmit }),
 }));
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -24,10 +24,10 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceAggTradeStreamService } from '../../services/binance-agg-trade-stream';
+import { BinanceAggTradeStreamService } from '../../services/binance/binance-agg-trade-stream';
 
 const client = (s: BinanceAggTradeStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeAggregateTrades: (a: string, b: string) => Promise<void> };
 
 describe('BinanceAggTradeStreamService', () => {

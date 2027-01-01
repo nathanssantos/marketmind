@@ -1,5 +1,6 @@
-import type { MarketType, Order, OrderStatus, OrderType, PositionSide, TimeInForce, WalletCurrency } from '@marketmind/types';
-import { isOrderActive, isOrderPending } from '@shared/utils';
+import type { MarketType, Order, OrderStatus, OrderType, PositionSide, TimeInForce } from '@marketmind/types';
+import { isOrderActive, isOrderPending } from '@marketmind/utils';
+import { formatCurrencyAmount, formatSignedAmount } from '@renderer/utils/currencyFormatter';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 
 export const TRADE_ROW_ORDER_ID = '0';
@@ -148,6 +149,9 @@ export const isClosedTrade = (order: Order): boolean => order.status === 'FILLED
 export const filledAtOf = (order: Order): number | undefined =>
   order.status === 'FILLED' || order.status === 'PARTIALLY_FILLED' ? order.updateTime : undefined;
 
+export const autoTradeOf = ({ id, symbol, isAutoTrade }: Order): { executionId: string; symbol: string } | undefined =>
+  isAutoTrade && id ? { executionId: id, symbol } : undefined;
+
 export interface ResultOfTrade {
   gross: number;
   fees: number;
@@ -156,7 +160,7 @@ export interface ResultOfTrade {
 }
 
 export const resultOfTrade = ({ pnl, totalFees, accumulatedFunding }: Order): ResultOfTrade | null => {
-  if (pnl === undefined) return null;
+  if (!pnl) return null;
   const net = parseFloat(pnl);
   const fees = parseFloat(totalFees ?? '0');
   const funding = parseFloat(accumulatedFunding ?? '0');
@@ -210,21 +214,15 @@ export const formatDate = (date: Date | number | undefined): string => {
   return new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-const AMOUNT_FORMAT = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const QUANTITY_DECIMALS = 8;
 
 export const formatQuantity = (quantity: number): string =>
   quantity.toLocaleString(undefined, { maximumFractionDigits: QUANTITY_DECIMALS });
-
-export const formatSignedAmount = (value: number): string =>
-  `${value > 0 ? '+' : ''}${value.toLocaleString(undefined, AMOUNT_FORMAT)}`;
 
 export const formatResult = ({ pnl, pnlPercent }: Order): string => {
   const amount = formatSignedAmount(parseFloat(pnl ?? '0'));
   return pnlPercent === undefined ? amount : `${amount} (${formatSignedAmount(parseFloat(pnlPercent))}%)`;
 };
 
-export const formatPrice = (price: number | undefined, currency: WalletCurrency): string => {
-  if (price === undefined) return '-';
-  return `${currency} ${price.toLocaleString(undefined, AMOUNT_FORMAT)}`;
-};
+export const formatPrice = (price: number | undefined, currency: string): string =>
+  price === undefined ? '-' : formatCurrencyAmount(price, currency);

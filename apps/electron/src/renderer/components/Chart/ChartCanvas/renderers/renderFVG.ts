@@ -1,60 +1,50 @@
-import { calculateFVG } from '@renderer/lib/indicators/fvg';
-import { INDICATOR_COLORS } from '@shared/constants';
+import { calculateFVG } from '@marketmind/trading-core';
+import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { drawZoneArea } from './drawZoneArea';
+import { saveAndClipToPriceArea } from './priceArea';
 import type { GenericRenderer } from './types';
 
-const FVG_BORDER_DASH: number[] = [4, 2];
-const FVG_VISIBLE_LOOKAHEAD = 50;
+const GAP_BORDER_DASH = [4, 2];
+const GAP_LOOKAHEAD_KLINES = 50;
 
-export const renderFVG: GenericRenderer = (ctx, _input) => {
-  const { manager, colors } = ctx;
+type FairValueGap = ReturnType<typeof calculateFVG>['gaps'][number];
+
+const drawGap = (ctx: CanvasRenderingContext2D, manager: CanvasManager, colors: ChartThemeColors, gap: FairValueGap): void => {
   const dimensions = manager.getDimensions();
-  const canvasCtx = manager.getContext();
-  if (!canvasCtx || !dimensions) return;
-
-  const klines = manager.getKlines();
-  if (!klines.length) return;
-
-  const fvgData = calculateFVG(klines);
-  if (!fvgData.gaps.length) return;
-
-  const viewport = manager.getViewport();
+  if (!dimensions) return;
   const { chartWidth, chartHeight } = dimensions;
 
-  canvasCtx.save();
-  canvasCtx.beginPath();
-  canvasCtx.rect(0, 0, chartWidth, chartHeight);
-  canvasCtx.clip();
+  const left = Math.max(0, manager.indexToX(gap.index));
+  const topY = manager.priceToY(gap.high);
+  const bottomY = manager.priceToY(gap.low);
+  if (left >= chartWidth || topY > chartHeight || bottomY < 0) return;
 
-  const visibleEndIndex = Math.ceil(viewport.end);
+  const isBullish = gap.type === 'bullish';
+  drawZoneArea(ctx, {
+    left,
+    right: chartWidth,
+    topY,
+    bottomY,
+    fillColor: isBullish ? colors.fvg.bullish : colors.fvg.bearish,
+    borderColor: isBullish ? colors.fvg.bullishBorder : colors.fvg.bearishBorder,
+    borderDash: GAP_BORDER_DASH,
+  });
+};
 
-  for (const gap of fvgData.gaps) {
-    if (gap.filled) continue;
-    if (gap.index > visibleEndIndex + FVG_VISIBLE_LOOKAHEAD) continue;
+export const renderFVG: GenericRenderer = ({ manager, colors }) => {
+  const dimensions = manager.getDimensions();
+  const canvasCtx = manager.getContext();
+  const klines = manager.getKlines();
+  if (!canvasCtx || !dimensions || klines.length === 0) return;
 
-    const startX = Math.max(0, manager.indexToX(gap.index));
-    if (chartWidth - startX <= 0) continue;
+  const { gaps } = calculateFVG(klines);
+  if (gaps.length === 0) return;
 
-    const topY = manager.priceToY(gap.high);
-    const bottomY = manager.priceToY(gap.low);
-    if (topY > chartHeight || bottomY < 0) continue;
-
-    const isBullish = gap.type === 'bullish';
-
-    drawZoneArea(canvasCtx, {
-      left: startX,
-      right: chartWidth,
-      topY,
-      bottomY,
-      fillColor: isBullish
-        ? (colors.fvg?.bullish ?? INDICATOR_COLORS.FVG_BULLISH)
-        : (colors.fvg?.bearish ?? INDICATOR_COLORS.FVG_BEARISH),
-      borderColor: isBullish
-        ? (colors.fvg?.bullishBorder ?? INDICATOR_COLORS.FVG_BULLISH_BORDER)
-        : (colors.fvg?.bearishBorder ?? INDICATOR_COLORS.FVG_BEARISH_BORDER),
-      borderDash: FVG_BORDER_DASH,
-    });
+  const lastIndex = Math.ceil(manager.getViewport().end) + GAP_LOOKAHEAD_KLINES;
+  saveAndClipToPriceArea(canvasCtx, dimensions);
+  for (const gap of gaps) {
+    if (!gap.filled && gap.index <= lastIndex) drawGap(canvasCtx, manager, colors, gap);
   }
-
   canvasCtx.restore();
 };

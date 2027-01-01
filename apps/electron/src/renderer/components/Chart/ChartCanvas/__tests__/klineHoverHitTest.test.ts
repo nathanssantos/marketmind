@@ -1,5 +1,5 @@
 import type { Kline } from '@marketmind/types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { processKlineHoverHitTest } from '../klineHoverHitTest';
 import type { KlineHoverHitTestParams } from '../klineHoverHitTest';
 
@@ -12,16 +12,21 @@ vi.mock('@shared/constants', () => ({
   },
 }));
 
-vi.mock('@shared/utils', () => ({
-  getKlineOpen: (k: number[]) => k[1],
-  getKlineClose: (k: number[]) => k[4],
-  getKlineHigh: (k: number[]) => k[2],
-  getKlineLow: (k: number[]) => k[3],
-  getKlineVolume: (k: number[]) => k[5],
-}));
+const OPEN_TIME = Date.UTC(2026, 0, 1);
 
-const makeMockKline = (open: number, high: number, low: number, close: number, volume: number): Kline =>
-  [Date.now(), open, high, low, close, volume] as unknown as Kline;
+const makeMockKline = (open: number, high: number, low: number, close: number, volume: number): Kline => ({
+  openTime: OPEN_TIME,
+  closeTime: OPEN_TIME,
+  open: String(open),
+  high: String(high),
+  low: String(low),
+  close: String(close),
+  volume: String(volume),
+  quoteVolume: '0',
+  trades: 0,
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
+});
 
 const defaultManager = () => ({
   getViewport: () => ({ start: 0, end: 10, klineWidth: 8 }),
@@ -47,7 +52,7 @@ const createParams = (overrides: Partial<KlineHoverHitTestParams> = {}): KlineHo
 });
 
 describe('processKlineHoverHitTest', () => {
-  let setHoveredKline: ReturnType<typeof vi.fn>;
+  let setHoveredKline: Mock<KlineHoverHitTestParams['setHoveredKline']>;
 
   beforeEach(() => {
     setHoveredKline = vi.fn();

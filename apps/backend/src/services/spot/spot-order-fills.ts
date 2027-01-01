@@ -1,8 +1,9 @@
+import { sleep } from '@marketmind/utils';
 import type { MainClient, RawAccountTrade, SpotOrder } from 'binance';
 import { roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { sumCommissionsInQuoteAsset, type PaidCommission } from '../commission-in-quote-asset';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { sumCommissionsInQuoteAsset, type PaidCommission } from '../wallets/commission-in-quote-asset';
 
 const FILL_READS = { MAX_ATTEMPTS: 4, RETRY_DELAY_MS: 300 } as const;
 
@@ -27,8 +28,6 @@ interface OrderLookup {
 
 export const quantityOf = (trades: RawAccountTrade[]): number => roundToDecimals(trades.reduce((total, { qty }) => total + Number(qty), 0));
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 const readOnce = async ({ client, symbol, orderId }: OrderLookup): Promise<SpotOrderOnTheExchange> => {
   const lookup = { symbol, orderId: Number(orderId) };
   const order = await withinReadLimit(guardBinanceCall(() => client.getOrder(lookup)));
@@ -42,7 +41,7 @@ const readOnce = async ({ client, symbol, orderId }: OrderLookup): Promise<SpotO
 export const readSpotOrder = async (lookup: OrderLookup): Promise<SpotOrderOnTheExchange> => {
   let read = await readOnce(lookup);
   for (let attempt = 1; attempt < FILL_READS.MAX_ATTEMPTS && !read.areAllTradesRead; attempt += 1) {
-    await wait(FILL_READS.RETRY_DELAY_MS);
+    await sleep(FILL_READS.RETRY_DELAY_MS);
     read = await readOnce(lookup);
   }
   return read;

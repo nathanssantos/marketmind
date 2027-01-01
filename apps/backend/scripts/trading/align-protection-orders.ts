@@ -2,13 +2,13 @@ import 'dotenv/config';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../src/db/client';
 import { tradeExecutions, wallets } from '../../src/db/schema';
-import { getWalletType } from '../../src/services/binance-client';
+import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
   cancelFuturesAlgoOrder,
   getOpenAlgoOrders,
   submitFuturesAlgoOrder,
-} from '../../src/services/binance-futures-client';
+} from '../../src/services/binance/binance-futures-client';
 import type { USDMClient } from 'binance';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
@@ -36,10 +36,10 @@ function formatQty(qty: number, stepSize: number): string {
 }
 
 async function main() {
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  ALIGN PROTECTION ORDERS');
   console.log(`  Mode: ${DRY_RUN ? 'DRY RUN (no changes)' : 'LIVE'}`);
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 
   const allWallets = await db.select().from(wallets);
   const liveWallets = allWallets.filter(w => {
@@ -69,13 +69,12 @@ async function main() {
     console.log(`  DB open positions: ${openPositions.length}`);
     console.log(`  Binance algo orders: ${exchangeAlgos.length}\n`);
 
-    const validAlgoIds = new Set<number>();
+    const validAlgoIds = new Set<string>();
     for (const pos of openPositions) {
       if (pos.stopLossAlgoId) validAlgoIds.add(pos.stopLossAlgoId);
       if (pos.takeProfitAlgoId) validAlgoIds.add(pos.takeProfitAlgoId);
     }
 
-    // ── Step 1: Cancel orphan algo orders ────────────────────────────
     const orphans = exchangeAlgos.filter(o => !validAlgoIds.has(o.algoId));
 
     if (orphans.length === 0) {
@@ -93,12 +92,11 @@ async function main() {
       }
     }
 
-    // ── Step 2: Re-place missing SL/TP for each open position ─────────
     console.log('\n  Checking SL/TP coverage for each open position...\n');
 
     const algoBySymbol = new Map<string, typeof exchangeAlgos>();
     for (const o of exchangeAlgos) {
-      if (!validAlgoIds.has(o.algoId)) continue; // skip orphans we just cancelled
+      if (!validAlgoIds.has(o.algoId)) continue;
       const list = algoBySymbol.get(o.symbol) ?? [];
       list.push(o);
       algoBySymbol.set(o.symbol, list);
@@ -116,8 +114,10 @@ async function main() {
       let changed = false;
 
       console.log(`  ${pos.symbol} ${pos.side}  qty=${qty}  entry=${pos.entryPrice}`);
-      console.log(`    SL: DB=${pos.stopLoss ?? 'NONE'} (algo:${pos.stopLossAlgoId ?? 'NONE'}) | Exchange: ${slOnExchange ? `algo:${slOnExchange.algoId} @ ${slOnExchange.triggerPrice}` : 'MISSING'}`);
-      console.log(`    TP: DB=${pos.takeProfit ?? 'NONE'} (algo:${pos.takeProfitAlgoId ?? 'NONE'}) | Exchange: ${tpOnExchange ? `algo:${tpOnExchange.algoId} @ ${tpOnExchange.triggerPrice}` : 'MISSING'}`);
+      const slStatus = slOnExchange ? `algo:${slOnExchange.algoId} @ ${slOnExchange.triggerPrice}` : 'MISSING';
+      const tpStatus = tpOnExchange ? `algo:${tpOnExchange.algoId} @ ${tpOnExchange.triggerPrice}` : 'MISSING';
+      console.log(`    SL: DB=${pos.stopLoss ?? 'NONE'} (algo:${pos.stopLossAlgoId ?? 'NONE'}) | Exchange: ${slStatus}`);
+      console.log(`    TP: DB=${pos.takeProfit ?? 'NONE'} (algo:${pos.takeProfitAlgoId ?? 'NONE'}) | Exchange: ${tpStatus}`);
 
       const { tickSize, stepSize } = await getSymbolFilters(client as unknown as USDMClient, pos.symbol);
 
@@ -185,7 +185,7 @@ async function main() {
 
   console.log('='.repeat(70));
   console.log('  DONE');
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 }
 
 main()

@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVwapCondition, VWAP_FILTER } from '../utils/filters/vwap-filter';
+import { checkVwapCondition } from '../services/filters/vwap-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -139,31 +139,15 @@ describe('checkVwapCondition', () => {
   });
 
   describe('price vs VWAP classification', () => {
-    it('should classify as AT when within 0.1% of VWAP', async () => {
-      mockCompute.mockResolvedValue([100.05]);
+    it.each([
+      ['AT', 'within 0.1% of', 100.05],
+      ['ABOVE', 'more than 0.1% above', 99.0],
+      ['BELOW', 'more than 0.1% below', 101.0],
+    ])('should classify as %s when %s VWAP', async (classification, _distance, vwap) => {
+      mockCompute.mockResolvedValue([vwap]);
       const result = await checkVwapCondition(createKlines(10, 100), 'LONG');
 
-      expect(result.priceVsVwap).toBe('AT');
-    });
-
-    it('should classify as ABOVE when more than 0.1% above VWAP', async () => {
-      mockCompute.mockResolvedValue([99.0]);
-      const result = await checkVwapCondition(createKlines(10, 100), 'LONG');
-
-      expect(result.priceVsVwap).toBe('ABOVE');
-    });
-
-    it('should classify as BELOW when more than 0.1% below VWAP', async () => {
-      mockCompute.mockResolvedValue([101.0]);
-      const result = await checkVwapCondition(createKlines(10, 100), 'LONG');
-
-      expect(result.priceVsVwap).toBe('BELOW');
-    });
-  });
-
-  describe('VWAP_FILTER constants', () => {
-    it('should have correct default value', () => {
-      expect(VWAP_FILTER.MIN_KLINES_REQUIRED).toBe(5);
+      expect(result.priceVsVwap).toBe(classification);
     });
   });
 });

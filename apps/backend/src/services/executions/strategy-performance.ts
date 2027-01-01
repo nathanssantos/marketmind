@@ -1,0 +1,164 @@
+import { serializeError } from '../../utils/errors';
+import { and, eq, sql } from 'drizzle-orm';
+import { db } from '../../db';
+import type { NewStrategyPerformance, StrategyPerformance } from '../../db/schema';
+import { strategyPerformance, tradeExecutions } from '../../db/schema';
+import { toStoredAmount } from '../../utils/stored-decimals';
+import { logger } from '../../logging/logger';
+
+const INTERVAL_OF_THE_SHARED_ROW = '1h';
+
+export class StrategyPerformanceService {
+  async updatePerformance(
+    executionId: string
+  ): Promise<StrategyPerformance | null> {
+    try {
+      const execution = await db.query.tradeExecutions.findFirst({
+        where: eq(tradeExecutions.id, executionId),
+      });
+
+      if (!execution?.closedAt || !execution.setupType) {
+        return null;
+      }
+
+      const { setupType, symbol } = execution;
+      const interval = INTERVAL_OF_THE_SHARED_ROW;
+      const stats = await this.calculateStats(setupType, symbol);
+
+      const existingPerf = await db.query.strategyPerformance.findFirst({
+        where: and(
+          eq(strategyPerformance.strategyId, setupType),
+          eq(strategyPerformance.symbol, symbol),
+          eq(strategyPerformance.interval, interval)
+        ),
+      });
+
+      if (existingPerf) {
+        const [updated] = await db
+          .update(strategyPerformance)
+          .set({
+            ...stats,
+            updatedAt: new Date(),
+          })
+          .where(eq(strategyPerformance.id, existingPerf.id))
+          .returning();
+
+        logger.info({
+          strategyId: setupType,
+          symbol,
+          interval,
+          winRate: stats.winRate,
+          totalTrades: stats.totalTrades,
+        }, 'Strategy performance updated');
+
+        return updated ?? null;
+      }
+
+      const [created] = await db
+        .insert(strategyPerformance)
+        .values({
+          strategyId: setupType,
+          symbol,
+          interval,
+          ...stats,
+        })
+        .returning();
+
+      logger.info({
+        strategyId: setupType,
+        symbol,
+        interval,
+        winRate: stats.winRate,
+        totalTrades: stats.totalTrades,
+      }, 'Strategy performance created');
+
+      return created ?? null;
+    } catch (error) {
+      logger.error({
+        error: serializeError(error),
+        executionId,
+      }, 'Failed to update strategy performance');
+      return null;
+    }
+  }
+
+  private async calculateStats(
+    strategyId: string,
+    symbol: string
+  ): Promise<Omit<NewStrategyPerformance, 'strategyId' | 'symbol' | 'interval'>> {
+    const results = await db
+      .select({
+        totalTrades: sql<number>`COUNT(*)`,
+        winningTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN 1 ELSE 0 END)`,
+        losingTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN 1 ELSE 0 END)`,
+        breakevenTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} = 0 THEN 1 ELSE 0 END)`,
+        totalPnl: sql<string | null>`SUM(${tradeExecutions.pnl})`,
+        totalPnlPercent: sql<string | null>`SUM(${tradeExecutions.pnlPercent})`,
+        avgWin: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+        avgLoss: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+        lastTradeAt: sql<Date | string | null>`MAX(${tradeExecutions.closedAt})`,
+      })
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.setupType, strategyId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.status, 'closed')
+        )
+      );
+
+    const stats = results[0];
+    if (!stats) {
+      return {
+        totalTrades: 0,
+        winningTrades: 0,
+        losingTrades: 0,
+        breakevenTrades: 0,
+        winRate: '0',
+        totalPnl: '0',
+        totalPnlPercent: '0',
+        avgWin: '0',
+        avgLoss: '0',
+        avgRr: '0',
+        maxDrawdown: '0',
+        avgSlippagePercent: '0',
+        avgExecutionTimeMs: 0,
+        lastTradeAt: null,
+      };
+    }
+
+    const totalPnl = Number(stats.totalPnl) || 0;
+    const totalPnlPercent = Number(stats.totalPnlPercent) || 0;
+    const avgWin = Number(stats.avgWin) || 0;
+    const avgLoss = Number(stats.avgLoss) || 0;
+
+    const winRate = stats.totalTrades > 0
+      ? ((stats.winningTrades / stats.totalTrades) * 100).toFixed(2)
+      : '0';
+
+    const avgRr = avgLoss > 0
+      ? (avgWin / avgLoss).toFixed(4)
+      : '0';
+
+    const lastTradeAt = stats.lastTradeAt ? new Date(stats.lastTradeAt) : null;
+
+    return {
+      totalTrades: stats.totalTrades,
+      winningTrades: stats.winningTrades,
+      losingTrades: stats.losingTrades,
+      breakevenTrades: stats.breakevenTrades,
+      winRate,
+      totalPnl: toStoredAmount(totalPnl),
+      totalPnlPercent: totalPnlPercent.toFixed(4),
+      avgWin: avgWin.toFixed(4),
+      avgLoss: avgLoss.toFixed(4),
+      avgRr,
+      maxDrawdown: '0',
+      avgSlippagePercent: '0',
+      avgExecutionTimeMs: 0,
+      lastTradeAt,
+    };
+  }
+}
+
+export const strategyPerformanceService = new StrategyPerformanceService();

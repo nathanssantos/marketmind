@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
@@ -10,18 +10,18 @@ import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } f
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
 
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
-import { positionSyncService } from '../../services/position-sync';
-import { __resetWriteOpMutexForTests, takeTurn, withWriteLock } from '../../services/write-op-mutex';
+import { positionSyncService } from '../../services/position-sync/position-sync';
+import { __resetWriteOpMutexForTests, takeTurn, withWriteLock } from '../../services/executions/write-op-mutex';
 
 const SYMBOL = 'BTCUSDT';
 const HELD = 0.01;

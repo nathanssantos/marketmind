@@ -1,3 +1,4 @@
+import type { MutationHandle } from '@renderer/services/trpc';
 import { trpc } from '@renderer/utils/trpc';
 import { useTranslation } from 'react-i18next';
 import { useToast } from './useToast';
@@ -7,7 +8,7 @@ interface SaveAutoTradingConfigOptions {
   onSaved?: () => void;
 }
 
-export const useSaveAutoTradingConfig = ({ reload, onSaved }: SaveAutoTradingConfigOptions = {}) => {
+export const useSaveAutoTradingConfig = ({ reload, onSaved }: SaveAutoTradingConfigOptions = {}): MutationHandle<'autoTrading', 'updateConfig'> => {
   const { t } = useTranslation();
   const { error: toastError } = useToast();
   const utils = trpc.useUtils();

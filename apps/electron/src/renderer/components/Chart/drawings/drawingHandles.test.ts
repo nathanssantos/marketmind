@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CoordinateMapper, Drawing, FibonacciDrawing, HorizontalLineDrawing, LineDrawing, PencilDrawing, ChannelDrawing, LongPositionDrawing } from '@marketmind/chart-studies';
-import { getHandlePoints, renderDrawingHandles, renderMagnetAnchors } from './drawingHandles';
+import { getHandlePoints, renderDrawingHandles } from './drawingHandles';
 
 const mapper: CoordinateMapper = {
   priceToY: (p: number) => p * -1,
@@ -103,14 +103,6 @@ describe('getHandlePoints', () => {
   });
 
   it('preserves the source `index` and `price` exactly — no reverse-map drift', () => {
-    // Regression: `findDrawingHandleSnap` used to reverse-map the
-    // matched handle's pixel through `manager.xToIndex(x)`, which
-    // adds a +0.5 bar offset (centerX → indexToCenterX maps integer
-    // N to N*pxPerBar + pxPerBar/2, and xToIndex reverses to N+0.5).
-    // Two lines stacked on the same candle high ended up with
-    // startIndex=10 and startIndex=10.5 — visibly half a bar apart.
-    // `getHandlePoints` now ships the source field verbatim so the
-    // snap can copy it without losing precision.
     const line: LineDrawing = { ...baseDrawing, type: 'line', startIndex: 10, startPrice: 50_100, endIndex: 20, endPrice: 50_200 };
     const pts = getHandlePoints(line, mapper);
     expect(pts[0]?.index).toBe(10);
@@ -145,55 +137,6 @@ describe('renderDrawingHandles', () => {
     const hline: HorizontalLineDrawing = { ...baseDrawing, type: 'horizontalLine', index: 3, price: 75 };
     renderDrawingHandles(ctx as unknown as CanvasRenderingContext2D, hline, mapper);
     expect(ctx.arc).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('renderMagnetAnchors', () => {
-  it('renders a smaller dot at every handle position', () => {
-    const ctx = makeMockCtx();
-    const line: LineDrawing = { ...baseDrawing, type: 'line', startIndex: 1, startPrice: 100, endIndex: 5, endPrice: 200 };
-    renderMagnetAnchors(ctx as unknown as CanvasRenderingContext2D, line, mapper);
-    expect(ctx.arc).toHaveBeenCalledTimes(2);
-    // Anchor radius is 4 px (smaller than HANDLE_RADIUS=5)
-    const arcCalls = ctx.arc.mock.calls as Array<[number, number, number, number, number]>;
-    expect(arcCalls[0]?.[2]).toBe(4);
-    expect(arcCalls[1]?.[2]).toBe(4);
-  });
-
-  it('uses gold/yellow accent color for magnet anchors', () => {
-    const ctx = makeMockCtx();
-    const line: LineDrawing = { ...baseDrawing, type: 'line', startIndex: 1, startPrice: 100, endIndex: 5, endPrice: 200 };
-    renderMagnetAnchors(ctx as unknown as CanvasRenderingContext2D, line, mapper);
-    expect(ctx.fillStyle).toMatch(/255,\s*196,\s*0/);
-  });
-
-  it('no-ops when the drawing has no handles', () => {
-    const ctx = makeMockCtx();
-    const empty: PencilDrawing = { ...baseDrawing, type: 'pencil', points: [] };
-    renderMagnetAnchors(ctx as unknown as CanvasRenderingContext2D, empty, mapper);
-    expect(ctx.arc).not.toHaveBeenCalled();
-  });
-
-  it('renders 3 anchors for a long position (entry + SL + TP)', () => {
-    const ctx = makeMockCtx();
-    const pos: LongPositionDrawing = {
-      ...baseDrawing,
-      type: 'longPosition',
-      entryIndex: 7,
-      entryPrice: 100,
-      stopLossPrice: 90,
-      takeProfitPrice: 120,
-    };
-    renderMagnetAnchors(ctx as unknown as CanvasRenderingContext2D, pos, mapper);
-    expect(ctx.arc).toHaveBeenCalledTimes(3);
-  });
-
-  it('always restores ctx state', () => {
-    const ctx = makeMockCtx();
-    const line: LineDrawing = { ...baseDrawing, type: 'line', startIndex: 1, startPrice: 100, endIndex: 5, endPrice: 200 };
-    renderMagnetAnchors(ctx as unknown as CanvasRenderingContext2D, line, mapper);
-    expect(ctx.save).toHaveBeenCalledTimes(1);
-    expect(ctx.restore).toHaveBeenCalledTimes(1);
   });
 });
 

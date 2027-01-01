@@ -95,14 +95,14 @@ test.describe.serial('paper trading on the embedded stack', () => {
 
     await sendMarketOrder(page, 'Sell');
     await expect(page.getByText('No open positions.').first()).toBeVisible({ timeout: UI_TIMEOUT_MS });
-    await expect(page.getByText('1 trades')).toBeVisible({ timeout: UI_TIMEOUT_MS });
+    await expect(page.getByText('1 trade', { exact: true })).toBeVisible({ timeout: UI_TIMEOUT_MS });
 
     await sendMarketOrder(page, 'Sell');
     await expect(positions.getByRole('row').filter({ hasText: 'BTCUSDT' }).filter({ hasText: 'Sell' })).toBeVisible({ timeout: UI_TIMEOUT_MS });
 
     await sendMarketOrder(page, 'Buy');
     await expect(page.getByText('No open positions.').first()).toBeVisible({ timeout: UI_TIMEOUT_MS });
-    await expect(page.getByText('2 trades')).toBeVisible({ timeout: UI_TIMEOUT_MS });
+    await expect(page.getByText('2 trades', { exact: true })).toBeVisible({ timeout: UI_TIMEOUT_MS });
   });
 
   test('SL and TP from the ticket reach the position in OCO mode and become two orders when OCO is off', async () => {
@@ -171,6 +171,7 @@ test.describe.serial('paper trading on the embedded stack', () => {
     await sendMarketOrder(page, 'Buy');
     await expect(positions.getByRole('row').filter({ hasText: 'BTCUSDT' }).filter({ hasText: 'SPOT' })).toBeVisible({ timeout: UI_TIMEOUT_MS });
     await selectSide(page, 'Sell');
+    await page.getByText('100%', { exact: true }).first().click();
     await expect(submit).toBeEnabled({ timeout: UI_TIMEOUT_MS });
 
     await sendMarketOrder(page, 'Sell');

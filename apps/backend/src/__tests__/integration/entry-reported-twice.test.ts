@@ -2,7 +2,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { FuturesAlgoOrderUpdate, FuturesConditionalOrderReject } from '../../services/user-stream/types';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -12,10 +12,10 @@ import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtu
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -28,7 +28,7 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -83,7 +83,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
     });
     caller = createAuthenticatedCaller(user, session);
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => {});
     stream.connections.set(wallet.id, {
       wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient,
       apiClient: new USDMClient(),
@@ -235,7 +235,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       await placeEntry('STOP_MARKET', 'OCO');
       const report = triggeredReport();
       const cancellation = holdQuery((text) => text.startsWith('update "trade_executions"') && text.includes('"pnl_percent"'));
-      const rejection = handleConditionalOrderReject(stream, wallet.id, {
+      const rejection = handleConditionalOrderReject(wallet.id, {
         e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: EXCHANGE_TIME, T: EXCHANGE_TIME, or: { s: SYMBOL, i: report.o.aid, r: 'rejected' },
       } as FuturesConditionalOrderReject);
       await cancellation.reached;
@@ -320,7 +320,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
       const merges = vi.spyOn(stream, 'mergeIntoExistingPosition');
       const syncs = vi.spyOn(stream, 'syncPositionFromExchange');
-      const positionOfTheAdd = (): string => (merges.mock.calls[0] ?? syncs.mock.calls[0])![2];
+      const positionOfTheAdd = (): string => merges.mock.calls[0]?.[0].executionId ?? syncs.mock.calls[0]![2];
       closeThePositionDuringTheNextRead(positionOfTheAdd, 'answers', HELD_QUANTITY + ENTRY_QUANTITY);
 
       await handleReport();

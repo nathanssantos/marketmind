@@ -1,6 +1,21 @@
-import { Box, Flex, Grid, HStack, Stack, Text } from '@chakra-ui/react';
-import { Callout, FormSection, Slider, Switch } from '@renderer/components/ui';
+import { Box, Grid, Stack, Text } from '@chakra-ui/react';
+import { Callout, FormSection } from '@renderer/components/ui';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SliderWithValue } from './SliderWithValue';
+import { SwitchRow } from './SwitchRow';
+
+const TEXT = 'settings.algorithmicAutoTrading.entrySettings';
+
+const ENTRY_LEVELS = [
+  { upTo: 20, label: 'deepPullback' },
+  { upTo: 50, label: 'pullback' },
+  { upTo: 80, label: 'shallowPullback' },
+  { upTo: 100, label: 'breakout' },
+] as const;
+
+const entryLevelLabel = (progressPercent: number): string =>
+  ENTRY_LEVELS.find(({ upTo }) => progressPercent <= upTo)?.label ?? 'extendedBreakout';
 
 export interface EntrySettingsSectionProps {
   maxFibonacciEntryProgressPercentLong: number;
@@ -11,7 +26,6 @@ export interface EntrySettingsSectionProps {
   onMinRiskRewardLongChange: (value: number) => void;
   minRiskRewardRatioShort: number;
   onMinRiskRewardShortChange: (value: number) => void;
-  isPending: boolean;
   dragSlEnabled: boolean;
   onDragSlEnabledChange: (enabled: boolean) => void;
   dragTpEnabled: boolean;
@@ -19,6 +33,58 @@ export interface EntrySettingsSectionProps {
   slTightenOnly: boolean;
   onSlTightenOnlyChange: (enabled: boolean) => void;
 }
+
+interface SettingBlockProps {
+  title: string;
+  description: string;
+  children: ReactNode;
+}
+
+const SettingBlock = ({ title, description, children }: SettingBlockProps): ReactElement => (
+  <Box>
+    <Text fontSize="sm" fontWeight="semibold" mb={2}>
+      {title}
+    </Text>
+    <Text fontSize="xs" color="fg.muted" mb={4}>
+      {description}
+    </Text>
+    {children}
+  </Box>
+);
+
+interface SideSettingProps {
+  side: 'long' | 'short';
+  value: number;
+  onChange: (value: number) => void;
+}
+
+const EntryLevelSetting = ({ side, value, onChange }: SideSettingProps): ReactElement => {
+  const { t } = useTranslation();
+  const levelName = t(`${TEXT}.entryLevel.${entryLevelLabel(value)}`);
+
+  return (
+    <SettingBlock title={t(`${TEXT}.entryLevel.${side}Title`)} description={t(`${TEXT}.entryLevel.description`)}>
+      <SliderWithValue
+        value={value}
+        onChange={onChange}
+        min={0}
+        max={150}
+        shownValue={`${value}% (${levelName})`}
+        valueWidth="100px"
+      />
+    </SettingBlock>
+  );
+};
+
+const MinRiskRewardSetting = ({ side, value, onChange }: SideSettingProps): ReactElement => {
+  const { t } = useTranslation();
+
+  return (
+    <SettingBlock title={t(`${TEXT}.minRR.${side}Title`)} description={t(`${TEXT}.minRR.${side}Description`)}>
+      <SliderWithValue value={value} onChange={onChange} min={0.5} max={3} shownValue={value.toFixed(2)} />
+    </SettingBlock>
+  );
+};
 
 export const EntrySettingsSection = ({
   maxFibonacciEntryProgressPercentLong,
@@ -29,165 +95,59 @@ export const EntrySettingsSection = ({
   onMinRiskRewardLongChange,
   minRiskRewardRatioShort,
   onMinRiskRewardShortChange,
-  isPending: _isPending,
   dragSlEnabled,
   onDragSlEnabledChange,
   dragTpEnabled,
   onDragTpEnabledChange,
   slTightenOnly,
   onSlTightenOnlyChange,
-}: EntrySettingsSectionProps) => {
+}: EntrySettingsSectionProps): ReactElement => {
   const { t } = useTranslation();
 
-  const getEntryLevelLabel = (value: number): string => {
-    if (value <= 20) return t('settings.algorithmicAutoTrading.entrySettings.entryLevel.deepPullback');
-    if (value <= 50) return t('settings.algorithmicAutoTrading.entrySettings.entryLevel.pullback');
-    if (value <= 80) return t('settings.algorithmicAutoTrading.entrySettings.entryLevel.shallowPullback');
-    if (value <= 100) return t('settings.algorithmicAutoTrading.entrySettings.entryLevel.breakout');
-    return t('settings.algorithmicAutoTrading.entrySettings.entryLevel.extendedBreakout');
-  };
-
   return (
-    <FormSection
-      title={t('settings.algorithmicAutoTrading.entrySettings.title')}
-      description={t('settings.algorithmicAutoTrading.entrySettings.description')}
-    >
+    <FormSection title={t(`${TEXT}.title`)} description={t(`${TEXT}.description`)}>
       <Stack gap={6}>
         <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-          <Box>
-            <Text fontSize="sm" fontWeight="semibold" mb={2}>
-              {t('settings.algorithmicAutoTrading.entrySettings.entryLevel.longTitle')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted" mb={4}>
-              {t('settings.algorithmicAutoTrading.entrySettings.entryLevel.description')}
-            </Text>
-            <HStack gap={4}>
-              <Slider
-                value={[maxFibonacciEntryProgressPercentLong]}
-                onValueChange={(values) => onEntryProgressLongChange(values[0] ?? 100)}
-                min={0}
-                max={150}
-                step={0.1}
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="100px" textAlign="right">
-                {maxFibonacciEntryProgressPercentLong}% ({getEntryLevelLabel(maxFibonacciEntryProgressPercentLong)})
-              </Text>
-            </HStack>
-          </Box>
-          <Box>
-            <Text fontSize="sm" fontWeight="semibold" mb={2}>
-              {t('settings.algorithmicAutoTrading.entrySettings.entryLevel.shortTitle')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted" mb={4}>
-              {t('settings.algorithmicAutoTrading.entrySettings.entryLevel.description')}
-            </Text>
-            <HStack gap={4}>
-              <Slider
-                value={[maxFibonacciEntryProgressPercentShort]}
-                onValueChange={(values) => onEntryProgressShortChange(values[0] ?? 100)}
-                min={0}
-                max={150}
-                step={0.1}
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="100px" textAlign="right">
-                {maxFibonacciEntryProgressPercentShort}% ({getEntryLevelLabel(maxFibonacciEntryProgressPercentShort)})
-              </Text>
-            </HStack>
-          </Box>
+          <EntryLevelSetting side="long" value={maxFibonacciEntryProgressPercentLong} onChange={onEntryProgressLongChange} />
+          <EntryLevelSetting side="short" value={maxFibonacciEntryProgressPercentShort} onChange={onEntryProgressShortChange} />
         </Grid>
 
         <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-          <Box>
-            <Text fontSize="sm" fontWeight="semibold" mb={2}>
-              {t('settings.algorithmicAutoTrading.entrySettings.minRR.longTitle')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted" mb={4}>
-              {t('settings.algorithmicAutoTrading.entrySettings.minRR.longDescription')}
-            </Text>
-            <HStack gap={4}>
-              <Slider
-                value={[minRiskRewardRatioLong]}
-                onValueChange={(values) => onMinRiskRewardLongChange(values[0] ?? 0.75)}
-                min={0.5}
-                max={3}
-                step={0.1}
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-                {minRiskRewardRatioLong.toFixed(2)}
-              </Text>
-            </HStack>
-          </Box>
-
-          <Box>
-            <Text fontSize="sm" fontWeight="semibold" mb={2}>
-              {t('settings.algorithmicAutoTrading.entrySettings.minRR.shortTitle')}
-            </Text>
-            <Text fontSize="xs" color="fg.muted" mb={4}>
-              {t('settings.algorithmicAutoTrading.entrySettings.minRR.shortDescription')}
-            </Text>
-            <HStack gap={4}>
-              <Slider
-                value={[minRiskRewardRatioShort]}
-                onValueChange={(values) => onMinRiskRewardShortChange(values[0] ?? 0.75)}
-                min={0.5}
-                max={3}
-                step={0.1}
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-                {minRiskRewardRatioShort.toFixed(2)}
-              </Text>
-            </HStack>
-          </Box>
+          <MinRiskRewardSetting side="long" value={minRiskRewardRatioLong} onChange={onMinRiskRewardLongChange} />
+          <MinRiskRewardSetting side="short" value={minRiskRewardRatioShort} onChange={onMinRiskRewardShortChange} />
         </Grid>
 
         <Box>
           <Text fontSize="sm" fontWeight="semibold" mb={3}>
-            {t('settings.algorithmicAutoTrading.entrySettings.chartDrag.title')}
+            {t(`${TEXT}.chartDrag.title`)}
           </Text>
           <Stack gap={3}>
-            <Flex justify="space-between" align="center">
-              <Box>
-                <Text fontSize="sm">{t('settings.algorithmicAutoTrading.entrySettings.chartDrag.dragSl')}</Text>
-                <Text fontSize="xs" color="fg.muted">
-                  {t('settings.algorithmicAutoTrading.entrySettings.chartDrag.dragSlDescription')}
-                </Text>
-              </Box>
-              <Switch
-                checked={dragSlEnabled}
-                onCheckedChange={onDragSlEnabledChange}
-              />
-            </Flex>
+            <SwitchRow
+              label={t(`${TEXT}.chartDrag.dragSl`)}
+              description={t(`${TEXT}.chartDrag.dragSlDescription`)}
+              checked={dragSlEnabled}
+              onChange={onDragSlEnabledChange}
+            />
             {dragSlEnabled && (
-              <Flex justify="space-between" align="center" pl={4}>
-                <Box>
-                  <Text fontSize="sm">{t('settings.algorithmicAutoTrading.entrySettings.chartDrag.slTightenOnly')}</Text>
-                  <Text fontSize="xs" color="fg.muted">
-                    {t('settings.algorithmicAutoTrading.entrySettings.chartDrag.slTightenOnlyDescription')}
-                  </Text>
-                </Box>
-                <Switch
-                  checked={slTightenOnly}
-                  onCheckedChange={onSlTightenOnlyChange}
-                />
-              </Flex>
-            )}
-            <Flex justify="space-between" align="center">
-              <Box>
-                <Text fontSize="sm">{t('settings.algorithmicAutoTrading.entrySettings.chartDrag.dragTp')}</Text>
-                <Text fontSize="xs" color="fg.muted">
-                  {t('settings.algorithmicAutoTrading.entrySettings.chartDrag.dragTpDescription')}
-                </Text>
-              </Box>
-              <Switch
-                checked={dragTpEnabled}
-                onCheckedChange={onDragTpEnabledChange}
+              <SwitchRow
+                label={t(`${TEXT}.chartDrag.slTightenOnly`)}
+                description={t(`${TEXT}.chartDrag.slTightenOnlyDescription`)}
+                checked={slTightenOnly}
+                onChange={onSlTightenOnlyChange}
+                pl={4}
               />
-            </Flex>
+            )}
+            <SwitchRow
+              label={t(`${TEXT}.chartDrag.dragTp`)}
+              description={t(`${TEXT}.chartDrag.dragTpDescription`)}
+              checked={dragTpEnabled}
+              onChange={onDragTpEnabledChange}
+            />
           </Stack>
         </Box>
 
         <Callout tone="info" compact>
-          {t('settings.algorithmicAutoTrading.entrySettings.optimizedNote')}
+          {t(`${TEXT}.optimizedNote`)}
         </Callout>
       </Stack>
     </FormSection>

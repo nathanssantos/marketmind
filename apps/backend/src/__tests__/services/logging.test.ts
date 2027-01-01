@@ -3,11 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ConsoleLog } from '../../services/logging/console-log';
-import { DailyLogFile } from '../../services/logging/daily-log-file';
-import { LOG_FILE } from '../../services/logging/log-config';
-import { createLogDestination } from '../../services/logging/log-destination';
-import { sanitizeLogFields } from '../../services/logging/sanitize';
+import { ConsoleLog } from '../../logging/console-log';
+import { DailyLogFile } from '../../logging/daily-log-file';
+import { LOG_FILE } from '../../constants/logging';
+import { createLogDestination } from '../../logging/log-destination';
+import { sanitizeLogFields } from '../../logging/sanitize';
 
 const START = Date.UTC(2026, 11, 28, 12, 0, 0);
 const DAY_MS = 86_400_000;

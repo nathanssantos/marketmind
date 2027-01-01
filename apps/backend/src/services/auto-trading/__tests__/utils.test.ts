@@ -1,54 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { appendToTradingEngineLog } = vi.hoisted(() => ({ appendToTradingEngineLog: vi.fn() }));
-vi.mock('../../logging/trading-engine-log', () => ({ appendToTradingEngineLog }));
+vi.mock('../../../logging/trading-engine-log', () => ({ appendToTradingEngineLog }));
 
 vi.mock('../../../constants', () => ({
-  INTERVAL_MS: {
-    '1m': 60_000,
-    '5m': 300_000,
-    '15m': 900_000,
-    '1h': 3_600_000,
-    '4h': 14_400_000,
-    '1d': 86_400_000,
-  },
-  TIME_MS: {
-    SECOND: 1000,
-    MINUTE: 60_000,
-    HOUR: 3_600_000,
-    DAY: 86_400_000,
-  },
   AUTO_TRADING_ROTATION: {
     MIN_ANTICIPATION_MS: 5_000,
     MAX_ANTICIPATION_MS: 60_000,
   },
 }));
 
-vi.mock('../../dynamic-symbol-rotation', () => ({
-  getIntervalMs: vi.fn((interval: string): number => {
-    const map: Record<string, number> = {
-      '1m': 60_000,
-      '5m': 300_000,
-      '15m': 900_000,
-      '1h': 3_600_000,
-      '4h': 14_400_000,
-    };
-    return map[interval] ?? 3_600_000;
-  }),
-}));
-
-vi.mock('../../logger', () => ({
-  logger: { info: vi.fn(), error: vi.fn() },
+vi.mock('../../../logging/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-import {
-  log,
-  yieldToEventLoop,
-  getPollingIntervalForTimeframe,
-  getRotationAnticipationMs,
-  getCandleCloseTime,
-} from '../utils';
+import { log, yieldToEventLoop, getRotationAnticipationMs, getCandleCloseTime } from '../utils';
 
 describe('log', () => {
   beforeEach(() => {
@@ -76,22 +43,6 @@ describe('log', () => {
 describe('yieldToEventLoop', () => {
   it('should resolve', async () => {
     await expect(yieldToEventLoop()).resolves.toBeUndefined();
-  });
-});
-
-describe('getPollingIntervalForTimeframe', () => {
-  it('should return interval ms for known intervals', () => {
-    expect(getPollingIntervalForTimeframe('1h')).toBe(3_600_000);
-    expect(getPollingIntervalForTimeframe('4h')).toBe(14_400_000);
-  });
-
-  it('should clamp minimum to 1 minute', () => {
-    expect(getPollingIntervalForTimeframe('1m')).toBe(60_000);
-  });
-
-  it('should return 1 minute for unknown intervals', () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    expect(getPollingIntervalForTimeframe('unknown')).toBe(60_000);
   });
 });
 

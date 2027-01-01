@@ -1,20 +1,14 @@
-import type { CanvasManager } from '@/renderer/utils/canvas/CanvasManager';
+import type { Kline } from '@marketmind/types';
+import { getKlineClose } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import {
-  computeSecondsRemaining,
-  drawCurrentPriceTag,
-  formatTimerText,
-} from '@renderer/utils/canvas/priceTagUtils';
+import { formatCountdown, secondsUntil } from '@renderer/utils/canvas/candleCountdown';
+import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { drawCurrentPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { CHART_CONFIG, INDICATOR_LINE_WIDTHS } from '@shared/constants';
-import { getKlineClose } from '@shared/utils';
 import { useCallback } from 'react';
+import { LINE_STYLE_DASHES, type LineStyle } from './lineStyleDashes';
 import { isKlineBullishInclusive } from './utils/klineColor';
-
-type LineStyle = 'solid' | 'dashed' | 'dotted';
-
-const DASHED_LINE_PATTERN = [8, 4] as const;
-const DOTTED_LINE_PATTERN = [2, 3] as const;
 
 interface UseCurrentPriceLineRendererProps {
   manager: CanvasManager | null;
@@ -31,6 +25,26 @@ interface UseCurrentPriceLineRendererReturn {
   renderLabel: () => void;
 }
 
+interface CurrentPriceOnChart {
+  ctx: CanvasRenderingContext2D;
+  chartWidth: number;
+  lastKline: Kline;
+  price: number;
+  y: number;
+}
+
+const locateCurrentPrice = (manager: CanvasManager): CurrentPriceOnChart | null => {
+  const ctx = manager.getContext();
+  const dimensions = manager.getDimensions();
+  const lastKline = manager.getKlines().at(-1);
+  if (!lastKline || !ctx || !dimensions || !manager.getBounds()) return null;
+
+  const price = getKlineClose(lastKline);
+  const y = manager.priceToY(price);
+  if (y < 0 || y > dimensions.chartHeight) return null;
+  return { ctx, chartWidth: dimensions.chartWidth, lastKline, price, y };
+};
+
 export const useCurrentPriceLineRenderer = ({
   manager,
   colors,
@@ -40,76 +54,38 @@ export const useCurrentPriceLineRenderer = ({
   timeframe,
 }: UseCurrentPriceLineRendererProps): UseCurrentPriceLineRendererReturn => {
   const renderLine = useCallback((): void => {
-    if (!enabled || !manager) return;
+    const current = enabled && manager ? locateCurrentPrice(manager) : null;
+    if (!current) return;
 
-    const ctx = manager.getContext();
-    const dimensions = manager.getDimensions();
-    const bounds = manager.getBounds();
-    const klines = manager.getKlines();
-
-    if (!klines.length || !ctx || !dimensions || !bounds) return;
-
-    const lastKline = klines[klines.length - 1];
-    if (!lastKline) return;
-
-    const currentPrice = getKlineClose(lastKline);
-    const candleColor = isKlineBullishInclusive(lastKline) ? colors.bullish : colors.bearish;
-
-    const { chartWidth, chartHeight } = dimensions;
-    const y = manager.priceToY(currentPrice);
-
-    if (y < 0 || y > chartHeight) return;
-
+    const { ctx, chartWidth, lastKline, y } = current;
     ctx.save();
-    ctx.strokeStyle = candleColor;
+    ctx.strokeStyle = isKlineBullishInclusive(lastKline) ? colors.bullish : colors.bearish;
     ctx.lineWidth = lineWidth;
-    if (lineStyle === 'dashed') ctx.setLineDash([...DASHED_LINE_PATTERN]);
-    else if (lineStyle === 'dotted') ctx.setLineDash([...DOTTED_LINE_PATTERN]);
-    else ctx.setLineDash([]);
-
+    ctx.setLineDash(LINE_STYLE_DASHES[lineStyle]);
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(chartWidth, y);
     ctx.stroke();
     ctx.restore();
-  }, [enabled, manager, colors, lineWidth, lineStyle, manager?.getKlines()]);
+  }, [enabled, manager, colors, lineWidth, lineStyle]);
 
   const renderLabel = useCallback((): void => {
-    if (!manager) return;
+    const current = manager ? locateCurrentPrice(manager) : null;
+    if (!current) return;
 
-    const ctx = manager.getContext();
-    const dimensions = manager.getDimensions();
-    const bounds = manager.getBounds();
-    const klines = manager.getKlines();
-
-    if (!klines.length || !ctx || !dimensions || !bounds) return;
-
-    const lastKline = klines[klines.length - 1];
-    if (!lastKline) return;
-
-    const currentPrice = getKlineClose(lastKline);
-    const bgColor = isKlineBullishInclusive(lastKline) ? colors.bullish : colors.bearish;
-
-    const { chartWidth, chartHeight } = dimensions;
-    const y = manager.priceToY(currentPrice);
-
-    if (y < 0 || y > chartHeight) return;
-
-    const priceText = formatChartPrice(currentPrice);
-    const timerText = timeframe
-      ? formatTimerText(computeSecondsRemaining(timeframe, lastKline.closeTime))
-      : null;
-
-    drawCurrentPriceTag(
+    const { ctx, chartWidth, lastKline, price, y } = current;
+    const countdown = timeframe ? formatCountdown(secondsUntil(lastKline.closeTime)) : null;
+    const fillColor = isKlineBullishInclusive(lastKline) ? colors.bullish : colors.bearish;
+    drawCurrentPriceTag({
       ctx,
-      priceText,
-      timerText,
+      priceText: formatChartPrice(price),
+      timerText: countdown,
       y,
-      chartWidth,
-      bgColor,
-      CHART_CONFIG.CANVAS_PADDING_RIGHT,
-    );
-  }, [manager, colors, timeframe, manager?.getKlines()]);
+      x: chartWidth,
+      fillColor,
+      fixedWidth: CHART_CONFIG.CANVAS_PADDING_RIGHT,
+    });
+  }, [manager, colors, timeframe]);
 
   const render = useCallback((): void => {
     renderLine();

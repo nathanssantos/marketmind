@@ -1,1 +1,1 @@
-export { COLORS, colorize, stripAnsi, type ColorName } from './colors';
+export {  colorize, stripAnsi, type ColorName } from './colors';

@@ -1,43 +1,24 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { MutableRefObject } from 'react';
-import { useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { RefObject } from 'react';
+import { useEffect } from 'react';
+import type { BackendExecution } from '../orderLineTypes';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 import type { UseChartBaseRenderersResult } from './useChartBaseRenderers';
 import type { UseGenericChartIndicatorRenderersResult } from './useGenericChartIndicatorRenderers';
-import type { ChartColors } from '@renderer/hooks/useChartColors';
+import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { clearPriceTagBuffer } from '../utils/priceTagBuffer';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview } from './chartPreviewRenderers';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 
 export interface UseChartRenderPipelineProps {
   manager: CanvasManager | null;
   chartType: string;
-  colors: ChartColors;
+  colors: ChartThemeColors;
   allExecutions: BackendExecution[];
   baseRenderers: UseChartBaseRenderersResult;
   genericRenderers: UseGenericChartIndicatorRenderersResult;
-  renderOrderLines: () => boolean;
-  renderGridPreview: () => void;
-  renderDrawings: () => void;
-  renderEventScale: () => void;
-  /** Optional candle-pattern overlay renderer. Gated on `layerFlags.candlePatterns` upstream. */
-  renderCandlePatterns?: () => void;
-  renderStrategies: () => void;
-  orderDragHandler: ReturnType<typeof useOrderDragHandler>;
-  slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
-  tsPlacementActive: boolean;
-  tsPlacementPreviewPrice: number | null;
-  orderPreviewRef: MutableRefObject<{ price: number; type: 'long' | 'short' } | null>;
-}
-
-interface PipelineRefs {
-  chartType: string;
-  allExecutions: BackendExecution[];
-  base: UseChartBaseRenderersResult;
-  generic: UseGenericChartIndicatorRenderersResult;
   renderOrderLines: () => boolean;
   renderGridPreview: () => void;
   renderDrawings: () => void;
@@ -48,66 +29,11 @@ interface PipelineRefs {
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
   tsPlacementPreviewPrice: number | null;
-  orderPreviewRef: MutableRefObject<{ price: number; type: 'long' | 'short' } | null>;
-  t: ReturnType<typeof useTranslation>['t'];
+  orderPreviewRef: RefObject<{ price: number; type: 'long' | 'short' } | null>;
 }
 
-export const useChartRenderPipeline = ({
-  manager,
-  chartType,
-  colors: _colors,
-  allExecutions,
-  baseRenderers,
-  genericRenderers,
-  renderOrderLines,
-  renderGridPreview,
-  renderDrawings,
-  renderEventScale,
-  renderCandlePatterns,
-  renderStrategies,
-  orderDragHandler,
-  slTpPlacement,
-  tsPlacementActive,
-  tsPlacementPreviewPrice,
-  orderPreviewRef,
-}: UseChartRenderPipelineProps): void => {
-  const { t } = useTranslation();
-
-  const refs = useRef<PipelineRefs>({
-    chartType,
-    allExecutions,
-    base: baseRenderers,
-    generic: genericRenderers,
-    renderOrderLines,
-    renderGridPreview,
-    renderDrawings,
-    renderEventScale,
-    renderCandlePatterns: renderCandlePatterns ?? (() => undefined),
-    renderStrategies,
-    orderDragHandler,
-    slTpPlacement,
-    tsPlacementActive,
-    tsPlacementPreviewPrice,
-    orderPreviewRef,
-    t,
-  });
-
-  refs.current.chartType = chartType;
-  refs.current.allExecutions = allExecutions;
-  refs.current.base = baseRenderers;
-  refs.current.generic = genericRenderers;
-  refs.current.renderOrderLines = renderOrderLines;
-  refs.current.renderGridPreview = renderGridPreview;
-  refs.current.renderDrawings = renderDrawings;
-  refs.current.renderEventScale = renderEventScale;
-  refs.current.renderCandlePatterns = renderCandlePatterns ?? (() => undefined);
-  refs.current.renderStrategies = renderStrategies;
-  refs.current.orderDragHandler = orderDragHandler;
-  refs.current.slTpPlacement = slTpPlacement;
-  refs.current.tsPlacementActive = tsPlacementActive;
-  refs.current.tsPlacementPreviewPrice = tsPlacementPreviewPrice;
-  refs.current.orderPreviewRef = orderPreviewRef;
-  refs.current.t = t;
+export const useChartRenderPipeline = ({ manager, ...frame }: UseChartRenderPipelineProps): void => {
+  const frameRef = useLatestRef(frame);
 
   useEffect(() => {
     if (!manager) return;
@@ -120,9 +46,9 @@ export const useChartRenderPipeline = ({
     };
 
     const renderBase = (): void => {
-      const r = refs.current;
-      const b = r.base;
-      const g = r.generic;
+      const r = frameRef.current;
+      const b = r.baseRenderers;
+      const g = r.genericRenderers;
 
       timed('clear', () => manager.clear());
       clearPriceTagBuffer(manager);
@@ -136,12 +62,13 @@ export const useChartRenderPipeline = ({
       }
       timed('overlayIndicators', g.renderAllOverlayIndicators);
       timed('panelIndicators', g.renderAllPanelIndicators);
-      timed('currentPriceLine', b.renderCurrentPriceLine_Line);
+      timed('currentPriceLine', b.renderCurrentPriceLine);
     };
 
     const renderOverlayOnly = (): boolean => {
-      const r = refs.current;
-      const b = r.base;
+      const r = frameRef.current;
+      const b = r.baseRenderers;
+      const tagColors = r.colors;
 
       timed('drawings', r.renderDrawings);
       timed('candlePatterns', r.renderCandlePatterns);
@@ -151,15 +78,15 @@ export const useChartRenderPipeline = ({
       timed('gridPreview', r.renderGridPreview);
 
       timed('previews', () => {
-        renderDragPreview(manager, r.orderDragHandler, r.t, _colors.background, _colors.text);
-        renderSlTpPreview(manager, r.slTpPlacement, r.allExecutions, _colors.background, _colors.text);
-        renderTsPreview(manager, r.tsPlacementActive, r.tsPlacementPreviewPrice, _colors.background, _colors.text);
+        renderDragPreview(manager, r.orderDragHandler, tagColors);
+        renderSlTpPreview(manager, r.slTpPlacement, r.allExecutions, tagColors);
+        renderTsPreview({ manager, isPlacementActive: r.tsPlacementActive, price: r.tsPlacementPreviewPrice, tagColors });
       });
 
-      timed('currentPriceLabel', b.renderCurrentPriceLine_Label);
+      timed('currentPriceLabel', b.renderCurrentPriceLabel);
       timed('crosshair', b.renderCrosshairPriceLine);
 
-      timed('orderPreview', () => renderOrderPreview(manager, r.orderPreviewRef, r.t, _colors.background, _colors.text));
+      timed('orderPreview', () => renderOrderPreview(manager, r.orderPreviewRef, tagColors));
 
       return orderLinesAnimate;
     };
@@ -186,5 +113,5 @@ export const useChartRenderPipeline = ({
     return () => {
       manager.setRenderCallback(null);
     };
-  }, [manager]);
+  }, [manager, frameRef]);
 };

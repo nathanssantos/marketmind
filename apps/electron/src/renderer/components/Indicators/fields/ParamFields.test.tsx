@@ -53,8 +53,6 @@ describe('NumberField', () => {
     const onChange = vi.fn();
     renderUI(<NumberField label="Period" value={14} integer onChange={onChange} />);
     const input = screen.getByLabelText('Period') as HTMLInputElement;
-    // Browser native number inputs reject non-numeric — change event fires
-    // with empty value. So we get the same NaN path as the cleared case.
     fireEvent.change(input, { target: { value: '' } });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(Number.isNaN(onChange.mock.calls[0]?.[0])).toBe(true);
@@ -65,7 +63,6 @@ describe('BooleanField', () => {
   it('renders label and the Chakra switch in the on state when value=true', () => {
     renderUI(<BooleanField label="Smoothing" value onChange={() => {}} />);
     expect(screen.getByText('Smoothing')).toBeTruthy();
-    // Chakra v3 Switch renders a HiddenInput[type=checkbox]; pull it directly.
     const hidden = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(hidden).toBeTruthy();
     expect(hidden.checked).toBe(true);
@@ -77,8 +74,6 @@ describe('BooleanField', () => {
     renderUI(<BooleanField label="Smoothing" value={false} onChange={onChange} />);
 
     const hidden = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    // Chakra's HiddenInput is visually hidden but accepts pointer events.
-    // userEvent.click finds the closest interactive ancestor for hidden inputs.
     await user.click(hidden.closest('label') ?? hidden.closest('[data-scope="switch"]') ?? hidden);
     expect(onChange).toHaveBeenCalledWith(true);
   });
@@ -105,11 +100,9 @@ describe('ColorField', () => {
     const user = userEvent.setup();
     renderUI(<ColorField label="Line Color" value="#ffffff" onChange={onChange} />);
 
-    // ColorPicker uses ariaLabel = the field label
     const trigger = screen.getByRole('button', { name: 'Line Color' });
     await user.click(trigger);
 
-    // Pick the green preset (one of DEFAULT_COLOR_PRESETS — '#22c55e' is in the set)
     await user.click(screen.getByRole('button', { name: '#22c55e' }));
     expect(onChange).toHaveBeenCalledWith('#22c55e');
   });
@@ -145,7 +138,6 @@ describe('SelectField', () => {
         onChange={onChange}
       />,
     );
-    // Open the Select dropdown by clicking the trigger (text "Close").
     fireEvent.click(screen.getByText('Close'));
     fireEvent.click(screen.getByText('Open'));
     expect(onChange).toHaveBeenCalledWith('open');
@@ -159,8 +151,6 @@ describe('ParamFields router', () => {
     ];
     const onChange = vi.fn();
     renderUI(<ParamFields params={params} values={{ period: 14 }} onChange={onChange} />);
-    // The translation mock returns defaultValue (= p.key) so the rendered
-    // label is 'period'. NumberField sets aria-label = label.
     const input = screen.getByLabelText('period') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '20' } });
     expect(onChange).toHaveBeenLastCalledWith('period', 20);

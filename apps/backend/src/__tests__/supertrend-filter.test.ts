@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkSupertrendCondition, SUPERTREND_FILTER } from '../utils/filters/supertrend-filter';
+import { checkSupertrendCondition } from '../services/filters/supertrend-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -169,13 +169,6 @@ describe('checkSupertrendCondition', () => {
 
       expect(result.value).toBeNull();
       expect(result.isAllowed).toBe(true);
-    });
-  });
-
-  describe('SUPERTREND_FILTER constants', () => {
-    it('should export correct default values', () => {
-      expect(SUPERTREND_FILTER.DEFAULT_PERIOD).toBe(10);
-      expect(SUPERTREND_FILTER.DEFAULT_MULTIPLIER).toBe(3);
     });
   });
 });

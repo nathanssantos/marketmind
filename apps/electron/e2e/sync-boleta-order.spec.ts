@@ -24,7 +24,6 @@ test.describe('sync — manual boleta order reaches Portfolio via WS invalidatio
       klines,
       overrides: {
         'wallet.list': () => [walletFixture],
-        'wallet.listActive': () => [walletFixture],
       },
     });
     await page.goto('/');

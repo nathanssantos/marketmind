@@ -19,8 +19,8 @@ const exchangeClient = {
   cancelAlgoOrder: ({ algoId }: { algoId: number }) => algoOrderBook.client.cancelAlgoOrder(String(algoId)),
 };
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => exchangeClient),
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
   getOpenAlgoOrders: () => algoOrderBook.client.getOpenAlgoOrders(),
@@ -29,7 +29,7 @@ vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
   getAccountInfo: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', availableBalance: '10000' }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));

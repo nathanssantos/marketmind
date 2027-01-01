@@ -1,7 +1,7 @@
 import type { AppNotificationPayload } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution } from '../../db/schema';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 

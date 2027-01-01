@@ -2,13 +2,13 @@ import type { TradingSetup } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, tradeExecutions, type Wallet } from '../../db/schema';
-import '../../services/auto-trading-scheduler';
+import '../../services/auto-trading/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { encryptApiKey } from '../../services/encryption';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/account/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { createFakeAutoTradingExchange } from '../helpers/fake-auto-trading-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
@@ -28,8 +28,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Wallet) => exchange.clientFor(wallet),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.01 }]]),
     validateQuantityAgainstMinQty: async (_symbol: string, quantity: number, price: number) => ({
@@ -76,7 +76,7 @@ describe('the entries of an automatic position', () => {
     const held = await openQuantity();
     exchange.moveMarketTo(price);
     const watcher = {
-      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE',
+      walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES',
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {
@@ -86,7 +86,12 @@ describe('the entries of an automatic position', () => {
       getBtcKlines: async () => [], getHtfKlines: async () => [], getCachedFundingRate: async () => null,
       getCachedConfig: config, getWatcherStatus: () => ({ active: true, watchers: 0 }),
     });
-    await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES'));
+    await executor.executeSetupSafe({
+      watcher,
+      setup,
+      cycleKlines: [],
+      logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES'),
+    });
     const bought = Number((await openQuantity() - held).toFixed(QUANTITY_DECIMALS));
     if (bought > 0) entries = [...entries, bought];
   };
@@ -113,7 +118,13 @@ describe('the entries of an automatic position', () => {
 
   const addByHand = async (quantity: number, price: number): Promise<void> => {
     const { id } = await openPosition();
-    await binanceFuturesUserStreamService.mergeIntoExistingPosition(wallet.id, SYMBOL, id, quantity, price);
+    await binanceFuturesUserStreamService.mergeIntoExistingPosition({
+      walletId: wallet.id,
+      symbol: SYMBOL,
+      executionId: id,
+      addedQuantity: quantity,
+      addedPrice: price,
+    });
   };
 
   beforeAll(setupTestDatabase);

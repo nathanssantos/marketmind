@@ -3,6 +3,7 @@ import type { AddressInfo } from 'net';
 import { CLIENT_TO_SERVER_EVENTS, SERVER_TO_CLIENT_EVENTS, type SetupDetectedPayload } from '@marketmind/types';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initializeWebSocket, type WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { connectSocketIoTestClient } from '../helpers/socket-io-test-client';
 import { setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
@@ -30,7 +31,7 @@ let port: number;
 beforeAll(async () => {
   await setupTestDatabase();
   const httpServer = createServer();
-  service = initializeWebSocket(httpServer);
+  service = initializeWebSocket(httpServer, ROOM_HANDLERS);
   await new Promise<void>((resolve) => httpServer.listen(ANY_FREE_PORT, LOOPBACK_HOST, resolve));
   port = (httpServer.address() as AddressInfo).port;
 });

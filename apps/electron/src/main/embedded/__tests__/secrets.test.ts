@@ -59,8 +59,8 @@ describe('embedded secrets', () => {
     expect(JSON.parse(readFileSync(filePath, 'utf8')).version).toBe(1);
   });
 
-  it('writes the file readable by the owner only', () => {
-    if (process.platform === 'win32') return;
+  it('writes the file readable by the owner only', ({ skip }) => {
+    if (process.platform === 'win32') skip();
     const filePath = path.join(dir, 'secrets.json');
     loadOrCreateSecrets({ filePath, cipher: reversingCipher(true) });
     expect(statSync(filePath).mode & 0o777).toBe(0o600);

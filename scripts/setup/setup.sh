@@ -33,13 +33,13 @@ print_error() {
 echo "Checking Node.js..."
 if ! command -v node &> /dev/null; then
     print_error "Node.js not found!"
-    echo "Install Node.js 24+: https://nodejs.org"
+    echo "Install Node.js 26: https://nodejs.org"
     exit 1
 fi
 
 NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-if [ "$NODE_VERSION" -lt 24 ]; then
-    print_error "Node.js 24+ is required (current: $(node -v))"
+if [ "$NODE_VERSION" -lt 24 ] || [ "$NODE_VERSION" -eq 25 ]; then
+    print_error "Node.js 26 is required, 24 also works (current: $(node -v))"
     exit 1
 fi
 print_success "Node.js $(node -v)"

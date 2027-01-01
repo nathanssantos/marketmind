@@ -15,7 +15,7 @@ vi.mock('binance', () => ({
   getWsKeyForProductGroup: (market: string) => market,
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -29,10 +29,6 @@ const mockPositionMonitorService = {
   groupExecutionsByPosition: vi.fn().mockReturnValue(new Map()),
   checkPositionGroupByPrice: vi.fn(),
 };
-
-vi.mock('../../services/position-monitor', () => ({
-  positionMonitorService: mockPositionMonitorService,
-}));
 
 const mockWebSocketService = {
   emitPriceUpdate: vi.fn(),
@@ -56,16 +52,14 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn((field, values) => ({ field, values })),
 }));
 
-const mockCustomSymbolBridge = {
-  isCustomSymbolSync: vi.fn(() => false),
-  getComponentSymbols: vi.fn(() => [] as Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }>),
+const mockCustomSymbolRegistry = {
+  isCustomSymbol: vi.fn(() => false),
+  customSymbolComponents: vi.fn(() => [] as Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }>),
 };
 
-vi.mock('../../services/custom-symbol-service', () => ({
-  getCustomSymbolService: vi.fn(() => mockCustomSymbolBridge),
-}));
+vi.mock('../../services/custom-symbols/custom-symbol-registry', () => mockCustomSymbolRegistry);
 
-const { BinancePriceStreamService } = await import('../../services/binance-price-stream');
+const { BinancePriceStreamService } = await import('../../services/binance/binance-price-stream');
 
 describe('BinancePriceStreamService', () => {
   let service: InstanceType<typeof BinancePriceStreamService>;
@@ -87,7 +81,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('start', () => {
     it('should initialize WebSocket client and set up event handlers', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       expect(mockOn).toHaveBeenCalledWith('message', expect.any(Function));
       expect(mockOn).toHaveBeenCalledWith('error', expect.any(Function));
@@ -95,15 +89,15 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should not reinitialize if already running', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       mockOn.mockClear();
-      service.start();
+      service.start(mockPositionMonitorService);
 
       expect(mockOn).not.toHaveBeenCalled();
     });
 
     it('should set up periodic subscription check', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       await vi.runOnlyPendingTimersAsync();
 
       expect(mockDbSelect).toHaveBeenCalled();
@@ -112,7 +106,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('stop', () => {
     it('should close WebSocket and clear subscriptions', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
       service.stop();
 
@@ -127,7 +121,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('subscribeSymbol', () => {
     it('should subscribe to symbol in lowercase', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
 
       expect(mockSubscribe).toHaveBeenCalledWith(['btcusdt@aggTrade'], 'usdm');
@@ -141,7 +135,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should not resubscribe to already subscribed symbol', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
       mockSubscribe.mockClear();
       service.subscribeSymbol('BTCUSDT');
@@ -150,29 +144,14 @@ describe('BinancePriceStreamService', () => {
     });
   });
 
-  describe('unsubscribeSymbol', () => {
-    it('should unsubscribe from symbol', () => {
-      service.start();
-      service.subscribeSymbol('BTCUSDT');
-      service.unsubscribeSymbol('BTCUSDT');
-
-      expect(service.getSubscribedSymbols()).not.toContain('btcusdt');
-    });
-
-    it('should handle unsubscribe when not subscribed', () => {
-      service.start();
-      expect(() => service.unsubscribeSymbol('BTCUSDT')).not.toThrow();
-    });
-  });
-
   describe('getSubscribedSymbols', () => {
     it('should return empty array when no subscriptions', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       expect(service.getSubscribedSymbols()).toEqual([]);
     });
 
     it('should return list of subscribed symbols', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
       service.subscribeSymbol('ETHUSDT');
 
@@ -185,7 +164,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('message handling', () => {
     it('should handle aggTrade message', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
       expect(messageHandler).toBeDefined();
@@ -205,7 +184,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should handle trade message with short field names', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
       expect(messageHandler).toBeDefined();
@@ -225,7 +204,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should ignore non-object messages', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
       expect(() => messageHandler('string message')).not.toThrow();
@@ -234,7 +213,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should ignore messages without symbol', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
@@ -250,7 +229,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should ignore messages with invalid price', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
@@ -278,7 +257,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should ignore non-trade event types', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
@@ -294,7 +273,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should emit price update to websocket service', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
@@ -314,7 +293,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('error handling', () => {
     it('should handle WebSocket errors', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const errorHandler = mockOn.mock.calls.find((c) => c[0] === 'error')?.[1];
       expect(errorHandler).toBeDefined();
@@ -323,7 +302,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should handle non-Error objects in error handler', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
 
       const errorHandler = mockOn.mock.calls.find((c) => c[0] === 'error')?.[1];
       expect(() => errorHandler('string error')).not.toThrow();
@@ -332,7 +311,7 @@ describe('BinancePriceStreamService', () => {
 
   describe('reconnection handling', () => {
     it('should resubscribe on reconnection', async () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
       mockSubscribe.mockClear();
 
@@ -346,7 +325,7 @@ describe('BinancePriceStreamService', () => {
     });
 
     it('should ignore duplicate reconnection events', () => {
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
 
       const reconnectHandler = mockOn.mock.calls.find((c) => c[0] === 'reconnected')?.[1];
@@ -359,15 +338,6 @@ describe('BinancePriceStreamService', () => {
       expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
-    // Regression for 2026-05-14 reconnect loop. With no open execs in DB
-    // but the chart subscribed to BTCUSDT via the prices room, resubscribeAll
-    // was routing every symbol to 'spot' (wsKey `main`) instead of 'usdm'
-    // (wsKey `usdmMarket`) — chart never recovered futures prices, Binance
-    // closed the misrouted spot connection, immediate reconnect loop every
-    // ~7s. Fix: resubscribeAll consults getActiveRooms(ROOM_PREFIXES.prices)
-    // the same way reconcileSubscriptions does, treating chart-driven
-    // subscriptions as FUTURES (the only wsKey wired to the renderer's
-    // price-update events).
     it('routes chart-room subscriptions to usdm on reconnect (no DB execs)', async () => {
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
@@ -376,7 +346,7 @@ describe('BinancePriceStreamService', () => {
       });
       mockWebSocketService.getActiveRooms.mockReturnValue(['BTCUSDT', 'ETHUSDT']);
 
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('BTCUSDT');
       service.subscribeSymbol('ETHUSDT');
       mockSubscribe.mockClear();
@@ -402,7 +372,7 @@ describe('BinancePriceStreamService', () => {
         }),
       });
 
-      service.start();
+      service.start(mockPositionMonitorService);
       await vi.runOnlyPendingTimersAsync();
 
       expect(mockSubscribe).toHaveBeenCalledWith(['btcusdt@aggTrade'], 'spot');
@@ -418,43 +388,38 @@ describe('BinancePriceStreamService', () => {
         }),
       });
 
-      service.start();
+      service.start(mockPositionMonitorService);
       service.subscribeSymbol('ETHUSDT');
       await vi.runOnlyPendingTimersAsync();
 
       expect(service.getSubscribedSymbols()).not.toContain('ethusdt');
     });
 
-    // Regression for POLITIFI custom-symbol live updates. Boot order is
-    // CustomSymbolService.start() → fastify.listen → priceStream.start(),
-    // so the inline subscribeSymbol calls inside subscribeToComponentStreams
-    // silently no-op against a null WS client. Reconcile must pull
-    // components from CustomSymbolService and add them to the right market.
     it('subscribes to custom-symbol components during reconcile', async () => {
       mockDbSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockResolvedValue([]),
         }),
       });
-      mockCustomSymbolBridge.getComponentSymbols.mockReturnValue([
+      mockCustomSymbolRegistry.customSymbolComponents.mockReturnValue([
         { symbol: 'wlfiusdt', marketType: 'FUTURES' },
         { symbol: 'trumpusdt', marketType: 'FUTURES' },
         { symbol: 'pnutusdt', marketType: 'FUTURES' },
       ]);
 
-      service.start();
+      service.start(mockPositionMonitorService);
       await vi.runOnlyPendingTimersAsync();
 
       expect(mockSubscribe).toHaveBeenCalledWith(['wlfiusdt@aggTrade', 'trumpusdt@aggTrade', 'pnutusdt@aggTrade'], 'usdm');
 
-      mockCustomSymbolBridge.getComponentSymbols.mockReturnValue([]);
+      mockCustomSymbolRegistry.customSymbolComponents.mockReturnValue([]);
     });
   });
 });
 
 describe('PriceUpdate type', () => {
   it('should have correct structure', async () => {
-    const { BinancePriceStreamService } = await import('../../services/binance-price-stream');
+    const { BinancePriceStreamService } = await import('../../services/binance/binance-price-stream');
     expect(BinancePriceStreamService).toBeDefined();
 
     const update = {

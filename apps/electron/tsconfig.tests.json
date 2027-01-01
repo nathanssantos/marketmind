@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "noPropertyAccessFromIndexSignature": false },
+  "include": ["src", "e2e", "*.config.ts"],
+  "exclude": ["node_modules", "dist", "dist-electron"],
+  "references": []
+}

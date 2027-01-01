@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartThemeColors } from '../../hooks/useChartColors';
@@ -60,7 +61,6 @@ describe('useGridRenderer', () => {
         height: 600,
         chartWidth: 728,
         chartHeight: 575,
-        volumeHeight: 0,
       })),
       getBounds: vi.fn(() => ({
         minPrice: 90,
@@ -85,37 +85,7 @@ describe('useGridRenderer', () => {
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
 
-    mockColors = {
-      bullish: '#10b981',
-      bearish: '#ef4444',
-      volume: '#6b7280',
-      grid: '#e5e7eb',
-      background: '#ffffff',
-      axisLabel: '#000000',
-      axisLine: '#e5e7eb',
-      crosshair: '#6b7280',
-      currentPriceLabel: {
-        bg: '#10b981',
-        text: '#ffffff',
-      },
-      lineDefault: '#3b82f6',
-      ma: ['#3b82f6', '#f59e0b', '#10b981'],
-      aiPattern: {
-        support: '#10b981',
-        resistance: '#ef4444',
-        trendlineBullish: '#10b981',
-        trendlineBearish: '#ef4444',
-        liquidityZone: '#3b82f6',
-        sellZone: '#ef4444',
-        buyZone: '#10b981',
-        accumulationZone: '#f59e0b',
-        tooltip: {
-          bg: '#1f2937',
-          text: '#ffffff',
-          border: '#374151',
-        },
-      },
-    } as ChartThemeColors;
+    mockColors = getChartColors('light');
   });
 
   describe('render', () => {
@@ -201,15 +171,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        10,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom horizontal lines', () => {
@@ -223,15 +193,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        8,
-        10,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 8,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom vertical lines', () => {
@@ -245,15 +215,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        15,
-        mockColors.grid,
-        expect.any(Number),
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 15,
+        strokeStyle: mockColors.grid,
+        lineWidth: expect.any(Number),
+      });
     });
 
     it('should render grid with custom line width', () => {
@@ -267,15 +237,15 @@ describe('useGridRenderer', () => {
 
       result.current.render();
 
-      expect(drawingUtils.drawGrid).toHaveBeenCalledWith(
-        mockCtx,
-        800,
-        575,
-        10,
-        10,
-        mockColors.grid,
-        2,
-      );
+      expect(drawingUtils.drawGrid).toHaveBeenCalledWith({
+        ctx: mockCtx,
+        width: 800,
+        height: 575,
+        horizontalLines: 10,
+        verticalLines: 10,
+        strokeStyle: mockColors.grid,
+        lineWidth: 2,
+      });
     });
 
     it('should draw price labels on the right axis', () => {
@@ -331,34 +301,6 @@ describe('useGridRenderer', () => {
       expect(mockCtx.fillRect).toHaveBeenCalled();
       expect(mockCtx.save).toHaveBeenCalled();
       expect(mockCtx.restore).toHaveBeenCalled();
-    });
-
-    it('should use custom padding right when provided', () => {
-      const { result } = renderHook(() =>
-        useGridRenderer({
-          manager: mockManager,
-          colors: mockColors,
-          paddingRight: 100,
-        })
-      );
-
-      result.current.render();
-
-      expect(mockCtx.fillRect).toHaveBeenCalled();
-    });
-
-    it('should use custom right margin when provided', () => {
-      const { result } = renderHook(() =>
-        useGridRenderer({
-          manager: mockManager,
-          colors: mockColors,
-          rightMargin: 50,
-        })
-      );
-
-      result.current.render();
-
-      expect(mockCtx.fillText).toHaveBeenCalled();
     });
 
     it('should handle empty klines array', () => {

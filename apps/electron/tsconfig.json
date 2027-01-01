@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2024",
     "module": "ESNext",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
@@ -36,7 +36,7 @@
       "@shared/*": ["./src/shared/*"],
       "@renderer/*": ["./src/renderer/*"],
       "@main/*": ["./src/main/*"],
-      "@marketmind/backend/types": ["../backend/types.ts"],
+      "@marketmind/backend": ["../backend/src/index.export.ts"],
       "@marketmind/types": ["../../packages/types/src"],
       "@marketmind/types/*": ["../../packages/types/src/*"],
       "@marketmind/fibonacci": ["../../packages/fibonacci/src"],

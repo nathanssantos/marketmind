@@ -1,19 +1,20 @@
 import pg from 'pg';
 
-const { Pool } = pg;
+const POOL_SIZE = 4;
+const STATEMENT_TIMEOUT_MS = 15_000;
 
-const pool = new Pool({
+const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? process.env.MM_MCP_DATABASE_URL,
-  max: 4,
+  max: POOL_SIZE,
   application_name: 'mcp-backend',
-  statement_timeout: 15_000,
+  statement_timeout: STATEMENT_TIMEOUT_MS,
+  options: '-c default_transaction_read_only=on',
 });
 
-/**
- * Tables exposed via the MCP query layer. Adding a table here is the only way
- * for an agent to read it via the typed `db.query.{table}` tools.
- */
-export const TABLE_ALLOWLIST = {
+export const DEFAULT_ROWS = 100;
+export const MOST_ROWS = 1_000;
+
+export const READABLE_TABLES = {
   wallets: 'wallets',
   executions: 'trade_executions',
   orders: 'orders',
@@ -25,86 +26,83 @@ export const TABLE_ALLOWLIST = {
   autoTradingConfig: 'auto_trading_config',
 } as const;
 
-export type TableId = keyof typeof TABLE_ALLOWLIST;
+type ReadableTable = (typeof READABLE_TABLES)[keyof typeof READABLE_TABLES];
 
-interface QueryOptions {
+export interface TableQuery {
   where?: Record<string, string | number | boolean | null>;
-  since?: string;       // ISO date — applied to created_at if column exists
-  sinceColumn?: string; // override default since-column
-  limit?: number;       // default 100, max 1000
-  orderBy?: string;     // default `created_at desc` if exists, else id
+  since?: string;
+  sinceColumn?: string;
+  limit?: number;
+  orderBy?: string;
 }
 
-const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/i;
-const checkIdent = (s: string): string => {
-  if (!SAFE_IDENT.test(s)) throw new Error(`unsafe identifier: ${s}`);
-  return s;
+export interface Rows {
+  rows: Record<string, unknown>[];
+  count: number;
+}
+
+const COLUMN_NAME = /^[a-z_]\w*$/i;
+
+const columnName = (name: string): string => {
+  if (!COLUMN_NAME.test(name)) throw new Error(`unsafe identifier: ${name}`);
+  return name;
 };
 
-const buildSelect = (table: string, opts: QueryOptions): { sql: string; values: unknown[] } => {
-  checkIdent(table);
-  const where: string[] = [];
+const orderClause = (orderBy: string | undefined): string => {
+  if (!orderBy) return '';
+  const [column = '', direction = ''] = orderBy.trim().split(/\s+/);
+  return `ORDER BY ${columnName(column)} ${direction.toLowerCase() === 'asc' ? 'ASC' : 'DESC'}`;
+};
+
+export const buildSelect = (
+  table: ReadableTable,
+  { where = {}, since, sinceColumn = 'created_at', limit = DEFAULT_ROWS, orderBy }: TableQuery,
+): { sql: string; values: unknown[] } => {
   const values: unknown[] = [];
-  let idx = 1;
+  const placeholder = (value: unknown): string => `$${String(values.push(value))}`;
 
-  if (opts.where) {
-    for (const [col, val] of Object.entries(opts.where)) {
-      checkIdent(col);
-      if (val === null) {
-        where.push(`${col} IS NULL`);
-      } else {
-        where.push(`${col} = $${idx++}`);
-        values.push(val);
-      }
-    }
-  }
+  const conditions = Object.entries(where).map(([column, value]) =>
+    value === null ? `${columnName(column)} IS NULL` : `${columnName(column)} = ${placeholder(value)}`,
+  );
+  if (since) conditions.push(`${columnName(sinceColumn)} >= ${placeholder(new Date(since))}`);
 
-  if (opts.since) {
-    const col = checkIdent(opts.sinceColumn ?? 'created_at');
-    where.push(`${col} >= $${idx++}`);
-    values.push(new Date(opts.since));
-  }
-
-  const limit = Math.min(Math.max(opts.limit ?? 100, 1), 1_000);
-  const orderBy = opts.orderBy ? checkIdent(opts.orderBy.split(' ')[0] ?? '') + (opts.orderBy.toLowerCase().includes(' asc') ? ' ASC' : ' DESC') : '';
-  const orderClause = orderBy ? `ORDER BY ${orderBy}` : '';
-  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-
-  const sql = `SELECT * FROM ${table} ${whereClause} ${orderClause} LIMIT ${limit}`;
-  return { sql, values };
+  const clauses = [
+    `SELECT * FROM ${table}`,
+    conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '',
+    orderClause(orderBy),
+    `LIMIT ${placeholder(limit)}`,
+  ];
+  return { sql: clauses.filter(Boolean).join(' '), values };
 };
 
-export const queryTable = async (
-  tableId: TableId,
-  opts: QueryOptions = {},
-): Promise<{ rows: Record<string, unknown>[]; count: number }> => {
-  const tableName = TABLE_ALLOWLIST[tableId];
-  if (!tableName) throw new Error(`unknown table id: ${tableId}`);
-  const { sql, values } = buildSelect(tableName, opts);
-  const result = await pool.query(sql, values);
-  return { rows: result.rows, count: result.rowCount ?? result.rows.length };
+const read = async (sql: string, values: unknown[] = []): Promise<Rows> => {
+  const { rows } = await pool.query<Record<string, unknown>>(sql, values);
+  return { rows, count: rows.length };
 };
 
-const FORBIDDEN_TOKENS = [
-  /\binsert\b/i, /\bupdate\b/i, /\bdelete\b/i, /\bdrop\b/i, /\btruncate\b/i,
-  /\balter\b/i, /\bgrant\b/i, /\brevoke\b/i, /\bcreate\b/i, /\bcopy\b/i,
-  /\bvacuum\b/i, /\bset\b/i, /\bdiscard\b/i, /\blisten\b/i, /\bnotify\b/i,
-  /\b;\s*\w+/i, // multiple statements
-];
-
-export const execReadOnly = async (sql: string): Promise<{ rows: Record<string, unknown>[]; count: number }> => {
-  const trimmed = sql.trim();
-  if (!/^select\b|^with\b/i.test(trimmed)) {
-    throw new Error('only SELECT/CTE statements are allowed');
-  }
-  for (const pattern of FORBIDDEN_TOKENS) {
-    if (pattern.test(trimmed)) throw new Error(`forbidden token in SQL: ${pattern.source}`);
-  }
-  const result = await pool.query(trimmed);
-  return { rows: result.rows, count: result.rowCount ?? result.rows.length };
+export const queryTable = (table: ReadableTable, query: TableQuery): Promise<Rows> => {
+  const { sql, values } = buildSelect(table, query);
+  return read(sql, values);
 };
 
-export const ping = async (): Promise<boolean> => {
+const READ_STATEMENT = /^(?:select|with)\b/i;
+const WRITE_KEYWORD = /\b(?:insert|update|delete|drop|truncate|alter|grant|revoke|create|copy|vacuum|set|discard|listen|notify)\b/i;
+const SECOND_STATEMENT = /;\s*\w/;
+
+export const assertReadOnly = (sql: string): void => {
+  if (!READ_STATEMENT.test(sql)) throw new Error('only SELECT/CTE statements are allowed');
+  const keyword = WRITE_KEYWORD.exec(sql)?.[0];
+  if (keyword) throw new Error(`forbidden token in SQL: ${keyword}`);
+  if (SECOND_STATEMENT.test(sql)) throw new Error('only one statement is allowed');
+};
+
+export const runReadOnly = async (sql: string): Promise<Rows> => {
+  const statement = sql.trim();
+  assertReadOnly(statement);
+  return read(statement);
+};
+
+export const isDatabaseReachable = async (): Promise<boolean> => {
   try {
     await pool.query('SELECT 1');
     return true;
@@ -113,6 +111,4 @@ export const ping = async (): Promise<boolean> => {
   }
 };
 
-export const closePool = async (): Promise<void> => {
-  await pool.end();
-};
+export const closePool = (): Promise<void> => pool.end();

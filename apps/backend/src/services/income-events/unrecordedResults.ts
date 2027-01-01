@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { PNL_CONTRIBUTING_TYPES } from '../../constants/income-types';
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions, type Wallet } from '../../db/schema';
-import { isPaperWallet } from '../binance-client';
+import { isPaperWallet } from '../binance/binance-client';
 import { CLOCK_DIFFERENCE_MS } from './matcher';
 import type { EquityStep } from './maxDrawdown';
 
@@ -59,19 +59,20 @@ export const listUnrecordedResults = async (wallet: Wallet): Promise<UnrecordedR
     ))
     .groupBy(tradeExecutions.id);
 
-
   return rows
     .filter(({ closesRecorded }) => isPaperWallet(wallet) || Number(closesRecorded) === 0)
-    .map((row) => {
+    .flatMap((row) => {
+      const { closedAt } = row;
+      if (!closedAt) return [];
       const paidFees = Number(row.paidFees ?? 0);
       const funding = Number(row.accumulatedFunding ?? 0);
-      return {
+      return [{
         executionId: row.executionId,
-        closedAt: row.closedAt!,
+        closedAt,
         realizedPnl: Number(row.pnl ?? 0) + paidFees - funding - Number(row.recordedPnl),
         fees: -paidFees - Number(row.recordedFees),
         funding: funding - Number(row.recordedFunding),
-      };
+      }];
     })
     .filter((result) => Math.abs(totalOf(result)) > SMALLEST_AMOUNT);
 };

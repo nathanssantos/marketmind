@@ -1,22 +1,11 @@
 import { index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { users } from './auth';
+import { userIdColumn } from './auth';
 
-/**
- * Persisted backtest runs. The `routers/backtest/shared.ts` in-memory
- * cache holds RUNNING + recent COMPLETED/FAILED entries; this table
- * holds the long-term history so RecentRunsPanel survives a server
- * restart. Retention enforced on insert (90 days, V1_5 E.8).
- *
- * `id` is the same `generateEntityId()` value used in the cache so
- * `getResult` can fall through cache → DB without translation.
- */
 export const backtestRuns = pgTable(
   'backtest_runs',
   {
     id: varchar('id', { length: 255 }).primaryKey(),
-    userId: varchar('user_id', { length: 255 })
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: userIdColumn(),
     status: varchar('status', { length: 20 }).notNull(),
     config: text('config').notNull(),
     metrics: text('metrics'),
@@ -28,9 +17,9 @@ export const backtestRuns = pgTable(
     durationMs: integer('duration_ms').notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userCreatedIdx: index('backtest_runs_user_created_idx').on(t.userId, t.createdAt),
-  }),
+  (t) => [
+    index('backtest_runs_user_created_idx').on(t.userId, t.createdAt),
+  ],
 );
 
 export type BacktestRunRow = typeof backtestRuns.$inferSelect;

@@ -3,11 +3,8 @@ import {
   calculateDynamicExposure,
   calculatePositionExposure,
   calculateMaxPositionValue,
-  calculateMaxTotalExposure,
   calculateMaxDailyLoss,
   calculateDrawdownPercent,
-  validateOrderSizePure,
-  calculateExposureUtilization,
   canOpenNewPosition,
 } from '../exposure';
 
@@ -94,14 +91,6 @@ describe('calculateMaxPositionValue', () => {
   });
 });
 
-describe('calculateMaxTotalExposure', () => {
-  it('should calculate max total exposure', () => {
-    const result = calculateMaxTotalExposure(10000, 15, 5);
-
-    expect(result).toBe(7500);
-  });
-});
-
 describe('calculateMaxDailyLoss', () => {
   it('should calculate max daily loss', () => {
     const result = calculateMaxDailyLoss(10000, 5);
@@ -133,49 +122,6 @@ describe('calculateDrawdownPercent', () => {
     const result = calculateDrawdownPercent(10000, 11000);
 
     expect(result).toBe(-10);
-  });
-});
-
-describe('validateOrderSizePure', () => {
-  it('should validate valid order size', () => {
-    const result = validateOrderSizePure(10000, 1000, 15);
-
-    expect(result.isValid).toBe(true);
-    expect(result.maxAllowed).toBe(1500);
-  });
-
-  it('should reject order exceeding max', () => {
-    const result = validateOrderSizePure(10000, 2000, 15);
-
-    expect(result.isValid).toBe(false);
-    expect(result.reason).toContain('exceeds maximum');
-    expect(result.maxAllowed).toBe(1500);
-  });
-
-  it('should accept order at exact max', () => {
-    const result = validateOrderSizePure(10000, 1500, 15);
-
-    expect(result.isValid).toBe(true);
-  });
-});
-
-describe('calculateExposureUtilization', () => {
-  it('should calculate utilization percentage', () => {
-    const result = calculateExposureUtilization(5000, 10000);
-
-    expect(result).toBe(50);
-  });
-
-  it('should return 0 when max is 0', () => {
-    const result = calculateExposureUtilization(5000, 0);
-
-    expect(result).toBe(0);
-  });
-
-  it('should handle over 100% utilization', () => {
-    const result = calculateExposureUtilization(15000, 10000);
-
-    expect(result).toBe(150);
   });
 });
 

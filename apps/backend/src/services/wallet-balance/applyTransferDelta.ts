@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { incomeEvents, wallets } from '../../db/schema';
-import { logger, serializeError } from '../logger';
+import { logger, serializeError } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { nextSyntheticTranId } from '../income-events/syntheticTranId';
 
@@ -85,11 +85,6 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
     const wsService = getWebSocketService();
     if (wsService) {
       wsService.emitWalletUpdate(walletId, {
-        reason,
-        asset,
-        delta: deltaAmount,
-        newBalance: resolvedBalance,
-        eventTime,
         currentBalance: stored?.currentBalance,
         totalWalletBalance: stored?.totalWalletBalance,
       });

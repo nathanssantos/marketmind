@@ -119,10 +119,10 @@ describe('DrawingPropertiesDialog — horizontal line', () => {
     );
     const input = screen.getByRole('spinbutton') as HTMLInputElement;
     await user.clear(input);
-    await user.tab(); // commit empty
+    await user.tab();
 
     const updated = useDrawingStore.getState().drawingsByKey['BTCUSDT:1h']?.[0] as HorizontalLineDrawing;
-    expect(updated.price).toBe(78500); // unchanged
+    expect(updated.price).toBe(78500);
   });
 
   it('does not write to store when value equals current price', async () => {
@@ -133,7 +133,7 @@ describe('DrawingPropertiesDialog — horizontal line', () => {
     );
     const input = screen.getByRole('spinbutton');
     await user.click(input);
-    await user.tab(); // blur with same value
+    await user.tab();
 
     expect(updateSpy).not.toHaveBeenCalled();
     updateSpy.mockRestore();
@@ -148,8 +148,6 @@ describe('DrawingPropertiesDialog — bidirectional binding', () => {
     const input = screen.getByRole('spinbutton') as HTMLInputElement;
     expect(input.value).toBe('78500');
 
-    // Simulate the user dragging the line: the parent re-renders with a new
-    // drawing.price. The dialog's input should follow.
     const moved: HorizontalLineDrawing = { ...baseHLine, price: 78600 };
     rerender(
       <ChakraProvider value={defaultSystem}>
@@ -165,7 +163,6 @@ describe('DrawingPropertiesDialog — non-supported types', () => {
     renderWithProvider(
       <DrawingPropertiesDialog isOpen onClose={() => {}} drawing={baseLine} manager={mockManager} />,
     );
-    // Mock t() returns the key when no fallback is provided.
     expect(screen.getByText('chart.drawingProperties.notImplemented')).toBeInTheDocument();
   });
 

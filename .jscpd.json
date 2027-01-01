@@ -1,0 +1,25 @@
+{
+  "path": [
+    "apps/backend/src",
+    "apps/electron/src",
+    "packages"
+  ],
+  "minTokens": 80,
+  "minLines": 8,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/__tests__/**",
+    "**/*.test.*",
+    "**/migrations/**",
+    "apps/electron/src/tests/**"
+  ],
+  "ignorePattern": [
+    "(?m)^import\\s[^;]*;"
+  ],
+  "reporters": [
+    "console"
+  ],
+  "absolute": false,
+  "threshold": 0
+}

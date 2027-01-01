@@ -1,5 +1,5 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
-import { isPaperWallet } from '../binance-client';
+import { isPaperWallet } from '../binance/binance-client';
 import { synthesizePaperClose } from './synthesizePaperClose';
 
 export interface EmitPositionCloseInput {

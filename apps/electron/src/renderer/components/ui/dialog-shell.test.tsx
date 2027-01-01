@@ -117,7 +117,6 @@ describe('DialogSection', () => {
 
   it('omits the heading row entirely when no title/description/action', () => {
     const { container } = renderSection();
-    // Body is the only structural element when no header is rendered
     expect(container.textContent).toBe('section body');
   });
 });

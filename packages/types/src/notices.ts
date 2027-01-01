@@ -43,7 +43,7 @@ export const NOTICE_PARAMS = {
 
 export type NoticeKey = keyof typeof NOTICE_PARAMS;
 
-export type NoticeParams = {
+type NoticeParams = {
   [Key in NoticeKey]: Record<(typeof NOTICE_PARAMS)[Key][number], string>;
 };
 

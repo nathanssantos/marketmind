@@ -2,7 +2,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -16,10 +16,10 @@ const screen = vi.hoisted(() => ({
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -38,8 +38,8 @@ vi.mock('../../services/websocket', () => {
   return { getWebSocketService: () => (screen.socket === 'ABSENT' ? null : webSocketService) };
 });
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -84,7 +84,7 @@ describe('what the screen is told about a live futures trade', () => {
       userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret'),
     });
     caller = createAuthenticatedCaller(user, session);
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
     screen.positionUpdates.length = 0;
   });
@@ -229,7 +229,13 @@ describe('what the screen is told about a live futures trade', () => {
       const id = await holdProtectedPosition();
       fakeFuturesAccount.planPositionReads({ beforeTheAnswer: async () => { await changeRow(id, { stopLoss: String(STOP.newLevel) }); } });
 
-      await stream.mergeIntoExistingPosition(wallet.id, SYMBOL, id, QUANTITY, fakeFuturesAccount.MARK_PRICE);
+      await stream.mergeIntoExistingPosition({
+        walletId: wallet.id,
+        symbol: SYMBOL,
+        executionId: id,
+        addedQuantity: QUANTITY,
+        addedPrice: fakeFuturesAccount.MARK_PRICE,
+      });
 
       const row = await expectTheScreenToHoldTheStoredRow(id);
       expect(parseFloat(row.stopLoss ?? '0')).toBe(STOP.newLevel);
@@ -300,7 +306,7 @@ describe('what the screen is told about a live futures trade', () => {
     it('is the cancelled trade when the exchange refuses its conditional order at the trigger price', async () => {
       const { id, orderId } = await restConditionalEntry();
 
-      await handleConditionalOrderReject(stream, wallet.id, {
+      await handleConditionalOrderReject(wallet.id, {
         e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: Number(orderId), r: 'Margin is insufficient.' },
       });
 

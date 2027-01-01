@@ -3,10 +3,16 @@ import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, resolveDrawingIndex } from '@market
 import type { CanvasManager } from './CanvasManager';
 import { CANVAS_EDGE_PADDING, SELECTION_WIDTH_BOOST } from '@shared/constants';
 
-export const extendLineToEdges = (
-  sx: number, sy: number, ex: number, ey: number,
-  chartWidth: number, chartHeight: number,
-): [number, number, number, number] => {
+interface LineToExtend {
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  chartWidth: number;
+  chartHeight: number;
+}
+
+export const extendLineToEdges = ({ sx, sy, ex, ey, chartWidth, chartHeight }: LineToExtend): [number, number, number, number] => {
   const dx = ex - sx;
   const dy = ey - sy;
 
@@ -37,31 +43,29 @@ export const extendLineToEdges = (
   return [lx, ly, rx, ry];
 };
 
-export const extendRayToEdge = (
-  startX: number, startY: number, throughX: number, throughY: number,
-  chartWidth: number, chartHeight: number,
-): [number, number] => {
-  const [leftX, leftY, rightX, rightY] = extendLineToEdges(startX, startY, throughX, throughY, chartWidth, chartHeight);
+interface RayToExtend {
+  startX: number;
+  startY: number;
+  throughX: number;
+  throughY: number;
+  chartWidth: number;
+  chartHeight: number;
+}
+
+export const extendRayToEdge = ({ startX, startY, throughX, throughY, chartWidth, chartHeight }: RayToExtend): [number, number] => {
+  const [leftX, leftY, rightX, rightY] = extendLineToEdges({ sx: startX, sy: startY, ex: throughX, ey: throughY, chartWidth, chartHeight });
   const pointsToSecondEdge = throughX === startX ? throughY > startY : throughX > startX;
   return pointsToSecondEdge ? [rightX, rightY] : [leftX, leftY];
 };
 
-export const hexToRgba = (hex: string, alpha: number): string => {
-  if (hex.startsWith('#') && hex.length >= 7) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  return hex;
-};
+interface DrawingStyle {
+  ctx: CanvasRenderingContext2D;
+  drawing: Pick<Drawing, 'color' | 'lineWidth'>;
+  isSelected: boolean;
+  defaultColor: string;
+}
 
-export const applyDrawingStyle = (
-  ctx: CanvasRenderingContext2D,
-  drawing: Pick<Drawing, 'color' | 'lineWidth'>,
-  isSelected: boolean,
-  defaultColor: string,
-): number => {
+export const applyDrawingStyle = ({ ctx, drawing, isSelected, defaultColor }: DrawingStyle): number => {
   const baseWidth = drawing.lineWidth ?? DEFAULT_LINE_WIDTH;
   ctx.strokeStyle = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? defaultColor);
   ctx.lineWidth = isSelected ? baseWidth + SELECTION_WIDTH_BOOST : baseWidth;
@@ -74,8 +78,6 @@ export interface TwoPointCoords {
   x2: number;
   y2: number;
 }
-
-export { resolveDrawingIndex };
 
 export const mapTwoPointCoords = (
   drawing: {

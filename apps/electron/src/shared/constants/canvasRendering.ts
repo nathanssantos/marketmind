@@ -3,12 +3,10 @@ export const SELECTION_WIDTH_BOOST = 0.5;
 
 export const CANVAS_FONTS = {
   SMALL: '10px monospace',
-  NORMAL: '11px monospace',
   LABEL: '10px sans-serif',
 } as const;
 
 export const LINE_DASHES = {
-  ZONE: [2, 2],
   STANDARD: [6, 4],
   RULER: [6, 3],
   FIBONACCI: [4, 4],

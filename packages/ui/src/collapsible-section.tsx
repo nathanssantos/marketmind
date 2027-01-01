@@ -37,7 +37,7 @@ export const CollapsibleSection = ({
 }: CollapsibleSectionProps) => {
   const isControlled = open !== undefined;
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
-  const isOpen = variant === 'static' ? true : isControlled ? open : internalOpen;
+  const isOpen = variant === 'static' || (open ?? internalOpen);
   const config = SIZE_CONFIG[size];
 
   const handleToggle = () => {

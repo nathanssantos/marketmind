@@ -1,9 +1,9 @@
 import { WebsocketClient } from 'binance';
 import type { Wallet } from '../../db/schema';
-import { getWalletType, silentWsLogger } from '../binance-client';
-import { binanceNow } from '../binance-time-sync';
-import { withinTimeLimit } from '../bounded-exchange-call';
-import { decryptApiKey } from '../encryption';
+import { getWalletType, silentWsLogger } from '../binance/binance-client';
+import { binanceNow } from '../binance/binance-time-sync';
+import { withinTimeLimit } from '../binance/bounded-exchange-call';
+import { decryptApiKey } from '../account/encryption';
 
 const SPOT_ACCOUNT_CONNECTION = 'mainWSAPI';
 const SUBSCRIPTION_LIMIT_MS = 30_000;

@@ -3,8 +3,8 @@ import { USDMClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, type User, type Wallet, type sessions } from '../../db/schema';
-import { binanceApiCache } from '../../services/binance-api-cache';
-import { encryptApiKey } from '../../services/encryption';
+import { binanceApiCache } from '../../services/binance/binance-api-cache';
+import { encryptApiKey } from '../../services/account/encryption';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import type { FuturesOrderUpdate, UserStreamContext } from '../../services/user-stream/types';
 import { createFuturesOrderUpdateEvent } from '../helpers/binance-mock';
@@ -304,8 +304,8 @@ vi.mock('binance', async () => {
   return { ...actual, USDMClient: FakeBinanceClient, MainClient: FakeBinanceClient };
 });
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>('../../services/min-notional-filter');
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>('../../services/auto-trading/min-notional-filter');
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return { ...actual, getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }) };
 });

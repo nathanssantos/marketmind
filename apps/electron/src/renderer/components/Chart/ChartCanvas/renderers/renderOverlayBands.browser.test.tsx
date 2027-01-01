@@ -5,7 +5,8 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { renderOverlayBands } from './renderOverlayBands';
 import { clearPriceTagBuffer, drainPriceTagBuffer } from '../../utils/priceTagBuffer';
-import type { GenericRendererInput, IndicatorValueSeries } from './types';
+import type { ValueSeries } from '../../seriesValues';
+import type { GenericRendererInput } from './types';
 
 const baseKline = (i: number, close: number): Kline => ({
   openTime: 1_700_000_000_000 + i * 60_000,
@@ -22,7 +23,7 @@ const baseKline = (i: number, close: number): Kline => ({
 });
 
 const makeInput = (
-  values: Record<string, IndicatorValueSeries>,
+  values: Record<string, ValueSeries>,
   color = 'rgb(0, 220, 0)',
 ): GenericRendererInput => ({
   instance: {
@@ -96,14 +97,10 @@ describe('renderOverlayBands', () => {
     end: KLINE_COUNT,
     klineWidth: 60,
     klineSpacing: 8,
-    width: CANVAS_W,
-    height: CANVAS_H,
-    priceMin: 90,
-    priceMax: 120,
   };
 
   const klines = (): Kline[] => Array.from({ length: KLINE_COUNT }, (_, i) => baseKline(i, 105));
-  const flatBand = (value: number): IndicatorValueSeries => Array.from({ length: KLINE_COUNT }, () => value);
+  const flatBand = (value: number): ValueSeries => Array.from({ length: KLINE_COUNT }, () => value);
 
   beforeEach(() => {
     canvas = document.createElement('canvas');
@@ -112,7 +109,7 @@ describe('renderOverlayBands', () => {
     canvas.style.width = `${CANVAS_W}px`;
     canvas.style.height = `${CANVAS_H}px`;
     document.body.appendChild(canvas);
-    manager = new CanvasManager(canvas, viewport, 40);
+    manager = new CanvasManager(canvas, viewport);
     ctx2d = canvas.getContext('2d')!;
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
     clearPriceTagBuffer(manager);
@@ -134,9 +131,6 @@ describe('renderOverlayBands', () => {
       }),
     );
 
-    // The fill polygon spans the gap between upper(y=115) and lower(y=95).
-    // Sample a row between those y-values inside the chart area; it should
-    // have non-trivial alpha coverage from the BOLLINGER_FILL fill.
     const midY = manager.priceToY(105);
     const dims = manager.getDimensions()!;
     const fillAlpha = scanAlpha(ctx2d, dims.chartWidth / 4, midY, dims.chartWidth / 2, 1);
@@ -187,7 +181,6 @@ describe('renderOverlayBands', () => {
 
   test('draws additional pixels along the middle row when middle series is supplied', () => {
     manager.setKlines(klines());
-    // Render WITHOUT middle: only fill + 2 boundary lines.
     renderOverlayBands(
       { manager, colors: {} as ChartThemeColors },
       makeInput({
@@ -197,8 +190,6 @@ describe('renderOverlayBands', () => {
     );
     const midY = manager.priceToY(105);
     const dims = manager.getDimensions()!;
-    // Count pixels with red channel > 100 (the dashed middle line uses the
-    // baseColor's red channel) along a horizontal strip at midY.
     const sampleX = Math.floor(dims.chartWidth / 4);
     const sampleW = Math.floor(dims.chartWidth / 2);
     const countRedish = (): number => {
@@ -211,9 +202,6 @@ describe('renderOverlayBands', () => {
     };
     const redWithoutMiddle = countRedish();
 
-    // Now render WITH a middle series and a red base color — the middle
-    // dashed line at y=105 will paint red pixels along midY that weren't
-    // there before.
     ctx2d.clearRect(0, 0, CANVAS_W, CANVAS_H);
     renderOverlayBands(
       { manager, colors: {} as ChartThemeColors },
@@ -238,14 +226,10 @@ describe('renderOverlayBands', () => {
       }, RED),
     );
 
-    // The upper line is drawn at y = priceToY(115). Sample a few x points
-    // along that y; whichever pixel is on the line should have a
-    // red-dominant color signature.
     const upperY = manager.priceToY(115);
     const dims = manager.getDimensions()!;
     let redHits = 0;
     for (let x = dims.chartWidth / 4; x < dims.chartWidth * 3 / 4; x += 5) {
-      // Sample a small window around upperY since the line is anti-aliased.
       for (let dy = -1; dy <= 1; dy++) {
         if (dominantChannel(ctx2d, x, upperY + dy) === 'r') {
           redHits += 1;
@@ -283,8 +267,6 @@ describe('renderOverlayBands', () => {
       }),
     );
 
-    // pickSeries() should resolve top→upper / bottom→lower and render the
-    // bands. Without that resolution the fill region wouldn't be drawn.
     const midY = manager.priceToY(105);
     const dims = manager.getDimensions()!;
     const fillAlpha = scanAlpha(ctx2d, dims.chartWidth / 4, midY, dims.chartWidth / 2, 1);

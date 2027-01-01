@@ -12,7 +12,7 @@ pnpm optimize:full
 - Stage 3: Trailing stop optimization on the best configs
 - Supports resume (SIGINT/SIGTERM saves progress)
 
-**Output:** `/tmp/prod-parity-optimization-run/` (summary.txt, optimal-config.json, CSVs)
+**Output:** `apps/backend/output/production-optimization/` (summary.txt, optimal-config.json, CSVs)
 
 ---
 
@@ -25,8 +25,7 @@ npm run backtest:validate -- \
   --symbol BTCUSDT \
   -i 1d \
   --start 2024-01-01 \
-  --end 2024-12-01 \
-  --optimized
+  --end 2024-12-01
 ```
 
 ### Optimize parameters for a strategy
@@ -37,8 +36,8 @@ npm run backtest:optimize -- \
   -i 1d \
   --start 2024-01-01 \
   --end 2024-12-01 \
-  --param rsiEntry=5,10,15,20 \
-  --param rsiExit=50,60,70,80 \
+  --param rsiEntryLong=5,10,15,20 \
+  --param smaExit=3,5,7 \
   --parallel 4 \
   --top 10 \
   --sort-by profitFactor
@@ -52,8 +51,9 @@ npm run backtest:walkforward -- \
   -i 1d \
   --start 2023-01-01 \
   --end 2024-12-01 \
-  --train-period 180 \
-  --test-period 30
+  --param minConfidence=60,70,80 \
+  --training-months 6 \
+  --testing-months 1
 ```
 
 ### Monte Carlo Simulation
@@ -72,17 +72,16 @@ npm run backtest:montecarlo -- \
 ## 📁 Results Structure
 
 ```
-results/
-├── bulk-validation-2024-12-09/
-│   ├── connors-rsi2-original_BTCUSDT_1d_2024.json
-│   ├── larry-williams-9-1_BTCUSDT_1d_2024.json
-│   ├── ...
-│   └── summary.txt                    # ← Top 10 ranking
-├── optimizations/
-│   ├── connors-rsi2-original_opt_*.json
-│   └── ...
-└── validations/
-    └── ...
+apps/backend/output/
+├── validations/                 # validate
+├── optimizations/               # optimize
+├── walkforward/
+├── montecarlo/
+├── sensitivity/
+├── comparisons/                 # exported CSV files
+├── strategy-ranking/            # scripts/backtest/rank-strategies.ts
+├── strategy-filter-ranking/     # scripts/backtest/rank-strategies-with-filters.ts
+└── production-optimization/     # pnpm optimize:full
 ```
 
 ---
@@ -111,7 +110,6 @@ results/
 ### "Failed to load strategy"
 - Check that the indicator exists in the IndicatorEngine
 - Verify indicator names (case-sensitive)
-- See `STRATEGY_VALIDATION_FIXES.md`
 
 ### "0 trades detected"
 - Parameters are too restrictive

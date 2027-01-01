@@ -1,11 +1,9 @@
-import type { BacktestConfig, BacktestEquityPoint, BacktestMetrics, FibonacciProjectionData, Interval, Kline, MarketType, PositionSide, TrailingStopOptimizationConfig } from '@marketmind/types';
+import type { FibonacciProjectionData, Kline, PositionSide } from '@marketmind/types';
 
 export type LogLevel = 'silent' | 'summary' | 'verbose';
 
 export interface OutputConfig {
   logLevel: LogLevel;
-  progressIntervalPercent: number;
-  progressIntervalSeconds: number;
   outputFile: string;
   maxConsoleLines: number;
 }
@@ -16,12 +14,6 @@ export interface DirectionalTrailingConfig {
   atrMultiplier: number;
   trailingDistanceMode?: 'auto' | 'fixed';
   stopOffsetPercent?: number;
-}
-
-export interface TrailingStopBacktestConfig extends TrailingStopOptimizationConfig {
-  trailingStopEnabled: boolean;
-  long: DirectionalTrailingConfig;
-  short: DirectionalTrailingConfig;
 }
 
 export interface BacktestTradeSetup {
@@ -38,9 +30,9 @@ export interface BacktestTradeSetup {
   maxExitTime?: number;
 }
 
-export type TrailingStopReason = 'swing_trail' | 'atr_trail' | 'progressive_trail';
+type TrailingStopReason = 'swing_trail' | 'atr_trail' | 'progressive_trail';
 
-export interface StopLossHistoryEntry {
+interface StopLossHistoryEntry {
   timestamp: number;
   price: number;
   reason: TrailingStopReason;
@@ -49,8 +41,7 @@ export interface StopLossHistoryEntry {
 export interface TrailingSimulationState {
   isActivated: boolean;
   activatedAt: number | null;
-  highestPrice: number;
-  lowestPrice: number;
+  extremePrice: number;
   currentStopLoss: number;
   stopLossHistory: StopLossHistoryEntry[];
 }
@@ -73,50 +64,6 @@ export interface TrailingSimulationResult {
     timeToActivation: number | null;
     totalBarsInTrade: number;
   };
-}
-
-export interface GranularDataConfig {
-  symbol: string;
-  mainInterval: Interval;
-  granularInterval: Interval;
-  startDate: Date;
-  endDate: Date;
-  marketType: MarketType;
-}
-
-export interface TrailingOptimizationParams {
-  long: DirectionalTrailingConfig;
-  short: DirectionalTrailingConfig;
-  useAdaptiveTrailing: boolean;
-  minFibEntryLevel: number;
-  fibTargetLevelLong: string;
-  fibTargetLevelShort: string;
-}
-
-export interface TrailingOptimizationResult {
-  params: TrailingOptimizationParams;
-  metrics: BacktestMetrics;
-  equityCurve: BacktestEquityPoint[];
-  compositeScore: number;
-}
-
-export interface ValidationConfig extends Omit<BacktestConfig, 'startDate' | 'endDate'> {
-  startDate: Date;
-  endDate: Date;
-  mainInterval: Interval;
-  granularInterval: Interval;
-  verbose: boolean;
-  combinations: TrailingOptimizationParams[];
-}
-
-export interface BacktestProgress {
-  currentCombination: number;
-  totalCombinations: number;
-  percentComplete: number;
-  elapsedMs: number;
-  estimatedRemainingMs: number;
-  bestPnlSoFar: number;
-  bestSharpeSoFar: number;
 }
 
 export interface KlineIndex {

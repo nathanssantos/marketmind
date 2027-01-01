@@ -1,6 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  CLIENT_TO_SERVER_EVENTS,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from '@marketmind/types';
@@ -17,9 +16,7 @@ type ServerHandler<E extends ServerEvent> = ServerToClientEvents[E];
 
 interface RoomEntry {
   count: number;
-  /** Re-emit subscription on (re)connect. */
   resubscribe: () => void;
-  /** Emit unsubscribe when last consumer releases. */
   unsubscribe: () => void;
 }
 
@@ -33,6 +30,9 @@ const RAF_BATCHED_EVENTS: ReadonlySet<ServerEvent> = new Set<ServerEvent>([
 ]);
 
 const RETRY_AFTER_REFUSAL_MS = 30_000;
+const FIRST_RECONNECT_DELAY_MS = 1000;
+const LONGEST_RECONNECT_DELAY_MS = 5000;
+const CONNECT_TIMEOUT_MS = 10_000;
 
 type AnyHandler = (...args: unknown[]) => void;
 
@@ -47,22 +47,14 @@ class SocketBus {
 
   private ensureSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
     if (this.socket) return this.socket;
-    // E2E hard-rule: never open a real transport. socket.io-client still gives
-    // us a working .on/.off/.listeners surface, which is what the test bridge
-    // wraps with __socketTestBridge.emit() — that path invokes registered
-    // handlers synchronously without going through the wire. If we DID let it
-    // connect to BACKEND_URL while a developer's `pnpm dev` backend is running,
-    // we'd receive real Binance price:update events that race against the
-    // test fixtures and break assertions non-deterministically (this was the
-    // 3 flaky symbol-tab-percentages tests on develop).
     this.socket = io(BACKEND_URL, {
       autoConnect: !IS_E2E_BYPASS_AUTH,
       reconnection: !IS_E2E_BYPASS_AUTH,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
+      reconnectionDelay: FIRST_RECONNECT_DELAY_MS,
+      reconnectionDelayMax: LONGEST_RECONNECT_DELAY_MS,
       reconnectionAttempts: Infinity,
       transports: ['websocket'],
-      timeout: 10000,
+      timeout: CONNECT_TIMEOUT_MS,
     });
 
     this.socket.on('connect', () => {
@@ -72,7 +64,7 @@ class SocketBus {
     });
     this.socket.on('disconnect', () => this.handleConnectionLost());
     this.socket.on('connect_error', () => this.handleConnectionLost());
-    exposeSocketForE2E(this.socket);
+    exposeSocketForE2E(this.socket, this);
     return this.socket;
   }
 
@@ -98,7 +90,7 @@ class SocketBus {
       socket.disconnect();
       this.installedDispatchers.clear();
       useConnectionStore.getState().setWsConnected(false);
-      exposeSocketForE2E(null);
+      exposeSocketForE2E(null, this);
     }
   }
 
@@ -141,31 +133,23 @@ class SocketBus {
     return `${event}:__bare__`;
   }
 
-  private installDispatcher<E extends ServerEvent>(event: E): void {
+  private installDispatcher(event: ServerEvent): void {
     if (this.installedDispatchers.has(event)) return;
     this.installedDispatchers.add(event);
     const sock = this.ensureSocket();
-    if (RAF_BATCHED_EVENTS.has(event)) {
-      const handler = ((payload: unknown) => {
-        this.latestRafPayload.set(this.rafKey(event, payload), payload);
-        if (!this.rafScheduled.has(event)) {
-          this.rafScheduled.add(event);
-          requestAnimationFrame(() => this.flushRafEvent(event));
-        }
-      }) as ServerHandler<E>;
-      sock.on(event, handler as never);
-    } else {
-      const handler = ((payload: unknown) => this.dispatch(event, payload)) as ServerHandler<E>;
-      sock.on(event, handler as never);
-    }
+    const onPayload: AnyHandler = RAF_BATCHED_EVENTS.has(event)
+      ? (payload) => this.queueForNextFrame(event, payload)
+      : (payload) => this.dispatch(event, payload as never);
+    sock.on(event, onPayload as never);
   }
 
-  /**
-   * Listen for a server event. Multiple consumers share a single underlying
-   * socket.on listener. High-rate events (price/kline/depth/etc.) are
-   * RAF-coalesced — handlers fire once per frame with the latest payload per
-   * (event, symbol[, interval]) key.
-   */
+  private queueForNextFrame(event: ServerEvent, payload: unknown): void {
+    this.latestRafPayload.set(this.rafKey(event, payload), payload);
+    if (this.rafScheduled.has(event)) return;
+    this.rafScheduled.add(event);
+    requestAnimationFrame(() => this.flushRafEvent(event));
+  }
+
   on<E extends ServerEvent>(event: E, handler: ServerHandler<E>): () => void {
     let set = this.listeners.get(event);
     if (!set) {
@@ -186,16 +170,9 @@ class SocketBus {
   }
 
   emit<E extends ClientEvent>(event: E, ...args: Parameters<ClientToServerEvents[E]>): void {
-    const sock = this.ensureSocket();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (sock.emit as any)(event, ...args);
+    this.ensureSocket().emit(event, ...args);
   }
 
-  /**
-   * Refcounted room subscription. The first consumer for a given dedup key
-   * emits the subscribe event; the last one to release emits unsubscribe.
-   * The dedup key MUST uniquely identify the room (e.g. "prices:BTCUSDT").
-   */
   subscribeRoom(args: {
     dedupKey: string;
     subscribe: () => void;
@@ -220,43 +197,29 @@ class SocketBus {
       if (!e) return;
       e.count -= 1;
       if (e.count <= 0) {
-        if (this.socket?.connected) {
-          try {
-            e.unsubscribe();
-          } catch {
-            // best-effort
-          }
-        }
+        if (this.socket?.connected) this.unsubscribeRoom(dedupKey, e);
         this.rooms.delete(dedupKey);
         this.maybeTeardown();
       }
     };
   }
 
-  /** Returns true if the underlying socket is connected. */
-  isConnected(): boolean {
-    return this.socket?.connected ?? false;
+  private unsubscribeRoom(dedupKey: string, room: RoomEntry): void {
+    try {
+      room.unsubscribe();
+    } catch (error) {
+      console.warn(`[SocketBus] could not leave room ${dedupKey}`, error);
+    }
   }
 
-  /** Direct socket access for E2E and existing legacy paths. Avoid in new code. */
   getSocket(): Socket | null {
     return this.socket;
   }
 
-  /**
-   * Number of hook-level subscribers (NOT raw socket.io listeners) for
-   * `event`. The bus only attaches one `socket.on(event, ...)` handler
-   * regardless of how many `bus.on(event, ...)` callers exist, so the
-   * raw socket listener count would always be 0 or 1. This getter
-   * returns the count of distinct callers — useful for E2E tests
-   * validating pauseWhenIdle behavior. Idle = 0.
-   */
   getBusListenerCount(event: ServerEvent): number {
     return this.listeners.get(event)?.size ?? 0;
   }
 
-  /** Number of active rooms (per dedupKey). For E2E asserting that
-   *  the server stops receiving subscribe messages once panels close. */
   getActiveRoomCount(): number {
     return this.rooms.size;
   }
@@ -264,4 +227,3 @@ class SocketBus {
 
 export const socketBus = new SocketBus();
 
-export const SOCKET_EVENTS = CLIENT_TO_SERVER_EVENTS;

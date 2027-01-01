@@ -44,8 +44,28 @@ Thank you for your interest in contributing to MarketMind! This document provide
 4. **Check types** and linting:
    ```bash
    pnpm type-check
-   pnpm lint
+   pnpm analyze
    ```
+
+### Static Analysis
+
+`pnpm analyze` runs everything below. The pipeline runs the same commands and accepts no finding.
+
+| Command | Tool | What it finds |
+| --- | --- | --- |
+| `pnpm lint` | ESLint (`eslint.config.js`) | Type errors the compiler lets through, `any`, unsafe values, unused conditions, magic numbers, complex or deeply nested functions, files over 500 lines, React hook mistakes, and imports that cross a layer |
+| `pnpm lint:unused` | knip (`knip.json`) | Files, exports and dependencies nobody uses |
+| `pnpm lint:cycles` | knip | Modules that import each other |
+| `pnpm lint:duplicates` | jscpd (`.jscpd.json`) | Blocks of code repeated in two places |
+
+`pnpm lint:backend`, `pnpm lint:electron` and `pnpm lint:packages` run one side only.
+
+How to deal with a finding:
+
+- **Fix the code, not the rule.** There is one configuration for the whole repository, without a list of accepted findings.
+- **A number needs a name.** Files that are only tables of values are listed in `DATA_TABLES`.
+- **A check the types call useless may still be right.** When the value comes from the exchange, the database or the network, correct the type instead of dropping the check.
+- **A block repeated on purpose** gets a shared function, or two different shapes when the two cases really differ.
 
 ### Commit Guidelines
 
@@ -84,7 +104,7 @@ Before committing, ensure:
 
 - [ ] **All tests pass** - `pnpm test` (MANDATORY)
 - [ ] **No TypeScript errors** - `pnpm type-check`
-- [ ] **No linting errors** - `pnpm lint`
+- [ ] **No static analysis findings** - `pnpm analyze`
 - [ ] **No code comments** (use README files instead)
 - [ ] **No magic numbers** (extracted to constants)
 - [ ] **No `any` types** (use proper types)
@@ -129,9 +149,6 @@ pnpm --filter @marketmind/backend test
 
 # With coverage
 pnpm test:coverage
-
-# Watch mode (NOT for commits)
-pnpm test:watch
 ```
 
 ### Writing Tests

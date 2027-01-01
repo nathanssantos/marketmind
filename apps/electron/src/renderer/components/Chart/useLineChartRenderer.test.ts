@@ -1,6 +1,7 @@
+import { getChartColors } from '@marketmind/tokens';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Kline } from '../../../shared/types';
+import type { Kline } from '@marketmind/types';
 import type { ChartThemeColors } from '../../hooks/useChartColors';
 import type { CanvasManager } from '../../utils/canvas/CanvasManager';
 import { useLineChartRenderer } from './useLineChartRenderer';
@@ -8,6 +9,10 @@ import { useLineChartRenderer } from './useLineChartRenderer';
 const CHART_CONFIG = {
   CHART_RIGHT_MARGIN: 80,
 } as const;
+
+const klineOf = (openTime: number, prices: Pick<Kline, 'open' | 'high' | 'low' | 'close' | 'volume'>): Kline => ({
+  openTime, closeTime: openTime + 999, quoteVolume: '0', trades: 1, takerBuyBaseVolume: '0', takerBuyQuoteVolume: '0', ...prices,
+});
 
 describe('useLineChartRenderer', () => {
   let mockManager: CanvasManager;
@@ -35,30 +40,9 @@ describe('useLineChartRenderer', () => {
     } as unknown as CanvasRenderingContext2D;
 
     mockKlines = [
-      {
-        openTime: 1000,
-        open: 100,
-        high: 110,
-        low: 90,
-        close: 105,
-        volume: 1000,
-      },
-      {
-        openTime: 2000,
-        open: 105,
-        high: 115,
-        low: 95,
-        close: 110,
-        volume: 1100,
-      },
-      {
-        openTime: 3000,
-        open: 110,
-        high: 120,
-        low: 100,
-        close: 115,
-        volume: 1200,
-      },
+      klineOf(1000, { open: '100', high: '110', low: '90', close: '105', volume: '1000' }),
+      klineOf(2000, { open: '105', high: '115', low: '95', close: '110', volume: '1100' }),
+      klineOf(3000, { open: '110', high: '120', low: '100', close: '115', volume: '1200' }),
     ];
 
     mockManager = {
@@ -78,38 +62,7 @@ describe('useLineChartRenderer', () => {
       isFlipped: vi.fn(() => false),
     } as unknown as CanvasManager;
 
-    mockColors = {
-      background: '#000000',
-      grid: '#333333',
-      text: '#ffffff',
-      bullish: '#00ff00',
-      bearish: '#ff0000',
-      lineDefault: '#3b82f6',
-      crosshair: '#888888',
-      currentPrice: '#ffaa00',
-      axisLabel: '#ffffff',
-      axisLine: '#333333',
-      currentPriceLabel: {
-        bg: '#ffaa00',
-        text: '#000000',
-      },
-      ma: ['#ff0000', '#00ff00', '#0000ff'],
-      aiPattern: {
-        support: '#00ff00',
-        resistance: '#ff0000',
-        trendlineBullish: '#00ff00',
-        trendlineBearish: '#ff0000',
-        liquidityZone: '#0000ff',
-        sellZone: '#ff0000',
-        buyZone: '#00ff00',
-        accumulationZone: '#ffff00',
-        tooltip: {
-          bg: '#000000',
-          text: '#ffffff',
-          border: '#888888',
-        },
-      },
-    } as ChartThemeColors;
+    mockColors = getChartColors('light');
   });
 
   it('should not render when manager is null', () => {
@@ -253,7 +206,7 @@ describe('useLineChartRenderer', () => {
   });
 
   it('should handle single kline', () => {
-    const singleKline = [mockKlines[0]];
+    const singleKline = mockKlines.slice(0, 1);
     vi.mocked(mockManager.getVisibleKlines).mockReturnValue(singleKline);
 
     const { result } = renderHook(() =>

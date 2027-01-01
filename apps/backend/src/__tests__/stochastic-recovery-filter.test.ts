@@ -9,7 +9,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkStochasticRecoveryCondition } from '../utils/filters';
+import { checkStochasticRecoveryCondition } from '../services/filters';
 
 const KLINES = candlesOf(line({ count: 40, from: 100, step: 1 }), { interval: '5m' });
 

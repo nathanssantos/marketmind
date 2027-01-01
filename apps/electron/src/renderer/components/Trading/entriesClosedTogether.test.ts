@@ -11,7 +11,7 @@ const entry = (id: string, overrides: Partial<ClosableEntry> = {}): ClosableEntr
   ...overrides,
 });
 
-const LIVE = { walletType: 'live', exchange: 'BINANCE' };
+const LIVE = { walletType: 'live' };
 
 const idsClosedWithTheFirst = (entries: ClosableEntry[], wallet: Parameters<typeof entriesClosedTogether>[2]) =>
   entriesClosedTogether(entries, entries[0]!.id, wallet).map(({ id }) => id);
@@ -32,9 +32,8 @@ describe('entriesClosedTogether', () => {
   });
 
   it.each([
-    ['a paper wallet', { walletType: 'paper', exchange: 'BINANCE' }],
-    ['a wallet without a type', { walletType: null, exchange: 'BINANCE' }],
-    ['an Interactive Brokers wallet', { walletType: 'live', exchange: 'INTERACTIVE_BROKERS' }],
+    ['a paper wallet', { walletType: 'paper' }],
+    ['a wallet without a type', { walletType: null }],
     ['no wallet', null],
   ])('returns only the entry itself on %s', (_name, wallet) => {
     expect(idsClosedWithTheFirst([entry('a'), entry('b')], wallet)).toEqual(['a']);

@@ -7,8 +7,8 @@ import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
   getWalletType,
-} from '../../services/binance-client';
-import { decryptApiKey, encryptApiKey } from '../../services/encryption';
+} from '../../services/binance/binance-client';
+import { decryptApiKey, encryptApiKey } from '../../services/account/encryption';
 import { spotWalletBalanceIn, type SpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
@@ -32,12 +32,33 @@ interface NewBinanceWallet {
   marketType: MarketType;
 }
 
+interface OpenedWallet extends Pick<NewBinanceWallet, 'name' | 'walletType' | 'marketType'> {
+  id: string;
+  initialBalance: string;
+  currentBalance: string;
+  currency: string;
+}
+
 interface OpeningBalance {
   initialBalance: number;
   storedBalance?: SpotWalletBalance;
 }
 
 type BinanceCredentials = Pick<NewBinanceWallet, 'apiKey' | 'apiSecret'> & { testnet: boolean };
+
+type FuturesAccountAnswer = { assets?: { asset: string; marginBalance?: number | string }[] } | null | undefined;
+type SpotAccountAnswer = { balances: Parameters<typeof spotWalletBalanceIn>[0] } | null | undefined;
+
+const marginBalanceIn = (account: FuturesAccountAnswer): number => {
+  if (!account) throw badRequest('Invalid Binance Futures API credentials');
+  const marginBalance = account.assets?.find(({ asset }) => asset === DEFAULT_CURRENCY)?.marginBalance;
+  return marginBalance ? parseFloat(String(marginBalance)) : 0;
+};
+
+const balanceInSpotAccount = (account: SpotAccountAnswer): SpotWalletBalance => {
+  if (!account) throw badRequest('Invalid Binance API credentials');
+  return spotWalletBalanceIn(account.balances);
+};
 
 const readFuturesAccount = async (credentials: BinanceCredentials): Promise<OpeningBalance> => {
   const client = createBinanceFuturesClientFromCredentials(credentials);
@@ -46,19 +67,14 @@ const readFuturesAccount = async (credentials: BinanceCredentials): Promise<Open
     liveKeyPermissions: credentials.testnet ? null : createBinanceSpotClientFromCredentials(credentials),
   });
   const accountInfo = await client.getAccountInformationV3();
-  if (!accountInfo) throw badRequest('Invalid Binance Futures API credentials');
-
-  const usdtAsset = accountInfo.assets?.find((a) => a.asset === 'USDT');
-  return { initialBalance: usdtAsset?.marginBalance ? parseFloat(String(usdtAsset.marginBalance)) : 0 };
+  return { initialBalance: marginBalanceIn(accountInfo) };
 };
 
 const readSpotAccount = async (credentials: BinanceCredentials): Promise<OpeningBalance> => {
   const client = createBinanceSpotClientFromCredentials(credentials);
-  const accountInfo = await client.getAccountInformation();
-  if (!accountInfo) throw badRequest('Invalid Binance API credentials');
+  const storedBalance = balanceInSpotAccount(await client.getAccountInformation());
   if (!credentials.testnet) await assertKeyCanTrade(client, 'SPOT');
 
-  const storedBalance = spotWalletBalanceIn(accountInfo.balances);
   return { initialBalance: parseFloat(storedBalance.totalWalletBalance), storedBalance };
 };
 
@@ -67,7 +83,7 @@ const ACCOUNT_READER_OF: Record<MarketType, (credentials: BinanceCredentials) =>
   SPOT: readSpotAccount,
 };
 
-export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBinanceWallet) => {
+export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBinanceWallet): Promise<OpenedWallet> => {
   const { name, apiKey, walletType, marketType } = wallet;
   const apiSecret = restorePemLineBreaks(wallet.apiSecret);
 
@@ -81,7 +97,6 @@ export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBina
       name,
       walletType,
       marketType,
-      exchange: 'BINANCE',
       apiKeyEncrypted: encryptApiKey(apiKey),
       apiSecretEncrypted: encryptApiKey(apiSecret),
       initialBalance: initialBalance.toString(),
@@ -96,7 +111,6 @@ export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBina
       name,
       walletType,
       marketType,
-      exchange: 'BINANCE' as const,
       initialBalance: initialBalance.toString(),
       currentBalance: storedBalance?.currentBalance ?? initialBalance.toString(),
       currency: DEFAULT_CURRENCY,
@@ -111,9 +125,9 @@ export const openBinanceWallet = async (ctx: WalletOwnerContext, wallet: NewBina
 export const openBinanceWalletWithKeyOf = async (
   ctx: WalletOwnerContext,
   { source, name, marketType }: { source: Wallet; name: string; marketType: MarketType },
-) => {
+): Promise<OpenedWallet> => {
   const walletType = getWalletType(source);
-  if (walletType === 'paper' || source.exchange === 'INTERACTIVE_BROKERS') throw badRequest(ONLY_BINANCE_KEYS_ARE_SHARED);
+  if (walletType === 'paper') throw badRequest(ONLY_BINANCE_KEYS_ARE_SHARED);
 
   const apiKey = decryptApiKey(source.apiKeyEncrypted);
   const walletsOfThatMarket = await ctx.db

@@ -1,8 +1,8 @@
 import type { TradingSetup } from '@marketmind/types';
 import { serializeError } from '../../../utils/errors';
-import { cooldownService } from '../../cooldown';
-import { logger } from '../../logger';
-import type { CooldownSettings } from '../../profile-applicator';
+import { cooldownService } from '../cooldown';
+import { logger } from '../../../logging/logger';
+import type { CooldownSettings } from '../profile-applicator';
 import type { ActiveWatcher } from '../types';
 
 export interface FailedEntry {

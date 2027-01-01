@@ -1,8 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// onSuccess mocks — captured once per useMutation call so we can fire them
-// from the test exactly the way React Query would.
 let updateOnSuccess: ((data: unknown, variables: unknown) => unknown) | null = null;
 let removeOnSuccess: ((data: unknown, variables: unknown) => unknown) | null = null;
 let resetOnSuccess: ((data: unknown, variables: unknown) => unknown) | null = null;
@@ -57,10 +55,10 @@ vi.mock('@/renderer/utils/trpc', () => ({
   },
 }));
 
-import { useIndicatorStore } from '@/renderer/store/indicatorStore';
+import { useIndicatorStore, type IndicatorInstance } from '@/renderer/store/indicatorStore';
 import { useUserIndicators } from './useUserIndicators';
 
-const seedInstances = (entries: Array<{ id: string; userIndicatorId: string; params: Record<string, unknown> }>) => {
+const seedInstances = (entries: Array<{ id: string; userIndicatorId: string; params: IndicatorInstance['params'] }>) => {
   useIndicatorStore.setState({
     instances: entries.map((e) => ({
       id: e.id,
@@ -116,7 +114,6 @@ describe('useUserIndicators — chart-instance sync side effects', () => {
     const after = useIndicatorStore.getState().instances;
     expect(after.find((i) => i.id === 'inst-a')?.params).toEqual({ color: '#22c55e', period: 50 });
     expect(after.find((i) => i.id === 'inst-b')?.params).toEqual({ color: '#22c55e', period: 50 });
-    // Untouched: different userIndicatorId.
     expect(after.find((i) => i.id === 'inst-c')?.params).toEqual({ color: '#ffffff', period: 14 });
   });
 

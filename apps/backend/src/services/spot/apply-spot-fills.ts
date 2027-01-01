@@ -6,9 +6,9 @@ import { tradeExecutions, type Order, type TradeExecution } from '../../db/schem
 import { roundToDecimals } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 import { recordTradeResult } from '../income-events/synthesizePaperClose';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { breakevenPriceFor } from '../trading/breakeven-price';
-import { closingColumnsOf, type CloseExecutionPatch } from '../wallet-broadcast';
+import { closingColumnsOf, type CloseExecutionPatch } from '../wallets/wallet-broadcast';
 import type { SpotFills } from './spot-order-fills';
 
 export type Transaction = Parameters<Parameters<typeof database.transaction>[0]>[0];

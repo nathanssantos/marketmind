@@ -1,36 +1,113 @@
-import type { ReactElement } from 'react';
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
-import { perfMonitor, type PerfSnapshot } from '@renderer/utils/canvas/perfMonitor';
+import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
+import { EMPTY_PERF_SNAPSHOT, type LiveStreamStat, type PerfSnapshot } from '@renderer/utils/canvas/perfSnapshot';
 import { usePanActivityStore } from '@renderer/store/panActivityStore';
 
-const emptySnapshot: PerfSnapshot = {
-  enabled: false,
-  fps: 0,
-  lastFrameMs: 0,
-  droppedFrames: 0,
-  sections: [],
-  longSections: [],
-  componentRenders: [],
-  storeWakes: [],
-  socketDispatches: [],
-  liveStreams: [],
-  dialogMounts: [],
-};
+const COLORS = {
+  GOOD: '#4ade80',
+  FAIR: '#facc15',
+  POOR: '#f87171',
+  WARNING: '#fbbf24',
+  LABEL: '#9ca3af',
+  SECONDARY: '#6b7280',
+} as const;
+
+const GOOD_FPS = 55;
+const FAIR_FPS = 30;
+const GOOD_FRAME_MS = 16.7;
+const FAIR_FRAME_MS = 33;
+const WHOLE_MS_FROM = 10;
+const LONG_SECTIONS_SHOWN = 3;
+const TIMED_ROWS_SHOWN = 8;
+const RATE_ROWS_SHOWN = 6;
+
+const ROW_STYLE: CSSProperties = { display: 'flex', justifyContent: 'space-between' };
+const GROUP_TITLE_STYLE: CSSProperties = { color: COLORS.LABEL, marginTop: 6, marginBottom: 2 };
 
 const subscribe = (cb: () => void): (() => void) => perfMonitor.subscribe(cb);
 const getSnapshot = (): PerfSnapshot => perfMonitor.getSnapshot();
 
-const fmtMs = (n: number): string => (n >= 10 ? n.toFixed(0) : n.toFixed(2));
+const formatMs = (ms: number): string => (ms >= WHOLE_MS_FROM ? ms.toFixed(0) : ms.toFixed(2));
+
+const fpsColorOf = (fps: number): string => {
+  if (fps >= GOOD_FPS) return COLORS.GOOD;
+  return fps >= FAIR_FPS ? COLORS.FAIR : COLORS.POOR;
+};
+
+const frameColorOf = (frameMs: number): string => {
+  if (frameMs <= GOOD_FRAME_MS) return COLORS.GOOD;
+  return frameMs <= FAIR_FRAME_MS ? COLORS.FAIR : COLORS.POOR;
+};
+
+const droppedUpdatesPercentOf = ({ receivedPerSec, flushedPerSec }: LiveStreamStat): string => {
+  const flushedRatio = receivedPerSec > 0 ? flushedPerSec / receivedPerSec : 0;
+  return ((1 - flushedRatio) * 100).toFixed(0);
+};
+
+interface StatGroupProps<Stat> {
+  readonly title: string;
+  readonly stats: readonly Stat[];
+  readonly limit: number;
+  readonly labelOf: (stat: Stat) => string;
+  readonly children: (stat: Stat) => ReactNode;
+}
+
+const StatGroup = <Stat,>({ title, stats, limit, labelOf, children }: StatGroupProps<Stat>): ReactElement | null => {
+  if (stats.length === 0) return null;
+  return (
+    <>
+      <div style={GROUP_TITLE_STYLE}>{title}</div>
+      {stats.slice(0, limit).map((stat) => (
+        <div key={labelOf(stat)} style={ROW_STYLE}>
+          <span>{labelOf(stat)}</span>
+          <span>{children(stat)}</span>
+        </div>
+      ))}
+    </>
+  );
+};
+
+const SecondaryText = ({ children }: { readonly children: ReactNode }): ReactElement => (
+  <span style={{ color: COLORS.SECONDARY }}>{children}</span>
+);
+
+const PanBadge = (): ReactElement => (
+  <span
+    style={{
+      marginLeft: 6,
+      padding: '0 5px',
+      borderRadius: 3,
+      background: COLORS.WARNING,
+      color: '#000',
+      fontSize: 9,
+      fontWeight: 700,
+      letterSpacing: 0.5,
+    }}
+  >
+    PAN
+  </span>
+);
+
+const LongSections = ({ sections }: { readonly sections: PerfSnapshot['longSections'] }): ReactElement | null => {
+  if (sections.length === 0) return null;
+  return (
+    <>
+      <div style={GROUP_TITLE_STYLE}>long sections ({sections.length})</div>
+      {sections.slice(-LONG_SECTIONS_SHOWN).map((section, idx) => (
+        <div key={`${section.name}-${section.ts}-${idx}`} style={{ ...ROW_STYLE, color: COLORS.WARNING }}>
+          <span>{section.name}</span>
+          <span>{formatMs(section.ms)} ms</span>
+        </div>
+      ))}
+    </>
+  );
+};
 
 export const ChartPerfOverlay = (): ReactElement | null => {
-  const snap = useSyncExternalStore(subscribe, getSnapshot, () => emptySnapshot);
-  // Pan flag is its own store so the overlay updates the moment a pan
-  // starts/ends — independent of the perfMonitor snapshot cadence.
+  const snap = useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_PERF_SNAPSHOT);
   const isPanning = usePanActivityStore((s) => s.isPanning);
   if (!snap.enabled) return null;
-
-  const fpsColor = snap.fps >= 55 ? '#4ade80' : snap.fps >= 30 ? '#facc15' : '#f87171';
-  const frameColor = snap.lastFrameMs <= 16.7 ? '#4ade80' : snap.lastFrameMs <= 33 ? '#facc15' : '#f87171';
 
   return (
     <div
@@ -51,139 +128,53 @@ export const ChartPerfOverlay = (): ReactElement | null => {
         border: '1px solid rgba(255,255,255,0.08)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-        <span style={{ color: '#9ca3af' }}>
+      <div style={{ ...ROW_STYLE, marginBottom: 4 }}>
+        <span style={{ color: COLORS.LABEL }}>
           chart.perf
-          {isPanning && (
-            <span
-              style={{
-                marginLeft: 6,
-                padding: '0 5px',
-                borderRadius: 3,
-                background: '#fbbf24',
-                color: '#000',
-                fontSize: 9,
-                fontWeight: 700,
-                letterSpacing: 0.5,
-              }}
-            >
-              PAN
-            </span>
-          )}
+          {isPanning && <PanBadge />}
         </span>
-        <span style={{ color: fpsColor, fontWeight: 600 }}>{snap.fps} fps</span>
+        <span style={{ color: fpsColorOf(snap.fps), fontWeight: 600 }}>{snap.fps} fps</span>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span style={{ color: '#9ca3af' }}>last frame</span>
-        <span style={{ color: frameColor }}>{fmtMs(snap.lastFrameMs)} ms</span>
+      <div style={ROW_STYLE}>
+        <span style={{ color: COLORS.LABEL }}>last frame</span>
+        <span style={{ color: frameColorOf(snap.lastFrameMs) }}>{formatMs(snap.lastFrameMs)} ms</span>
       </div>
       {snap.droppedFrames > 0 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: '#9ca3af' }}>dropped</span>
-          <span style={{ color: '#f87171' }}>{snap.droppedFrames}</span>
+        <div style={ROW_STYLE}>
+          <span style={{ color: COLORS.LABEL }}>dropped</span>
+          <span style={{ color: COLORS.POOR }}>{snap.droppedFrames}</span>
         </div>
       )}
-      {snap.longSections.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>
-            long sections ({snap.longSections.length})
-          </div>
-          {snap.longSections.slice(-3).map((ls, idx) => (
-            <div
-              key={`${ls.name}-${ls.ts}-${idx}`}
-              style={{ display: 'flex', justifyContent: 'space-between', color: '#fbbf24' }}
-            >
-              <span>{ls.name}</span>
-              <span>{fmtMs(ls.ms)} ms</span>
-            </div>
-          ))}
-        </>
-      )}
-      {snap.sections.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>sections (ms)</div>
-          {snap.sections.slice(0, 8).map((s) => (
-            <div key={s.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{s.name}</span>
-              <span>
-                {fmtMs(s.lastMs)} <span style={{ color: '#6b7280' }}>/ {fmtMs(s.avgMs)}</span>
-              </span>
-            </div>
-          ))}
-        </>
-      )}
-      {snap.componentRenders.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>renders/s</div>
-          {snap.componentRenders.slice(0, 8).map((c) => (
-            <div key={c.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{c.name}</span>
-              <span>
-                {c.ratePerSec.toFixed(1)} <span style={{ color: '#6b7280' }}>({c.total})</span>
-              </span>
-            </div>
-          ))}
-        </>
-      )}
-      {snap.storeWakes.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>store wakes/s</div>
-          {snap.storeWakes.slice(0, 6).map((s) => (
-            <div key={s.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{s.name}</span>
-              <span>
-                {s.ratePerSec.toFixed(1)} <span style={{ color: '#6b7280' }}>({s.total})</span>
-              </span>
-            </div>
-          ))}
-        </>
-      )}
-      {snap.socketDispatches.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>socket handlers/s</div>
-          {snap.socketDispatches.slice(0, 6).map((s) => (
-            <div key={s.event} style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{s.event}</span>
-              <span>
-                {s.handlersPerSec.toFixed(1)} <span style={{ color: '#6b7280' }}>({s.total})</span>
-              </span>
-            </div>
-          ))}
-        </>
-      )}
-      {snap.liveStreams.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>live streams (recv/flush per s)</div>
-          {snap.liveStreams.slice(0, 6).map((s) => {
-            const ratio = s.receivedPerSec > 0 ? s.flushedPerSec / s.receivedPerSec : 0;
-            const savedPct = ((1 - ratio) * 100).toFixed(0);
-            return (
-              <div key={s.event} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{s.event}</span>
-                <span>
-                  {s.receivedPerSec.toFixed(1)}
-                  <span style={{ color: '#6b7280' }}>→</span>
-                  {s.flushedPerSec.toFixed(1)}
-                  <span style={{ color: '#4ade80' }}> -{savedPct}%</span>
-                </span>
-              </div>
-            );
-          })}
-        </>
-      )}
-      {snap.dialogMounts.length > 0 && (
-        <>
-          <div style={{ color: '#9ca3af', marginTop: 6, marginBottom: 2 }}>dialog mount (last/avg/max ms)</div>
-          {snap.dialogMounts.slice(0, 6).map((d) => (
-            <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{d.name}</span>
-              <span>
-                {fmtMs(d.lastMs)} <span style={{ color: '#6b7280' }}>/ {fmtMs(d.avgMs)} / {fmtMs(d.maxMs)} ({d.opens})</span>
-              </span>
-            </div>
-          ))}
-        </>
-      )}
+      <LongSections sections={snap.longSections} />
+      <StatGroup title="sections (ms)" stats={snap.sections} limit={TIMED_ROWS_SHOWN} labelOf={(s) => s.name}>
+        {(s) => <>{formatMs(s.lastMs)} <SecondaryText>/ {formatMs(s.avgMs)}</SecondaryText></>}
+      </StatGroup>
+      <StatGroup title="renders/s" stats={snap.componentRenders} limit={TIMED_ROWS_SHOWN} labelOf={(s) => s.name}>
+        {(s) => <>{s.ratePerSec.toFixed(1)} <SecondaryText>({s.total})</SecondaryText></>}
+      </StatGroup>
+      <StatGroup title="store wakes/s" stats={snap.storeWakes} limit={RATE_ROWS_SHOWN} labelOf={(s) => s.name}>
+        {(s) => <>{s.ratePerSec.toFixed(1)} <SecondaryText>({s.total})</SecondaryText></>}
+      </StatGroup>
+      <StatGroup title="socket handlers/s" stats={snap.socketDispatches} limit={RATE_ROWS_SHOWN} labelOf={(s) => s.event}>
+        {(s) => <>{s.handlersPerSec.toFixed(1)} <SecondaryText>({s.total})</SecondaryText></>}
+      </StatGroup>
+      <StatGroup title="live streams (recv/flush per s)" stats={snap.liveStreams} limit={RATE_ROWS_SHOWN} labelOf={(s) => s.event}>
+        {(s) => (
+          <>
+            {s.receivedPerSec.toFixed(1)}
+            <SecondaryText>→</SecondaryText>
+            {s.flushedPerSec.toFixed(1)}
+            <span style={{ color: COLORS.GOOD }}> -{droppedUpdatesPercentOf(s)}%</span>
+          </>
+        )}
+      </StatGroup>
+      <StatGroup title="dialog mount (last/avg/max ms)" stats={snap.dialogMounts} limit={RATE_ROWS_SHOWN} labelOf={(s) => s.name}>
+        {(s) => (
+          <>
+            {formatMs(s.lastMs)} <SecondaryText>/ {formatMs(s.avgMs)} / {formatMs(s.maxMs)} ({s.opens})</SecondaryText>
+          </>
+        )}
+      </StatGroup>
     </div>
   );
 };

@@ -4,16 +4,15 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { LiquidityColorMode } from '@renderer/components/Chart/liquidityLUTs';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { MutableRefObject } from 'react';
-
-export type IndicatorValueSeries = (number | null | undefined)[];
+import type { RefObject } from 'react';
+import type { ValueSeries } from '../../seriesValues';
 
 export interface GenericRendererExternal {
   marketEvents?: MarketEvent[];
-  liquidityHeatmapRef?: MutableRefObject<LiquidityHeatmapSnapshot | null>;
+  liquidityHeatmapRef?: RefObject<LiquidityHeatmapSnapshot | null>;
   liquidityColorMode?: LiquidityColorMode;
   timeframe?: string;
-  hoveredKlineIndexRef?: MutableRefObject<number | undefined>;
+  hoveredKlineIndexRef?: RefObject<number | undefined>;
   volumeHeightRatio?: number;
 }
 
@@ -26,20 +25,31 @@ export interface GenericRendererCtx {
 export interface GenericRendererInput {
   instance: IndicatorInstance;
   definition: IndicatorDefinition;
-  values: Record<string, IndicatorValueSeries>;
+  values: Record<string, ValueSeries>;
 }
 
 export type GenericRenderer = (ctx: GenericRendererCtx, input: GenericRendererInput) => void;
 
 export type RendererRegistry = Partial<Record<RenderKind, GenericRenderer>>;
 
-export const getInstanceParam = <T extends IndicatorParamValue>(
-  instance: IndicatorInstance,
-  definition: IndicatorDefinition,
-  key: string,
-): T | undefined => {
-  const value = instance.params[key];
-  if (value !== undefined) return value as T;
-  const schema = definition.params.find((p) => p.key === key);
-  return schema ? (schema.default as T) : undefined;
+type ParamSource = Pick<GenericRendererInput, 'instance' | 'definition'>;
+
+const paramValue = ({ instance, definition }: ParamSource, key: string): IndicatorParamValue | undefined =>
+  instance.params[key] ?? definition.params.find((param) => param.key === key)?.default;
+
+export const numberParam = (source: ParamSource, key: string): number | undefined => {
+  const value = paramValue(source, key);
+  return typeof value === 'number' ? value : undefined;
 };
+
+export const textParam = (source: ParamSource, key: string): string | undefined => {
+  const value = paramValue(source, key);
+  return typeof value === 'string' ? value : undefined;
+};
+
+export const primarySeriesOf = ({ definition, values }: GenericRendererInput): ValueSeries | undefined => {
+  const key = definition.outputs[0]?.key;
+  return key === undefined ? undefined : values[key];
+};
+
+export const paneIdOf = ({ render, type }: IndicatorDefinition): string => render.paneId ?? type;

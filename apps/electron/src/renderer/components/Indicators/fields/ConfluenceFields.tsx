@@ -58,7 +58,7 @@ export const ConfluenceFields = ({ value, availableOps, onChange }: ConfluenceFi
   const thresholdPair: [number, number] = Array.isArray(value.threshold)
     ? value.threshold
     : [0, 0];
-  const thresholdScalar: number = typeof value.threshold === 'number' ? value.threshold : 0;
+  const thresholdScalar = typeof value.threshold === 'number' ? value.threshold : 0;
 
   return (
     <VStack gap={3} align="stretch" w="100%">

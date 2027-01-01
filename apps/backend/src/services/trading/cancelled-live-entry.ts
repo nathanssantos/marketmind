@@ -1,10 +1,10 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, type Wallet } from '../../db/schema';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceFuturesClient } from '../binance-futures-client';
-import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceFuturesClient } from '../binance/binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
 import { handleEndedEntryOrder, hasPendingEntry } from '../user-stream/handle-ended-entry-order';
 import { ENDED_ORDER_STATUSES } from './ended-order-statuses';
 
@@ -65,7 +65,7 @@ export const settleCancelledLiveEntry = async (entry: CancelledLiveEntry): Promi
     const ended = await readEndedEntryOrder(entry);
     if (!ended) return 'LEFT_TO_ORDER_SYNC';
 
-    const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+    const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
     signal?.throwIfAborted();
     await handleEndedEntryOrder({
       ctx: binanceFuturesUserStreamService,

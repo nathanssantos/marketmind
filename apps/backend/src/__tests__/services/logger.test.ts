@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeError } from '../../services/logger';
+import { serializeError } from '../../logging/logger';
 
 describe('serializeError', () => {
   it('formats a plain Error', () => {
@@ -47,10 +47,6 @@ describe('serializeError', () => {
   });
 
   it('handles Binance-style error objects with msg field', () => {
-    // Binance SDK rejects with `{ code: -2019, msg: "Margin is insufficient." }`.
-    // Without explicit `msg` support, this fell to JSON.stringify and the
-    // user saw `{"code":-2019,"msg":"..."}` (or worse, `[object Object]`
-    // when the caller did `String(error)`).
     expect(serializeError({ code: -2019, msg: 'Margin is insufficient.' })).toBe('Margin is insufficient.');
   });
 

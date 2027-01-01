@@ -1,5 +1,6 @@
 import type { Kline } from '@marketmind/types';
-import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
+import { readCandleColumns } from './candleColumns';
+import { combineSeries, emaSeries, withNulls, type NumberSeries } from './series';
 
 const DEFAULT_ELDER_PERIOD = 13;
 
@@ -8,56 +9,13 @@ export interface ElderRayResult {
   bearPower: (number | null)[];
 }
 
-export const calculateElderRay = (
-  klines: Kline[],
-  period: number = DEFAULT_ELDER_PERIOD,
-): ElderRayResult => {
-  if (klines.length === 0 || period <= 0) {
-    return { bullPower: [], bearPower: [] };
-  }
+export const calculateElderRay = (klines: Kline[], period: number = DEFAULT_ELDER_PERIOD): ElderRayResult => {
+  if (period <= 0) return { bullPower: [], bearPower: [] };
 
-  const bullPower: (number | null)[] = [];
-  const bearPower: (number | null)[] = [];
+  const { high, low, close } = readCandleColumns(klines);
+  const average = emaSeries(close, period);
+  const distanceFromAverage = (prices: NumberSeries): (number | null)[] =>
+    withNulls(combineSeries(prices, average, (price, mean) => price - mean));
 
-  const closes = klines.map(getKlineClose);
-  const multiplier = 2 / (period + 1);
-
-  const ema: (number | null)[] = [];
-
-  for (let i = 0; i < closes.length; i++) {
-    if (i < period - 1) {
-      ema.push(null);
-      bullPower.push(null);
-      bearPower.push(null);
-      continue;
-    }
-
-    if (i === period - 1) {
-      let sum = 0;
-      for (let j = 0; j < period; j++) {
-        sum += closes[i - j]!;
-      }
-      ema.push(sum / period);
-    } else {
-      const prev = ema[i - 1];
-      if (prev === null || prev === undefined) {
-        ema.push(null);
-      } else {
-        ema.push((closes[i]! - prev) * multiplier + prev);
-      }
-    }
-
-    const currentEma = ema[i];
-    if (currentEma === null || currentEma === undefined) {
-      bullPower.push(null);
-      bearPower.push(null);
-    } else {
-      const high = getKlineHigh(klines[i]!);
-      const low = getKlineLow(klines[i]!);
-      bullPower.push(high - currentEma);
-      bearPower.push(low - currentEma);
-    }
-  }
-
-  return { bullPower, bearPower };
+  return { bullPower: distanceFromAverage(high), bearPower: distanceFromAverage(low) };
 };

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { positions, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../db/schema';
-import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
+import type { StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-types';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -26,9 +26,9 @@ vi.mock('../../exchange', async () => {
   };
 });
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
-    '../../services/min-notional-filter',
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>(
+    '../../services/auto-trading/min-notional-filter',
   );
   return {
     ...actual,
@@ -36,9 +36,9 @@ vi.mock('../../services/min-notional-filter', async () => {
   };
 });
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -48,7 +48,7 @@ vi.mock('../../services/binance-futures-client', async () => {
 });
 
 const { executeExit } = await import('../../services/position-monitor/exit-execution');
-const { opportunityCostManagerService } = await import('../../services/opportunity-cost-manager');
+const { opportunityCostManagerService } = await import('../../services/auto-trading/opportunity-cost-manager');
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '50000';
@@ -87,30 +87,13 @@ const filledSpotExitOrder = {
   updateTime: EXIT_ORDER_TIME,
 };
 
-const staleTradeConfig: OpportunityCostConfig = {
-  opportunityCostEnabled: true,
-  maxHoldingPeriodBars: 10,
-  stalePriceThresholdPercent: 1,
-  staleTradeAction: 'AUTO_CLOSE',
-  timeBasedStopTighteningEnabled: false,
-  timeTightenAfterBars: 0,
-  timeTightenPercentPerBar: 0,
-};
-
-type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot' | 'Interactive Brokers';
+type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
   'live futures': { walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' },
   'testnet futures': { walletType: 'testnet', marketType: 'FUTURES', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'paper futures': { walletType: 'paper', marketType: 'FUTURES' },
   'testnet spot': { walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
-  'Interactive Brokers': {
-    walletType: 'testnet',
-    marketType: 'SPOT',
-    exchange: 'INTERACTIVE_BROKERS',
-    apiKey: 'gateway-host',
-    apiSecret: 'gateway-port',
-  },
 };
 
 interface OpenPosition {
@@ -171,7 +154,6 @@ const closePaths = {
   'stale-trade auto close': async ({ execution }: OpenPosition) => {
     await opportunityCostManagerService.handleStalePosition(
       execution,
-      staleTradeConfig,
       staleTradeCheckFor(execution),
       parseFloat(EXIT_PRICE),
     );
@@ -258,7 +240,7 @@ describe('wallet balance after a close outside the user stream', () => {
     },
   ])('auto-trading $command on a wallet that trades on an exchange', ({ run, message }) => {
     const REFUSAL = { code: 'BAD_REQUEST', message };
-    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'testnet spot', 'Interactive Brokers'];
+    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'testnet spot'];
 
     const readRows = async ({ wallet, execution }: OpenPosition) => {
       const database = getTestDatabase();
@@ -293,7 +275,6 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'software stop'],
       ['paper futures', 'stale-trade auto close'],
       ['paper futures', 'auto-trading close'],
-      ['Interactive Brokers', 'manual close'],
     ];
 
     it.each(locallyKeptCases)('%s wallet, %s: adds the recorded PnL and never asks the exchange', async (kind, path) => {

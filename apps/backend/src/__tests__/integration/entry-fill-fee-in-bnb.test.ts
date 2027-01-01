@@ -2,8 +2,8 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
-import { encryptApiKey } from '../../services/encryption';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -13,15 +13,15 @@ import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtu
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 const SYMBOL = 'BTCUSDT';
@@ -103,7 +103,7 @@ describe('the fee of an entry fill paid in BNB', () => {
     });
     caller = createAuthenticatedCaller(user, session);
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
   });
 

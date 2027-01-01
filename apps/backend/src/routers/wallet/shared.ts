@@ -1,4 +1,9 @@
+import { z } from 'zod';
 import { wallets } from '../../db/schema';
+
+const WALLET_NAME_LENGTH_MAX = 255;
+
+export const walletName = z.string().min(1).max(WALLET_NAME_LENGTH_MAX);
 
 export const WALLET_SAFE_COLUMNS = {
   id: wallets.id,
@@ -6,7 +11,6 @@ export const WALLET_SAFE_COLUMNS = {
   walletType: wallets.walletType,
   marketType: wallets.marketType,
   currency: wallets.currency,
-  exchange: wallets.exchange,
   initialBalance: wallets.initialBalance,
   currentBalance: wallets.currentBalance,
   totalWalletBalance: wallets.totalWalletBalance,

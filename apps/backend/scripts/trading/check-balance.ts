@@ -1,10 +1,10 @@
 import { db } from '../../src/db/index.js';
 import { wallets } from '../../src/db/schema/index.js';
-import { createBinanceFuturesClient, getAccountInfo, getPositions } from '../../src/services/binance-futures-client.js';
+import { createBinanceFuturesClient, getAccountInfo, getPositions } from '../../src/services/binance/binance-futures-client.js';
 
 async function main() {
   const allWallets = await db.select().from(wallets);
-  console.log('Wallets found:', allWallets.map(w => `${w.name} (${w.exchange}, type: ${w.type})`).join(', '));
+  console.log('Wallets found:', allWallets.map(w => `${w.name} (${w.exchange}, type: ${w.walletType ?? 'unknown'})`).join(', '));
   const wallet = allWallets[0];
   if (!wallet) {
     console.log('No Binance wallet found');
@@ -25,7 +25,7 @@ async function main() {
   console.log('Can Withdraw:', info.canWithdraw);
 
   const marginRatio = parseFloat(info.totalMaintMargin) / parseFloat(info.totalMarginBalance) * 100;
-  console.log('Margin Ratio:', marginRatio.toFixed(2) + '%');
+  console.log('Margin Ratio:', `${marginRatio.toFixed(2)  }%`);
 
   const usdtAsset = info.assets.find(a => a.asset === 'USDT');
   if (usdtAsset) {
@@ -40,7 +40,7 @@ async function main() {
   if (positions.length > 0) {
     console.log('\n=== OPEN POSITIONS ===');
     for (const p of positions) {
-      console.log(`${p.symbol}: ${p.positionAmt} @ entry ${p.entryPrice} | PnL: ${p.unrealizedPnl} | Margin: ${p.initialMargin} | Leverage: ${p.leverage}x`);
+      console.log(`${p.symbol}: ${p.positionAmt} @ entry ${p.entryPrice} | PnL: ${p.unrealizedPnl} | Margin: ${p.marginType} | Leverage: ${p.leverage}x`);
     }
   } else {
     console.log('\nNo open positions');

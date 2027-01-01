@@ -33,7 +33,7 @@ import { useGenericChartIndicatorRenderers } from './useGenericChartIndicatorRen
 import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import type { IndicatorOutputs } from './useGenericChartIndicators';
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 
 const mockManager = (panels?: Record<string, { y: number; height: number }>): CanvasManager => ({
   getContext: vi.fn(() => ({
@@ -196,29 +196,6 @@ describe('useGenericChartIndicatorRenderers', () => {
     );
     result.current.renderAllOverlayIndicators();
     expect(calls.every((c) => c.kind.startsWith('overlay-'))).toBe(true);
-  });
-
-  it('renderInstance dispatches a single instance by id', async () => {
-    const renderers = await import('./renderers');
-    const calls = (renderers as unknown as { __calls: Array<{ kind: string; instanceId: string }> }).__calls;
-    calls.length = 0;
-
-    setInstances([
-      makeInstance({ id: 'a', catalogType: 'sma' }),
-      makeInstance({ id: 'b', catalogType: 'ema' }),
-    ]);
-    const { result } = renderHook(() =>
-      useGenericChartIndicatorRenderers({
-        manager: mockManager(),
-        colors,
-        outputsRef: outputsRef([
-          ['a', { value: [] }],
-          ['b', { value: [] }],
-        ]),
-      }),
-    );
-    result.current.renderInstance('b');
-    expect(calls).toEqual([{ kind: 'overlay-line', instanceId: 'b' }]);
   });
 
   it('orders by zIndex', async () => {

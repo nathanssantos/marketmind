@@ -1,44 +1,33 @@
-import { VStack } from '@chakra-ui/react';
-import { type FormEvent, useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { AuthEmailField } from '../components/Auth/AuthEmailField';
+import { AuthForm } from '../components/Auth/AuthForm';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button, Field, Input, PasswordInput, PasswordStrengthMeter } from '../components/ui';
+import { NewPasswordFields } from '../components/Auth/NewPasswordFields';
 import { useBackendAuth } from '../hooks/useBackendAuth';
-import { AUTH_UI, isConflict } from '../utils/auth';
+import { useNewPassword } from '../hooks/useNewPassword';
+import { isConflict } from '../utils/auth';
 
-export const RegisterPage = () => {
+export const RegisterPage = (): ReactElement => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { register, isRegistering, registerError } = useBackendAuth();
 
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [mismatch, setMismatch] = useState(false);
+  const newPassword = useNewPassword();
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setMismatch(false);
-
-    if (password !== confirmPassword) {
-      setMismatch(true);
+  const createAccount = async (): Promise<void> => {
+    if (!newPassword.checkConfirmation()) return;
+    try {
+      await register(email, newPassword.password);
+    } catch {
       return;
     }
-
-    try {
-      await register(email, password);
-      void navigate('/verify-email');
-    } catch {
-      // Error is handled by registerError state
-    }
+    void navigate('/verify-email');
   };
 
-  const errorMessage = mismatch
-    ? t('auth.register.passwordMismatch')
-    : isConflict(registerError)
-      ? t('auth.register.emailInUse')
-      : registerError?.message ?? null;
+  const refusal = isConflict(registerError) ? t('auth.register.emailInUse') : registerError?.message;
 
   return (
     <AuthLayout
@@ -52,56 +41,19 @@ export const RegisterPage = () => {
         />
       }
     >
-      <form onSubmit={(e) => { void handleSubmit(e); }}>
-        <VStack gap={4} align="stretch">
-          {errorMessage && (
-            <Alert.Root status="error" size="sm">
-              <Alert.Indicator />
-              <Alert.Description>{errorMessage}</Alert.Description>
-            </Alert.Root>
-          )}
-
-          <Field label={t('auth.register.email')}>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={AUTH_UI.EMAIL_PLACEHOLDER}
-              required
-              autoFocus
-            />
-          </Field>
-
-          <Field label={t('auth.register.password')}>
-            <PasswordInput
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={10}
-            />
-            <PasswordStrengthMeter password={password} />
-          </Field>
-
-          <Field label={t('auth.register.confirmPassword')}>
-            <PasswordInput
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={10}
-            />
-          </Field>
-
-          <Button
-            type="submit"
-            colorPalette="blue"
-            width="full"
-            loading={isRegistering}
-          >
-            {t('auth.register.submit')}
-          </Button>
-
-        </VStack>
-      </form>
+      <AuthForm
+        onSubmit={createAccount}
+        errorMessage={newPassword.hasMismatch ? t('auth.register.passwordMismatch') : refusal}
+        submitLabel={t('auth.register.submit')}
+        isSubmitting={isRegistering}
+      >
+        <AuthEmailField label={t('auth.register.email')} value={email} onChange={setEmail} />
+        <NewPasswordFields
+          newPassword={newPassword}
+          passwordLabel={t('auth.register.password')}
+          confirmationLabel={t('auth.register.confirmPassword')}
+        />
+      </AuthForm>
     </AuthLayout>
   );
 };

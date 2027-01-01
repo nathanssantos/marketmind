@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   backfillHistoricalKlines,
-  calculateStartTime,
   fetchHistoricalKlinesFromAPI,
   fetchFuturesKlinesFromAPI,
-  getIntervalMilliseconds,
   smartBackfillKlines,
-} from '../../services/binance-historical';
+} from '../../services/binance/binance-historical';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -53,74 +51,6 @@ describe('BinanceHistorical Service', () => {
         onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
       }),
     } as any);
-  });
-
-  describe('getIntervalMilliseconds', () => {
-    it('should return correct milliseconds for 1m interval', () => {
-      expect(getIntervalMilliseconds('1m')).toBe(60000);
-    });
-
-    it('should return correct milliseconds for 5m interval', () => {
-      expect(getIntervalMilliseconds('5m')).toBe(300000);
-    });
-
-    it('should return correct milliseconds for 15m interval', () => {
-      expect(getIntervalMilliseconds('15m')).toBe(900000);
-    });
-
-    it('should return correct milliseconds for 30m interval', () => {
-      expect(getIntervalMilliseconds('30m')).toBe(1800000);
-    });
-
-    it('should return correct milliseconds for 1h interval', () => {
-      expect(getIntervalMilliseconds('1h')).toBe(3600000);
-    });
-
-    it('should return correct milliseconds for 4h interval', () => {
-      expect(getIntervalMilliseconds('4h')).toBe(14400000);
-    });
-
-    it('should return correct milliseconds for 1d interval', () => {
-      expect(getIntervalMilliseconds('1d')).toBe(86400000);
-    });
-
-    it('should return correct milliseconds for 1w interval', () => {
-      expect(getIntervalMilliseconds('1w')).toBe(604800000);
-    });
-
-    it('should return correct milliseconds for 1M interval', () => {
-      expect(getIntervalMilliseconds('1M')).toBe(2592000000);
-    });
-
-    it('should return correct milliseconds for 1s interval', () => {
-      expect(getIntervalMilliseconds('1s')).toBe(1000);
-    });
-  });
-
-  describe('calculateStartTime', () => {
-    it('should calculate start time for 100 periods of 1h', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1h', 100);
-      const expected = new Date(now - 100 * 3600000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
-    });
-
-    it('should calculate start time for 50 periods of 1d', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1d', 50);
-      const expected = new Date(now - 50 * 86400000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
-    });
-
-    it('should calculate start time for 1000 periods of 1m', () => {
-      const now = Date.now();
-      const result = calculateStartTime('1m', 1000);
-      const expected = new Date(now - 1000 * 60000);
-
-      expect(Math.abs(result.getTime() - expected.getTime())).toBeLessThan(100);
-    });
   });
 
   describe('backfillHistoricalKlines', () => {

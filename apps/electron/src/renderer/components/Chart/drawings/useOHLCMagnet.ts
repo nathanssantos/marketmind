@@ -1,24 +1,24 @@
 import type { Kline } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { getKlineOpen, getKlineHigh, getKlineLow, getKlineClose } from '@shared/utils';
+import { getKlineOpen, getKlineHigh, getKlineLow, getKlineClose } from '@marketmind/types';
 import { useCallback } from 'react';
 
 const SNAP_PIXEL_THRESHOLD = 12;
 const INDEX_RANGE = 3;
 
+const KLINE_PRICES = {
+  open: getKlineOpen,
+  high: getKlineHigh,
+  low: getKlineLow,
+  close: getKlineClose,
+};
+const OHLC_TYPES = ['open', 'high', 'low', 'close'] as const;
+
 interface OHLCSnapResult {
   snappedIndex: number;
   snappedPrice: number;
   snapped: boolean;
-  ohlcType: 'open' | 'high' | 'low' | 'close' | null;
-  /**
-   * Pixel distance from the cursor to the snapped OHLC vertex (or
-   * `Infinity` when nothing snapped). Surfaced so the caller can
-   * compare against the drawing-handle snap distance and pick the
-   * truly-closest target instead of relying on a hard priority that
-   * makes handle always win even when a candle vertex is half the
-   * distance away. See `useDrawingInteraction.getIndexAndPrice`.
-   */
+  ohlcType: keyof typeof KLINE_PRICES | null;
   distance: number;
 }
 
@@ -28,69 +28,44 @@ interface UseOHLCMagnetProps {
   enabled: boolean;
 }
 
-export const useOHLCMagnet = ({ manager, klines, enabled }: UseOHLCMagnetProps) => {
+const notSnapped = (snappedIndex: number, snappedPrice: number): OHLCSnapResult => ({
+  snappedIndex,
+  snappedPrice,
+  snapped: false,
+  ohlcType: null,
+  distance: Infinity,
+});
+
+const closestKlinePrice = (manager: CanvasManager, klines: Kline[], centerIndex: number, mouseX: number, mouseY: number): OHLCSnapResult => {
+  let closest = notSnapped(centerIndex, manager.yToPrice(mouseY));
+  const lastIndex = Math.min(klines.length - 1, centerIndex + INDEX_RANGE);
+
+  for (let index = Math.max(0, centerIndex - INDEX_RANGE); index <= lastIndex; index++) {
+    const kline = klines[index];
+    if (!kline) continue;
+    const dx = mouseX - manager.indexToCenterX(index);
+
+    for (const ohlcType of OHLC_TYPES) {
+      const price = KLINE_PRICES[ohlcType](kline);
+      const dy = mouseY - manager.priceToY(price);
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance >= SNAP_PIXEL_THRESHOLD || distance >= closest.distance) continue;
+      closest = { snappedIndex: index, snappedPrice: price, snapped: true, ohlcType, distance };
+    }
+  }
+
+  return closest;
+};
+
+export const useOHLCMagnet = ({ manager, klines, enabled }: UseOHLCMagnetProps): { snap: (mouseX: number, mouseY: number) => OHLCSnapResult } => {
   const snap = useCallback((mouseX: number, mouseY: number): OHLCSnapResult => {
-    if (!enabled || !manager || klines.length === 0) {
-      if (!manager) return { snappedIndex: 0, snappedPrice: 0, snapped: false, ohlcType: null, distance: Infinity };
-      const viewport = manager.getViewport();
-      const dimensions = manager.getDimensions();
-      if (!viewport || !dimensions) return { snappedIndex: 0, snappedPrice: 0, snapped: false, ohlcType: null, distance: Infinity };
+    const dimensions = manager?.getDimensions();
+    if (!manager || !dimensions) return notSnapped(0, 0);
 
-      const rawIndex = viewport.start + (mouseX / dimensions.chartWidth) * (viewport.end - viewport.start);
-      const index = Math.round(rawIndex);
-      const price = manager.yToPrice(mouseY);
-      return { snappedIndex: index, snappedPrice: price, snapped: false, ohlcType: null, distance: Infinity };
-    }
-
-    const viewport = manager.getViewport();
-    const dimensions = manager.getDimensions();
-    if (!viewport || !dimensions) return { snappedIndex: 0, snappedPrice: 0, snapped: false, ohlcType: null, distance: Infinity };
-
-    const rawIndex = viewport.start + (mouseX / dimensions.chartWidth) * (viewport.end - viewport.start);
-    const centerIndex = Math.round(rawIndex);
-
-    let bestDist = Infinity;
-    let bestIndex = centerIndex;
-    let bestPrice = manager.yToPrice(mouseY);
-    let bestType: OHLCSnapResult['ohlcType'] = null;
-
-    const startIdx = Math.max(0, centerIndex - INDEX_RANGE);
-    const endIdx = Math.min(klines.length - 1, centerIndex + INDEX_RANGE);
-
-    for (let i = startIdx; i <= endIdx; i++) {
-      const kline = klines[i];
-      if (!kline) continue;
-
-      const cx = manager.indexToCenterX(i);
-
-      const candidates: Array<{ price: number; type: 'open' | 'high' | 'low' | 'close' }> = [
-        { price: getKlineOpen(kline), type: 'open' },
-        { price: getKlineHigh(kline), type: 'high' },
-        { price: getKlineLow(kline), type: 'low' },
-        { price: getKlineClose(kline), type: 'close' },
-      ];
-
-      for (const { price, type } of candidates) {
-        const py = manager.priceToY(price);
-        const dx = mouseX - cx;
-        const dy = mouseY - py;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < bestDist && dist < SNAP_PIXEL_THRESHOLD) {
-          bestDist = dist;
-          bestIndex = i;
-          bestPrice = price;
-          bestType = type;
-        }
-      }
-    }
-
-    return {
-      snappedIndex: bestIndex,
-      snappedPrice: bestType ? bestPrice : manager.yToPrice(mouseY),
-      snapped: bestType !== null,
-      ohlcType: bestType,
-      distance: bestType ? bestDist : Infinity,
-    };
+    const { start, end } = manager.getViewport();
+    const centerIndex = Math.round(start + (mouseX / dimensions.chartWidth) * (end - start));
+    if (!enabled) return notSnapped(centerIndex, manager.yToPrice(mouseY));
+    return closestKlinePrice(manager, klines, centerIndex, mouseX, mouseY);
   }, [manager, klines, enabled]);
 
   return { snap };

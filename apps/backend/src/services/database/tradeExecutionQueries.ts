@@ -77,8 +77,9 @@ export const tradeExecutionQueries = {
   },
 
   async getByIdAndUser(id: string, userId: string): Promise<TradeExecutionRecord> {
-    const execution = await this.findByIdAndUser(id, userId, { throwIfNotFound: true });
-    return execution!;
+    const execution = await this.findByIdAndUser(id, userId, { throwIfNotFound: false });
+    if (!execution) throw new TRPCError({ code: 'NOT_FOUND', message: 'Trade execution not found' });
+    return execution;
   },
 
   async listByWallet(params: ListTradeExecutionsParams): Promise<TradeExecutionRecord[]> {
@@ -212,6 +213,3 @@ export const tradeExecutionQueries = {
   },
 };
 
-export const getTradeExecution = tradeExecutionQueries.getByIdAndUser.bind(tradeExecutionQueries);
-export const findTradeExecution = tradeExecutionQueries.findByIdAndUser.bind(tradeExecutionQueries);
-export const listOpenTrades = tradeExecutionQueries.listOpenByWallet.bind(tradeExecutionQueries);

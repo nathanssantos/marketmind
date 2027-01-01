@@ -1,9 +1,9 @@
 import 'dotenv/config';
-import { eq, and, inArray, ne } from 'drizzle-orm';
+import { eq, and, ne } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, orders } from '../../src/db/schema';
-import { createBinanceFuturesClient } from '../../src/services/binance-futures-client';
-import { getOpenOrders, getOpenAlgoOrders } from '../../src/services/binance-futures-orders';
+import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';
+import { getOpenOrders, getOpenAlgoOrders } from '../../src/services/binance/binance-futures-orders';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 

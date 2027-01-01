@@ -1,20 +1,17 @@
-import type { WriteStream } from 'fs';
-import { createWriteStream } from 'fs';
-import type { LogLevel, OutputConfig, BacktestProgress } from './types';
+import { createWriteStream, type WriteStream } from 'fs';
+import type { LogLevel, OutputConfig } from './types';
 
 const DEFAULT_CONFIG: OutputConfig = {
   logLevel: 'summary',
-  progressIntervalPercent: 5,
-  progressIntervalSeconds: 30,
   outputFile: '',
   maxConsoleLines: 1000,
 };
 
+const CLOCK_IN_ISO_DATE = { START: 11, END: 19 } as const;
+
 export class SafeLogger {
-  private config: OutputConfig;
+  private readonly config: OutputConfig;
   private lineCount = 0;
-  private lastProgressTime = 0;
-  private lastProgressPercent = 0;
   private fileStream: WriteStream | null = null;
   private truncated = false;
 
@@ -26,7 +23,7 @@ export class SafeLogger {
   }
 
   private formatTimestamp(): string {
-    return new Date().toISOString().slice(11, 19);
+    return new Date().toISOString().slice(CLOCK_IN_ISO_DATE.START, CLOCK_IN_ISO_DATE.END);
   }
 
   private shouldLog(level: LogLevel): boolean {
@@ -49,9 +46,7 @@ export class SafeLogger {
   }
 
   private writeToFile(message: string): void {
-    if (this.fileStream) {
-      this.fileStream.write(`${message  }\n`);
-    }
+    this.fileStream?.write(`${message}\n`);
   }
 
   log(message: string, level: LogLevel = 'summary'): void {
@@ -78,90 +73,16 @@ export class SafeLogger {
     console.error(formatted);
   }
 
-  progress(progress: BacktestProgress): void {
-    const now = Date.now();
-    const percentDiff = progress.percentComplete - this.lastProgressPercent;
-    const timeDiff = (now - this.lastProgressTime) / 1000;
-
-    const shouldReport =
-      percentDiff >= this.config.progressIntervalPercent ||
-      timeDiff >= this.config.progressIntervalSeconds ||
-      progress.percentComplete === 100 ||
-      this.lastProgressTime === 0;
-
-    if (!shouldReport) return;
-
-    this.lastProgressTime = now;
-    this.lastProgressPercent = progress.percentComplete;
-
-    const eta = progress.estimatedRemainingMs > 0
-      ? this.formatDuration(progress.estimatedRemainingMs)
-      : '--';
-
-    const message = [
-      `Progress: ${progress.percentComplete.toFixed(0).padStart(3)}%`,
-      `(${progress.currentCombination.toString().padStart(5)}/${progress.totalCombinations})`,
-      `| ETA: ${eta}`,
-      `| Best PnL: ${progress.bestPnlSoFar >= 0 ? '+' : ''}${progress.bestPnlSoFar.toFixed(1)}%`,
-    ].join(' ');
-
-    this.log(message, 'summary');
-  }
-
-  private formatDuration(ms: number): string {
-    const seconds = Math.floor(ms / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const hours = Math.floor(minutes / 60);
-
-    if (hours > 0) {
-      return `${hours}h ${minutes % 60}m`;
-    }
-    if (minutes > 0) {
-      return `${minutes}m ${seconds % 60}s`;
-    }
-    return `${seconds}s`;
-  }
-
-  summary(results: {
-    totalCombinations: number;
-    elapsedMs: number;
-    top3: Array<{ pnl: number; sharpe: number; maxDrawdown: number; score: number }>;
-    outputFile?: string;
-  }): void {
-    const duration = this.formatDuration(results.elapsedMs);
-
-    this.log(`Completed: ${results.totalCombinations} combinations | Total time: ${duration}`, 'summary');
-
-    if (results.outputFile) {
-      this.log(`Results saved to: ${results.outputFile}`, 'summary');
-    }
-
-    if (results.top3.length > 0) {
-      this.log('Top 3 by composite score:', 'summary');
-      results.top3.forEach((r, i) => {
-        const pnlSign = r.pnl >= 0 ? '+' : '';
-        this.log(
-          `  ${i + 1}. PnL: ${pnlSign}${r.pnl.toFixed(1)}% | Sharpe: ${r.sharpe.toFixed(2)} | DD: ${r.maxDrawdown.toFixed(1)}% | Score: ${r.score.toFixed(3)}`,
-          'summary'
-        );
-      });
-    }
-  }
-
   startRun(config: { totalCombinations: number; symbol: string; period: string }): void {
     this.log(`Starting optimization: ${config.totalCombinations} combinations`, 'summary');
     this.log(`Symbol: ${config.symbol} | Period: ${config.period}`, 'summary');
     this.lineCount = 2;
     this.truncated = false;
-    this.lastProgressTime = 0;
-    this.lastProgressPercent = 0;
   }
 
   close(): void {
-    if (this.fileStream) {
-      this.fileStream.end();
-      this.fileStream = null;
-    }
+    this.fileStream?.end();
+    this.fileStream = null;
   }
 }
 

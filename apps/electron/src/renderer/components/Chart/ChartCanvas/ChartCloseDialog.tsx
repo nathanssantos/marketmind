@@ -1,9 +1,9 @@
 import { Stack, Text } from '@chakra-ui/react';
 import { ConfirmationDialog } from '@renderer/components/ui';
-import { getKlineClose } from '@shared/utils';
+import { getKlineClose } from '@marketmind/types';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { BackendExecution } from '../orderLineTypes';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { ClosingTradeSummary } from '../../Trading/ClosingTradeSummary';
 import { entriesClosedTogether, type ClosingWallet } from '../../Trading/entriesClosedTogether';
@@ -57,8 +57,8 @@ const buildVariant = (
     const secondColon = orderToClose.indexOf(':', firstColon + 1);
     const type = orderToClose.substring(firstColon + 1, secondColon);
     const typeLabel = type === 'stopLoss'
-      ? t('trading.dialogs.chartRemoveSlTp.typeStopLoss')
-      : t('trading.dialogs.chartRemoveSlTp.typeTakeProfit');
+      ? t('trading.dialogs.chartRemoveSlTp.message.stopLoss')
+      : t('trading.dialogs.chartRemoveSlTp.message.takeProfit');
     return {
       title: t('trading.dialogs.chartRemoveSlTp.title', { type: typeLabel }),
       description: (

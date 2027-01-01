@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBRL, formatBRLCompact, getCurrencySymbol, formatWalletCurrency, formatWalletCurrencyWithSign } from './currencyFormatter';
+import { formatBRL, getCurrencySymbol, formatWalletCurrency, formatWalletCurrencyWithSign } from './currencyFormatter';
 
 describe('currencyFormatter', () => {
   describe('getCurrencySymbol', () => {
@@ -84,21 +84,6 @@ describe('currencyFormatter', () => {
     it('should format decimal values with 2 decimal places', () => {
       const result = formatBRL(123.456);
       expect(result).toMatch(/R\$\s?123[.,]46/);
-    });
-  });
-
-  describe('formatBRLCompact', () => {
-    it('should format millions correctly', () => {
-      expect(formatBRLCompact(1_500_000)).toBe('R$ 1.50M');
-    });
-
-    it('should format thousands correctly', () => {
-      expect(formatBRLCompact(15_000)).toBe('R$ 15.00K');
-    });
-
-    it('should format small values using standard format', () => {
-      const result = formatBRLCompact(999);
-      expect(result).toMatch(/R\$\s?999[.,]00/);
     });
   });
 });

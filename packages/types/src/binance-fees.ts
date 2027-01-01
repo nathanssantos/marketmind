@@ -1,22 +1,14 @@
 import type { MarketType } from './futures';
-import type { FeeOrderType, FeeParams, MarketFees } from './fees';
+import type { FeeOrderType, FeeParams } from './fees';
 
 export const BINANCE_FEES = {
   SPOT: {
-    VIP_0: { maker: 0.001, taker: 0.001 } as MarketFees,
+    VIP_0: { maker: 0.001, taker: 0.001 },
   },
   FUTURES: {
-    VIP_0: { maker: 0.0002, taker: 0.0005 } as MarketFees,
+    VIP_0: { maker: 0.0002, taker: 0.0005 },
   },
   BNB_DISCOUNT: 0.25,
-  MIN_NOTIONAL_VALUE: 10,
-} as const;
-
-export const BINANCE_DEFAULT_FEES = {
-  VIP_0_MAKER: BINANCE_FEES.SPOT.VIP_0.maker,
-  VIP_0_TAKER: BINANCE_FEES.SPOT.VIP_0.taker,
-  BNB_DISCOUNT: BINANCE_FEES.BNB_DISCOUNT,
-  MIN_NOTIONAL_VALUE: BINANCE_FEES.MIN_NOTIONAL_VALUE,
 } as const;
 
 export const getDefaultFee = (
@@ -33,7 +25,9 @@ export const applyBnbDiscount = (fee: number): number => {
   return fee * (1 - BINANCE_FEES.BNB_DISCOUNT);
 };
 
-export const BINANCE_SPOT_VIP_LEVELS = [
+export const HIGHEST_VIP_LEVEL = 9;
+
+const BINANCE_SPOT_VIP_LEVELS = [
   { level: 0, commissionBps: 100, maker: 0.001, taker: 0.001 },
   { level: 1, commissionBps: 90, maker: 0.0009, taker: 0.001 },
   { level: 2, commissionBps: 80, maker: 0.0008, taker: 0.001 },
@@ -46,7 +40,7 @@ export const BINANCE_SPOT_VIP_LEVELS = [
   { level: 9, commissionBps: 4, maker: 0.00004, taker: 0.00018 },
 ] as const;
 
-export const BINANCE_FUTURES_VIP_LEVELS = [
+const BINANCE_FUTURES_VIP_LEVELS = [
   { level: 0, maker: 0.0002, taker: 0.0005 },
   { level: 1, maker: 0.00016, taker: 0.0004 },
   { level: 2, maker: 0.00014, taker: 0.00035 },
@@ -59,21 +53,6 @@ export const BINANCE_FUTURES_VIP_LEVELS = [
   { level: 9, maker: 0, taker: 0.00017 },
 ] as const;
 
-export const BINANCE_VIP_LEVELS = BINANCE_SPOT_VIP_LEVELS;
-
-export const getVIPLevelFromCommission = (commissionBps: number): number => {
-  const match = BINANCE_VIP_LEVELS.find((v) => v.commissionBps === commissionBps);
-  return match?.level ?? 0;
-};
-
-/**
- * Reverse-lookup VIP level from observed Futures commission rates.
- * Tolerance is 1e-6 (one ten-thousandth of a basis point) to absorb
- * floating-point noise from Binance's API. Returns null when no row
- * matches — caller can decide whether to surface "unknown" or fall
- * back to VIP 0. Used as a fallback for `account.feeTier` when the
- * /fapi/v3/account endpoint omits the field.
- */
 export const getFuturesVIPLevelFromRates = (
   makerRate: number,
   takerRate: number,
@@ -87,10 +66,10 @@ export const getFuturesVIPLevelFromRates = (
 
 export const getFeeRateForVipLevel = (
   marketType: MarketType,
-  vipLevel: number = 0,
+  vipLevel = 0,
   orderType: FeeOrderType = 'TAKER'
 ): number => {
-  const clampedLevel = Math.max(0, Math.min(9, vipLevel));
+  const clampedLevel = Math.max(0, Math.min(HIGHEST_VIP_LEVEL, vipLevel));
   if (marketType === 'FUTURES') {
     const vip = BINANCE_FUTURES_VIP_LEVELS[clampedLevel] ?? BINANCE_FUTURES_VIP_LEVELS[0];
     return orderType === 'MAKER' ? vip.maker : vip.taker;

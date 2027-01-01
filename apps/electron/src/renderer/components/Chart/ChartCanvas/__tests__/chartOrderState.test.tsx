@@ -30,21 +30,17 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
-vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => ({ watcherStatus: undefined }) }));
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
-vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
-  useIndicatorVisibility: () => ({ needsOrderFlowMetrics: false, needsVolumeProfile: false }),
-}));
 vi.mock('@renderer/hooks/socket', () => ({ useSocketEvent: () => undefined, useSymbolStreamSubscription: () => undefined }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
   useOrderQuantity: () => ({ getQuantity: () => '1', isReady: true, notReadyReason: undefined }),
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
-import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
-import type { BackendExecution } from '../../useOrderLinesRenderer';
 import { useChartTradingActions } from '../useChartTradingActions';
 import { useChartTradingData } from '../useChartTradingData';
 
@@ -112,14 +108,14 @@ const useChart = (symbol: string) => {
     symbol,
     marketType: 'FUTURES',
     manager,
-    backendExecutions: data.backendExecutions as unknown as BackendExecution[] | undefined,
+    backendExecutions: data.backendExecutions,
     latestKlinesPriceRef: useRef(MARKET_PRICE),
     setOrderToClose: () => undefined,
   });
   trpc.trading.getTradeExecutions.useQuery({ walletId: WALLET_ID, status: 'open', limit: 500 });
   const { createOrder, cancelOrder } = useBackendTradingMutations();
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
-  return { ...data, ...actions, createOrder, cancelOrder, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
+  const { hiddenOrderIds, patchesByExecution } = useOptimisticOrderOverrides();
+  return { ...data, ...actions, createOrder, cancelOrder, hiddenOrderIds: () => [...hiddenOrderIds], patchesByExecution };
 };
 
 type Chart = ReturnType<typeof useChart>;
@@ -371,7 +367,7 @@ describe('an entry after it was moved', () => {
 
     expect(line('resting')?.entryPrice).toBe('91.2');
     expect(chart().backendExecutions?.[0]).toMatchObject({ entryPrice: '91.2', entryOrderId: orderIdAfter });
-    expect(chart().optimisticOverridesRef.current.size).toBe(0);
+    expect(chart().patchesByExecution.size).toBe(0);
   });
 
   it('shows the price it filled at, before and after the answer of the move', async () => {

@@ -8,18 +8,20 @@ The backtesting service provides comprehensive strategy testing capabilities for
 backtesting/
 ├── BacktestEngine.ts           # Main backtest execution engine
 ├── MultiWatcherBacktestEngine.ts # Multi-symbol/timeframe backtesting
-├── FilterManager.ts            # Position limits, cooldown and the entry filters of utils/filters
+├── FilterManager.ts            # Position limits, cooldown and the entry filters of services/filters
 ├── entry-filter-candles.ts     # BTC and higher timeframe candles for the entry filters
 ├── TradeExecutor.ts            # Trade execution and position sizing
 ├── ExitManager.ts              # Exit logic and stop/take-profit handling
-├── IndicatorCache.ts           # Performance optimization for indicators
-├── configLoader.ts             # Configuration loading from database
+├── SharedPortfolioManager.ts   # Equity, positions and conflicts shared by the watchers
+├── walk-forward.ts             # Training and test windows (also monte-carlo.ts, parameter-sensitivity.ts)
+├── configured-watchers.ts      # Watchers of an auto-trading config, read from the database
+├── ResultManager.ts            # Saves the results under output/
 └── README.md                   # This file
 ```
 
 ## Entry Filters: one rule for the robot and the backtests
 
-`evaluateEntryFilters` (`src/utils/filters/entry-filters.ts`) decides every entry, here and in the auto-trading robot. `src/utils/filters/filter-registry.ts` lists the filters.
+`evaluateEntryFilters` (`src/services/filters/entry-filters.ts`) decides every entry, here and in the auto-trading robot. `src/services/filters/filter-registry.ts` lists the filters.
 
 - The last candle it receives is the signal candle. It must be closed.
 - Candles of BTC and of higher timeframes count only when they closed by the close of the signal candle.
@@ -29,7 +31,7 @@ backtesting/
 
 ## Filter Parameters
 
-All filter defaults are centralized in `@marketmind/types/filter-defaults.ts` to ensure consistency between backtesting and auto-trading.
+All filter defaults are centralized in `packages/types/src/filter-defaults.ts` to ensure consistency between backtesting and auto-trading.
 
 ### Entry Filters
 
@@ -38,24 +40,24 @@ All filter defaults are centralized in `@marketmind/types/filter-defaults.ts` to
 | `useTrendFilter` | `false` | Enable EMA-based trend direction filter |
 | `trendFilterPeriod` | `21` | EMA period for trend filter |
 | `useStochasticFilter` | `false` | Enable Stochastic RSI overbought/oversold filter |
-| `useMomentumTimingFilter` | `true` | Enable momentum-based entry timing |
+| `useMomentumTimingFilter` | `false` | Enable momentum-based entry timing |
 | `useAdxFilter` | `false` | Enable ADX trend strength filter |
 
 ### Market Context Filters
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `useMtfFilter` | `true` | Multi-timeframe trend confirmation |
-| `useBtcCorrelationFilter` | `true` | BTC correlation check for altcoins |
-| `useMarketRegimeFilter` | `true` | Market regime detection (trending/ranging) |
+| `useMtfFilter` | `false` | Multi-timeframe trend confirmation |
+| `useBtcCorrelationFilter` | `false` | BTC correlation check for altcoins |
+| `useMarketRegimeFilter` | `false` | Market regime detection (trending/ranging) |
 | `useVolumeFilter` | `false` | Volume confirmation filter |
-| `useFundingFilter` | `true` | Funding rate check (FUTURES only) |
+| `useFundingFilter` | `false` | Funding rate check (FUTURES only) |
 
 ### Confluence Scoring
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `useConfluenceScoring` | `true` | Enable multi-factor confluence scoring |
+| `useConfluenceScoring` | `false` | Enable multi-factor confluence scoring |
 | `confluenceMinScore` | `60` | Minimum score required (0-100) |
 
 ### Volatility & Session Filters
@@ -84,7 +86,7 @@ All filter defaults are centralized in `@marketmind/types/filter-defaults.ts` to
 |-----------|---------|-------------|
 | `positionSizePercent` | `10` | Position size as percentage of capital |
 | `minRiskRewardRatioLong` | `1.0` | Minimum R:R for LONG trades |
-| `minRiskRewardRatioShort` | `0.8` | Minimum R:R for SHORT trades |
+| `minRiskRewardRatioShort` | `1.0` | Minimum R:R for SHORT trades |
 
 ### Cooldown
 
@@ -159,21 +161,18 @@ const result = await engine.run({
 
 ```typescript
 import { MultiWatcherBacktestEngine } from './services/backtesting/MultiWatcherBacktestEngine';
-import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/configLoader';
 
-const config = buildMultiWatcherConfigFromWatchers(
-  [
+const config = {
+  watchers: [
     { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['connors-rsi2-original'] },
     { symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['momentum-breakout-2025'] },
   ],
-  {
-    startDate: '2025-01-01',
-    endDate: '2025-12-31',
-    initialCapital: 10000,
-    useMtfFilter: false,
-    useBtcCorrelationFilter: false,
-  }
-);
+  startDate: '2025-01-01',
+  endDate: '2025-12-31',
+  initialCapital: 10000,
+  useMtfFilter: false,
+  useBtcCorrelationFilter: false,
+};
 
 const engine = new MultiWatcherBacktestEngine();
 const result = await engine.run(config);
@@ -181,31 +180,7 @@ const result = await engine.run(config);
 
 ## Configuration Loading
 
-### From Auto-Trading Config
-
-```typescript
-import { loadMultiWatcherConfigFromAutoTrading } from './services/backtesting/configLoader';
-
-const config = await loadMultiWatcherConfigFromAutoTrading(walletId, {
-  startDate: '2025-01-01',
-  endDate: '2025-12-31',
-  initialCapital: 10000,
-});
-```
-
-### Manual Configuration
-
-```typescript
-import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/configLoader';
-import { FILTER_DEFAULTS } from '@marketmind/types';
-
-const config = buildMultiWatcherConfigFromWatchers(watchers, {
-  startDate: '2025-01-01',
-  endDate: '2025-12-31',
-  initialCapital: 10000,
-  // All filters default to FILTER_DEFAULTS values
-});
-```
+`loadWatchers(config)` in `configured-watchers.ts` turns the active watchers of an auto-trading config into the `watchers` of the engine, with the profile of each one applied. `pnpm backtest:mw` uses it.
 
 ## Performance Tips
 
@@ -222,7 +197,7 @@ const config = buildMultiWatcherConfigFromWatchers(watchers, {
    - Start with 6-12 months before running multi-year backtests
 
 4. **Use specific strategies:**
-   - Test 2-3 strategies at a time rather than all 106
+   - Test 2-3 strategies at a time rather than all 19
 
 ## Output Structure
 
@@ -246,7 +221,7 @@ interface BacktestResult {
 
 ## Centralized Defaults
 
-All default values are defined in `@marketmind/types/filter-defaults.ts`:
+All default values are defined in `packages/types/src/filter-defaults.ts`:
 
 ```typescript
 import { FILTER_DEFAULTS } from '@marketmind/types';
@@ -260,7 +235,6 @@ console.log(FILTER_DEFAULTS.positionSizePercent); // 10
 This ensures consistency between:
 - BacktestEngine
 - MultiWatcherBacktestEngine
-- configLoader
 - Auto-trading configuration
 - Database schema defaults
 

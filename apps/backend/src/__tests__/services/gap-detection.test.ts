@@ -15,17 +15,13 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/custom-symbol-service', () => ({
-  getCustomSymbolService: () => null,
-}));
-
-vi.mock('../../services/binance-historical', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
+vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-historical')>()),
   fetchHistoricalKlinesFromAPI: vi.fn(),
   fetchFuturesKlinesFromAPI: vi.fn(),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), trace: vi.fn() },
   serializeError: (error: unknown) => String(error),
 }));

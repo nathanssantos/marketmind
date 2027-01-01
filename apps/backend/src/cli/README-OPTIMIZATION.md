@@ -106,12 +106,6 @@ apps/backend/src/
 | 6 months | 82,944 | ~40 min |
 | 3 years | 82,944 | ~80 min |
 
-### Future Optimizations
-- [ ] Parallelization with worker threads
-- [ ] Cache for computed indicators
-- [ ] Early exit for poor combinations
-- [ ] Kline streaming (reduce memory)
-
 ## Example Result
 
 ```json
@@ -157,20 +151,18 @@ The system has **19 strategies** in `strategies/builtin/*.pine`. After finding t
    └── Validate with Monte Carlo
 ```
 
-### CLI (TODO)
+### Commands
 
 ```bash
-# Test all strategies
-pnpm tsx src/cli/test-all-strategies.ts \
-  --symbol BTCUSDT \
-  --interval 2h \
-  --start 2023-01-01 \
-  --end 2026-01-31
+# Rank every built-in strategy
+pnpm tsx scripts/backtest/rank-strategies.ts --timeframe=4h
 
-# Optimize specific strategy
-pnpm tsx src/cli/optimize-strategy.ts \
-  --strategy momentum-breakout-2025 \
-  --symbol BTCUSDT
+# Rank them under each filter preset
+pnpm tsx scripts/backtest/rank-strategies-with-filters.ts
+
+# Optimize one strategy
+pnpm backtest:optimize -- --strategy momentum-breakout-2025 --symbol BTCUSDT \
+  --interval 4h --start 2023-01-01 --end 2026-01-31 --param minConfidence=60,70,80
 ```
 
 ### Categories
@@ -183,13 +175,3 @@ pnpm tsx src/cli/optimize-strategy.ts \
 | Pullback | larry-williams-9-3 |
 | Mean reversion | connors-rsi2-original |
 | Smart money | order-block-fvg |
-
----
-
-## Next Steps
-
-1. ✅ Trailing stop optimization (running)
-2. [ ] Test the 19 strategies with optimal config
-3. [ ] Select the top strategies
-4. [ ] Individually optimize selected strategies
-5. [ ] Apply best config as system default

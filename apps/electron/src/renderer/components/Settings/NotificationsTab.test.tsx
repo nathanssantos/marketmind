@@ -33,19 +33,13 @@ describe('NotificationsTab', () => {
     </ChakraProvider>
   );
 
-  it('renders order toasts switch', () => {
+  it.each([
+    ['order toasts', 'notifications-order-toasts'],
+    ['setup toasts', 'notifications-setup-toasts'],
+    ['sound', 'notifications-sound-enabled'],
+  ])('renders %s switch', (_name, testId) => {
     renderTab();
-    expect(screen.getByTestId('notifications-order-toasts')).toBeDefined();
-  });
-
-  it('renders setup toasts switch', () => {
-    renderTab();
-    expect(screen.getByTestId('notifications-setup-toasts')).toBeDefined();
-  });
-
-  it('renders sound switch', () => {
-    renderTab();
-    expect(screen.getByTestId('notifications-sound-enabled')).toBeDefined();
+    expect(screen.getByTestId(testId)).toBeDefined();
   });
 
   it('shows the coming-soon notice', () => {

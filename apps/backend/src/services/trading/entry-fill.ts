@@ -1,16 +1,17 @@
+import { sleep } from '@marketmind/utils';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
 import { getFuturesClient, type OrderEntryFeeResult } from '../../exchange';
-import { logger } from '../logger';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { logger } from '../../logging/logger';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 
-export const ENTRY_FILL_LOOKUP = {
+const ENTRY_FILL_LOOKUP = {
   MAX_ATTEMPTS: 2,
   RETRY_DELAY_MS: 250,
 } as const;
 
-export type EntryPriceSource = 'EXCHANGE' | 'PLACEHOLDER';
+type EntryPriceSource = 'EXCHANGE' | 'PLACEHOLDER';
 
 export interface ExchangeEntryFillRequest {
   wallet: Wallet;
@@ -25,7 +26,7 @@ const readExchangeEntryFill = async ({ wallet, symbol, orderId }: ExchangeEntryF
   for (let attempt = 1; attempt <= ENTRY_FILL_LOOKUP.MAX_ATTEMPTS; attempt += 1) {
     const fill = await client.getOrderEntryFee(symbol, orderId);
     if (fill) return fill;
-    if (attempt < ENTRY_FILL_LOOKUP.MAX_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, ENTRY_FILL_LOOKUP.RETRY_DELAY_MS));
+    if (attempt < ENTRY_FILL_LOOKUP.MAX_ATTEMPTS) await sleep(ENTRY_FILL_LOOKUP.RETRY_DELAY_MS);
   }
   return null;
 };

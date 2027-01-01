@@ -68,6 +68,8 @@ import { Button } from '../ui/button';
 import { Button, Badge, Tabs, Menu } from '@renderer/components/ui';
 ```
 
+ESLint refuses these imports outside `components/ui/`.
+
 ---
 
 ## Theming Rules
@@ -83,7 +85,7 @@ All components must be **theme-agnostic** to support future multi-theme/palette 
 
 ### Semantic Tokens
 
-All colors use semantic tokens defined in `theme/index.ts`. This enables future multi-theme support.
+All colors use semantic tokens defined in `packages/tokens/src/semanticTokens.ts`. This enables future multi-theme support.
 
 ```tsx
 // GOOD - semantic token
@@ -398,27 +400,7 @@ import { PointTooltip } from '@renderer/components/ui';
 
 ## Theme Recipes
 
-Recipes are defined in `theme/index.ts` and provide consistent styling for common patterns.
-
-### badge (recipe)
-
-Variants: `interval`, `futures`, `spot`, `count`, `active`, `autoRotation`
-
-```tsx
-import { useRecipe } from '@chakra-ui/react';
-import { badgeRecipe } from '@renderer/theme';
-
-const badge = useRecipe({ recipe: badgeRecipe });
-<Box css={badge({ variant: 'interval' })}>{interval}</Box>
-```
-
-### collapsibleSection (slot recipe)
-
-Consumed internally by `CollapsibleSection`. Slots: `root`, `trigger`, `title`, `description`, `content`.
-
-### filterToggle (slot recipe)
-
-Consumed internally by `FilterToggle`. Slots: `root`, `label`, `description`.
+Recipes are defined in `packages/tokens/src/recipes.ts` and provide consistent styling for common patterns.
 
 ### When to Create a New Recipe
 
@@ -453,7 +435,7 @@ After creating:
 
 ## Compact-style tokens (`MM`)
 
-> Source: `apps/electron/src/renderer/theme/tokens.ts` — added in v1.1 Phase 2.1.
+> Source: `packages/tokens/src/tokens.ts` — added in v1.1 Phase 2.1.
 
 The MarketMind compact style is captured as TS constants under the `MM` namespace. Primitives (`Callout`, `FormSection`, `FormRow`, `typography`) consume tokens directly — no hardcoded literals.
 
@@ -464,8 +446,6 @@ The MarketMind compact style is captured as TS constants under the `MM` namespac
 | `MM.spacing.section.gap` | `4` | 16px | Between sections in dialogs/tabs |
 | `MM.spacing.row.gap` | `2.5` | 10px | Between rows in a section |
 | `MM.spacing.inline.gap` | `1.5` | 6px | Inline groups (icon + label) |
-| `MM.spacing.inlineTight.gap` | `1` | 4px | Compact callout body |
-| `MM.spacing.dialogPadding` | `3` | 12px | Dialog body padding |
 | `MM.spacing.sectionPadding` | `2.5` | 10px | Section content padding |
 | `MM.spacing.calloutCompact` | `{ px: 2.5, py: 1.5 }` | 10×6px | Callout `compact` mode |
 | `MM.spacing.callout` | `{ px: 3, py: 2.5 }` | 12×10px | Callout default mode |
@@ -492,20 +472,14 @@ The MarketMind compact style is captured as TS constants under the `MM` namespac
 
 | Token | Value | Use |
 |---|---|---|
-| `MM.buttonSize.primary` | `xs` | Primary action buttons |
-| `MM.buttonSize.secondary` | `2xs` | Secondary / row action buttons |
 | `MM.buttonSize.nav` | `2xs` | Pagination / prev-next nav buttons |
-| `MM.borderRadius.badge` | `sm` (2px) | Badges |
 | `MM.borderRadius.card` | `md` (4px) | Callouts, cards |
-| `MM.preview.sm` | `48` (px) | Small avatar |
-| `MM.preview.md` | `64` (px) | Profile avatar |
 
 ### Spinners
 
 | Token | Value | Use |
 |---|---|---|
 | `MM.spinner.panel` | `{ size: 'md', py: 6 }` | Dashboard panel loading state |
-| `MM.spinner.inline` | `{ size: 'sm', py: 0 }` | Inline next-to-text loading |
 
 ## Panel header pattern
 
@@ -542,7 +516,7 @@ What it provides:
 ### Usage
 
 ```tsx
-import { MM } from '@renderer/theme/tokens';
+import { MM } from '@marketmind/tokens';
 import { Stack } from '@chakra-ui/react';
 import { FormSection, FormRow, Switch } from '@renderer/components/ui';
 
@@ -595,7 +569,7 @@ import { RecordRow } from '@renderer/components/ui';
 | `onClick` | optional handler | When set, adds `cursor=pointer` + `_hover={{ bg: 'bg.subtle' }}` (interactive list-item shape) |
 | `data-testid` | string | Forwarded to the root element |
 
-**Don't** hand-roll `<Box borderWidth=1 borderColor=border borderRadius=md p={N}>` — `pnpm lint:panels:strict` (CI gate as of v1.8) catches this.
+**Don't** hand-roll `<Box borderWidth=1 borderColor=border borderRadius=md p={N}>` — `pnpm lint:panels` (CI gate as of v1.8) catches this.
 
 ## TradingSideCard pattern (v1.8+)
 
@@ -670,7 +644,7 @@ As of v1.2, `apps/electron/src/renderer/components/` contains **0** hardcoded sh
 | `trading.profit` | PnL gain — prefer over generic `green.fg` for trade values |
 | `trading.loss` | PnL loss — prefer over generic `red.fg` for trade values |
 
-Adding a new shade literal in `renderer/components/` is caught by `pnpm lint:shades` (`scripts/audit/shade-literals.mjs`) and gated in CI. Always prefer a semantic token; if the design needs a new tone, add it to `theme/semanticTokens.ts` first.
+Adding a new shade literal in `renderer/components/` is caught by `pnpm lint:shades` (`scripts/audit/shade-literals.mjs`) and gated in CI. Always prefer a semantic token; if the design needs a new tone, add it to `packages/tokens/src/semanticTokens.ts` first.
 
 ### WCAG AA contrast (v1.3 F.1)
 
@@ -690,12 +664,11 @@ Borders (`border` token) intentionally fall below 3:1 against `bg.panel` — the
 
 ## File References
 
-- Theme definition: `apps/electron/src/renderer/theme/index.ts`
-- **Design tokens: `apps/electron/src/renderer/theme/tokens.ts`** ← v1.1
+- Theme definition: `packages/tokens/src/index.ts`
+- **Design tokens: `packages/tokens/src/tokens.ts`** ← v1.1
 - Component library: `apps/electron/src/renderer/components/ui/`
 - Component library barrel: `apps/electron/src/renderer/components/ui/index.ts`
 - Component library docs: `apps/electron/src/renderer/components/ui/README.md`
-- Compact-style design language: `docs/V1_POST_RELEASE_PLAN.md` § Design language
-- Extraction migration plan: `packages/ui/MIGRATION.md` ← v1.1
-- Standardization plan (legacy, superseded): `docs/UI_COMPONENTS_STANDARDIZATION_PLAN.md`
+- Compact-style design language: `docs/archive/V1_POST_RELEASE_PLAN.md` § Design language
+- Standardization plan (legacy, superseded): `docs/archive/UI_COMPONENTS_STANDARDIZATION_PLAN.md`
 - CLAUDE.md: AI assistant context with UI standards section

@@ -3,7 +3,7 @@ import { calculateTotalFees } from '@marketmind/types';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
@@ -49,7 +49,7 @@ const sent = {
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => sent }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 type Kline = [openTime: number, open: string, high: string, low: string, close: string];
@@ -136,7 +136,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     readCandles.mockImplementation(async ({ startTime }) => candleOf(startTime));
     Object.assign(api.apiClient, { getKlines: readCandles });
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     vi.spyOn(stream, 'closeResidualPosition').mockResolvedValue(undefined);
     vi.spyOn(stream, 'cancelPendingEntryOrders').mockResolvedValue(undefined);
     const { user } = await createAuthenticatedUser();
@@ -187,7 +187,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     const reduction = reportExit('0.4', '0.6');
     await price.asked;
     expect(parseFloat((await readTrade()).quantity)).toBe(0.6);
-    expect(vi.mocked(stream.scheduleDebouncedSlTpUpdate).mock.calls).toEqual([[entry.id, walletId, SYMBOL]]);
+    expect(vi.mocked(stream.scheduleProtectionResize).mock.calls).toEqual([[entry.id, walletId, SYMBOL]]);
     price.release();
     await reduction;
 
@@ -275,7 +275,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     vi.spyOn(api.apiClient, 'getAccountTrades').mockImplementation(async (request) =>
       (await accountTrades(request)).map((trade) => ({ ...trade, commissionAsset: 'BNB', time: FILL_TIME })));
 
-    await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FILL_TIME - ONE_HOUR_MS, 'STOP_LOSS');
+    await stream.verifyAlgoFillProcessed({ walletId, executionId: entry.id, symbol: SYMBOL, side: 'LONG', openedAt: FILL_TIME - ONE_HOUR_MS, exitReason: 'STOP_LOSS' });
 
     await expectAmounts({ entryFee: ENTRY_FEE, exitFee: EXIT_FEE, pnl: GROSS_PROFIT - ENTRY_FEE - EXIT_FEE });
     expect((await readTrade()).commissionAsset).toBe('USDT');

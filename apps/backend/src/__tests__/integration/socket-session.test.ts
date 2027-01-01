@@ -10,8 +10,9 @@ import { io, type Socket } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessions, type User } from '../../db/schema';
 import { authRouter } from '../../routers/auth';
-import * as auth from '../../services/auth';
+import * as auth from '../../services/account/auth';
 import type { WebSocketService } from '../../services/websocket';
+import { ROOM_HANDLERS } from '../../services/websocket-rooms';
 import { initializeWebSocket } from '../../services/websocket';
 import { router } from '../../trpc';
 import { createContext } from '../../trpc/context';
@@ -61,7 +62,7 @@ describe('the session behind a socket', () => {
   beforeAll(async () => {
     await setupTestDatabase();
     server = createServer();
-    service = initializeWebSocket(server);
+    service = initializeWebSocket(server, ROOM_HANDLERS);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
   });
@@ -139,8 +140,8 @@ describe('the session behind a socket', () => {
   };
 
   const emitToEveryPrivateRoomOf = ({ walletId, user }: Account): void => {
-    service.emitOrderUpdate(walletId, {});
-    service.emitPositionUpdate(walletId, {});
+    service.emitOrderUpdate(walletId, { orderId: walletId });
+    service.emitPositionUpdate(walletId, { id: walletId });
     service.emitWalletUpdate(walletId, {});
     service.emitSetupDetected(user.id, {} as never);
   };
@@ -371,5 +372,6 @@ describe('the session behind a socket', () => {
     service.emitWalletUpdate(owner.walletId, {});
 
     await until(() => window.received.includes('wallet:update'));
+    expect(membersOf(`wallet:${owner.walletId}`)).toBe(1);
   });
 });

@@ -9,24 +9,32 @@ import { PatternConfigDialog } from './PatternConfigDialog';
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const initialViewport = { width: window.innerWidth, height: window.innerHeight };
 
+const CATEGORY = 'chart.patterns.categories';
+const SENTIMENT = 'chart.patterns.sentiments';
+const BAR_COUNT = 'chart.patterns.barCount';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, values?: { count?: number }) => (values?.count ? `${key} ${values.count}` : key) }),
+}));
+
 const SELECTS = [
   {
     field: 'category',
-    initial: 'Reversal — single bar',
-    options: ['Reversal — single bar', 'Reversal — multi bar', 'Continuation', 'Indecision'],
-    pick: 'Continuation',
+    initial: `${CATEGORY}.reversal-single`,
+    options: ['reversal-single', 'reversal-multi', 'continuation', 'indecision'].map((category) => `${CATEGORY}.${category}`),
+    pick: `${CATEGORY}.continuation`,
   },
   {
     field: 'sentiment',
-    initial: 'Bullish',
-    options: ['Bullish', 'Bearish', 'Neutral'],
-    pick: 'Bearish',
+    initial: `${SENTIMENT}.bullish`,
+    options: ['bullish', 'bearish', 'neutral'].map((sentiment) => `${SENTIMENT}.${sentiment}`),
+    pick: `${SENTIMENT}.bearish`,
   },
   {
     field: 'bars',
-    initial: '1 bar',
-    options: ['1 bar', '2 bars', '3 bars', '4 bars', '5 bars'],
-    pick: '3 bars',
+    initial: `${BAR_COUNT} 1`,
+    options: [1, 2, 3, 4, 5].map((count) => `${BAR_COUNT} ${count}`),
+    pick: `${BAR_COUNT} 3`,
   },
 ];
 
@@ -75,8 +83,8 @@ describe('PatternConfigDialog selects', () => {
   it('leaves the footer buttons working after a list was used', async () => {
     const { onClose } = await renderDialog();
 
-    await userEvent.click(triggerShowing('Bullish'));
-    await userEvent.click(screen.getByRole('option', { name: 'Neutral' }));
+    await userEvent.click(triggerShowing(`${SENTIMENT}.bullish`));
+    await userEvent.click(screen.getByRole('option', { name: `${SENTIMENT}.neutral` }));
     await userEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -1,13 +1,13 @@
 import type { InputProps as ChakraInputProps } from '@chakra-ui/react';
 import { Input as ChakraInput } from '@chakra-ui/react';
 import { forwardRef } from 'react';
+import type { WithoutCssProp } from './without-css-prop';
 
-export interface InputProps extends ChakraInputProps {}
+export type InputProps = WithoutCssProp<ChakraInputProps>;
 
-export const Input = forwardRef<HTMLInputElement, InputProps>((props, ref) => {
-  // @ts-expect-error
-  return <ChakraInput ref={ref} px={3} {...props} />;
-});
+export const Input = forwardRef<HTMLInputElement, InputProps>((props, ref) => (
+  <ChakraInput ref={ref} px={3} {...props} />
+));
 
 Input.displayName = 'Input';
 

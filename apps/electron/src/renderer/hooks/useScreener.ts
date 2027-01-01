@@ -1,16 +1,33 @@
-import type { AssetClass, MarketType, ScreenerConfig, ScreenerPreset, ScreenerResponse, TimeInterval } from '@marketmind/types';
+import type { ScreenerConfig, ScreenerPreset, ScreenerResponse } from '@marketmind/types';
 import { useCallback, useMemo } from 'react';
 import { QUERY_CONFIG } from '@shared/constants';
 import { useScreenerStore } from '../store/screenerStore';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
-export const useScreener = () => {
+type ScreenerOutputs = RouterOutputs['screener'];
+
+export interface Screener {
+  results: ScreenerResponse | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  error: { message: string } | null;
+  refetch: () => void;
+  presets: ScreenerPreset[];
+  indicators: ScreenerOutputs['getAvailableIndicators'];
+  savedScreeners: ScreenerOutputs['getSavedScreeners'];
+  saveScreener: (name: string) => Promise<ScreenerOutputs['saveScreener']>;
+  deleteScreener: (id: string) => Promise<ScreenerOutputs['deleteScreener']>;
+  isSaving: boolean;
+  isDeleting: boolean;
+}
+
+export const useScreener = (): Screener => {
   const utils = trpc.useUtils();
   const {
     isScreenerOpen,
     activePresetId,
     customFilters,
-    assetClass,
     marketType,
     interval,
     sortBy,
@@ -18,13 +35,12 @@ export const useScreener = () => {
   } = useScreenerStore();
 
   const config: ScreenerConfig = useMemo(() => ({
-    assetClass,
     marketType,
     interval,
     filters: customFilters,
     sortBy,
     sortDirection,
-  }), [assetClass, marketType, interval, customFilters, sortBy, sortDirection]);
+  }), [marketType, interval, customFilters, sortBy, sortDirection]);
 
   const isPresetMode = activePresetId !== null;
 
@@ -34,7 +50,7 @@ export const useScreener = () => {
   });
 
   const presetQuery = trpc.screener.runPreset.useQuery(
-    { presetId: activePresetId ?? '', assetClass, marketType, interval },
+    { presetId: activePresetId ?? '', marketType, interval },
     {
       enabled: isScreenerOpen && isPresetMode,
       staleTime: QUERY_CONFIG.STALE_TIME.SLOW,
@@ -42,12 +58,12 @@ export const useScreener = () => {
   );
 
   const presetsQuery = trpc.screener.getPresets.useQuery(
-    { assetClass },
+    undefined,
     { enabled: isScreenerOpen, staleTime: QUERY_CONFIG.STALE_TIME.LONG },
   );
 
   const indicatorsQuery = trpc.screener.getAvailableIndicators.useQuery(
-    { assetClass },
+    undefined,
     { enabled: isScreenerOpen, staleTime: QUERY_CONFIG.STALE_TIME.PERMANENT },
   );
 
@@ -94,7 +110,7 @@ export const useScreener = () => {
   );
 
   const presets = useMemo<ScreenerPreset[]>(
-    () => (presetsQuery.data) ?? [],
+    () => presetsQuery.data ?? [],
     [presetsQuery.data],
   );
 
@@ -114,35 +130,3 @@ export const useScreener = () => {
   };
 };
 
-export const useScannerPreset = (
-  presetId: string | null,
-  options: {
-    assetClass: AssetClass;
-    marketType: MarketType;
-    interval: TimeInterval;
-    enabled?: boolean;
-    staleTime?: number;
-  },
-) => {
-  const presetsQuery = trpc.screener.getPresets.useQuery(
-    { assetClass: options.assetClass },
-    { staleTime: QUERY_CONFIG.STALE_TIME.LONG },
-  );
-
-  const resultsQuery = trpc.screener.runPreset.useQuery(
-    { presetId: presetId!, assetClass: options.assetClass, marketType: options.marketType, interval: options.interval },
-    {
-      enabled: !!presetId && (options.enabled ?? true),
-      staleTime: options.staleTime ?? QUERY_CONFIG.STALE_TIME.SLOW,
-    },
-  );
-
-  return {
-    presets: (presetsQuery.data) ?? [],
-    results: resultsQuery.data,
-    isLoading: resultsQuery.isLoading,
-    isFetching: resultsQuery.isFetching,
-    error: resultsQuery.error,
-    refetch: resultsQuery.refetch,
-  };
-};

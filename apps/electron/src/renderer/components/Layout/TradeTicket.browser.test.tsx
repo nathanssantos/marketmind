@@ -11,7 +11,7 @@ vi.mock('react-i18next', async () => {
   return { useTranslation: () => ({ t: (key: string) => textOf(key) ?? key, i18n: { language: 'en' } }) };
 });
 vi.mock('@renderer/hooks/useActiveWallet', () => ({
-  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' }, exchangeId: 'BINANCE', isIB: false }),
+  useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', currency: 'USDT', marketType: 'FUTURES' } }),
 }));
 vi.mock('@renderer/hooks/useBookTicker', () => ({ useBookTicker: () => ({ bidPrice: 49_950, askPrice: 50_050 }) }));
 vi.mock('@renderer/hooks/useBackendFuturesTrading', () => ({ useBackendFuturesTrading: () => ({ cancelAllOrders: vi.fn(), isCancellingAllOrders: false }) }));
@@ -32,7 +32,7 @@ vi.mock('@renderer/store/quickTradeStore', async (importOriginal) => ({
       setSizePercent: vi.fn(),
       pendingPrefill: null,
       prefillFromDrawing: vi.fn(),
-      consumePrefill: () => null,
+      forgetPrefill: () => null,
     };
     return typeof selector === 'function' ? selector(state) : state;
   },
@@ -59,18 +59,13 @@ vi.mock('@renderer/utils/trpc', async (importOriginal) => ({
       getByCategory: { useQuery: () => ({ data: {}, isLoading: false, isSuccess: true, error: null }) },
       set: { useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) },
     },
-    stocks: {
-      marketStatus: { useQuery: () => ({ data: undefined }) },
-      shortability: { useQuery: () => ({ data: undefined }) },
-      commissionEstimate: { useQuery: () => ({ data: undefined }) },
-    },
   },
 }));
 vi.mock('./GridOrderPopover', () => ({ GridOrderPopover: ({ triggerElement }: { triggerElement?: React.ReactNode }) => <div>{triggerElement}</div> }));
 vi.mock('./TrailingStopPopover', () => ({ TrailingStopPopover: ({ triggerElement }: { triggerElement?: React.ReactNode }) => <div>{triggerElement}</div> }));
 vi.mock('./LeveragePopover', () => ({ LeveragePopover: () => <div style={{ height: 20 }} /> }));
 
-import { TradeTicketActions } from './TradeTicket';
+import { TradeTicketActions } from './ticket/TradeTicketActions';
 
 const PANEL_PADDING_PX = 6;
 const TICKET_PANEL_WIDTH_PX = 432;

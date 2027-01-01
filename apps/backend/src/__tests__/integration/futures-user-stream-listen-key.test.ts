@@ -2,21 +2,20 @@ import { USDMClient, WebsocketClient } from 'binance';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
-import { createUnauthenticatedCaller } from '../helpers/test-caller';
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => ({
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
 }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 const WALLET_SUBSCRIPTION_SWEEP_MS = 60_000;
 const LISTEN_KEY = 'listen-key-1';
@@ -35,10 +34,7 @@ const createLiveFuturesWallet = async () => {
   });
 };
 
-const readUserStreamWallets = async () => {
-  const streams = await createUnauthenticatedCaller().health.streams();
-  return streams.userStream.wallets;
-};
+const readUserStreamWallets = () => binanceFuturesUserStreamService.getHealthSnapshot();
 
 describe('futures user stream when Binance refuses the listen key', () => {
   beforeAll(async () => {
@@ -72,7 +68,7 @@ describe('futures user stream when Binance refuses the listen key', () => {
 
     expect(listenKeyRequest).toHaveBeenCalledTimes(1);
     expect(binanceFuturesUserStreamService.isWalletSubscribed(wallet.id)).toBe(false);
-    expect(await readUserStreamWallets()).toEqual([]);
+    expect(readUserStreamWallets()).toEqual([]);
   });
 
   it('retries the wallet on the next subscription sweep and reports it healthy once the listen key is granted', async () => {
@@ -94,7 +90,7 @@ describe('futures user stream when Binance refuses the listen key', () => {
     });
 
     expect(listenKeyRequest).toHaveBeenCalledTimes(2);
-    const userStreamWallets = await readUserStreamWallets();
+    const userStreamWallets = readUserStreamWallets();
     expect(userStreamWallets).toHaveLength(1);
     expect(userStreamWallets[0]).toMatchObject({ walletId: wallet.id, healthStatus: 'healthy' });
   });

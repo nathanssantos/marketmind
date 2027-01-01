@@ -2,10 +2,10 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution } from '../../db/schema';
 import { conflict } from '../../utils/trpc-errors';
-import { createBinanceClient } from '../binance-client';
-import { logger, serializeError } from '../logger';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
-import { withWriteLock } from '../write-op-mutex';
+import { createBinanceClient } from '../binance/binance-client';
+import { logger, serializeError } from '../../logging/logger';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
+import { withWriteLock } from '../executions/write-op-mutex';
 import type { Transaction } from './apply-spot-fills';
 import { settleSpotOrderInTurn } from './settle-spot-order';
 import { findSpotOrderByClientId } from './spot-order-request';
@@ -14,7 +14,7 @@ import { SENT_ORDER_CAN_STILL_ARRIVE_MS } from './unconfirmed-order-times';
 
 const LINKS = ['entryOrderId', 'stopLossOrderId', 'takeProfitOrderId'] as const;
 
-export const LAST_ORDER_NOT_CONFIRMED_YET = 'Binance has not confirmed the last order of this symbol yet. Try again in a few seconds.';
+const LAST_ORDER_NOT_CONFIRMED_YET = 'Binance has not confirmed the last order of this symbol yet. Try again in a few seconds.';
 
 const giveOrderIdToTrades = async (tx: Transaction, { walletId, orderId: clientOrderId }: Order, orderId: string): Promise<TradeExecution[]> => {
   const linked: TradeExecution[] = [];
@@ -28,7 +28,14 @@ const giveOrderIdToTrades = async (tx: Transaction, { walletId, orderId: clientO
   return linked;
 };
 
-const keepConfirmed = async (market: SpotMarket, inDoubt: Order, orderId: string, isUntouched: boolean): Promise<void> => {
+interface ConfirmedOrder {
+  market: SpotMarket;
+  inDoubt: Order;
+  orderId: string;
+  isUntouched: boolean;
+}
+
+const keepConfirmed = async ({ market, inDoubt, orderId, isUntouched }: ConfirmedOrder): Promise<void> => {
   const { wallet, symbol } = market;
   const { confirmed, linked } = await db.transaction(async (tx) => {
     const [stored] = await tx.insert(orders).values({ ...inDoubt, orderId, status: 'NEW' }).returning();
@@ -69,7 +76,12 @@ export const confirmSpotOrdersInTurn = async (market: SpotMarket): Promise<void>
     .where(and(eq(orders.walletId, wallet.id), eq(orders.symbol, symbol), eq(orders.status, SPOT_ORDER_IN_DOUBT)));
   for (const order of inDoubt) {
     const found = await findSpotOrderByClientId(createBinanceClient(wallet), symbol, order.orderId);
-    if (found) await keepConfirmed(market, order, String(found.orderId), found.status === 'NEW' && Number(found.executedQty) === 0);
+    if (found) {await keepConfirmed({
+      market,
+      inDoubt: order,
+      orderId: String(found.orderId),
+      isUntouched: found.status === 'NEW' && Number(found.executedQty) === 0,
+    });}
     else if (Date.now() - (order.time ?? 0) < SENT_ORDER_CAN_STILL_ARRIVE_MS) throw conflict(LAST_ORDER_NOT_CONFIRMED_YET);
     else await forgetOrderNeverPlaced(market, order);
   }

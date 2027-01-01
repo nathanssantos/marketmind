@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
 
-import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { trpc } from '@renderer/utils/trpc';
 import { useBackendFuturesTrading } from '../useBackendFuturesTrading';
@@ -49,11 +50,11 @@ const backendThatRefusesTheCancel: BackendLink = () => ({ op }) =>
 const useEntryOnTheChart = () => {
   const { data: openAlgoOrders } = trpc.futuresTrading.getOpenAlgoOrders.useQuery({ walletId: WALLET_ID, symbol: SYMBOL });
   const { data: activeExecutions } = trpc.autoTrading.getActiveExecutions.useQuery({ walletId: WALLET_ID });
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
+  const { hiddenOrderIds } = useOptimisticOrderOverrides();
   const trading = useBackendTradingMutations();
   const futures = useBackendFuturesTrading(WALLET_ID, SYMBOL);
   const isListed = (openAlgoOrders as unknown as Array<{ orderId: string }> | undefined)?.some(({ orderId }) => orderId === ORDER_ID) ?? false;
-  return { isListed, isLoaded: !!activeExecutions, hiddenOrders: pendingCancelOrderIdsRef, trading, futures };
+  return { isListed, isLoaded: !!activeExecutions, hiddenOrderIds, trading, futures };
 };
 
 const renderEntryOnTheChart = async () => {
@@ -89,7 +90,7 @@ describe('entry whose cancel or move was refused', () => {
     });
 
     await waitFor(() => expect(chart.current.isListed).toBe(true));
-    expect([...chart.current.hiddenOrders.current]).toEqual([]);
+    expect([...chart.current.hiddenOrderIds]).toEqual([]);
   });
 });
 

@@ -12,7 +12,6 @@ export interface TpModeSectionProps {
   onFibonacciLevelLongChange: (details: { value: string }) => void;
   onFibonacciLevelShortChange: (details: { value: string }) => void;
   onFibonacciSwingRangeChange: (details: { value: string }) => void;
-  isPending: boolean;
 }
 
 export const TpModeSection = ({

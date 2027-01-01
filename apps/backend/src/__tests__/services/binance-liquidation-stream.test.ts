@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -20,10 +20,10 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceLiquidationStreamService } from '../../services/binance-liquidation-stream';
+import { BinanceLiquidationStreamService } from '../../services/binance/binance-liquidation-stream';
 
 const client = (s: BinanceLiquidationStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void };
 
 describe('BinanceLiquidationStreamService', () => {
@@ -46,7 +46,6 @@ describe('BinanceLiquidationStreamService', () => {
 
     expect(observer).toHaveBeenCalledTimes(1);
     const ev = observer.mock.calls[0]![0];
-    // symbol is carried on the internal `_symbol` field of the event.
     expect(ev._symbol).toBe('BTCUSDT');
     expect(ev.side).toBe('SELL');
     expect(ev.price).toBe(79000);

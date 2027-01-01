@@ -1,107 +1,51 @@
-import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
+import { INDICATOR_CATALOG } from '@marketmind/trading-core';
+import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { CHART_CONFIG } from '@shared/constants';
-import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import { useCallback, useEffect, useRef } from 'react';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import { followInstancesOfPanel } from './instancesOfPanel';
+import { paneIdOf } from './renderers/types';
 
 export interface UseChartPanelHeightsProps {
   manager: CanvasManager | null;
   showEventRow: boolean;
-  advancedConfig?: AdvancedControlsConfig;
-  /**
-   * v1.5 — when false, collapse every indicator pane to 0 height
-   * (Layers popover indicators toggle). Default true so existing
-   * callers behave unchanged.
-   */
   indicatorsEnabled?: boolean;
-  /**
-   * Grid-panel ID this chart is rendering into. When set, only
-   * indicator instances bound to this panel contribute to pane
-   * heights. When undefined (detached window etc.), all instances
-   * count — legacy behavior.
-   */
   panelId?: string;
 }
 
-const filterByPanelId = (
-  instances: IndicatorInstance[],
-  panelId: string | undefined,
-): IndicatorInstance[] => {
-  if (panelId === undefined) return instances;
-  return instances.filter((inst) => inst.panelId === panelId);
-};
-
-const isPaneKind = (kind: string): boolean => kind.startsWith('pane-');
-
-const computeActivePaneIds = (instances: IndicatorInstance[]): Set<string> => {
-  const ids = new Set<string>();
-  for (const instance of instances) {
-    if (!instance.visible) continue;
-    const definition = INDICATOR_CATALOG[instance.catalogType];
-    if (!definition) continue;
-    if (!isPaneKind(definition.render.kind)) continue;
-    const paneId = definition.render.paneId ?? definition.type;
-    ids.add(paneId);
+const activePaneIdsOf = (instances: IndicatorInstance[]): Set<string> => {
+  const paneIds = new Set<string>();
+  for (const { visible, catalogType } of instances) {
+    const definition = visible ? INDICATOR_CATALOG[catalogType] : undefined;
+    if (definition?.render.kind.startsWith('pane-')) paneIds.add(paneIdOf(definition));
   }
-  return ids;
+  return paneIds;
 };
+
+const heightOfPane = (paneId: string): number =>
+  (paneId === 'stochastic' ? CHART_CONFIG.STOCHASTIC_PANEL_HEIGHT : CHART_CONFIG.RSI_PANEL_HEIGHT);
 
 export const useChartPanelHeights = ({
   manager,
   showEventRow,
-  advancedConfig,
   indicatorsEnabled = true,
   panelId,
 }: UseChartPanelHeightsProps): void => {
-  const previousPaneIdsRef = useRef<Set<string>>(new Set());
-  const instancesRef = useRef<IndicatorInstance[]>(
-    filterByPanelId(useIndicatorStore.getState().instances, panelId),
-  );
-  const panelIdRef = useRef(panelId);
-  panelIdRef.current = panelId;
+  const shownPaneIdsRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (!manager || !advancedConfig) return;
-    if (advancedConfig.rightMargin !== undefined) {
-      manager.setRightMargin(advancedConfig.rightMargin);
-    }
-  }, [manager, advancedConfig]);
-
-  const applyPanelHeights = useCallback(() => {
+  const applyPanelHeights = useCallback((instances: IndicatorInstance[]) => {
     if (!manager) return;
-    const activePaneIds = indicatorsEnabled
-      ? computeActivePaneIds(instancesRef.current)
-      : new Set<string>();
-    const previous = previousPaneIdsRef.current;
-
-    for (const paneId of activePaneIds) {
-      const height = paneId === 'stochastic' ? CHART_CONFIG.STOCHASTIC_PANEL_HEIGHT : CHART_CONFIG.RSI_PANEL_HEIGHT;
-      manager.setPanelHeight(paneId, height);
-    }
-
-    for (const paneId of previous) {
+    const activePaneIds = indicatorsEnabled ? activePaneIdsOf(instances) : new Set<string>();
+    for (const paneId of activePaneIds) manager.setPanelHeight(paneId, heightOfPane(paneId));
+    for (const paneId of shownPaneIdsRef.current) {
       if (!activePaneIds.has(paneId)) manager.setPanelHeight(paneId, 0);
     }
-
-    previousPaneIdsRef.current = activePaneIds;
+    shownPaneIdsRef.current = activePaneIds;
   }, [manager, indicatorsEnabled]);
 
-  useEffect(() => {
-    if (!manager) return;
-    instancesRef.current = filterByPanelId(useIndicatorStore.getState().instances, panelIdRef.current);
-    applyPanelHeights();
-    const unsubscribe = useIndicatorStore.subscribe((state) => {
-      const filtered = filterByPanelId(state.instances, panelIdRef.current);
-      instancesRef.current = filtered;
-      applyPanelHeights();
-    });
-    return unsubscribe;
-  }, [manager, applyPanelHeights, panelId]);
+  useEffect(() => followInstancesOfPanel(panelId, applyPanelHeights), [applyPanelHeights, panelId]);
 
   useEffect(() => {
-    if (!manager) return;
-    const height = showEventRow ? CHART_CONFIG.EVENT_ROW_HEIGHT : 0;
-    manager.setEventRowHeight(height);
+    manager?.setEventRowHeight(showEventRow ? CHART_CONFIG.EVENT_ROW_HEIGHT : 0);
   }, [manager, showEventRow]);
 };

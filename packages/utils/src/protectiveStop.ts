@@ -5,6 +5,15 @@ import { calculateBreakevenPrice } from './breakeven';
 const MIN_STOP_CHANGE_RATIO = 0.001;
 const OFFSET_REFERENCE_ATR_RATIO = 0.005;
 
+const AUTO_OFFSETS_CALMEST_FIRST = [
+  { belowAtrRatio: 0.005, offset: 0 },
+  { belowAtrRatio: 0.01, offset: 0.0025 },
+  { belowAtrRatio: 0.02, offset: 0.005 },
+  { belowAtrRatio: 0.03, offset: 0.0075 },
+  { belowAtrRatio: 0.04, offset: 0.01 },
+];
+const WIDEST_AUTO_OFFSET = 0.015;
+
 export interface StopPastFeesParams {
   entryPrice: number;
   side: PositionSide;
@@ -26,14 +35,8 @@ export interface PlaceTrailingStopParams extends StopPastFeesParams {
   minChangeRatio?: number;
 }
 
-export const calculateAutoStopOffset = (atrRatio: number): number => {
-  if (atrRatio < 0.005) return 0;
-  if (atrRatio < 0.01) return 0.0025;
-  if (atrRatio < 0.02) return 0.005;
-  if (atrRatio < 0.03) return 0.0075;
-  if (atrRatio < 0.04) return 0.01;
-  return 0.015;
-};
+export const calculateAutoStopOffset = (atrRatio: number): number =>
+  AUTO_OFFSETS_CALMEST_FIRST.find(({ belowAtrRatio }) => atrRatio < belowAtrRatio)?.offset ?? WIDEST_AUTO_OFFSET;
 
 export const resolveTrailingOffset = ({ configuredOffset, distanceMode, atr, price }: TrailingOffsetParams): number => {
   if (!atr || atr <= 0 || price <= 0) return configuredOffset;
@@ -43,12 +46,14 @@ export const resolveTrailingOffset = ({ configuredOffset, distanceMode, atr, pri
   return configuredOffset * (atrRatio / OFFSET_REFERENCE_ATR_RATIO);
 };
 
-export const shouldUpdateStopLoss = (
-  newStopLoss: number,
-  currentStopLoss: number | null,
-  isLong: boolean,
-  minChangeRatio: number = MIN_STOP_CHANGE_RATIO
-): boolean => {
+interface StopChange {
+  newStopLoss: number;
+  currentStopLoss: number | null;
+  isLong: boolean;
+  minChangeRatio?: number;
+}
+
+export const shouldUpdateStopLoss = ({ newStopLoss, currentStopLoss, isLong, minChangeRatio = MIN_STOP_CHANGE_RATIO }: StopChange): boolean => {
   if (currentStopLoss === null) return true;
 
   const changeRatio = Math.abs(newStopLoss - currentStopLoss) / currentStopLoss;
@@ -81,5 +86,5 @@ export const placeTrailingStop = ({
   const stop = raiseStopPastFees({ ...position, stop: offsetStop });
 
   if (!isStopBehindPrice({ stop, price: currentPrice, side: position.side })) return null;
-  return shouldUpdateStopLoss(stop, currentStop, isLong, minChangeRatio) ? stop : null;
+  return shouldUpdateStopLoss({ newStopLoss: stop, currentStopLoss: currentStop, isLong, minChangeRatio }) ? stop : null;
 };

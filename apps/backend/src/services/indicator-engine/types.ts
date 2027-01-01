@@ -1,18 +1,4 @@
-import type {
-  ComputedIndicator,
-  IndicatorType,
-  Kline,
-} from '@marketmind/types';
-
-import type { FundingRateData, LiquidationData, OpenInterestData } from '../../lib/indicators';
-
-export interface CryptoData {
-  fundingRate: FundingRateData[];
-  openInterest: OpenInterestData[];
-  liquidations: LiquidationData[];
-  baseAssetCloses?: number[];
-  btcDominance?: number | null;
-}
+import type { Kline, ScreenerIndicatorId } from '@marketmind/types';
 
 export interface ScreenerTickerData {
   priceChange: number;
@@ -22,49 +8,14 @@ export interface ScreenerTickerData {
   quoteVolume: number;
 }
 
+export interface ScreenerIndicatorRequest {
+  key: string;
+  id: ScreenerIndicatorId;
+  params?: Record<string, number>;
+}
+
 export interface ScreenerExtraData {
   marketCapRank?: number | null;
   btcKlines?: Kline[];
   fundingRate?: number | null;
 }
-
-export type IndicatorComputeHandler = (
-  klines: Kline[],
-  resolvedParams: Record<string, number | string>,
-) => Promise<ComputedIndicator>;
-
-export type CryptoIndicatorHandler = (
-  klines: Kline[],
-  resolvedParams: Record<string, number | string>,
-  cryptoData: CryptoData,
-) => ComputedIndicator | null;
-
-export type ScreenerEvalFn = (
-  klines: Kline[],
-  params: Record<string, number>,
-  ticker?: ScreenerTickerData,
-  extra?: ScreenerExtraData,
-) => number | null;
-
-export const MAX_CACHE_SIZE = 100;
-export const MAX_SINGLE_CACHE_SIZE = 500;
-export const MAX_CRYPTO_CACHE_SIZE = 50;
-
-export const toNumber = (value: string | number | undefined, defaultValue: number): number => {
-  if (value === undefined) return defaultValue;
-  return typeof value === 'string' ? parseFloat(value) : value;
-};
-
-export type IndicatorHandlerMap = Record<
-  IndicatorType,
-  IndicatorComputeHandler
->;
-
-export type ScreenerEvalAsyncFn = (
-  klines: Kline[],
-  params: Record<string, number>,
-  ticker?: ScreenerTickerData,
-  extra?: ScreenerExtraData,
-) => Promise<number | null>;
-
-export type CryptoHandlerMap = Partial<Record<IndicatorType, CryptoIndicatorHandler>>;

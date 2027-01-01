@@ -8,7 +8,7 @@ import {
   parseConfluenceConditions,
   stringifyConfluenceConditions,
 } from '../../src/utils/profile-transformers';
-import { seedDefaultUserIndicators } from '../../src/services/user-indicators';
+import { seedDefaultUserIndicators } from '../../src/services/account/user-indicators';
 
 const buildKey = (userIndicatorId: string, timeframe: string, op: string, side: string): string =>
   `${userIndicatorId}::${timeframe}::${op}::${side}`;
@@ -111,8 +111,6 @@ const main = async (): Promise<void> => {
       continue;
     }
 
-    // Reorder: template entries get their canonical template.order, non-template
-    // entries (kept when --prune is off) go after, appended in their existing order.
     const templateMax = DEFAULT_CONFLUENCE_TEMPLATE.length;
     const withOrder = [...kept, ...additions].map((c) => {
       const tplOrder = templateOrder.get(buildKey(c.userIndicatorId, c.timeframe, c.op, c.side));

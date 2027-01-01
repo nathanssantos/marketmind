@@ -22,7 +22,6 @@ const PROFILE_FIXTURE = [
 
 interface InstallOpts {
   watchers?: { watcherId: string; symbol: string; interval: string; marketType: string }[];
-  isIB?: boolean;
 }
 
 const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
@@ -70,8 +69,7 @@ const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
   return installTrpcMock(page, {
     klines: generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' }),
     overrides: {
-      'wallet.list': () => (opts.isIB ? [{ ...WALLET_FIXTURE[0]!, exchange: 'INTERACTIVE_BROKERS' }] : WALLET_FIXTURE),
-      'wallet.listActive': () => (opts.isIB ? [{ ...WALLET_FIXTURE[0]!, exchange: 'INTERACTIVE_BROKERS' }] : WALLET_FIXTURE),
+      'wallet.list': () => WALLET_FIXTURE,
       'autoTrading.getConfig': () => config,
       'autoTrading.getWatcherStatus': () => ({
         activeWatchers: opts.watchers ?? [],
@@ -82,7 +80,7 @@ const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
       'autoTrading.getRotationStatus': () => null,
       'autoTrading.getRotationHistory': () => [],
       'autoTrading.getFilteredSymbolsForQuickStart': () => ({
-        symbols: [], maxAffordableWatchers: 20, btcTrend: null, skippedTrend: [],
+        symbols: [], maxAffordableWatchers: 20, btcTrend: null,
         skippedInsufficientCapital: [], skippedInsufficientKlines: [], capitalPerWatcher: 500,
       }),
       'autoTrading.getBtcTrendStatus': () => ({ trend: 'neutral', interval: '30m' }),
@@ -121,7 +119,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
 
   test('Settings → Auto-Trading tab renders the WatcherManager content', async ({ page }) => {
     const dialog = await openWatcherManager(page);
-    // Trading Mode header is rendered unconditionally
     await expect(dialog.getByText('Trading Mode', { exact: true })).toBeVisible();
   });
 
@@ -129,10 +126,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
     await openWatcherManager(page);
 
     const before = await getTrpcHitCount(page, 'autoTrading.updateConfig');
-    // Trading Mode is now a <Select>. Scope to the settings tab body so we
-    // don't match the "Auto-Trading" tab trigger in the left rail. The
-    // Trading Mode Select is the first one in the content; open it and pick
-    // Semi-Assisted.
     const content = page.getByTestId('settings-content');
     await content.getByText('Auto', { exact: true }).first().click();
     await page.getByRole('option', { name: 'Semi-Assisted' }).click();
@@ -146,8 +139,6 @@ test.describe('WatcherManager — open path + trading mode', () => {
   test('all section headers render (static, always-visible)', async ({ page }) => {
     const dialog = await openWatcherManager(page);
 
-    // After v1: WatcherManager sections use variant="static" — headers are
-    // plain text, content is always visible (no chevron buttons).
     await expect(dialog.getByText(/Active Watchers/).first()).toBeVisible();
     await expect(dialog.getByText(/Exposure & Position Size/)).toBeVisible();
     await expect(dialog.getByText('Risk Management', { exact: true })).toBeVisible();

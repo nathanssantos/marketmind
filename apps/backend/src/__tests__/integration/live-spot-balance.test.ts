@@ -16,21 +16,16 @@ vi.mock('binance', async () => ({
     }
   },
 }));
-vi.mock('../../services/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
 const { SYMBOL } = fakeSpotAccount;
-const WAITING_BUY = { side: 'BUY', type: 'LIMIT', quantity: '0.1', price: '40000' } as const;
 
 let live: LiveSpotWallet;
 
 const order = (ticket: Partial<Parameters<LiveSpotWallet['caller']['trading']['createOrder']>[0]>) =>
   live.caller.trading.createOrder({ walletId: live.wallet.id, symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: '0.1', marketType: 'SPOT', ...ticket });
 
-const balanceNow = async () => {
-  const [wallet] = await live.caller.wallet.list();
-  return { free: Number(wallet?.currentBalance), total: Number(wallet?.totalWalletBalance) };
-};
 
 const resultsNow = async () => {
   const rows = await getTestDatabase().select().from(incomeEvents).where(eq(incomeEvents.walletId, live.wallet.id));
@@ -52,18 +47,6 @@ describe('the balance and the results of a live spot wallet', () => {
     fakeSpotAccount.reset();
     futuresAccount.opened.mockClear();
     live = await createLiveSpotWallet();
-  });
-
-  it.each([
-    ['the balance button', () => live.caller.wallet.syncBalance({ id: live.wallet.id })],
-    ['the full audit', () => live.caller.wallet.runFullAudit({ id: live.wallet.id })],
-    ['the portfolio reading', () => live.caller.wallet.getPortfolio({ id: live.wallet.id })],
-  ])('keeps the USDT reserved by a waiting purchase out of the free USDT after %s', async (_name, read) => {
-    await order(WAITING_BUY);
-
-    await read();
-
-    expect(await balanceNow()).toEqual({ free: 6000, total: 10_000 });
   });
 
   it('leaves the futures account alone when the results are synced', async () => {

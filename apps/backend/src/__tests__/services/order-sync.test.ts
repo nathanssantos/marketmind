@@ -15,7 +15,6 @@ vi.mock('../../db', () => ({
         const isWalletsTable = table && 'id' in table && !('walletId' in table) && !('orderId' in table);
         const isAutoTradingConfigTable = table && 'autoCancelOrphans' in table;
         if (isOrdersTable) {
-          // reconcileOrdersTable() — return mockOrdersData under .where()
           return {
             where: () => Promise.resolve(mockOrdersData),
           };
@@ -36,11 +35,6 @@ vi.mock('../../db', () => ({
         };
       },
     }),
-    // reconcileOrdersTable() updates the orders table when stale rows
-    // are detected. Test mock returns a no-op chain so syncWallet
-    // doesn't blow up; specific tests can override. The full chain
-    // includes .returning() since the cascade-EXPIRED-to-exec path
-    // uses it; resolves to [] so cascade emits nothing by default.
     update: (..._args: unknown[]) => ({
       set: (values: { status?: string }) => {
         if (values?.status) mockUpdateSetCalls.push({ status: values.status });
@@ -90,37 +84,34 @@ const mockGetPositions = vi.fn();
 const mockIsPaperWallet = vi.fn();
 const mockGetBinanceOpenOrders = vi.fn();
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
   getOpenAlgoOrders: (...args: unknown[]) => mockGetOpenAlgoOrders(...args),
   getPositions: (...args: unknown[]) => mockGetPositions(...args),
   isPaperWallet: (...args: unknown[]) => mockIsPaperWallet(...args),
 }));
 
-// PR #495 added the regular-orders fetch + reconcileOrdersTable() to
-// detect stale `NEW` rows in the orders table. Mock returns empty by
-// default so existing tests don't see phantom orphan reconciliation.
-vi.mock('../../services/binance-futures-orders', () => ({
+vi.mock('../../services/binance/binance-futures-orders', () => ({
   getOpenOrders: (...args: unknown[]) => mockGetBinanceOpenOrders(...args),
 }));
 
 const mockClearProtectionOrderIds = vi.fn();
 const mockSyncProtectionOrderIdFromExchange = vi.fn();
 
-vi.mock('../../services/execution-manager', () => ({
+vi.mock('../../services/executions/execution-manager', () => ({
   clearProtectionOrderIds: (...args: unknown[]) => mockClearProtectionOrderIds(...args),
   syncProtectionOrderIdFromExchange: (...args: unknown[]) => mockSyncProtectionOrderIdFromExchange(...args),
 }));
 
 const mockCancelProtectionOrder = vi.fn();
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
 }));
 
 const mockGetSymbolFilters = vi.fn();
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: (...args: unknown[]) => mockGetSymbolFilters(...args),
   }),
@@ -129,7 +120,7 @@ vi.mock('../../services/min-notional-filter', () => ({
 const mockEmitRiskAlert = vi.fn();
 const mockGetWebSocketService = vi.fn();
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
@@ -137,7 +128,7 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: (...args: unknown[]) => mockGetWebSocketService(...args),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -147,7 +138,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: vi.fn((err: unknown) => err instanceof Error ? err.message : String(err)),
 }));
 
-import { OrderSyncService } from '../../services/order-sync';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 
@@ -1308,12 +1299,6 @@ describe('OrderSyncService', () => {
   });
 
   describe('reconcileOrdersTable() — race-aware status resolution', () => {
-    // 2026-05-08 user report: every order created on the chart was
-    // being marked EXPIRED ~30s after submission. Cause: the periodic
-    // reconcile fetched `binanceOpenOrders` BEFORE the user submitted,
-    // so the fresh order didn't appear in `liveIds` and was treated
-    // as stale. The pre-fix code marked any non-FILLED, non-CANCELED
-    // status as EXPIRED — which falsely caught NEW (still-live) orders.
     beforeEach(() => {
       mockUpdateSetCalls = [];
     });

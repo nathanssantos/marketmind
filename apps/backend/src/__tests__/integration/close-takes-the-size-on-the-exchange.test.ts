@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
-import { LOCKED_READ_LIMIT_MS } from '../../services/bounded-exchange-call';
+import { LOCKED_READ_LIMIT_MS } from '../../services/binance/bounded-exchange-call';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
@@ -30,18 +30,18 @@ const symbolFilters = vi.hoisted(
 const answerWithTheFilters = async () => symbolFilters;
 const filters: { read: () => Promise<typeof symbolFilters> } = { read: answerWithTheFilters };
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({ getSymbolFilters: () => filters.read() }),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
 vi.mock('../../exchange', async (importOriginal) => {
-  const futures = await import('../../services/binance-futures-client');
+  const futures = await import('../../services/binance/binance-futures-client');
   return {
     ...(await importOriginal<typeof import('../../exchange')>()),
     getFuturesClient: () => ({

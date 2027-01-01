@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -170,7 +170,7 @@ describe('Trading Router', () => {
 
       const orders = await caller.trading.getOrders({ walletId: wallet.id });
 
-      expect(orders.length).toBe(2);
+      expect(orders).toHaveLength(2);
     });
 
     it('should filter orders by symbol', async () => {
@@ -199,7 +199,7 @@ describe('Trading Router', () => {
         symbol: 'BTCUSDT',
       });
 
-      expect(orders.length).toBe(1);
+      expect(orders).toHaveLength(1);
       expect(orders[0]!.symbol).toBe('BTCUSDT');
     });
 
@@ -223,44 +223,7 @@ describe('Trading Router', () => {
         limit: 3,
       });
 
-      expect(orders.length).toBe(3);
-    });
-  });
-
-  describe('getOrderById', () => {
-    it('should return specific order', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const created = await caller.trading.createOrder({
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'BUY',
-        type: 'MARKET',
-        quantity: '0.001',
-      });
-
-      const order = await caller.trading.getOrderById({
-        walletId: wallet.id,
-        orderId: created.orderId,
-      });
-
-      expect(order.orderId).toBe(created.orderId);
-      expect(order.symbol).toBe('BTCUSDT');
-    });
-
-    it('should throw NOT_FOUND for non-existent order', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        caller.trading.getOrderById({
-          walletId: wallet.id,
-          orderId: '999999999',
-        })
-      ).rejects.toThrow(TRPCError);
+      expect(orders).toHaveLength(3);
     });
   });
 
@@ -395,7 +358,7 @@ describe('Trading Router', () => {
 
       const positions = await caller.trading.getPositions({ walletId: wallet.id });
 
-      expect(positions.length).toBe(1);
+      expect(positions).toHaveLength(1);
       expect(positions[0]!.symbol).toBe('BTCUSDT');
       expect(positions[0]!.side).toBe('LONG');
     });
@@ -423,8 +386,8 @@ describe('Trading Router', () => {
         status: 'closed',
       });
 
-      expect(openPositions.length).toBe(1);
-      expect(closedPositions.length).toBe(0);
+      expect(openPositions).toHaveLength(1);
+      expect(closedPositions).toHaveLength(0);
     });
   });
 
@@ -511,54 +474,6 @@ describe('Trading Router', () => {
     });
   });
 
-  describe('setFuturesLeverage', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesLeverage({
-          walletId: 'wallet-id',
-          symbol: 'BTCUSDT',
-          leverage: 10,
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('setFuturesMarginType', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesMarginType({
-          walletId: 'wallet-id',
-          symbol: 'BTCUSDT',
-          marginType: 'ISOLATED',
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('getFuturesAccountInfo', () => {
-    it('should return simulated info for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({
-        userId: user.id,
-        walletType: 'paper',
-        initialBalance: '10000',
-      });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.getFuturesAccountInfo({
-        walletId: wallet.id,
-      });
-
-      expect(parseFloat(result.totalWalletBalance as string)).toBe(10000);
-      expect(parseFloat(result.availableBalance as string)).toBe(10000);
-      expect(result.positions).toEqual([]);
-    });
-  });
-
   describe('getTradeExecutions', () => {
     it('should require authentication', async () => {
       const caller = createUnauthenticatedCaller();
@@ -591,7 +506,7 @@ describe('Trading Router', () => {
         walletId: wallet.id,
       });
 
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
 
     it('leaves out an automatic entry that is still being sent', async () => {
@@ -632,7 +547,7 @@ describe('Trading Router', () => {
         status: 'open',
       });
 
-      expect(openExecutions.length).toBe(1);
+      expect(openExecutions).toHaveLength(1);
       expect(openExecutions[0]!.status).toBe('open');
     });
 
@@ -728,12 +643,6 @@ describe('Trading Router', () => {
       ).rejects.toThrow('not open');
     });
 
-    // Regression: 2026-05-08 incident — user did "close LONG, open
-    // SHORT" in <13s; both mutations submitted to Binance in parallel,
-    // each observing pre-other-mutation state. Pyramid lost, close
-    // never marked closed, new SHORT never inserted (DB had LONG,
-    // Binance had SHORT). PR #512 added per-(walletId,symbol) write
-    // mutex that queues the second op behind the first.
     it('serializes concurrent close + close on same exec (mutex)', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
@@ -750,23 +659,17 @@ describe('Trading Router', () => {
         status: 'open',
       });
 
-      // Fire two close mutations in parallel for the same exec.
-      // Without the mutex these would race the DB read+write; with the
-      // mutex the second one observes status='closed' and rejects.
       const [first, second] = await Promise.allSettled([
         caller.trading.closeTradeExecution({ id: exec.id, exitPrice: '50000' }),
         caller.trading.closeTradeExecution({ id: exec.id, exitPrice: '50000' }),
       ]);
 
-      // Exactly one fulfills; the other rejects with "not open"
-      // because the first run already marked the exec closed.
       const fulfilled = [first, second].filter((r) => r.status === 'fulfilled');
       const rejected = [first, second].filter((r) => r.status === 'rejected');
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect((rejected[0] as PromiseRejectedResult).reason.message).toMatch(/not open/);
 
-      // DB ends in a single closed state — no torn writes.
       const [row] = await db
         .select()
         .from(tradeExecutions)
@@ -776,8 +679,6 @@ describe('Trading Router', () => {
     });
 
     it('serializes close + close on different walletId+symbol pairs in parallel', async () => {
-      // Cross-key parallelism: ops on DIFFERENT (walletId, symbol)
-      // must NOT block each other — only same-key ops serialize.
       const { user, session } = await createAuthenticatedUser();
       const wallet1 = await createTestWallet({ userId: user.id, walletType: 'paper', name: 'W1' });
       const wallet2 = await createTestWallet({ userId: user.id, walletType: 'paper', name: 'W2' });
@@ -902,54 +803,6 @@ describe('Trading Router', () => {
           stopLoss: 45000,
         })
       ).rejects.toThrow(TRPCError);
-    });
-  });
-
-  describe('getTickerPrices', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.getTickerPrices({ symbols: ['BTCUSDT'] })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should return ticker prices for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.getTickerPrices({
-        symbols: ['BTCUSDT', 'ETHUSDT'],
-      });
-
-      expect(result).toEqual({ BTCUSDT: '95000.00', ETHUSDT: '3500.00' });
-    });
-  });
-
-  describe('setFuturesPositionMode', () => {
-    it('should require authentication', async () => {
-      const caller = createUnauthenticatedCaller();
-
-      await expect(
-        caller.trading.setFuturesPositionMode({
-          walletId: 'wallet-id',
-          dualSidePosition: true,
-        })
-      ).rejects.toThrow(TRPCError);
-    });
-
-    it('should set position mode for paper wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-      const caller = createAuthenticatedCaller(user, session);
-
-      const result = await caller.trading.setFuturesPositionMode({
-        walletId: wallet.id,
-        dualSidePosition: true,
-      });
-
-      expect(result.success).toBe(true);
     });
   });
 

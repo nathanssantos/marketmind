@@ -2,21 +2,11 @@ import 'dotenv/config';
 import { eq, and, gte, lte, ne } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, tradeExecutions } from '../../src/db/schema';
-import { createBinanceFuturesClient } from '../../src/services/binance-futures-client';
-import { guardBinanceCall } from '../../src/services/binance-api-cache';
+import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';
+import { guardBinanceCall } from '../../src/services/binance/binance-api-cache';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 const APPLY = process.argv.includes('--apply');
-
-interface IncomeEntry {
-  symbol?: string;
-  incomeType: string;
-  income: string;
-  asset: string;
-  time: number;
-  tranId?: number;
-  tradeId?: number;
-}
 
 async function main() {
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, WALLET_ID)).limit(1);
@@ -35,11 +25,10 @@ async function main() {
   console.log(`Audit window: ${new Date(startTime).toISOString()} → ${new Date(endTime).toISOString()}`);
   console.log(`Wallet: ${WALLET_ID}\n`);
 
-  // ----- Binance income for today -----
   console.log('=== BINANCE INCOME (today) ===');
-  const incomes = (await guardBinanceCall(() =>
+  const incomes = await guardBinanceCall(() =>
     client.getIncomeHistory({ startTime, endTime, limit: 1000 } as never),
-  )) as IncomeEntry[];
+  );
 
   const totalsByType: Record<string, number> = {};
   const realizedPnlBySymbol: Record<string, number> = {};
@@ -65,7 +54,6 @@ async function main() {
   console.log(`Total funding: ${totalFunding.toFixed(4)}`);
   console.log(`NET (realized + fees + funding): ${(totalRealized + totalFees + totalFunding).toFixed(4)}`);
 
-  // ----- DB closed execs today -----
   console.log('\n=== DB CLOSED EXECS (today) ===');
   const dbClosed = await db.select().from(tradeExecutions).where(
     and(
@@ -92,12 +80,6 @@ async function main() {
   console.log(`DB total pnl: ${dbPnlTotal.toFixed(4)}`);
   console.log(`DB total fees: ${dbFeesTotal.toFixed(4)}`);
 
-  // ----- Diff (NET vs NET) -----
-  // DB exec.pnl is already net of fees; Binance gives gross realized in
-  // REALIZED_PNL income type, so subtract commission + funding to compare
-  // apples to apples. Cross-day artifacts (exec opened yesterday + closed
-  // today) inflate today's DB fees → remaining drift is expected to be
-  // small and conceptually-correct from the per-exec POV.
   console.log('\n=== DIFF (NET vs NET) ===');
   const binanceNet = totalRealized + totalFees + totalFunding;
   const dbNet = dbPnlTotal;
@@ -106,7 +88,6 @@ async function main() {
   console.log(`DB net (today):      ${dbNet.toFixed(4)}`);
   console.log(`Net drift:           ${netDrift.toFixed(4)}${Math.abs(netDrift) > 1 ? '  ⚠ DRIFT' : '  ok'}`);
 
-  // ----- DB closed execs missing fields -----
   console.log('\n=== DB CLOSED EXECS WITH MISSING FIELDS ===');
   const incomplete = dbClosed.filter(
     (e) => !e.pnl || !e.exitPrice || parseFloat(e.exitPrice) === 0,
@@ -119,13 +100,11 @@ async function main() {
   }
   console.log(`Total incomplete: ${incomplete.length}`);
 
-  // ----- DB open/pending execs that have no live position on Binance -----
   console.log('\n=== ORPHAN OPEN/PENDING EXECS (no live Binance position) ===');
   const dbActive = await db.select().from(tradeExecutions).where(
     and(eq(tradeExecutions.walletId, WALLET_ID), ne(tradeExecutions.status, 'closed'), ne(tradeExecutions.status, 'cancelled')),
   );
-  // Get current Binance positions
-  const { getPositions } = await import('../../src/services/binance-futures-client');
+  const { getPositions } = await import('../../src/services/binance/binance-futures-client');
   const positions = await getPositions(client);
   const livePositionSymbols = new Set(
     positions.filter((p) => Math.abs(parseFloat(String(p.positionAmt))) > 0).map((p) => p.symbol),
@@ -146,13 +125,9 @@ async function main() {
 
   console.log('\n=== APPLYING FIXES ===');
 
-  // Close orphan open/pending execs
   if (orphanActive.length > 0) {
     for (const e of orphanActive) {
       const symbolPnl = realizedPnlBySymbol[e.symbol] ?? 0;
-      // Best-effort: attribute the symbol's leftover realized PnL minus what's
-      // already booked in DB for that symbol. If multiple orphans for the same
-      // symbol, split is ambiguous — only auto-fix when there's a single orphan.
       const sameSymbolOrphans = orphanActive.filter((x) => x.symbol === e.symbol);
       const dbBookedForSymbol = dbPnlBySymbol[e.symbol] ?? 0;
       const remainingPnl = symbolPnl - dbBookedForSymbol;

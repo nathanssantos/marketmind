@@ -1,5 +1,5 @@
 import type { Kline, Viewport } from '@marketmind/types';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import { CanvasManager } from './CanvasManager';
 
 const mkKline = (i: number): Kline => ({
@@ -23,10 +23,6 @@ const viewport: Viewport = {
   end: 100,
   klineWidth: 8,
   klineSpacing: 2,
-  width: 1000,
-  height: 600,
-  priceMin: 0,
-  priceMax: 0,
 };
 
 const mountManager = (): { canvas: HTMLCanvasElement; manager: CanvasManager } => {
@@ -36,24 +32,20 @@ const mountManager = (): { canvas: HTMLCanvasElement; manager: CanvasManager } =
   canvas.style.width = '1000px';
   canvas.style.height = '600px';
   document.body.appendChild(canvas);
-  const manager = new CanvasManager(canvas, { ...viewport }, 40);
+  const manager = new CanvasManager(canvas, { ...viewport });
   return { canvas, manager };
 };
 
 describe('CanvasManager lifecycle — real browser', () => {
   let NativeResizeObserver: typeof ResizeObserver;
-  let disconnectSpy: ReturnType<typeof vi.fn>;
-  let observeSpy: ReturnType<typeof vi.fn>;
+  let disconnectSpy: Mock<() => void>;
+  let observeSpy: Mock<(target: Element, options?: ResizeObserverOptions) => void>;
 
   beforeEach(() => {
     NativeResizeObserver = window.ResizeObserver;
     disconnectSpy = vi.fn();
     observeSpy = vi.fn();
     class SpyResizeObserver {
-      private cb: ResizeObserverCallback;
-      constructor(cb: ResizeObserverCallback) {
-        this.cb = cb;
-      }
       observe = (target: Element, options?: ResizeObserverOptions): void => {
         observeSpy(target, options);
       };

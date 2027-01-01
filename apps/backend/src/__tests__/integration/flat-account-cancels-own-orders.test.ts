@@ -19,7 +19,7 @@ const AFTER_THE_GRACE = { timeout: 8000, interval: 50 };
 const exchange = createFakeFuturesExchange();
 const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: ENTRY_PRICE, leverage: 1 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 
 const FLAT_REPORT: FuturesAccountUpdate = {

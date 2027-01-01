@@ -6,7 +6,7 @@ import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtu
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   createBinanceClient: vi.fn(),
   createBinanceClientForPrices: vi.fn(() => ({
     prices: vi.fn().mockResolvedValue({ BTCUSDT: '50000', ETHUSDT: '3000' }),
@@ -16,7 +16,7 @@ vi.mock('../../services/binance-client', () => ({
   silentWsLogger: {},
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     get24hrChangeStatistics: vi.fn().mockResolvedValue({ lastPrice: '50000' }),
     submitNewOrder: vi.fn().mockResolvedValue({ orderId: '12345' }),
@@ -30,26 +30,26 @@ vi.mock('../../services/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
 }));
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: vi.fn().mockResolvedValue({ markPrice: 50000 }),
   })),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),
 }));
 
-vi.mock('../../services/trailing-stop', () => ({
+vi.mock('../../services/trailing-stop/trailing-stop-service', () => ({
   trailingStopService: {
     updateTrailingStops: vi.fn().mockResolvedValue([]),
   },
 }));
 
-vi.mock('../../services/strategy-performance', () => ({
+vi.mock('../../services/executions/strategy-performance', () => ({
   strategyPerformanceService: {
     recordTrade: vi.fn().mockResolvedValue(undefined),
     updatePerformance: vi.fn().mockResolvedValue(undefined),
@@ -66,7 +66,7 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -184,7 +184,7 @@ describe('PositionMonitorService', () => {
 
     it('should warn when already running', () => {
       service.start();
-      service.start();
+      expect(() => service.start()).not.toThrow();
     });
   });
 
@@ -446,7 +446,7 @@ describe('PositionMonitorService', () => {
         .from(schema.tradeExecutions)
         .where(eq(schema.tradeExecutions.id, execution!.id));
 
-      expect(executions.length).toBe(1);
+      expect(executions).toHaveLength(1);
     });
   });
 
@@ -512,7 +512,7 @@ describe('PositionMonitorService', () => {
       await service.checkAllPositions();
 
       const executions = await db.select().from(schema.tradeExecutions);
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
   });
 

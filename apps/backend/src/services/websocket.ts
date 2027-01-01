@@ -1,12 +1,9 @@
-import type { MarketType } from '@marketmind/types';
-import { binanceFuturesKlineStreamService, binanceKlineStreamService } from './binance-kline-stream';
-import type { BinanceKlineStreamBase } from './binance-kline-stream-base';
+import type { Order, TradeExecution } from '../db/schema';
 import type { IncomingMessage, Server as HTTPServer } from 'http';
-import { and, eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { Server as SocketIOServer, type Socket as IOSocket } from 'socket.io';
 import {
   ACTIVE_TRADE_STATUSES,
-  CLIENT_TO_SERVER_EVENTS,
   RISK_ALERT_LEVELS,
   RISK_ALERT_TYPES,
   ROOMS,
@@ -14,19 +11,19 @@ import {
   SERVER_TO_CLIENT_EVENTS,
   type AppNotificationPayload,
   type AutoTradingLogEntryPayload,
-  type BackfillProgressPayload,
   type BacktestCompletePayload,
   type BacktestFailedPayload,
   type BacktestProgressPayload,
   type ClientToServerEvents,
-  type DailyLossLimitPayload,
   type KlineSubscribePayload,
   type KlineUpdatePayload,
   type LiquidationWarningPayload,
   type PositionClosedPayload,
   type RiskAlertPayload,
   type RiskAlertType,
+  type OrderUpdatePayload,
   type ServerToClientEvents,
+  type WalletUpdatePayload,
   type SetupDetectedPayload,
   type SignalSuggestionPayload,
   type StreamHealthPayload,
@@ -35,36 +32,16 @@ import {
 } from '@marketmind/types';
 import { TIME_MS } from '../constants';
 import { db } from '../db';
-import { sessions, tradeExecutions, wallets } from '../db/schema';
+import { tradeExecutions } from '../db/schema';
 import { serializeError } from '../utils/errors';
+import { compareCodeUnits } from '../utils/compare-code-units';
 import { runAt } from '../utils/run-at';
 import { readSessionCookie } from '../utils/session-cookie';
-import { validateSession } from './auth';
-import { binancePriceStreamService } from './binance-price-stream';
-import { binanceAggTradeStreamService } from './binance-agg-trade-stream';
-import { binanceBookTickerStreamService } from './binance-book-ticker-stream';
-import { binanceMarkPriceStreamService } from './binance-mark-price-stream';
-import { binanceDepthStreamService } from './binance-depth-stream';
-import { orderFlowService } from './order-flow/order-flow-service';
-import { logger } from './logger';
+import { validateSession } from './account/auth';
+import { logger } from '../logging/logger';
 import type { AggTrade, BookTickerUpdate, DepthUpdate, LiquidityHeatmapBucket, MarkPriceUpdate, OrderFlowSnapshot } from '@marketmind/types';
 
-let _getCustomSymbolService: (() => { isCustomSymbolSync: (s: string) => boolean } | null) | null = null;
-let _importPromise: Promise<void> | null = null;
-
-const ensureCustomSymbolImport = (): void => {
-  if (_importPromise) return;
-  _importPromise = import('./custom-symbol-service').then(mod => {
-    _getCustomSymbolService = mod.getCustomSymbolService;
-  });
-};
-
-const isCustomSymbol = (symbol: string): boolean => {
-  if (!_getCustomSymbolService) return false;
-  return _getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
-};
-
-interface SocketSession {
+export interface SocketSession {
   id: string;
   userId: string;
   expiresAt: Date;
@@ -76,11 +53,12 @@ export interface SocketData {
   heldKlineStreams?: Map<string, KlineSubscribePayload>;
 }
 
-type TypedSocket = IOSocket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+export type TypedSocket = IOSocket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type TypedServer = SocketIOServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 const NOTICES_KEPT_PER_WALLET = 20;
-const NOTICE_MAX_AGE_MS = 12 * TIME_MS.HOUR;
+const NOTICE_MAX_AGE_HOURS = 12;
+const NOTICE_MAX_AGE_MS = NOTICE_MAX_AGE_HOURS * TIME_MS.HOUR;
 
 const RISK_ALERTS_RAISED_ONCE: ReadonlySet<RiskAlertType> = new Set([
   RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
@@ -142,7 +120,11 @@ const closedExecutionsNamedBy = async (notices: KeptNotice[]): Promise<Set<strin
   }
 };
 
-interface RoomHandler<E extends keyof ClientToServerEvents> {
+interface PayloadEvents {
+  on(event: string, listener: (payload: never) => void): unknown;
+}
+
+export interface RoomHandler<E extends keyof ClientToServerEvents> {
   subscribe: E;
   unsubscribe: keyof ClientToServerEvents;
   room: (payload: Parameters<ClientToServerEvents[E]>[0]) => string | string[] | null;
@@ -151,152 +133,15 @@ interface RoomHandler<E extends keyof ClientToServerEvents> {
   onLeave?: (payload: Parameters<ClientToServerEvents[E]>[0], socket: TypedSocket, service: WebSocketService) => void;
 }
 
-const skipCustomSymbol = (symbol: string, action: () => void): void => {
-  if (!isCustomSymbol(symbol)) action();
-};
-
-const klineStreamFor = (marketType: MarketType | undefined): BinanceKlineStreamBase =>
-  marketType === 'SPOT' ? binanceKlineStreamService : binanceFuturesKlineStreamService;
-
-const klineRoomOf = ({ symbol, interval, marketType }: KlineSubscribePayload): string =>
+export const klineRoomOf = ({ symbol, interval, marketType }: KlineSubscribePayload): string =>
   ROOMS.klines(symbol, interval, marketType);
-
-const holdKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void =>
-  skipCustomSymbol(target.symbol, () => {
-    const held = (socket.data.heldKlineStreams ??= new Map());
-    const key = klineRoomOf(target);
-    if (held.has(key)) return;
-    held.set(key, target);
-    klineStreamFor(target.marketType).subscribe(target.symbol, target.interval);
-  });
-
-const releaseKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void => {
-  if (!socket.data.heldKlineStreams?.delete(klineRoomOf(target))) return;
-  klineStreamFor(target.marketType).unsubscribe(target.symbol, target.interval);
-};
-
-const releaseHeldKlineStreams = (socket: TypedSocket): void => {
-  const held = Array.from(socket.data.heldKlineStreams?.values() ?? []);
-  for (const target of held) releaseKlineStream(socket, target);
-};
-
-const ownsWallet = async (walletId: unknown, session: SocketSession): Promise<boolean> => {
-  if (typeof walletId !== 'string') return false;
-  const [owned] = await db
-    .select({ id: wallets.id })
-    .from(wallets)
-    .innerJoin(sessions, eq(sessions.userId, wallets.userId))
-    .where(and(eq(wallets.id, walletId), eq(sessions.id, session.id)))
-    .limit(1);
-  return owned !== undefined;
-};
-
-const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeOrders,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeOrders,
-    room: (walletId) => ROOMS.orders(walletId as string),
-    canJoin: (walletId, session) => ownsWallet(walletId, session),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribePositions,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribePositions,
-    room: (walletId) => ROOMS.positions(walletId as string),
-    canJoin: (walletId, session) => ownsWallet(walletId, session),
-    onJoin: (walletId, socket, svc) => void svc.deliverKeptNotices(walletId as string, ROOMS.positions(walletId as string), socket),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeWallet,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeWallet,
-    room: (walletId) => ROOMS.wallet(walletId as string),
-    canJoin: (walletId, session) => ownsWallet(walletId, session),
-    onJoin: (walletId, socket, svc) => void svc.deliverKeptNotices(walletId as string, ROOMS.wallet(walletId as string), socket),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribePrices,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribePrices,
-    room: (symbol) => ROOMS.prices(symbol as string),
-    onJoin: (symbol, _, svc) => {
-      skipCustomSymbol(symbol as string, () => binancePriceStreamService.subscribeSymbol(symbol as string));
-      svc.emitActiveSymbolsChanged();
-    },
-    onLeave: (_, __, svc) => svc.emitActiveSymbolsChanged(),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribePricesBatch,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribePrices,
-    room: (symbols) => Array.isArray(symbols) ? (symbols).map(ROOMS.prices) : null,
-    onJoin: (symbols, _, svc) => {
-      if (!Array.isArray(symbols)) return;
-      for (const symbol of symbols) {
-        skipCustomSymbol(symbol, () => binancePriceStreamService.subscribeSymbol(symbol));
-      }
-      svc.emitActiveSymbolsChanged();
-    },
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeKlines,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeKlines,
-    room: (data) => klineRoomOf(data as KlineSubscribePayload),
-    onJoin: (data, socket) => holdKlineStream(socket, data as KlineSubscribePayload),
-    onLeave: (data, socket) => releaseKlineStream(socket, data as KlineSubscribePayload),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeSetups,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeSetups,
-    room: (userId) => ROOMS.user(userId as string),
-    canJoin: async (userId, session) => userId === session.userId,
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeAutoTradingLogs,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeAutoTradingLogs,
-    room: (walletId) => ROOMS.autoTradingLogs(walletId as string),
-    canJoin: (walletId, session) => ownsWallet(walletId, session),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeBookTicker,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeBookTicker,
-    room: (symbol) => ROOMS.bookTicker(symbol as string),
-    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => binanceBookTickerStreamService.subscribe(symbol as string)),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeMarkPrice,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeMarkPrice,
-    room: (symbol) => ROOMS.markPrice(symbol as string),
-    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => binanceMarkPriceStreamService.subscribe(symbol as string)),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeAggTrades,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeAggTrades,
-    room: (symbol) => ROOMS.aggTrades(symbol as string),
-    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => binanceAggTradeStreamService.subscribe(symbol as string)),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeDepth,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeDepth,
-    room: (symbol) => ROOMS.depth(symbol as string),
-    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => binanceDepthStreamService.subscribe(symbol as string)),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeLiquidityHeatmap,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeLiquidityHeatmap,
-    room: (symbol) => ROOMS.liquidityHeatmap(symbol as string),
-    onJoin: (symbol, socket, svc) => void svc.sendLiquidityHeatmapSnapshot(socket, symbol as string),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics,
-    room: (symbol) => ROOMS.orderFlowMetrics(symbol as string),
-    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => orderFlowService.watch(symbol as string)),
-  },
-];
 
 export class WebSocketService {
   private io: TypedServer;
   private keptNotices = new Map<string, KeptNotice[]>();
   private sessionOfRequest = new WeakMap<IncomingMessage, SocketSession>();
 
-  constructor(httpServer: HTTPServer) {
+  constructor(httpServer: HTTPServer, private readonly roomHandlers: readonly RoomHandler<keyof ClientToServerEvents>[]) {
     this.io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer, {
       cors: {
         origin: (origin, callback) => {
@@ -367,10 +212,9 @@ export class WebSocketService {
 
   private setupEventHandlers(): void {
     this.io.on('connection', (socket) => {
-      for (const handler of ROOM_HANDLERS) {
+      for (const handler of this.roomHandlers) {
         this.registerRoomHandler(socket, handler);
       }
-      socket.on('disconnect', () => releaseHeldKlineStreams(socket));
       if (socket.data.session) socket.on('disconnect', runAt(socket.data.session.expiresAt, () => socket.disconnect(true)));
     });
   }
@@ -410,10 +254,9 @@ export class WebSocketService {
       }
       handler.onLeave?.(payload, socket, this);
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (socket.on as any)(handler.subscribe, onSubscribe);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (socket.on as any)(handler.unsubscribe, onUnsubscribe);
+    const events: PayloadEvents = socket;
+    events.on(handler.subscribe, onSubscribe);
+    events.on(handler.unsubscribe, onUnsubscribe);
   }
 
   private async canJoin<E extends keyof ClientToServerEvents>(
@@ -435,11 +278,11 @@ export class WebSocketService {
     }
   }
 
-  public emitOrderUpdate(walletId: string, order: unknown): void {
-    this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderUpdate, order);
+  public emitOrderUpdate(walletId: string, update: OrderUpdatePayload): void {
+    this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderUpdate, update);
   }
 
-  public emitOrderCreated(walletId: string, order: unknown): void {
+  public emitOrderCreated(walletId: string, order: Order): void {
     this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderCreated, order);
   }
 
@@ -447,12 +290,12 @@ export class WebSocketService {
     this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderCancelled, { orderId });
   }
 
-  public emitPositionUpdate(walletId: string, position: unknown): void {
+  public emitPositionUpdate(walletId: string, position: Partial<TradeExecution> & { id: string }): void {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionUpdate, position);
   }
 
-  public emitWalletUpdate(walletId: string, wallet: object): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...wallet, walletId });
+  public emitWalletUpdate(walletId: string, update: Omit<WalletUpdatePayload, 'walletId'>): void {
+    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...update, walletId });
   }
 
   public emitPriceUpdate(symbol: string, price: number, timestamp: number): void {
@@ -468,9 +311,6 @@ export class WebSocketService {
   }
 
   public emitStreamReconnected(walletId: string, payload: StreamReconnectedPayload): void {
-    // Targets the wallet's positions room — matches the existing
-    // position:* event scoping. Renderer's RealtimeTradingSyncContext
-    // (which is per-wallet) picks it up to force-refresh state.
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.streamReconnected, payload);
   }
 
@@ -486,10 +326,6 @@ export class WebSocketService {
     this.io.to(ROOMS.user(userId)).emit(SERVER_TO_CLIENT_EVENTS.signalSuggestion, suggestion);
   }
 
-  public emitSessionScanResult(userId: string, sessionId: string, presetId: string, results: unknown): void {
-    this.io.to(ROOMS.user(userId)).emit(SERVER_TO_CLIENT_EVENTS.sessionScanResult, { sessionId, presetId, results });
-  }
-
   public emitRiskAlert(walletId: string, alert: RiskAlertPayload): void {
     this.sendNotice(walletId, {
       room: ROOMS.wallet(walletId),
@@ -502,10 +338,6 @@ export class WebSocketService {
 
   public emitPositionClosed(walletId: string, data: PositionClosedPayload): void {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionClosed, data);
-  }
-
-  public emitDailyLossLimitReached(walletId: string, data: DailyLossLimitPayload): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.riskDailyLossLimit, data);
   }
 
   public emitLiquidationWarning(walletId: string, data: LiquidationWarningPayload): void {
@@ -604,16 +436,6 @@ export class WebSocketService {
     this.io.to(ROOMS.liquidityHeatmap(symbol)).emit(SERVER_TO_CLIENT_EVENTS.liquidityHeatmapBucket, { symbol, bucket, priceBinSize, maxQuantity });
   }
 
-  public async sendLiquidityHeatmapSnapshot(socket: TypedSocket, symbol: string): Promise<void> {
-    try {
-      const { liquidityHeatmapAggregator } = await import('./liquidity-heatmap-aggregator');
-      const snapshot = await liquidityHeatmapAggregator.getSnapshot(symbol);
-      if (snapshot) socket.emit(SERVER_TO_CLIENT_EVENTS.liquidityHeatmapSnapshot, snapshot);
-    } catch {
-      // aggregator not yet initialized
-    }
-  }
-
   public getActiveRooms(prefix: string): string[] {
     const result = new Set<string>();
     const rooms = this.io.sockets.adapter.rooms;
@@ -622,7 +444,7 @@ export class WebSocketService {
       const key = roomName.slice(prefix.length);
       if (key) result.add(key);
     }
-    return Array.from(result).sort();
+    return Array.from(result).sort(compareCodeUnits);
   }
 
   public getActivelyViewedSymbols(): string[] {
@@ -631,10 +453,6 @@ export class WebSocketService {
 
   public emitActiveSymbolsChanged(): void {
     this.io.emit(SERVER_TO_CLIENT_EVENTS.symbolsActiveUpdated, this.getActivelyViewedSymbols());
-  }
-
-  public emitBackfillProgress(walletId: string, data: BackfillProgressPayload): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.backfillProgress, data);
   }
 
   public emitBacktestProgress(userId: string, data: BacktestProgressPayload): void {
@@ -656,11 +474,11 @@ export class WebSocketService {
 
 let websocketService: WebSocketService | null = null;
 
-export const initializeWebSocket = (httpServer: HTTPServer): WebSocketService => {
-  if (!websocketService) {
-    websocketService = new WebSocketService(httpServer);
-    ensureCustomSymbolImport();
-  }
+export const initializeWebSocket = (
+  httpServer: HTTPServer,
+  roomHandlers: readonly RoomHandler<keyof ClientToServerEvents>[],
+): WebSocketService => {
+  websocketService ??= new WebSocketService(httpServer, roomHandlers);
   return websocketService;
 };
 
