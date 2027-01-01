@@ -8,7 +8,7 @@ describe('postgres arguments', () => {
   });
 
   it('starts the server on the loopback interface only, on the chosen port, without a unix socket', () => {
-    expect(serverFlags(54329)).toBe("-p 54329 -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c max_connections=50");
+    expect(serverFlags(54329)).toBe("-p 54329 -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c max_connections=50 -c timezone=UTC");
     const args = pgCtlStartArgs({ dataDir: '/data/postgres', logFile: '/data/logs/postgres.log', port: 54329 });
     expect(args.slice(0, 5)).toEqual(['start', '--pgdata', '/data/postgres', '--log', '/data/logs/postgres.log']);
     expect(args).toContain('--wait');
