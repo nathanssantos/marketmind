@@ -176,6 +176,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -206,6 +207,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution({ stopLoss: '49000', takeProfit: '52000' });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -231,6 +233,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -259,6 +262,7 @@ describe('handleExitFill', () => {
     });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -287,6 +291,7 @@ describe('handleExitFill', () => {
     });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -312,6 +317,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution({ exitReason: 'STOP_LOSS', stopLossAlgoId: null });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -337,6 +343,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution({ stopLossOrderId: '998' });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -363,6 +370,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -390,6 +398,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -422,6 +431,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -448,6 +458,7 @@ describe('handleExitFill', () => {
 
     await expect(
       handleExitFill({
+        orderType: 'MARKET',
         ctx,
         walletId: 'wallet-1',
         execution: execution as never,
@@ -472,6 +483,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -498,6 +510,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -524,6 +537,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution({ exitReason: 'TRAILING_STOP' });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -557,6 +571,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -585,6 +600,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -610,6 +626,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -637,6 +654,7 @@ describe('handleExitFill', () => {
     const execution = createMockExecution();
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,
@@ -672,6 +690,7 @@ describe('handleExitFill', () => {
     });
 
     await handleExitFill({
+      orderType: 'MARKET',
       ctx,
       walletId: 'wallet-1',
       execution: execution as never,

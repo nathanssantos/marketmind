@@ -1,7 +1,7 @@
 import type { WebsocketClient } from 'binance';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradeExecutions, wallets, type TradeExecution } from '../../db/schema';
+import { orders, tradeExecutions, wallets, type NewOrder, type TradeExecution } from '../../db/schema';
 import type { FuturesAccountUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
@@ -14,9 +14,16 @@ const EXIT_PRICE = '110';
 const GAIN_PER_UNIT = 10;
 const STOP_PRICE = '95';
 const TARGET_PRICE = '120';
+const SHORT_STOP_PRICE = '125';
+const SHORT_TARGET_PRICE = '90';
+const FLIP_FILL = { filled: '0.005', averageEntry: EXIT_PRICE };
+const FEE_OF_THE_CLOSED_PART = 0.00006;
+const FEE_OF_THE_OPENED_PART = 0.00004;
+const NEW_SHORT = { side: 'SHORT', quantity: 0.002, entryPrice: Number(EXIT_PRICE), entryFee: FEE_OF_THE_OPENED_PART };
 const FEE = '0.0001';
 const FIRST_FILL_TIME = 1_782_000_000_000;
 const REDUCING_ORDER_ID = 912_345_670_003;
+const TRIGGER_ORDER_ID = 4_000_000_123;
 const FLAT_CLOSE_WAIT = { timeout: 8000, interval: 50 };
 const REAL_RESIZE_WAIT = { timeout: 4500, interval: 50 };
 
@@ -49,6 +56,7 @@ import { positionSyncService } from '../../services/position-sync/position-sync'
 import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import { handleTriggeredEntry } from '../../services/user-stream/handle-triggered-entry';
 
 interface Fill {
   filled: string;
@@ -56,25 +64,28 @@ interface Fill {
   status?: 'FILLED' | 'PARTIALLY_FILLED';
   orderId?: number;
   clientId?: string;
+  side?: 'BUY' | 'SELL';
+  averageEntry?: string;
+  triggeredBy?: number;
   at?: number;
   reportedAt?: number;
 }
 
-const fillReport = ({ filled, total = filled, status = 'FILLED', orderId = REDUCING_ORDER_ID, clientId = 'x-app', at = FIRST_FILL_TIME }: Fill): FuturesOrderUpdate => ({
+const fillReport = ({ filled, total = filled, status = 'FILLED', orderId = REDUCING_ORDER_ID, clientId = 'x-app', side = 'SELL', triggeredBy, at = FIRST_FILL_TIME }: Fill): FuturesOrderUpdate => ({
   e: 'ORDER_TRADE_UPDATE',
   E: at,
   T: at,
   o: {
-    s: SYMBOL, c: clientId, S: 'SELL', o: 'MARKET', f: 'GTC', q: total, p: '0', ap: EXIT_PRICE, sp: '0', x: 'TRADE', X: status,
-    i: orderId, l: filled, z: total, L: EXIT_PRICE, n: FEE, N: 'USDT', T: at, t: 1, rp: '0.01', ps: 'BOTH',
+    s: SYMBOL, c: clientId, S: side, o: 'MARKET', f: 'GTC', q: total, p: '0', ap: EXIT_PRICE, sp: '0', x: 'TRADE', X: status,
+    i: orderId, l: filled, z: total, L: EXIT_PRICE, n: FEE, N: 'USDT', T: at, t: 1, rp: '0.01', ps: 'BOTH', ...(triggeredBy ? { si: triggeredBy } : {}),
   },
 });
 
-const accountReport = (positionAmt: string, at = FIRST_FILL_TIME): FuturesAccountUpdate => ({
+const accountReport = (positionAmt: string, { at = FIRST_FILL_TIME, reportedAt = at, averageEntry = ENTRY_PRICE }: Fill): FuturesAccountUpdate => ({
   e: 'ACCOUNT_UPDATE',
-  E: at,
-  T: at,
-  a: { m: 'ORDER', B: [], P: [{ s: SYMBOL, pa: positionAmt, ep: ENTRY_PRICE, cr: '0', up: '0', mt: 'cross', iw: '0', ps: 'BOTH' }] },
+  E: reportedAt,
+  T: reportedAt,
+  a: { m: 'ORDER', B: [], P: [{ s: SYMBOL, pa: positionAmt, ep: averageEntry, cr: '0', up: '0', mt: 'cross', iw: '0', ps: 'BOTH' }] },
 });
 
 type Reports = { account: () => Promise<void>; order: () => Promise<void> };
@@ -109,14 +120,14 @@ describe('exit fill and account report of the same reduction', () => {
   let userId: string;
   let resizes: Array<Promise<unknown>>;
 
-  const openEntry = async (quantity: string, options: { isProtected?: boolean; openedAt?: Date } = {}): Promise<TradeExecution> => {
-    const { isProtected = true, openedAt = new Date(FIRST_FILL_TIME) } = options;
+  const openEntry = async (quantity: string, options: { isProtected?: boolean; openedAt?: Date; side?: 'LONG' | 'SHORT' } = {}): Promise<TradeExecution> => {
+    const { isProtected = true, openedAt = new Date(FIRST_FILL_TIME), side = 'LONG' } = options;
     const place = (type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET', triggerPrice: string) =>
       api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice, quantity, reduceOnly: true });
     const protection = isProtected
       ? { stopLoss: STOP_PRICE, takeProfit: TARGET_PRICE, stopLossAlgoId: place('STOP_MARKET', STOP_PRICE), takeProfitAlgoId: place('TAKE_PROFIT_MARKET', TARGET_PRICE) }
       : {};
-    const entry = await createTestTradeExecution({ userId, walletId, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity, leverage: 1, ...protection });
+    const entry = await createTestTradeExecution({ userId, walletId, symbol: SYMBOL, side, entryPrice: ENTRY_PRICE, quantity, leverage: 1, ...protection });
     await getTestDatabase().update(tradeExecutions).set({ openedAt, entryFee: '0' }).where(eq(tradeExecutions.id, entry.id));
     return entry;
   };
@@ -132,15 +143,46 @@ describe('exit fill and account report of the same reduction', () => {
     }));
   };
 
+  const storeOrder = (values: Pick<NewOrder, 'type' | 'origQty'> & Partial<NewOrder>) =>
+    getTestDatabase().insert(orders).values({
+      orderId: String(REDUCING_ORDER_ID), userId, walletId, symbol: SYMBOL, side: 'SELL', price: '0', executedQty: '0', status: 'NEW', marketType: 'FUTURES', ...values,
+    });
+
+  const leaveWaitingEntry = async (quantity: string, orderId = String(REDUCING_ORDER_ID)): Promise<string> => {
+    await storeOrder({ type: 'LIMIT', origQty: quantity, price: EXIT_PRICE, orderId });
+    const entry = await createTestTradeExecution({
+      userId, walletId, symbol: SYMBOL, side: 'SHORT', status: 'pending', entryPrice: EXIT_PRICE, quantity, stopLoss: SHORT_STOP_PRICE, takeProfit: SHORT_TARGET_PRICE,
+    });
+    await getTestDatabase().update(tradeExecutions).set({ entryOrderId: orderId, entryOrderType: 'LIMIT' }).where(eq(tradeExecutions.id, entry.id));
+    return entry.id;
+  };
+
+  const readOpenTrades = async () => {
+    const rows = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, walletId));
+    return rows.filter(({ status }) => status === 'open').map((row) => ({
+      side: row.side,
+      quantity: parseFloat(row.quantity),
+      entryPrice: parseFloat(row.entryPrice),
+      entryFee: Number(parseFloat(row.entryFee ?? '0').toFixed(6)),
+      stopLoss: row.stopLoss === null ? null : parseFloat(row.stopLoss),
+      takeProfit: row.takeProfit === null ? null : parseFloat(row.takeProfit),
+    }));
+  };
+
+  const ordersOnTheSide = (side: 'BUY' | 'SELL') =>
+    [...exchange.openAlgoOrders('STOP_MARKET'), ...exchange.openAlgoOrders('TAKE_PROFIT_MARKET')]
+      .filter((order) => order.side === side)
+      .map((order) => ({ type: order.type, quantity: parseFloat(String(order.quantity)), triggerPrice: parseFloat(String(order.triggerPrice)) }));
+
   const readBalance = async (): Promise<number> => {
     const [wallet] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, walletId));
     return parseFloat(wallet?.currentBalance ?? '0');
   };
 
   const reports = (positionAmt: string, fill: Fill): Reports => {
-    api.leaveOnExchange(positionAmt);
+    api.leaveOnExchange(positionAmt, fill.averageEntry);
     return {
-      account: () => handleAccountUpdate(stream, walletId, accountReport(positionAmt, fill.reportedAt ?? fill.at)),
+      account: () => handleAccountUpdate(stream, walletId, accountReport(positionAmt, fill)),
       order: () => handleOrderUpdate(stream, walletId, fillReport(fill)),
     };
   };
@@ -255,14 +297,100 @@ describe('exit fill and account report of the same reduction', () => {
       await vi.waitFor(() => expect([...openSizes('STOP_MARKET'), ...openSizes('TAKE_PROFIT_MARKET')]).toEqual([]));
     });
 
-    it('closes the long at its own size on a flip, and sends nothing against the new short', async () => {
+    it('closes the long at its own size and opens the short with the excess on a flip, and position sync changes nothing', async () => {
       const entry = await openEntry('0.003');
 
-      await deliver(reports('-0.002', { filled: '0.005' }));
+      await deliver(reports('-0.002', FLIP_FILL));
 
-      expect(await readEntries()).toEqual([
-        { id: entry.id, status: 'closed', quantity: 0.003, partialProfit: 0, profit: profitOf(0.003, 0.0001) },
+      const closedLong = { id: entry.id, status: 'closed', quantity: 0.003, partialProfit: 0, profit: profitOf(0.003, FEE_OF_THE_CLOSED_PART) };
+      const newShort = { ...NEW_SHORT, stopLoss: null, takeProfit: null };
+      expect(await readEntries()).toContainEqual(closedLong);
+      expect(await readOpenTrades()).toEqual([newShort]);
+      await vi.waitFor(() => expect([...ordersOnTheSide('SELL'), ...ordersOnTheSide('BUY')]).toEqual([]));
+
+      await syncPositions();
+
+      expect(await readEntries()).toHaveLength(2);
+      expect(await readOpenTrades()).toEqual([newShort]);
+    });
+
+    it('closes the short and opens the long when a purchase is bigger than the short', async () => {
+      await openEntry('0.003', { side: 'SHORT', isProtected: false });
+
+      await deliver(reports('0.002', { ...FLIP_FILL, side: 'BUY' }));
+
+      expect(await readOpenTrades()).toMatchObject([{ side: 'LONG', quantity: 0.002, entryPrice: Number(EXIT_PRICE) }]);
+      expect(await readEntries()).toHaveLength(2);
+    });
+
+    it('closes every entry of the side and opens one short when the sale is bigger than all of them', async () => {
+      await openEntry('0.001');
+      await openEntry('0.002', { openedAt: new Date(FIRST_FILL_TIME + 1000) });
+
+      await deliver(reports('-0.002', FLIP_FILL));
+
+      expect((await readEntries()).map(({ status }) => status).sort()).toEqual(['closed', 'closed', 'open']);
+      expect(await readOpenTrades()).toMatchObject([{ side: 'SHORT', quantity: 0.002 }]);
+    });
+
+    it('books the reduction when a waiting sale fills against a long opened after it', async () => {
+      const entry = await openEntry('0.003');
+      await leaveWaitingEntry('0.001');
+
+      await deliver(reports('0.002', { filled: '0.001' }));
+
+      expect(await readEntries()).toEqual([{ id: entry.id, status: 'open', quantity: 0.002, partialProfit: profitOf(0.001, 0.0001), profit: null }]);
+      expect(openSizes('STOP_MARKET')).toEqual([0.002]);
+      expect(ordersOnTheSide('BUY')).toEqual([]);
+    });
+
+    it('opens the short with the stop and the target of the waiting sale that flipped the long', async () => {
+      await openEntry('0.003');
+      await leaveWaitingEntry('0.005');
+
+      await deliver(reports('-0.002', FLIP_FILL));
+
+      expect(await readEntries()).toHaveLength(2);
+      expect(await readOpenTrades()).toEqual([{ ...NEW_SHORT, stopLoss: Number(SHORT_STOP_PRICE), takeProfit: Number(SHORT_TARGET_PRICE) }]);
+      expect(ordersOnTheSide('BUY')).toEqual([
+        { type: 'STOP_MARKET', quantity: 0.002, triggerPrice: Number(SHORT_STOP_PRICE) },
+        { type: 'TAKE_PROFIT_MARKET', quantity: 0.002, triggerPrice: Number(SHORT_TARGET_PRICE) },
       ]);
+    });
+
+    it('opens the short once, at its final size, when the sale that flips the long fills in two parts', async () => {
+      const entry = await openEntry('0.003');
+      api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.004', realizedPnl: '0.03', commission: FEE });
+      api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.001', realizedPnl: '0', commission: FEE });
+
+      await deliver(reports('-0.001', { ...FLIP_FILL, filled: '0.004', status: 'PARTIALLY_FILLED' }));
+      await deliver(reports('-0.002', { ...FLIP_FILL, filled: '0.001', total: '0.005', at: FIRST_FILL_TIME + 1 }));
+
+      expect(await readEntries()).toHaveLength(2);
+      expect(await readEntries()).toContainEqual({ id: entry.id, status: 'closed', quantity: 0.003, partialProfit: 0, profit: profitOf(0.003, 0.00012) });
+      expect(await readOpenTrades()).toMatchObject([{ side: 'SHORT', quantity: 0.002, entryFee: 0.00008 }]);
+    });
+
+    it('opens the short with the excess and the levels of a trigger order that flipped the long', async () => {
+      await openEntry('0.003');
+      const algoId = String(TRIGGER_ORDER_ID);
+      const pendingExecutionId = await leaveWaitingEntry('0.005', algoId);
+
+      await handleTriggeredEntry({ ctx: stream, walletId, symbol: SYMBOL, algoId, pendingExecutionId });
+      await deliver(reports('-0.002', { ...FLIP_FILL, triggeredBy: TRIGGER_ORDER_ID }));
+
+      expect(await readEntries()).toHaveLength(2);
+      expect(await readOpenTrades()).toMatchObject([{ side: 'SHORT', quantity: 0.002, stopLoss: Number(SHORT_STOP_PRICE), takeProfit: Number(SHORT_TARGET_PRICE) }]);
+    });
+
+    it('opens the short with the stop asked in the order that had no waiting entry', async () => {
+      await openEntry('0.003');
+      await storeOrder({ type: 'MARKET', origQty: '0.005', stopLossIntent: SHORT_STOP_PRICE });
+
+      await deliver(reports('-0.002', FLIP_FILL));
+
+      expect(await readOpenTrades()).toEqual([{ ...NEW_SHORT, stopLoss: Number(SHORT_STOP_PRICE), takeProfit: null }]);
+      expect(ordersOnTheSide('BUY')).toEqual([{ type: 'STOP_MARKET', quantity: 0.002, triggerPrice: Number(SHORT_STOP_PRICE) }]);
     });
 
     it('keeps the rest of an entry without a stop open, and places nothing for it', async () => {
@@ -496,7 +624,7 @@ describe('exit fill and account report of the same reduction', () => {
       await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(1), REAL_RESIZE_WAIT);
       await expectNothingTouched(entry);
 
-      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 1));
+      await handleAccountUpdate(stream, walletId, accountReport('0', { filled: '0', at: FIRST_FILL_TIME + 1 }));
       await handled;
       await settle();
 
@@ -554,8 +682,8 @@ describe('exit fill and account report of the same reduction', () => {
       api.leaveOnExchange('0');
       api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
       const balance = await readBalance();
-      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 7000));
-      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 7001));
+      await handleAccountUpdate(stream, walletId, accountReport('0', { filled: '0', at: FIRST_FILL_TIME + 7000 }));
+      await handleAccountUpdate(stream, walletId, accountReport('0', { filled: '0', at: FIRST_FILL_TIME + 7001 }));
       await vi.waitFor(async () => expect(await readEntries()).toMatchObject([{ status: 'closed' }]), FLAT_CLOSE_WAIT);
 
       await expectClosedOnce(entry);

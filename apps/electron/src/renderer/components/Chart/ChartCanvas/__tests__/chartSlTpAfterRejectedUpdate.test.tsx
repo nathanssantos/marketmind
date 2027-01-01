@@ -40,7 +40,7 @@ vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ ac
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
 vi.mock('@renderer/hooks/socket', () => ({ useSocketEvent: () => undefined, useSymbolStreamSubscription: () => undefined }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
-  useOrderQuantity: () => ({ getQuantity: () => '0', isReady: true, notReadyReason: undefined }),
+  useOrderQuantity: () => ({ getQuantity: () => '0', stepSize: 0.001, isReady: true, notReadyReason: undefined }),
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 

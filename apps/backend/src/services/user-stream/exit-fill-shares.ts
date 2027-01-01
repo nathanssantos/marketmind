@@ -23,7 +23,15 @@ export interface ExitFillOnSide<Entry extends EntryOnSide> {
   position: PositionAfterFill;
 }
 
-const OPPOSITE_SIDE: Record<PositionSide, PositionSide> = { LONG: 'SHORT', SHORT: 'LONG' };
+export const OPPOSITE_SIDE: Record<PositionSide, PositionSide> = { LONG: 'SHORT', SHORT: 'LONG' };
+
+export const quantityOpenedByAFlip = (
+  { execution, filledQuantity, position }: Pick<ExitFillOnSide<EntryOnSide>, 'execution' | 'filledQuantity' | 'position'>,
+  quantityClosed: number,
+): number => {
+  const heldOnTheOtherSide = sizeOnSide(position.positionAmt, OPPOSITE_SIDE[execution.side]);
+  return Math.max(0, roundToDecimals(Math.min(heldOnTheOtherSide, filledQuantity - quantityClosed)));
+};
 
 export const shareExitFill = <Entry extends EntryOnSide>({
   execution,

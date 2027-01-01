@@ -66,7 +66,7 @@ export const useChartTradingActions = (props: UseChartTradingActionsProps): Char
     updateTsConfig.mutate({ walletId: backendWalletId, symbol, useIndividualConfig: true, trailingStopEnabled: false });
   }, [backendWalletId, symbol, updateTsConfig]);
 
-  const { handleLongEntry, handleShortEntry, handleGridConfirm } = useChartEntryActions({
+  const { handleLongEntry, handleShortEntry, handleGridConfirm, describeEntry } = useChartEntryActions({
     ...props,
     flash: activity.flash,
     addBackendOrder: mutations.createOrder,
@@ -96,6 +96,7 @@ export const useChartTradingActions = (props: UseChartTradingActionsProps): Char
     handleUpdateOrder,
     handleTargetRefused,
     handleGridConfirm,
+    describeEntry,
     draggableOrders,
     warning,
     updateTsConfig,

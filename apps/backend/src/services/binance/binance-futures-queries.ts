@@ -154,6 +154,9 @@ export async function getLastClosingTrade(
   }
 }
 
+const feeOfThePosition = (paid: number, tradedQuantity: number, quantityOnTheOtherSide: number): number =>
+  quantityOnTheOtherSide > 0 && tradedQuantity > quantityOnTheOtherSide ? (paid * quantityOnTheOtherSide) / tradedQuantity : paid;
+
 interface ClientFeesLookup extends PositionFeesLookup {
   client: USDMClient;
 }
@@ -180,8 +183,9 @@ export async function getAllTradeFeesForPosition({ client, symbol, side, openedA
 
     const entryFees = await sumTradeFees(client, symbol, entryTrades);
     const exitFees = await sumTradeFees(client, symbol, exitTrades);
-    const entryFee = entryFees.amount;
-    const exitFee = exitFees.amount;
+    const isEveryTradeRead = !entryOrderId && !exitOrderId;
+    const entryFee = isEveryTradeRead ? feeOfThePosition(entryFees.amount, entry.totalQty, exit.totalQty) : entryFees.amount;
+    const exitFee = isEveryTradeRead ? feeOfThePosition(exitFees.amount, exit.totalQty, entry.totalQty) : exitFees.amount;
 
     logger.info({
       symbol,

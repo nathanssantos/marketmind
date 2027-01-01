@@ -3,8 +3,10 @@ import { totalQuantityOf } from '@renderer/components/Trading/entriesClosedToget
 import type { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
+import { sizeAgainstPosition, type SizedOrder } from '@renderer/utils/sizeAgainstPosition';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { OrderPreview } from './chartInteractionTypes';
 import { createOptimisticEntry, submitEntryOrder } from './chartOrderHelpers';
 import { openPositionsReducedBy } from './positionReducedByEntry';
 import { afterAnswer } from './unconfirmedEntries';
@@ -12,6 +14,7 @@ import type { OrderActivity } from './useOrderActivity';
 import type { UseChartTradingActionsProps } from './useChartTradingActions';
 
 const DEFAULT_MARKET_TYPE: MarketType = 'FUTURES';
+const REDUCTION_TEXTS = { LONG: 'chart.entryPreview.reducesShort', SHORT: 'chart.entryPreview.reducesLong' } as const;
 
 interface UseChartEntryActionsProps extends Pick<
   UseChartTradingActionsProps,
@@ -33,7 +36,7 @@ interface EntryRequest {
   side: PositionSide;
   price: number;
   quantity: string;
-  reduceOnly: boolean;
+  reduceOnly?: boolean;
 }
 
 interface GridEntry {
@@ -46,6 +49,7 @@ export interface ChartEntryActions {
   handleLongEntry: (price: number) => Promise<void>;
   handleShortEntry: (price: number) => Promise<void>;
   handleGridConfirm: (prices: number[], side: 'BUY' | 'SELL') => Promise<void>;
+  describeEntry: (preview: OrderPreview) => string | null;
   getOrderQuantity: (price: number) => string;
 }
 
@@ -66,7 +70,22 @@ export const useChartEntryActions = ({
 }: UseChartEntryActionsProps): ChartEntryActions => {
   const { t } = useTranslation();
   const { warning, error: toastError } = useToast();
-  const { getQuantity: getOrderQuantity, getShareOfHolding, isReady, notReadyReason } = useOrderQuantity(symbol, marketType);
+  const { getQuantity: getOrderQuantity, getShareOfHolding, stepSize, isReady, notReadyReason } = useOrderQuantity(symbol, marketType);
+  const isSpot = marketType === 'SPOT';
+
+  const sizeEntry = useCallback((side: PositionSide, price: number): SizedOrder => {
+    const reduced = symbol ? openPositionsReducedBy(backendExecutions, { symbol, side }) : [];
+    if (reduced.length === 0) return { quantity: getOrderQuantity(price), effect: 'OPEN' };
+    const held = parseFloat(totalQuantityOf(reduced));
+    return sizeAgainstPosition(isSpot ? getShareOfHolding(held) : getOrderQuantity(price), held, stepSize);
+  }, [symbol, backendExecutions, getOrderQuantity, getShareOfHolding, isSpot, stepSize]);
+
+  const describeEntry = useCallback(({ type, price }: OrderPreview): string | null => {
+    const side = type === 'long' ? 'LONG' : 'SHORT';
+    const { effect } = sizeEntry(side, price);
+    if (effect === 'OPEN') return null;
+    return effect === 'REDUCE' ? t(REDUCTION_TEXTS[side]) : t(`chart.quickTrade.effectLabel.${effect}`);
+  }, [sizeEntry, t]);
 
   const submitEntry = useCallback(async ({ side, price, quantity, reduceOnly }: EntryRequest): Promise<void> => {
     if (!backendWalletId || !symbol) return;
@@ -91,7 +110,7 @@ export const useChartEntryActions = ({
         price,
         marketPrice,
         quantity,
-        reduceOnly,
+        ...(reduceOnly ? { reduceOnly } : {}),
         marketType,
         addBackendOrder,
       });
@@ -114,17 +133,15 @@ export const useChartEntryActions = ({
       return;
     }
 
-    const reduceOnly = openPositionsReducedBy(backendExecutions, { symbol, side: 'LONG' }).length > 0;
-    await submitEntry({ side: 'LONG', price, quantity: getOrderQuantity(price), reduceOnly });
-  }, [backendWalletId, symbol, isReady, notReadyReason, backendExecutions, getOrderQuantity, submitEntry, warning, toastError, t]);
+    await submitEntry({ side: 'LONG', price, quantity: sizeEntry('LONG', price).quantity });
+  }, [backendWalletId, symbol, isReady, notReadyReason, sizeEntry, submitEntry, warning, toastError, t]);
 
   const handleShortEntry = useCallback(async (price: number): Promise<void> => {
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
     if (!symbol) return;
 
-    const openLongs = openPositionsReducedBy(backendExecutions, { symbol, side: 'SHORT' });
-    const isSpot = marketType === 'SPOT';
-    if (isSpot && openLongs.length === 0) {
+    const { quantity, effect } = sizeEntry('SHORT', price);
+    if (isSpot && effect === 'OPEN') {
       toastError(t('trading.spot.shortNotAllowed'));
       return;
     }
@@ -133,9 +150,8 @@ export const useChartEntryActions = ({
       return;
     }
 
-    const quantity = isSpot ? getShareOfHolding(parseFloat(totalQuantityOf(openLongs))) : getOrderQuantity(price);
-    await submitEntry({ side: 'SHORT', price, quantity, reduceOnly: openLongs.length > 0 });
-  }, [backendWalletId, symbol, marketType, isReady, notReadyReason, backendExecutions, getOrderQuantity, getShareOfHolding, submitEntry, warning, toastError, t]);
+    await submitEntry({ side: 'SHORT', price, quantity, reduceOnly: isSpot });
+  }, [backendWalletId, symbol, isSpot, isReady, notReadyReason, sizeEntry, submitEntry, warning, toastError, t]);
 
   const drawGridEntries = useCallback((entries: GridEntry[], gridSymbol: string, side: PositionSide): void => {
     const rowIdsBefore = new Set(allExecutions.map(({ id }) => id));
@@ -180,5 +196,5 @@ export const useChartEntryActions = ({
     manager?.markDirty('overlays');
   }, [backendWalletId, symbol, marketType, getOrderQuantity, addBackendOrder, manager, toastError, t, orderLoadingMapRef, setOptimisticExecutions, latestKlinesPriceRef, flash, drawGridEntries, forgetGridEntries]);
 
-  return { handleLongEntry, handleShortEntry, handleGridConfirm, getOrderQuantity };
+  return { handleLongEntry, handleShortEntry, handleGridConfirm, describeEntry, getOrderQuantity };
 };

@@ -4,6 +4,7 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { readPendingEntry } from './entry-order-rows';
+import { rememberEntryOfReducingOrder } from './exit-order-memory';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 import { confirmSizeLater } from './size-to-confirm';
@@ -128,6 +129,7 @@ export const handleTriggeredEntry = (entry: TriggeredEntry): Promise<void> =>
 
     if (opposite && !existingOpen) {
       if (!(await deletePendingEntry(pending.id))) return;
+      rememberEntryOfReducingOrder(pending);
       logger.info(
         { executionId: pending.id, algoId, symbol, existingSide: opposite.side },
         '[FuturesUserStream] Reduce algo order triggered — deleted pending execution, close handled via ORDER_TRADE_UPDATE'

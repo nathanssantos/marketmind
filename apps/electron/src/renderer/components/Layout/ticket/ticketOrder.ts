@@ -1,9 +1,9 @@
 import type { PositionSide, ProtectionMode } from '@marketmind/types';
+import type { PositionEffect } from '@renderer/utils/sizeAgainstPosition';
 
 export type OrderSide = 'BUY' | 'SELL';
 export type OrderTypeChoice = 'MARKET' | 'LIMIT';
 export type DisplayedOrderType = 'MARKET' | 'LIMIT' | 'STOP';
-export type PositionEffect = 'OPEN' | 'CLOSE' | 'REDUCE' | 'REVERSE';
 
 export interface PendingOrder {
   side: OrderSide;
@@ -17,13 +17,6 @@ export interface PendingOrder {
   protectionMode?: ProtectionMode;
 }
 
-export interface SizedOrder {
-  quantity: string;
-  effect: PositionEffect;
-}
-
-const QUANTITY_EPSILON = 1e-9;
-const CLOSE_SNAP_RATIO = 0.01;
 const QUOTE_ASSET_SUFFIX = /(USDT|USDC|FDUSD|BUSD|BTC|ETH|BNB|BRL|EUR|TRY)$/;
 
 export const isPositive = (value: number): boolean => value > 0;
@@ -40,19 +33,6 @@ export const percentFromEntry = (entry: number, target: number, side: OrderSide)
 
 export const priceFromPercent = (entry: number, percent: number, side: OrderSide): number =>
   side === 'BUY' ? entry * (1 + percent / 100) : entry * (1 - percent / 100);
-
-const formatWithDecimalsOf = (quantity: number, template: string): string => {
-  const [, decimals = ''] = template.split('.');
-  return quantity.toFixed(decimals.length);
-};
-
-export const sizeAgainstPosition = (sized: string, oppositeQuantity: number | null, stepSize: number): SizedOrder => {
-  if (oppositeQuantity === null) return { quantity: sized, effect: 'OPEN' };
-  const quantity = parseFloat(sized);
-  const closeTolerance = Math.max(stepSize, oppositeQuantity * CLOSE_SNAP_RATIO) + QUANTITY_EPSILON;
-  if (Math.abs(quantity - oppositeQuantity) <= closeTolerance) return { quantity: formatWithDecimalsOf(oppositeQuantity, sized), effect: 'CLOSE' };
-  return { quantity: sized, effect: quantity < oppositeQuantity ? 'REDUCE' : 'REVERSE' };
-};
 
 interface OrderAgainstMarket {
   orderType: OrderTypeChoice;

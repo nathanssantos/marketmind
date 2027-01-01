@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An order on the chart can reverse the futures position** — the position is the sum of your orders. A sale bigger than the long closes it and opens a short with the rest, and the other way too. Before, chart orders only reduced the position. On spot you still sell only the coins you have.
+- **The chart says what the order will do before the click** — reduces, closes, or closes and reverses the position, for the size you chose.
+
+### Fixed
+
+- **The new side of a reversed position shows up at once** — the app opens the new trade when the order fills, with the right size, price and fee. Before, it took up to 30 seconds and came with an "Unknown position adopted" notice. If the order had a stop or a target, they go to the new side.
+- **A waiting order that fills against the open position is booked at once** — the partial result, the new size and the stop and target follow right away. Before, they waited for the periodic check.
+- **The fee of an order that reverses the position is split between the two trades** — each one gets its part.
+
 ## [1.32.0] - 2027-01-01
 
 Results you can trust and a cleaner app. The result of a trade and of the day now take off every fee and the funding, and drawings stay where you put them.

@@ -135,16 +135,16 @@ interface NewOrderPreview {
   manager: CanvasManager;
   preview: OrderPreview;
   tagColors: TagColors;
-  reductionLabel: string | null;
+  effectLabel: string | null;
 }
 
-export const renderOrderPreview = ({ manager, preview, tagColors, reductionLabel }: NewOrderPreview): void => {
+export const renderOrderPreview = ({ manager, preview, tagColors, effectLabel }: NewOrderPreview): void => {
   const isLong = preview.type === 'long';
   const priceText = preview.price.toFixed(NEW_ORDER_PRICE_DECIMALS);
   drawPricePreview(manager, tagColors, {
     price: preview.price,
     color: positionLineColor(isLong),
-    label: reductionLabel ? `${reductionLabel} · ${priceText}` : priceText,
+    label: effectLabel ? `${effectLabel} · ${priceText}` : priceText,
     lineAlpha: NEW_ORDER_LINE_ALPHA,
     direction: directionOnScreen(isLong, manager),
   });

@@ -440,8 +440,8 @@ describe('an order accepted by the exchange', () => {
 
     act(() => { void chart().handleLongEntry(90); });
     const [create] = await requestsTo(CREATE_ORDER, 1);
-    expect(create!.input).toMatchObject({ reduceOnly: true });
-    backend.lists[OPEN_ORDERS] = [restingOrder('9100', '90', { reduceOnly: true })];
+    expect(create!.input).not.toHaveProperty('reduceOnly');
+    backend.lists[OPEN_ORDERS] = [restingOrder('9100', '90')];
     backend.lists[OPEN_DB_ORDER_IDS] = [];
     create!.accept({ orderId: '9100', status: 'NEW', walletId: WALLET_ID, openExecutions: [backend.lists[ACTIVE_EXECUTIONS]![0]] });
 

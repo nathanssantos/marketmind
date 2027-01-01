@@ -58,7 +58,7 @@ export interface SubmitEntryOrderParams {
   price: number;
   marketPrice: number;
   quantity: string;
-  reduceOnly: boolean;
+  reduceOnly?: boolean;
   marketType: MarketType;
   addBackendOrder: (params: {
     walletId: string;
@@ -97,7 +97,7 @@ export const submitEntryOrder = async ({
     price: useStopMarket ? undefined : roundTradingPrice(price),
     stopPrice: useStopMarket ? roundTradingPrice(price) : undefined,
     quantity,
-    reduceOnly,
+    ...(reduceOnly === undefined ? {} : { reduceOnly }),
     marketType,
   });
 };

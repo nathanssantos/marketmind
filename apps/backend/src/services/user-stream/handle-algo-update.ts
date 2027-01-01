@@ -29,6 +29,9 @@ interface AlgoReport {
 
 const STATUSES_BEFORE_THE_END: ReadonlySet<AlgoOrder['X']> = new Set(['NEW', 'TRIGGERING', 'TRIGGERED']);
 
+const feeOfTheEntry = ({ entryFee, totalQty }: { entryFee: number; totalQty: number }, entryQuantity: number): number =>
+  totalQty > entryQuantity ? (entryFee * entryQuantity) / totalQty : entryFee;
+
 const storeEntryFillDetailsFromExchange = async (
   ctx: UserStreamContext,
   walletId: string,
@@ -40,7 +43,7 @@ const storeEntryFillDetailsFromExchange = async (
   const { s: symbol, aid: algoId, ai: filledOrderId } = algoData;
 
   const [entryExecution] = await db
-    .select({ id: tradeExecutions.id })
+    .select({ id: tradeExecutions.id, quantity: tradeExecutions.quantity })
     .from(tradeExecutions)
     .where(
       and(
@@ -63,7 +66,7 @@ const storeEntryFillDetailsFromExchange = async (
   const exchangeBreakEven = parseFloat(exchangePosition?.breakEvenPrice ?? '0');
   const exchangeLiquidation = parseFloat(exchangePosition?.liquidationPrice ?? '');
   const fillDetails = {
-    ...(entryFill ? { entryFee: entryFill.entryFee.toString(), commissionAsset: entryFill.commissionAsset } : {}),
+    ...(entryFill ? { entryFee: feeOfTheEntry(entryFill, parseFloat(entryExecution.quantity)).toString(), commissionAsset: entryFill.commissionAsset } : {}),
     ...(exchangeBreakEven > 0 ? { breakevenPrice: exchangeBreakEven.toString() } : {}),
     ...(Number.isFinite(exchangeLiquidation) ? { liquidationPrice: exchangeLiquidation.toString() } : {}),
   };
