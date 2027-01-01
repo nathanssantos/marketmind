@@ -10,6 +10,7 @@ import { handleEntryPart } from './handle-entry-part';
 import { findPendingEntryOfOrder, settleFilledOrder, type OrderReport } from './handle-filled-order';
 import { trackFill } from './fill-reports';
 import { rememberOrderFill } from './exit-order-memory';
+import { scheduleIncomeSyncAfterFill } from './income-after-fill';
 import { ownsLeftoverSaleReport } from './leftover-sale';
 
 type EndedEntryStatus = 'CANCELED' | 'EXPIRED' | 'REJECTED';
@@ -104,6 +105,7 @@ export async function handleOrderUpdate(
   const { o: order } = event;
   const trackedFill = order.x === 'TRADE' ? trackFill(walletId, event) : undefined;
   if (trackedFill) rememberOrderFill(walletId, event);
+  if (order.x === 'TRADE') scheduleIncomeSyncAfterFill(ctx, walletId);
   if (ownsLeftoverSaleReport(event)) return;
 
   try {

@@ -66,7 +66,7 @@ const createBackend = (executions: Row[]) => ({
     [OPEN_ORDERS]: [],
     [OPEN_ALGO_ORDERS]: [],
     [OPEN_DB_ORDER_IDS]: [],
-  } as Record<string, Row[]>,
+  } as Record<string, (Row | string)[]>,
   reads: [] as string[],
   areReadsHeld: false,
   heldReads: [] as Array<() => void>,
@@ -83,7 +83,7 @@ const answerOf = (backend: Backend, type: string, path: string, input: Row): Pro
     });
   }
   backend.reads.push(path);
-  const asRead = backend.lists[path]?.filter((row) => !input['symbol'] || row['symbol'] === input['symbol']) ?? null;
+  const asRead = backend.lists[path]?.filter((row) => !input['symbol'] || typeof row === 'string' || row['symbol'] === input['symbol']) ?? null;
   if (!backend.areReadsHeld) return Promise.resolve(asRead);
   return new Promise((resolve) => { backend.heldReads.push(() => resolve(asRead)); });
 };
@@ -446,6 +446,22 @@ describe('an order accepted by the exchange', () => {
     create!.accept({ orderId: '9100', status: 'NEW', walletId: WALLET_ID, openExecutions: [backend.lists[ACTIVE_EXECUTIONS]![0]] });
 
     await waitFor(() => expect(chart().allExecutions.map(({ id }) => id)).toEqual(['short', 'exchange-order-9100']));
+  });
+});
+
+describe('a conditional order of the chart that only reduces a position', () => {
+  it('stays on the chart after the answer, and can be told apart from the stop of the trade', async () => {
+    const backend = createBackend([trade('short', { side: 'SHORT', stopLossAlgoId: '8001' })]);
+    const { chart, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(110); });
+    const [create] = await requestsTo(CREATE_ORDER, 1);
+    const algo = { symbol: SYMBOL, side: 'BUY', type: 'STOP_MARKET', quantity: '1', reduceOnly: true };
+    backend.lists[OPEN_ALGO_ORDERS] = [{ ...algo, algoId: '9200', triggerPrice: '110' }, { ...algo, algoId: '8001', triggerPrice: '120' }];
+    backend.lists[OPEN_DB_ORDER_IDS] = ['9200'];
+    create!.accept({ orderId: '9200', status: 'NEW', walletId: WALLET_ID, openExecutions: [backend.lists[ACTIVE_EXECUTIONS]![0]] });
+
+    await waitFor(() => expect(chart().allExecutions.map(({ id }) => id)).toEqual(['short', 'exchange-algo-9200']));
   });
 });
 

@@ -768,6 +768,10 @@
       "longPosition": "Posición Larga",
       "shortPosition": "Posición Corta"
     },
+    "entryPreview": {
+      "reducesShort": "Reduce el corto",
+      "reducesLong": "Reduce el largo"
+    },
     "quickTrade": {
       "noPriceError": "No hay precio actual disponible",
       "invalidQuantityError": "Cantidad inválida",

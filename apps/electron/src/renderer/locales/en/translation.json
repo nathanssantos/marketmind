@@ -772,6 +772,10 @@
       "marketEvents": "Market Events",
       "flip": "Flip chart (invert Y axis)"
     },
+    "entryPreview": {
+      "reducesShort": "Reduces the short",
+      "reducesLong": "Reduces the long"
+    },
     "quickTrade": {
       "noPriceError": "No current price available",
       "invalidQuantityError": "Invalid quantity",

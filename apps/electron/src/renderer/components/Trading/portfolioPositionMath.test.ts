@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildPortfolioPositions,
-  computeEffectiveCapital,
   computeStopProtectedPnl,
   computeTotalExposure,
   computeTotalFees,
@@ -487,23 +486,6 @@ describe('computeTotalExposure / computeTotalMargin / hasLeveragedPosition', () 
     expect(hasLeveragedPosition([pos({ leverage: 1 }), pos({ leverage: 3 })])).toBe(true);
     expect(hasLeveragedPosition([pos({ leverage: 1 }), pos({ leverage: 1 })])).toBe(false);
     expect(hasLeveragedPosition([])).toBe(false);
-  });
-});
-
-describe('computeEffectiveCapital', () => {
-  it('initialBalance + deposits - withdrawals', () => {
-    expect(
-      computeEffectiveCapital({ initialBalance: 1000, totalDeposits: 500, totalWithdrawals: 200 }),
-    ).toBe(1300);
-  });
-
-  it('returns 0 for null/undefined wallet', () => {
-    expect(computeEffectiveCapital(null)).toBe(0);
-    expect(computeEffectiveCapital(undefined)).toBe(0);
-  });
-
-  it('handles zero values', () => {
-    expect(computeEffectiveCapital({ initialBalance: 0, totalDeposits: 0, totalWithdrawals: 0 })).toBe(0);
   });
 });
 

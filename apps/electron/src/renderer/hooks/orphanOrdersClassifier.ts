@@ -86,9 +86,10 @@ export const classifyExchangeOrders = (
 ): { orphanOrders: OrphanOrderEntry[]; trackedOrders: OrphanOrderEntry[] } => {
   const executionOrderIds = buildTrackedOrderIds(executions);
   const knownOrderIds = new Set(dbOrderIds);
+  const isShown = ({ algoId, reduceOnly }: ExchangeAlgoRow): boolean => !reduceOnly || knownOrderIds.has(algoId);
   const entries = [
     ...exchangeOpenOrders.map(entryOfOrder),
-    ...exchangeAlgoOrders.filter(({ reduceOnly }) => !reduceOnly).map(entryOfAlgo),
+    ...exchangeAlgoOrders.filter(isShown).map(entryOfAlgo),
   ].filter(({ exchangeOrderId }) => !executionOrderIds.has(exchangeOrderId));
 
   return {

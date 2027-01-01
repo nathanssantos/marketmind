@@ -425,7 +425,7 @@ describe('syncWalletIncome', () => {
       expect(firstCall?.[1]?.startTime).toBeLessThanOrEqual(SIX_MONTHS_AGO + 60_000);
     });
 
-    it('on resync, continues from lastSynced + 1 (not from creation)', async () => {
+    it('on resync, reads again only the last seconds already stored (not from creation)', async () => {
       const { wallet, user } = await makeLiveWallet();
       const db = getTestDatabase();
 
@@ -447,8 +447,8 @@ describe('syncWalletIncome', () => {
       await syncWalletIncome(wallet);
 
       const firstCall = vi.mocked(getIncomeHistory).mock.calls[0];
-      expect(firstCall?.[1]?.startTime).toBeGreaterThan(lastEventTime.getTime());
-      expect(firstCall?.[1]?.startTime).toBeLessThan(lastEventTime.getTime() + 1000);
+      expect(firstCall?.[1]?.startTime).toBeLessThan(lastEventTime.getTime());
+      expect(firstCall?.[1]?.startTime).toBeGreaterThan(lastEventTime.getTime() - 60_000);
     });
   });
 });

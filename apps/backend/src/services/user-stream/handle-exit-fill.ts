@@ -3,8 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
-import { logHandlerAction, logHandlerError } from '../binance/binance-event-logger';
-import { logger, serializeError } from '../../logging/logger';
+import { logger } from '../../logging/logger';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
 import { executionWhileOpen } from '../executions/futures-executions';
 import { getWebSocketService } from '../websocket';
@@ -301,31 +300,6 @@ const closeEntries = async (
   return closedExits;
 };
 
-const syncIncomeAfterClose = async (ctx: UserStreamContext, walletId: string, executionId: string): Promise<void> => {
-  const startedAt = Date.now();
-  try {
-    const { syncWalletIncome } = await import('../income-events/syncFromBinance');
-    const wallet = await ctx.getCachedWallet(walletId);
-    if (!wallet) return;
-    const { inserted, linked } = await syncWalletIncome(wallet);
-    logger.info({ walletId, executionId, inserted, linked }, '[FuturesUserStream] Post-close income event sync (funding / corrections)');
-    logHandlerAction({
-      handler: 'exit-fill',
-      walletId,
-      executionId,
-      action: 'income-sync-funding',
-      latencyMs: Date.now() - startedAt,
-      extra: { inserted, linked },
-    });
-  } catch (err) {
-    logger.warn(
-      { walletId, executionId, error: serializeError(err) },
-      '[FuturesUserStream] Post-close income sync (funding) failed — backfilled by periodic sync',
-    );
-    logHandlerError('exit-fill', walletId, err, { executionId });
-  }
-};
-
 export interface ExitFill extends ExitFillContext {
   ctx: UserStreamContext;
   walletId: string;
@@ -416,6 +390,4 @@ export async function handleExitFill({
     const entryFee = await convertStoredEntryFee(apiClient, closedExit.share.execution);
     await bookFullResult({ ...closedExit, entryFee, exitFee: feeOf(closedExit.share) });
   }
-
-  if (closedExits.length > 0) void syncIncomeAfterClose(ctx, walletId, execution.id);
 }

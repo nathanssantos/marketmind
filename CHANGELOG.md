@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Today's P&L follows every execution** — the entry fee and the result of a partial close enter the panel, the calendar and the Analytics figures about a second after the order executes. Before, they waited for the position to close. The hourly check of the results with Binance also works again.
+- **P&L vs Balance uses the current balance** — before, it divided by the money deposited.
+- **A conditional order that only reduces a position stays on the chart** — it disappeared after a few seconds and still executed. Its line now stays until it executes, and its X cancels it.
+- **The chart warns before a click that reduces the position** — with Shift or Option pressed, the price line says that the order reduces the short or the long.
 - **Drawings stay on their bars** — a drawing moved to other bars when it was coloured, dragged or pasted after older bars loaded, when it went past the last bar, or when it was older than the loaded bars. The pencil also lost its shape after a reload.
 - **A point lands on the bar under the mouse** — without the magnet it could land one bar to the right.
 - **Undo works on drawings as expected** — a drag is one step, and undo covers the first colour and a pasted drawing.

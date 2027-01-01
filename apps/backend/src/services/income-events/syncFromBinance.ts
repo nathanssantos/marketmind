@@ -229,7 +229,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
   try {
     const lastSynced = options.startTime ?? (await getLastSyncedTime(wallet.id));
     const now = options.endTime ?? Date.now();
-    const startTime = Math.max(lastSynced ? lastSynced + 1 : wallet.createdAt.getTime(), now - INCOME_SYNC.MAX_BACKFILL_MS);
+    const startTime = Math.max(lastSynced ? lastSynced - INCOME_SYNC.OVERLAP_MS : wallet.createdAt.getTime(), now - INCOME_SYNC.MAX_BACKFILL_MS);
 
     const records = await readIncomeSince(createBinanceFuturesClient(wallet), startTime, now);
     result.fetched = records.length;
@@ -318,6 +318,7 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
   } else {
     void syncAllWalletsIncome();
   }
+  setInterval(() => void syncAllWalletsIncome(), INCOME_SYNC.INTERVAL_MS);
 
   logger.trace('[IncomeSync] Started');
 };
