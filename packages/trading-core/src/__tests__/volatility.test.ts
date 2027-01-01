@@ -51,14 +51,4 @@ describe('getVolatilityProfile', () => {
     const profile = getVolatilityProfile(2.5);
     expect(profile.atrPercent).toBe(2.5);
   });
-
-  it('should accept SPOT market option', () => {
-    const profile = getVolatilityProfile(1.5, { marketType: 'SPOT' });
-    expect(profile.level).toBe('MEDIUM');
-  });
-
-  it('should accept FUTURES market option', () => {
-    const profile = getVolatilityProfile(1.5, { marketType: 'FUTURES' });
-    expect(profile.level).toBe('MEDIUM');
-  });
 });

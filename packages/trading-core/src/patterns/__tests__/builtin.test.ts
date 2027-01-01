@@ -4,8 +4,8 @@ import { BUILTIN_PATTERNS } from '../builtin';
 import { compilePattern, detectPatterns } from '../detect';
 
 const k = (open: number, high: number, low: number, close: number): Kline => ({
-  openTime: 0, open, high, low, close, volume: 100,
-  closeTime: 0, quoteVolume: 0, trades: 0, buyVolume: 0, buyQuoteVolume: 0,
+  openTime: 0, open: String(open), high: String(high), low: String(low), close: String(close), volume: '100',
+  closeTime: 0, quoteVolume: '0', trades: 0, takerBuyBaseVolume: '0', takerBuyQuoteVolume: '0',
 });
 
 const detect = (id: string, bars: Kline[]): number =>

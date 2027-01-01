@@ -55,6 +55,9 @@ jobs:
       - name: Type check (Backend)
         run: pnpm --filter @marketmind/backend type-check
 
+      - name: Type check (Packages)
+        run: pnpm --filter "./packages/*" type-check && pnpm type-check:package-tests
+
   # Job 2: Unit Tests (+ coverage artifact)
   test:
     name: Run Tests

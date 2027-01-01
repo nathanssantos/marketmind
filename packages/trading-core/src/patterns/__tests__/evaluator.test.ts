@@ -6,16 +6,16 @@ import { PRIMITIVE_FNS } from '../primitives';
 
 const k = (open: number, high: number, low: number, close: number, volume = 100): Kline => ({
   openTime: 0,
-  open,
-  high,
-  low,
-  close,
-  volume,
+  open: String(open),
+  high: String(high),
+  low: String(low),
+  close: String(close),
+  volume: String(volume),
   closeTime: 0,
-  quoteVolume: 0,
+  quoteVolume: '0',
   trades: 0,
-  buyVolume: 0,
-  buyQuoteVolume: 0,
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
 });
 
 const evalExpr = (src: string, bars: Kline[], params: Record<string, number> = {}): boolean => {
