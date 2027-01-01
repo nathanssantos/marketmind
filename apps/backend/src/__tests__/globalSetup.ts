@@ -12,7 +12,9 @@ export async function setup(): Promise<void> {
     .withReuse()
     .start();
 
-  process.env.TEST_DATABASE_URL = container.getConnectionUri();
+  const connectionUri = container.getConnectionUri();
+  process.env.TEST_DATABASE_URL = connectionUri;
+  process.env.DATABASE_URL = connectionUri;
   console.log(`✓ Test database ready at ${container.getHost()}:${container.getPort()}`);
 }
 
