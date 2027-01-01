@@ -1,6 +1,7 @@
 import { _electron, type BrowserContext, type ElectronApplication, type Page } from '@playwright/test';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createUserDataDir, removeUserDataDir } from './embedded-launch';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ELECTRON_ROOT = resolve(HERE, '../..');
@@ -12,6 +13,7 @@ export interface LaunchedApp {
   app: ElectronApplication;
   window: Page;
   devServerUrl: string;
+  userDataDir: string;
 }
 
 interface LaunchAppOptions {
@@ -19,6 +21,7 @@ interface LaunchAppOptions {
 }
 
 export const launchApp = async (options: LaunchAppOptions = {}): Promise<LaunchedApp> => {
+  const userDataDir = createUserDataDir();
   const app = await _electron.launch({
     args: [MAIN_ENTRY],
     env: {
@@ -26,6 +29,7 @@ export const launchApp = async (options: LaunchAppOptions = {}): Promise<Launche
       VITE_E2E_BYPASS_AUTH: 'true',
       VITE_DEV_SERVER_URL: DEV_SERVER_URL,
       NODE_ENV: 'test',
+      MM_USER_DATA_DIR: userDataDir,
     },
   });
 
@@ -35,9 +39,10 @@ export const launchApp = async (options: LaunchAppOptions = {}): Promise<Launche
 
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
-  return { app, window, devServerUrl: DEV_SERVER_URL };
+  return { app, window, devServerUrl: DEV_SERVER_URL, userDataDir };
 };
 
-export const closeApp = async ({ app }: LaunchedApp): Promise<void> => {
+export const closeApp = async ({ app, userDataDir }: LaunchedApp): Promise<void> => {
   await app.close();
+  removeUserDataDir(userDataDir);
 };

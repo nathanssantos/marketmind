@@ -122,16 +122,17 @@ const composeResolverMap = (options: TrpcMockOptions = {}): TrpcResolverMap => {
   };
 };
 
-const klineListSource = (klines: unknown[]): string =>
-  `(input) => { const data = ${JSON.stringify(klines)}; const limit = input && input.limit; return typeof limit === 'number' ? data.slice(-limit) : data; }`;
+const splitResolvers = (resolverMap: TrpcResolverMap): { functions: Array<[string, TrpcResolver]>; values: Array<[string, unknown]> } => {
+  const entries = Object.entries(resolverMap).filter(([path]) => path !== 'kline.list');
+  return {
+    functions: entries.filter((entry): entry is [string, TrpcResolver] => typeof entry[1] === 'function'),
+    values: entries.filter(([, resolver]) => typeof resolver !== 'function'),
+  };
+};
 
-const resolverSource = (resolver: unknown): string =>
-  typeof resolver === 'function' ? `(${resolver.toString()})` : `() => (${JSON.stringify(resolver) ?? 'undefined'})`;
-
-const resolversScript = (resolverMap: TrpcResolverMap, klines: unknown[]): string => {
-  const sources = Object.entries(resolverMap).map(([path, resolver]) =>
-    `${JSON.stringify(path)}: ${path === 'kline.list' ? klineListSource(klines) : resolverSource(resolver)}`);
-  return `window.__mmTrpcResolvers = {\n${sources.join(',\n')}\n};`;
+const functionsScript = (functions: Array<[string, TrpcResolver]>): string => {
+  const sources = functions.map(([, resolver]) => `(${resolver.toString()})`);
+  return `window.__mmTrpcFunctions = [${sources.join(',')}];`;
 };
 
 export const installTrpcMock = async (page: Page, options: TrpcMockOptions = {}): Promise<void> => {
@@ -190,11 +191,19 @@ export const installTrpcMockOnContext = async (
   context: BrowserContext,
   options: TrpcMockOptions = {},
 ): Promise<void> => {
-  const resolverMap = composeResolverMap(options);
-  const klineRaw = (options.klines ?? []).map(toRawKline);
-  await context.addInitScript({ content: resolversScript(resolverMap, klineRaw) });
-  await context.addInitScript(() => {
-    const resolvers = (window as unknown as { __mmTrpcResolvers: Partial<Record<string, (input: unknown) => unknown>> }).__mmTrpcResolvers;
+  const { functions, values } = splitResolvers(composeResolverMap(options));
+  const klines = (options.klines ?? []).map(toRawKline);
+  await context.addInitScript({ content: functionsScript(functions) });
+  await context.addInitScript(({ functionPaths, fixedValues, rawKlines }) => {
+    const pageFunctions = (window as unknown as { __mmTrpcFunctions: Array<(input: unknown) => unknown> }).__mmTrpcFunctions;
+    const resolvers = new Map<string, (input: unknown) => unknown>([
+      ...fixedValues.map(([path, value]): [string, () => unknown] => [path, () => value]),
+      ...functionPaths.map((path, index): [string, (input: unknown) => unknown] => [path, pageFunctions[index] ?? (() => null)]),
+      ['kline.list', (input) => {
+        const limit = (input as { limit?: number } | undefined)?.limit;
+        return typeof limit === 'number' ? rawKlines.slice(-limit) : rawKlines;
+      }],
+    ]);
 
     const counters = new Map<string, number>();
     (window as unknown as { __mmTrpcCounters: Map<string, number> }).__mmTrpcCounters = counters;
@@ -232,7 +241,7 @@ export const installTrpcMockOnContext = async (
       for (const p of paths) counters.set(p, (counters.get(p) ?? 0) + 1);
 
       const body = paths.map((path, i) => {
-        const resolver = resolvers[path];
+        const resolver = resolvers.get(path);
         const inputValue = unwrap(inputs[String(i)]);
         const data = resolver ? resolver(inputValue) : null;
         return { result: { data } };
@@ -243,5 +252,5 @@ export const installTrpcMockOnContext = async (
         headers: { 'Content-Type': 'application/json' },
       });
     };
-  });
+  }, { functionPaths: functions.map(([path]) => path), fixedValues: values, rawKlines: klines });
 };

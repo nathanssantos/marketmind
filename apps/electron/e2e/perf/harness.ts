@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import type { PerfSnapshot } from '../../src/renderer/utils/canvas/perfSnapshot';
+import { readJsonFile, setInJsonFile } from './jsonFile';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -40,42 +40,14 @@ export interface BaselineEntry {
 
 export type BaselineMap = Record<string, BaselineEntry>;
 
-export const loadBaseline = (): BaselineMap => {
-  if (!existsSync(BASELINE_PATH)) return {};
-  try {
-    return JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as BaselineMap;
-  } catch {
-    return {};
-  }
-};
+export const loadBaseline = (): Partial<BaselineMap> => readJsonFile<BaselineMap>(BASELINE_PATH);
 
-export const writeRunResult = <T extends Record<string, unknown> | BaselineEntry>(
-  key: string,
-  entry: T,
-): void => {
-  let current: Record<string, unknown> = {};
-  if (existsSync(RESULTS_PATH)) {
-    try {
-      current = JSON.parse(readFileSync(RESULTS_PATH, 'utf8')) as Record<string, unknown>;
-    } catch {
-      current = {};
-    }
-  }
-  current[key] = entry;
-  writeFileSync(RESULTS_PATH, JSON.stringify(current, null, 2));
-};
+export const writeRunResult = (key: string, entry: BaselineEntry | Record<string, unknown>): void =>
+  setInJsonFile(RESULTS_PATH, key, entry);
 
 export const writeDiagnose = (key: string, snap: PerfSnapshot): void => {
   if (!DIAGNOSE) return;
-  let current: Record<string, unknown> = {};
-  if (existsSync(DIAGNOSE_PATH)) {
-    try {
-      current = JSON.parse(readFileSync(DIAGNOSE_PATH, 'utf8')) as Record<string, unknown>;
-    } catch {
-      current = {};
-    }
-  }
-  current[key] = {
+  setInJsonFile(DIAGNOSE_PATH, key, {
     fps: snap.fps,
     lastFrameMs: snap.lastFrameMs,
     droppedFrames: snap.droppedFrames,
@@ -83,8 +55,7 @@ export const writeDiagnose = (key: string, snap: PerfSnapshot): void => {
     longSectionDetails: snap.longSections.slice(-5),
     topSections: snap.sections.slice(0, 5),
     topComponents: snap.componentRenders.slice(0, 5),
-  };
-  writeFileSync(DIAGNOSE_PATH, JSON.stringify(current, null, 2));
+  });
 };
 
 export const assertRegression = (key: string, result: BaselineEntry): void => {

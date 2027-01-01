@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
@@ -19,6 +18,7 @@ import {
 import { buildLayout, startRealisticEmitter } from '../helpers/realPanScenario';
 import { installFrameProbe, startFrameProbe, stopFrameProbe, type FrameProbeReport } from '../helpers/frameProbe';
 import { OVERLAY_INDICATORS } from './harness';
+import { setInJsonFile } from './jsonFile';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RESULTS_PATH = resolve(HERE, 'pan-cadence-last-run.json');
@@ -89,19 +89,6 @@ const singleChartLayout = (): DefaultLayoutSeed & { gridVersion: number } => {
     return { ...preset, grid: [{ ...firstChart, gridPosition: { x: 0, y: 0, w: width, h: height } }] };
   });
   return { ...DEFAULT_LAYOUT_SEED, layoutPresets, gridVersion: GRID_VERSION };
-};
-
-const writeCadenceResult = (key: string, entry: CadenceResult): void => {
-  let current: Record<string, unknown> = {};
-  if (existsSync(RESULTS_PATH)) {
-    try {
-      current = JSON.parse(readFileSync(RESULTS_PATH, 'utf8')) as Record<string, unknown>;
-    } catch {
-      current = {};
-    }
-  }
-  current[key] = entry;
-  writeFileSync(RESULTS_PATH, JSON.stringify(current, null, 2));
 };
 
 const readVisibleCandles = (page: Page): Promise<number | null> =>
@@ -239,7 +226,7 @@ const runScenario = async (page: Page, scenario: CadenceScenario, deviceScaleFac
     generatedAt: new Date().toISOString(),
   };
   const resultKey = RESULT_TAG ? `${scenario.key}@${RESULT_TAG}` : scenario.key;
-  writeCadenceResult(resultKey, result);
+  setInJsonFile(RESULTS_PATH, resultKey, result);
   console.log(formatLine(resultKey, result));
 
   return { isOverlayEnabled: snap.enabled, renders: probe.renders.count, inputEvents: gesture === 'pan' ? probe.inputEvents : null };
