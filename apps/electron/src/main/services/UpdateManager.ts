@@ -4,7 +4,7 @@ import * as electron from 'electron';
 import log from 'electron-log';
 import type { UpdateInfo } from 'electron-updater';
 import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
-import * as electronUpdater from 'electron-updater';
+import electronUpdater from 'electron-updater';
 
 const { app } = electron;
 const { autoUpdater } = electronUpdater;

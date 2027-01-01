@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The robot's symbol rotation checks the trend strength with the BTC filter off.**
 - **The e-mail verification page sends the code once.**
 - **A field with an error is red again.**
+- **The installed app finds new versions again** — the updater did not start, so the app never warned about an update. Versions up to 1.31.0 have this defect and must be updated by hand once.
 - **The installed app shows the right creation time of an order** — before, it was off by your time zone. Orders created before this version keep the old time.
 
 ## [1.31.0] - 2026-12-30
