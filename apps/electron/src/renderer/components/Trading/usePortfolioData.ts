@@ -14,7 +14,6 @@ import type { PortfolioPosition } from './portfolioTypes';
 import { getFeeRateForVipLevel } from '@marketmind/types';
 import {
   buildPortfolioPositions,
-  computeEffectiveCapital,
   computeStopProtectedPnl,
   computeTotalExposure,
   computeTotalFees,
@@ -61,7 +60,6 @@ export interface PortfolioData extends PortfolioListOptions, PortfolioTotals {
   positions: PortfolioPosition[];
   filteredPositions: PortfolioPosition[];
   todayPnl: TodayPnl | undefined;
-  effectiveCapital: number;
 }
 
 const useOpenPositions = (walletId: string): PortfolioPosition[] => {
@@ -123,6 +121,5 @@ export const usePortfolioData = (): PortfolioData => {
     positions,
     filteredPositions,
     todayPnl,
-    effectiveCapital: computeEffectiveCapital(activeWallet),
   };
 };

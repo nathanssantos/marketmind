@@ -260,7 +260,7 @@ const ChartCanvasInternal = ({
   const patternLayer = usePatternLayer({ panelId, klines, manager, colors, isVisible: layerFlags.candlePatterns, canvasRef, strategyLayer });
 
   useChartRenderPipeline({
-    manager, chartType, colors, allExecutions,
+    manager, symbol, chartType, colors, allExecutions,
     baseRenderers, ...visibleLayers,
     renderGridPreview, renderEventScale,
     renderCandlePatterns: patternLayer.render,

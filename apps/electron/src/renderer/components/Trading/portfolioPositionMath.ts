@@ -156,12 +156,3 @@ export const computeTotalFees = (positions: PortfolioPosition[], takerRate: numb
 
 export const computeTotalFunding = (positions: PortfolioPosition[]): number =>
   sumOf(positions, ({ accumulatedFunding }) => accumulatedFunding ?? 0);
-
-export const computeEffectiveCapital = (wallet: {
-  initialBalance: number;
-  totalDeposits: number;
-  totalWithdrawals: number;
-} | null | undefined): number => {
-  if (!wallet) return 0;
-  return wallet.initialBalance + wallet.totalDeposits - wallet.totalWithdrawals;
-};

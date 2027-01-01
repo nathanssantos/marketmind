@@ -169,7 +169,7 @@ describe('classifyExchangeOrders — algo orders (STOP_MARKET / TAKE_PROFIT_MARK
     expect(out.orphanOrders[0]?.quantity).toBe('0');
   });
 
-  it('skips reduce-only algos from BOTH orphan and tracked buckets — they are TP/SL leftovers, not entry candidates', () => {
+  it('leaves out a reduce-only algo the app did not place, as it is the leftover of a stop or target', () => {
     const out = classifyExchangeOrders(
       [],
       [],
@@ -183,12 +183,23 @@ describe('classifyExchangeOrders — algo orders (STOP_MARKET / TAKE_PROFIT_MARK
     expect(out.trackedOrders).toEqual([]);
   });
 
-  it('skips reduce-only algo even when its id is in DB.orders (still not an entry)', () => {
+  it('keeps a reduce-only algo placed by the app that protects no trade', () => {
     const out = classifyExchangeOrders(
       [],
       [],
       [algo({ algoId: 'reduce-only-tracked', reduceOnly: true })],
       ['reduce-only-tracked'],
+    );
+    expect(out.orphanOrders).toEqual([]);
+    expect(out.trackedOrders.map(({ exchangeOrderId }) => exchangeOrderId)).toEqual(['reduce-only-tracked']);
+  });
+
+  it('leaves out a reduce-only algo placed by the app once it protects a trade', () => {
+    const out = classifyExchangeOrders(
+      [exec({ stopLossAlgoId: 'stop' })],
+      [],
+      [algo({ algoId: 'stop', reduceOnly: true })],
+      ['stop'],
     );
     expect(out.orphanOrders).toEqual([]);
     expect(out.trackedOrders).toEqual([]);

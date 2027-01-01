@@ -42,6 +42,7 @@ const pipelineProps = (overrides: Partial<Record<keyof UseChartRenderPipelinePro
   renderEventScale: vi.fn(),
   renderCandlePatterns: vi.fn(),
   renderStrategies: vi.fn(),
+  orderPreviewRef: { current: null },
   ...overrides,
 } as unknown as UseChartRenderPipelineProps);
 
@@ -67,12 +68,28 @@ describe('repainting the order lines', () => {
     const { manager, drawFrame } = makeManager();
     const dark = { background: 'black', text: 'white' };
     const light = { background: 'white', text: 'black' };
-    const { rerender } = renderHook(({ colors }) => useChartRenderPipeline(pipelineProps({ manager, colors })), { initialProps: { colors: dark } });
+    const { rerender } = renderHook(({ colors }) => useChartRenderPipeline(pipelineProps({ manager, colors, symbol: 'BTCUSDT', orderPreviewRef: { current: { price: 100, type: 'long' } } })), { initialProps: { colors: dark } });
 
     rerender({ colors: light });
     drawFrame();
 
-    expect(vi.mocked(renderOrderPreview).mock.lastCall?.[2]).toEqual(light);
+    expect(vi.mocked(renderOrderPreview).mock.lastCall?.[0].tagColors).toEqual(light);
+  });
+
+  it.each([
+    { entry: 'long', held: 'SHORT', label: 'chart.entryPreview.reducesShort' },
+    { entry: 'short', held: 'LONG', label: 'chart.entryPreview.reducesLong' },
+    { entry: 'long', held: 'LONG', label: null },
+    { entry: 'short', held: 'SHORT', label: null },
+  ])('announces $label before a $entry click with a $held position open', ({ entry, held, label }) => {
+    const { manager, drawFrame } = makeManager();
+    const allExecutions = [{ symbol: 'BTCUSDT', side: held, status: 'open' }];
+    renderHook(() => useChartRenderPipeline(pipelineProps({
+      manager, allExecutions, symbol: 'BTCUSDT', orderPreviewRef: { current: { price: 100, type: entry } },
+    })));
+    drawFrame();
+
+    expect(vi.mocked(renderOrderPreview).mock.lastCall?.[0].reductionLabel).toBe(label);
   });
 
   it('paints once when an order flashes, and leaves the rest to the drawing', () => {

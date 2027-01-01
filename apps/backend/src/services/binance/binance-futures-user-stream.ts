@@ -11,6 +11,7 @@ import { createBinanceFuturesClient, isPaperWallet, getWalletType } from './bina
 import { decryptApiKey } from '../account/encryption';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from '../../logging/logger';
+import { cancelIncomeSyncsAfterFill } from '../user-stream/income-after-fill';
 import { cancelSizesToConfirm } from '../user-stream/size-to-confirm';
 import { getWebSocketService } from '../websocket';
 import type { AlgoFillCheck, PositionMerge, PositionSyncOptions, UserStreamContext } from '../user-stream/types';
@@ -81,6 +82,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   shutdown(): void {
     this.protectionResizeScheduler.cancelAll();
     cancelSizesToConfirm();
+    cancelIncomeSyncsAfterFill();
     this.pyramidLock.clear();
     this.walletCache.clear();
   }

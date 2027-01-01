@@ -1,11 +1,12 @@
 import type { MarketType, PositionSide } from '@marketmind/types';
-import { totalQuantityOf, type ClosableEntry } from '@renderer/components/Trading/entriesClosedTogether';
+import { totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
 import type { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createOptimisticEntry, submitEntryOrder } from './chartOrderHelpers';
+import { openPositionsReducedBy } from './positionReducedByEntry';
 import { afterAnswer } from './unconfirmedEntries';
 import type { OrderActivity } from './useOrderActivity';
 import type { UseChartTradingActionsProps } from './useChartTradingActions';
@@ -49,9 +50,6 @@ export interface ChartEntryActions {
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-const openPositionsOf = (executions: ClosableEntry[] | undefined, symbol: string, side: PositionSide): ClosableEntry[] =>
-  (executions ?? []).filter((execution) => execution.symbol === symbol && execution.side === side && execution.status === 'open');
 
 export const useChartEntryActions = ({
   symbol,
@@ -116,7 +114,7 @@ export const useChartEntryActions = ({
       return;
     }
 
-    const reduceOnly = openPositionsOf(backendExecutions, symbol, 'SHORT').length > 0;
+    const reduceOnly = openPositionsReducedBy(backendExecutions, { symbol, side: 'LONG' }).length > 0;
     await submitEntry({ side: 'LONG', price, quantity: getOrderQuantity(price), reduceOnly });
   }, [backendWalletId, symbol, isReady, notReadyReason, backendExecutions, getOrderQuantity, submitEntry, warning, toastError, t]);
 
@@ -124,7 +122,7 @@ export const useChartEntryActions = ({
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
     if (!symbol) return;
 
-    const openLongs = openPositionsOf(backendExecutions, symbol, 'LONG');
+    const openLongs = openPositionsReducedBy(backendExecutions, { symbol, side: 'SHORT' });
     const isSpot = marketType === 'SPOT';
     if (isSpot && openLongs.length === 0) {
       toastError(t('trading.spot.shortNotAllowed'));

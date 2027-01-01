@@ -65,7 +65,6 @@ const PortfolioComponent = () => {
     positions,
     totalPnL,
     todayPnl,
-    effectiveCapital,
     stopProtectedPnl,
     tpProjectedProfit,
     totalExposure,
@@ -116,7 +115,6 @@ const PortfolioComponent = () => {
             hasLeverage={hasLeverage}
             walletBalance={activeWallet.walletBalance}
             currency={activeWallet.currency}
-            effectiveCapital={effectiveCapital}
             stopProtectedPnl={stopProtectedPnl}
             tpProjectedProfit={tpProjectedProfit}
           />

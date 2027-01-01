@@ -4,7 +4,6 @@ import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode'
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS, ORDER_LINE_LAYOUT } from '@shared/constants';
-import type { RefObject } from 'react';
 import { mapExecutionToOrder } from '../executionToOrder';
 import { exitLineColor } from '../exitLevel';
 import { drawInfoTag, type TagDirection } from '../infoTag';
@@ -13,6 +12,7 @@ import { directionOnScreen, drawHorizontalLine, positionLineColor, setStandardFo
 import type { BackendExecution, ExitType } from '../orderLineTypes';
 import { formatSignedPercent } from '../signedPercent';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
+import type { OrderPreview } from './chartInteractionTypes';
 
 const PREVIEW_LINE_WIDTH = 2;
 const PREVIEW_LINE_ALPHA = 0.8;
@@ -131,18 +131,20 @@ export const renderTsPreview = ({ manager, isPlacementActive, price, tagColors }
   });
 };
 
-export const renderOrderPreview = (
-  manager: CanvasManager,
-  orderPreviewRef: RefObject<{ price: number; type: 'long' | 'short' } | null>,
-  tagColors: TagColors,
-): void => {
-  if (!orderPreviewRef.current) return;
-  const { price, type } = orderPreviewRef.current;
-  const isLong = type === 'long';
+interface NewOrderPreview {
+  manager: CanvasManager;
+  preview: OrderPreview;
+  tagColors: TagColors;
+  reductionLabel: string | null;
+}
+
+export const renderOrderPreview = ({ manager, preview, tagColors, reductionLabel }: NewOrderPreview): void => {
+  const isLong = preview.type === 'long';
+  const priceText = preview.price.toFixed(NEW_ORDER_PRICE_DECIMALS);
   drawPricePreview(manager, tagColors, {
-    price,
+    price: preview.price,
     color: positionLineColor(isLong),
-    label: price.toFixed(NEW_ORDER_PRICE_DECIMALS),
+    label: reductionLabel ? `${reductionLabel} · ${priceText}` : priceText,
     lineAlpha: NEW_ORDER_LINE_ALPHA,
     direction: directionOnScreen(isLong, manager),
   });

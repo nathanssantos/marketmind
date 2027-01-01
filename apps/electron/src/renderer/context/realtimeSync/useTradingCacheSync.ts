@@ -77,6 +77,6 @@ export const useTradingCacheSync = (
 
   useSocketEvent('wallet:update', (update) => {
     utils.wallet.list.setData(undefined, (wallets) => mergeWalletBalanceUpdate(wallets, update));
-    if (update.walletId === walletId) scheduleRefresh('wallet');
+    if (update.walletId === walletId) scheduleRefresh('wallet', 'equityCurve');
   }, true);
 };

@@ -63,7 +63,6 @@ const baseData = {
   setSortBy: vi.fn(),
   viewMode: 'cards' as const,
   setViewMode: vi.fn(),
-  effectiveCapital: 0,
   stopProtectedPnl: 0,
   tpProjectedProfit: 0,
   totalExposure: 0,

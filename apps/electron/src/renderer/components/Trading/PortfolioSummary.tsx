@@ -16,7 +16,6 @@ interface PortfolioSummaryProps {
   hasLeverage: boolean;
   walletBalance: number;
   currency: string;
-  effectiveCapital: number;
   stopProtectedPnl: StopProtectedPnl;
   tpProjectedProfit: TpProjectedProfit;
 }
@@ -63,7 +62,6 @@ const PortfolioSummaryComponent = ({
   hasLeverage,
   walletBalance,
   currency,
-  effectiveCapital,
   stopProtectedPnl,
   tpProjectedProfit,
 }: PortfolioSummaryProps) => {
@@ -97,7 +95,7 @@ const PortfolioSummaryComponent = ({
       <Divider />
       <ValueRow label={t('trading.portfolio.pnlVsBalance')}>
         <Text fontWeight="medium" color={netColor}>
-          {signOf(netPnL)}{percentOf(netPnL, effectiveCapital).toFixed(2)}%
+          {signOf(netPnL)}{percentOf(netPnL, walletBalance).toFixed(2)}%
         </Text>
       </ValueRow>
       <Divider />
