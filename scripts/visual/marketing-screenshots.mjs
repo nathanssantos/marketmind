@@ -52,7 +52,8 @@ const choosePalette = async (page, paletteId) => {
 
 const pinPrices = async (page) => {
   await page.evaluate((prices) => {
-    window.__priceStore.getState().updatePriceBatch(new Map(Object.entries(prices)));
+    const { updatePrice } = window.__priceStore.getState();
+    for (const [symbol, price] of Object.entries(prices)) updatePrice(symbol, price);
   }, TICKER_PRICES);
   await settle(page, PRICES_QUIET_MS);
 };

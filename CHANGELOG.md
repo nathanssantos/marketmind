@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.0] - 2027-01-01
+
+Results you can trust and a cleaner app. The result of a trade and of the day now take off every fee and the funding, and drawings stay where you put them.
+
+### On update
+
+- **Install this version by hand** — in versions up to 1.31.0 the updater did not start, so the app never warns about a new version. Download the installer from this page once. From this version on, the app finds the next ones.
+- **Interactive Brokers and stocks are gone** — the app trades on Binance only, spot and futures.
+- **No database change.**
+
 ### Changed
 
 - **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a very narrow panel they take two, aligned to the left.
@@ -34,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Today's P&L follows every execution** — the entry fee and the result of a partial close enter the panel, the calendar and the Analytics figures about a second after the order executes. Before, they waited for the position to close. The hourly check of the results with Binance also works again.
+- **Today's P&L follows every execution** — the entry fee and the result of a partial close enter the panel, the calendar and the Analytics figures about a second after the order executes. Before, they waited for the position to close.
 - **P&L vs Balance uses the current balance** — before, it divided by the money deposited.
 - **A conditional order that only reduces a position stays on the chart** — it disappeared after a few seconds and still executed. Its line now stays until it executes, and its X cancels it.
 - **The chart warns before a click that reduces the position** — with Shift or Option pressed, the price line says that the order reduces the short or the long.
@@ -66,7 +76,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The robot's symbol rotation checks the trend strength with the BTC filter off.**
 - **The e-mail verification page sends the code once.**
 - **A field with an error is red again.**
-- **The installed app finds new versions again** — the updater did not start, so the app never warned about an update. Versions up to 1.31.0 have this defect and must be updated by hand once.
 - **The installed app shows the right creation time of an order** — before, it was off by your time zone. Orders created before this version keep the old time.
 
 ## [1.31.0] - 2026-12-30
