@@ -79,8 +79,15 @@ export interface LayoutState {
 }
 
 export const DEFAULT_GRID_COLS = 192;
-export const DEFAULT_ROW_HEIGHT = 8;
+export const SCREEN_ROWS = 82;
 export const GRID_MARGIN: [number, number] = [4, 4];
+
+const MIN_ROW_HEIGHT = 1;
+
+export const rowHeightToFill = (screenHeight: number): number => {
+  const [, gap] = GRID_MARGIN;
+  return Math.max(MIN_ROW_HEIGHT, (screenHeight + gap) / SCREEN_ROWS - gap);
+};
 
 export const TRADING_RAIL_ROWS = { portfolio: 55, ticket: 27 } as const;
 export const GRID_CONTAINER_PADDING: [number, number] = [0, 0];

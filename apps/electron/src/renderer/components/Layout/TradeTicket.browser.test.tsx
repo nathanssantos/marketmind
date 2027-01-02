@@ -3,7 +3,7 @@ import { system } from '@marketmind/tokens';
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ColorModeProvider } from '@renderer/components/ui/color-mode';
-import { DEFAULT_ROW_HEIGHT, GRID_MARGIN, TRADING_RAIL_ROWS } from '@shared/types/layout';
+import { GRID_MARGIN, TRADING_RAIL_ROWS, rowHeightToFill } from '@shared/types/layout';
 
 vi.mock('react-i18next', async () => {
   const { default: texts } = await import('@renderer/locales/en/translation.json');
@@ -72,7 +72,9 @@ const TICKET_PANEL_WIDTH_PX = 432;
 const NARROW_TICKET_PANEL_WIDTH_PX = 300;
 const TWO_LINE_TICKET_PANEL_WIDTH_PX = 190;
 
-const panelHeightPx = (rows: number): number => rows * DEFAULT_ROW_HEIGHT + (rows - 1) * GRID_MARGIN[1];
+const GRID_HEIGHT_ON_A_1080_PX_SCREEN = 980;
+
+const panelHeightPx = (rows: number): number => rows * rowHeightToFill(GRID_HEIGHT_ON_A_1080_PX_SCREEN) + (rows - 1) * GRID_MARGIN[1];
 
 describe('TradeTicket panel height', () => {
   const showTicket = (width: number): HTMLElement => render(
