@@ -18,7 +18,7 @@ vi.mock('./preferencesStore', () => ({
 
 import { trpc } from '@renderer/services/trpc';
 import { LAYOUT_TEMPLATES } from '@renderer/grid/layoutTemplates';
-import { migrateGridGranularity, migrateTicketHeight, removeConditionsPanel, scalePosition } from './layoutMigrations';
+import { migrateGridGranularity, migrateSavedPresets, migrateTicketHeight, migrateToWholeTicket, removeConditionsPanel, scalePosition } from './layoutMigrations';
 import { hydrateLayoutStore } from './layoutPersistence';
 import { useLayoutStore } from './layoutStore';
 import { DEFAULT_LAYOUT_SEED } from './seed/defaultLayoutSeed';
@@ -247,6 +247,8 @@ describe('layoutStore — scalePosition', () => {
   });
 });
 
+const TICKET_ROWS_OF_GRID_VERSION_3 = 27;
+
 describe('layoutStore — migrateTicketHeight', () => {
   const rail = (ticketH: number, belowH: number): LayoutPreset[] => [{
     id: 'l1',
@@ -263,8 +265,8 @@ describe('layoutStore — migrateTicketHeight', () => {
   it('grows a short ticket to the default height and takes the rows from the panel below', () => {
     const out = migrateTicketHeight(rail(19, 28), 2);
 
-    expect(positionOf(out, 'ticket')).toEqual({ x: 159, y: 35, w: 33, h: TRADING_RAIL_ROWS.ticket });
-    expect(positionOf(out, 'below')).toEqual({ x: 159, y: 35 + TRADING_RAIL_ROWS.ticket, w: 33, h: 28 - (TRADING_RAIL_ROWS.ticket - 19) });
+    expect(positionOf(out, 'ticket')).toEqual({ x: 159, y: 35, w: 33, h: TICKET_ROWS_OF_GRID_VERSION_3 });
+    expect(positionOf(out, 'below')).toEqual({ x: 159, y: 35 + TICKET_ROWS_OF_GRID_VERSION_3, w: 33, h: 28 - (TICKET_ROWS_OF_GRID_VERSION_3 - 19) });
     expect(positionOf(out, 'portfolio')).toEqual({ x: 159, y: 0, w: 33, h: 35 });
   });
 
@@ -281,15 +283,47 @@ describe('layoutStore — migrateTicketHeight', () => {
 
     const out = migrateTicketHeight(presets, 2);
 
-    expect(positionOf(out, 'ticket').h).toBe(TRADING_RAIL_ROWS.ticket);
+    expect(positionOf(out, 'ticket').h).toBe(TICKET_ROWS_OF_GRID_VERSION_3);
   });
 
   it('leaves a ticket that is already tall enough and layouts already on the current version', () => {
-    const tall = rail(TRADING_RAIL_ROWS.ticket + 2, 20);
+    const tall = rail(TICKET_ROWS_OF_GRID_VERSION_3 + 2, 20);
     expect(migrateTicketHeight(tall, 2)[0]!.grid).toEqual(tall[0]!.grid);
 
     const short = rail(19, 28);
     expect(migrateTicketHeight(short, GRID_VERSION)).toBe(short);
+  });
+});
+
+describe('layoutStore — migrateToWholeTicket', () => {
+  const panel = (kind: string, y: number, h: number, column = { x: 159, w: 33 }) =>
+    ({ id: kind, kind, gridPosition: { ...column, y, h }, windowState: 'normal' }) as GridPanelConfig;
+  const presetOf = (grid: GridPanelConfig[]): LayoutPreset[] => [{ id: 'l1', name: 'L1', order: 0, grid }];
+  const rowsOf = (presets: LayoutPreset[]) =>
+    Object.fromEntries(presets[0]!.grid.map(({ id, gridPosition: { y, h } }) => [id, [y, h]]));
+
+  it.each([[55, 27], [50, 32]])('gives the ticket the rows it needs from the %i of the panel above', (portfolioRows, ticketRows) => {
+    const saved = presetOf([panel('chart', 0, 82, { x: 0, w: 159 }), panel('portfolio', 0, portfolioRows), panel('ticket', portfolioRows, ticketRows)]);
+
+    expect(rowsOf(migrateSavedPresets(saved, 3))).toEqual({ chart: [0, 82], portfolio: [0, TRADING_RAIL_ROWS.portfolio], ticket: [TRADING_RAIL_ROWS.portfolio, TRADING_RAIL_ROWS.ticket] });
+  });
+
+  it('keeps a ticket the user made taller', () => {
+    expect(rowsOf(migrateToWholeTicket(presetOf([panel('portfolio', 0, 42), panel('ticket', 42, 40)]), 3))).toEqual({ portfolio: [0, 42], ticket: [42, 40] });
+  });
+
+  it('keeps a minimum height for the panel above', () => {
+    expect(rowsOf(migrateToWholeTicket(presetOf([panel('portfolio', 0, 10), panel('ticket', 10, 27)]), 3))).toEqual({ portfolio: [0, 8], ticket: [8, 29] });
+  });
+
+  it('leaves the layout as it was when the panel above is in another column or there is none', () => {
+    expect(rowsOf(migrateToWholeTicket(presetOf([panel('chart', 0, 55, { x: 96, w: 96 }), panel('ticket', 55, 27)]), 3))).toEqual({ chart: [0, 55], ticket: [55, 27] });
+    expect(rowsOf(migrateToWholeTicket(presetOf([panel('ticket', 0, 27)]), 3))).toEqual({ ticket: [0, 27] });
+  });
+
+  it('runs once, so a ticket made shorter afterwards stays short', () => {
+    const saved = presetOf([panel('portfolio', 0, 55), panel('ticket', 55, 27)]);
+    expect(migrateToWholeTicket(saved, GRID_VERSION)).toBe(saved);
   });
 });
 
@@ -301,7 +335,7 @@ describe('layoutStore — the conditions panel, gone from the app', () => {
 
   it.each(['confluence', 'checklist'])('gives its rows to the portfolio and to a ticket that is too short (%s)', (kind) => {
     expect(rowsAfterRemoval([panel('portfolio', 0, 35), panel('ticket', 35, 25), panel(kind, 60, 22), panel('orders', 82, 32, { x: 96, w: 96 })]))
-      .toEqual({ portfolio: [0, 55], ticket: [55, TRADING_RAIL_ROWS.ticket], orders: [82, 32] });
+      .toEqual({ portfolio: [0, 55], ticket: [55, TICKET_ROWS_OF_GRID_VERSION_3], orders: [82, 32] });
   });
 
   it('keeps the size of a ticket the user made taller', () => {

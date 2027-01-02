@@ -72,9 +72,9 @@ const TICKET_PANEL_WIDTH_PX = 432;
 const NARROW_TICKET_PANEL_WIDTH_PX = 300;
 const TWO_LINE_TICKET_PANEL_WIDTH_PX = 190;
 
-const GRID_HEIGHT_ON_A_1080_PX_SCREEN = 980;
+const GRID_HEIGHT_ON_A_LAPTOP = 825;
 
-const panelHeightPx = (rows: number): number => rows * rowHeightToFill(GRID_HEIGHT_ON_A_1080_PX_SCREEN) + (rows - 1) * GRID_MARGIN[1];
+const panelHeightPx = (rows: number): number => rows * rowHeightToFill(GRID_HEIGHT_ON_A_LAPTOP) + (rows - 1) * GRID_MARGIN[1];
 
 describe('TradeTicket panel height', () => {
   const showTicket = (width: number): HTMLElement => render(
@@ -87,7 +87,7 @@ describe('TradeTicket panel height', () => {
     </ChakraProvider>,
   ).container;
 
-  it('fits the whole ticket in the default panel', () => {
+  it('fits the whole ticket in the default panel on a laptop screen', () => {
     const container = showTicket(TICKET_PANEL_WIDTH_PX);
 
     const panel = container.querySelector('[data-testid="ticket-panel"]') as HTMLDivElement;
