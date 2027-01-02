@@ -3,11 +3,11 @@ import { GridLayout, useContainerWidth } from 'react-grid-layout';
 import type { Layout, LayoutItem } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { useLayoutStore } from '@renderer/store/layoutStore';
-import { memo, useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import { ChartGridPanel } from './ChartGridPanel';
 import { NamedPanelRenderer } from './NamedPanelRenderer';
 import type { GridPanelConfig } from '@shared/types/layout';
-import { DEFAULT_GRID_COLS, DEFAULT_ROW_HEIGHT, GRID_MARGIN, GRID_CONTAINER_PADDING, isChartPanel } from '@shared/types/layout';
+import { DEFAULT_GRID_COLS, GRID_MARGIN, GRID_CONTAINER_PADDING, SCREEN_ROWS, isChartPanel, rowHeightToFill } from '@shared/types/layout';
 
 const buildLayoutItem = (panel: GridPanelConfig): LayoutItem => ({
   i: panel.id,
@@ -43,19 +43,18 @@ const GRID_STYLES = {
   },
 };
 
-const maximizedItemOf = ({ id }: GridPanelConfig, containerHeight: number): LayoutItem => {
-  const rowsThatFit = Math.floor(containerHeight / (DEFAULT_ROW_HEIGHT + GRID_MARGIN[1]));
-  return { i: id, x: 0, y: 0, w: DEFAULT_GRID_COLS, h: Math.max(1, rowsThatFit), static: true };
-};
+const maximizedItemOf = ({ id }: GridPanelConfig): LayoutItem =>
+  ({ i: id, x: 0, y: 0, w: DEFAULT_GRID_COLS, h: SCREEN_ROWS, static: true });
 
 const isAt = ({ gridPosition }: GridPanelConfig, { x, y, w, h }: LayoutItem): boolean =>
   gridPosition.x === x && gridPosition.y === y && gridPosition.w === w && gridPosition.h === h;
 
 const useHeightOf = (elementRef: RefObject<HTMLElement | null>): number => {
   const [height, setHeight] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = elementRef.current;
     if (!element) return;
+    setHeight(element.clientHeight);
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setHeight(entry.contentRect.height);
     });
@@ -98,8 +97,8 @@ function ChartGridComponent() {
   );
 
   const gridLayout = useMemo(
-    (): Layout => (maximizedPanel ? [maximizedItemOf(maximizedPanel, containerHeight)] : visiblePanels.map(buildLayoutItem)),
-    [maximizedPanel, visiblePanels, containerHeight],
+    (): Layout => (maximizedPanel ? [maximizedItemOf(maximizedPanel)] : visiblePanels.map(buildLayoutItem)),
+    [maximizedPanel, visiblePanels],
   );
 
   const handleLayoutChange = useCallback(
@@ -137,13 +136,13 @@ function ChartGridComponent() {
       position="relative"
       css={GRID_STYLES}
     >
-      {mounted && containerWidth > 0 && (
+      {mounted && containerWidth > 0 && containerHeight > 0 && (
         <GridLayout
           layout={gridLayout}
           width={containerWidth}
           gridConfig={{
             cols: DEFAULT_GRID_COLS,
-            rowHeight: DEFAULT_ROW_HEIGHT,
+            rowHeight: rowHeightToFill(containerHeight),
             margin: GRID_MARGIN,
             containerPadding: GRID_CONTAINER_PADDING,
           }}

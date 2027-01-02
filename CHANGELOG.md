@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The chart says what the order will do before the click** — reduces, closes, or closes and reverses the position, for the size you chose.
 - **A short notice tells you when the position reverses** — it says the new side and that the stop and target of the previous position were cancelled. It shows only when there was a stop or a target.
 - **Waiting orders in paper trading follow the same rule** — a waiting order bigger than the position reverses it, unless it is reduce-only.
+- **Layouts keep the same vertical proportion on any monitor** — the height of the panels follows the height of the window. The first screen ends at the bottom of the window, and the lists below it start right after. Before, the panels had a fixed height in pixels.
+- **The ticket fits on a laptop screen** — it takes a few rows from the panel above it, so the order button is in view. Saved layouts change too, once. A ticket you made taller keeps its size.
 
 ### Fixed
 

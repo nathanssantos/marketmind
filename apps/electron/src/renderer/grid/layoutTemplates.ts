@@ -1,4 +1,5 @@
 import {
+  SCREEN_ROWS,
   TRADING_RAIL_ROWS,
   type ChartPanelConfig,
   type GridPanelConfig,
@@ -57,20 +58,20 @@ const buildTradingGrid = (
   secondary: string,
   tertiary: string,
 ): GridPanelConfig[] => [
-  createChartPanel(primary, { x: 0, y: 0, w: 122, h: 82 }),
+  createChartPanel(primary, { x: 0, y: 0, w: 122, h: SCREEN_ROWS }),
   createChartPanel(secondary, { x: 122, y: 0, w: 37, h: 44 }),
   createChartPanel(tertiary, { x: 122, y: 44, w: 37, h: 38 }),
   createNamedPanel('portfolio', { x: 159, y: 0, w: 33, h: TRADING_RAIL_ROWS.portfolio }),
   createNamedPanel('ticket', { x: 159, y: TRADING_RAIL_ROWS.portfolio, w: 33, h: TRADING_RAIL_ROWS.ticket }),
-  createNamedPanel('positions', { x: 0, y: 82, w: 96, h: 32 }),
-  createNamedPanel('orders', { x: 96, y: 82, w: 96, h: 32 }),
+  createNamedPanel('positions', { x: 0, y: SCREEN_ROWS, w: 96, h: 32 }),
+  createNamedPanel('orders', { x: 96, y: SCREEN_ROWS, w: 96, h: 32 }),
 ];
 
 export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   {
     key: 'empty',
     defaultName: 'Empty',
-    buildGrid: () => [createChartPanel('1h', { x: 0, y: 0, w: 192, h: 80 })],
+    buildGrid: () => [createChartPanel('1h', { x: 0, y: 0, w: 192, h: SCREEN_ROWS })],
   },
   {
     key: 'tradingScalp',
@@ -106,13 +107,13 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     key: 'autoTrading',
     defaultName: 'Auto-Trading',
     buildGrid: () => [
-      createChartPanel('15m', { x: 0, y: 0, w: 122, h: 82 }),
+      createChartPanel('15m', { x: 0, y: 0, w: 122, h: SCREEN_ROWS }),
       createChartPanel('1h', { x: 122, y: 0, w: 37, h: 44 }),
       createChartPanel('4h', { x: 122, y: 44, w: 37, h: 38 }),
       createNamedPanel('portfolio', { x: 159, y: 0, w: 33, h: 35 }),
       createNamedPanel('watchers', { x: 159, y: 35, w: 33, h: 47 }),
-      createNamedPanel('positions', { x: 0, y: 82, w: 96, h: 32 }),
-      createNamedPanel('orders', { x: 96, y: 82, w: 96, h: 32 }),
+      createNamedPanel('positions', { x: 0, y: SCREEN_ROWS, w: 96, h: 32 }),
+      createNamedPanel('orders', { x: 96, y: SCREEN_ROWS, w: 96, h: 32 }),
     ],
   },
   {
