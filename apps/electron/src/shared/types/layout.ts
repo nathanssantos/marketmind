@@ -89,7 +89,7 @@ export const rowHeightToFill = (screenHeight: number): number => {
   return Math.max(MIN_ROW_HEIGHT, (screenHeight + gap) / SCREEN_ROWS - gap);
 };
 
-export const TRADING_RAIL_ROWS = { portfolio: 49, ticket: 33 } as const;
+export const TRADING_RAIL_ROWS = { portfolio: 55, ticket: 27 } as const;
 export const GRID_CONTAINER_PADDING: [number, number] = [0, 0];
 
 export const GRID_VERSION = 4;
