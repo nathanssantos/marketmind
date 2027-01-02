@@ -27,8 +27,15 @@ const TRIGGER_ORDER_ID = 4_000_000_123;
 const FLAT_CLOSE_WAIT = { timeout: 8000, interval: 50 };
 const REAL_RESIZE_WAIT = { timeout: 4500, interval: 50 };
 
+const { emitNotification } = vi.hoisted(() => ({ emitNotification: vi.fn() }));
+
 const exchange = createFakeFuturesExchange();
 const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: ENTRY_PRICE, leverage: 1 });
+
+vi.mock('../../services/executions/stored-execution-broadcast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/executions/stored-execution-broadcast')>()),
+  tellTheScreen: (_walletId: string, emit: (socket: unknown) => void) => emit({ emitNotification }),
+}));
 
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
@@ -211,6 +218,7 @@ describe('exit fill and account report of the same reduction', () => {
     await cleanupTables();
     exchange.reset();
     api.reset();
+    emitNotification.mockClear();
     resizes = [];
     stream = new BinanceFuturesUserStreamService();
     vi.spyOn(stream, 'closeResidualPosition');
@@ -308,6 +316,13 @@ describe('exit fill and account report of the same reduction', () => {
       expect(await readOpenTrades()).toEqual([newShort]);
       await vi.waitFor(() => expect([...ordersOnTheSide('SELL'), ...ordersOnTheSide('BUY')]).toEqual([]));
 
+      expect(emitNotification.mock.calls).toEqual([[walletId, {
+        type: 'info',
+        title: 'Position reversed',
+        message: 'BTCUSDT: the position is now SHORT. The stop loss and take profit of the previous position were cancelled.',
+        translation: { key: 'positionReversed', params: { symbol: SYMBOL, side: 'SHORT' } },
+      }]]);
+
       await syncPositions();
 
       expect(await readEntries()).toHaveLength(2);
@@ -320,6 +335,7 @@ describe('exit fill and account report of the same reduction', () => {
       await deliver(reports('0.002', { ...FLIP_FILL, side: 'BUY' }));
 
       expect(await readOpenTrades()).toMatchObject([{ side: 'LONG', quantity: 0.002, entryPrice: Number(EXIT_PRICE) }]);
+      expect(emitNotification).not.toHaveBeenCalled();
       expect(await readEntries()).toHaveLength(2);
     });
 
@@ -400,6 +416,7 @@ describe('exit fill and account report of the same reduction', () => {
 
       expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.002 }]);
       expect([...openSizes('STOP_MARKET'), ...openSizes('TAKE_PROFIT_MARKET')]).toEqual([]);
+      expect(emitNotification).not.toHaveBeenCalled();
     });
 
     it('closes only the entry whose stop filled when the side has two', async () => {

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **An order on the chart can reverse the futures position** — the position is the sum of your orders. A sale bigger than the long closes it and opens a short with the rest, and the other way too. Before, chart orders only reduced the position. On spot you still sell only the coins you have.
 - **The chart says what the order will do before the click** — reduces, closes, or closes and reverses the position, for the size you chose.
+- **A short notice tells you when the position reverses** — it says the new side and that the stop and target of the previous position were cancelled. It shows only when there was a stop or a target.
+- **Waiting orders in paper trading follow the same rule** — a waiting order bigger than the position reverses it, unless it is reduce-only.
 
 ### Fixed
 

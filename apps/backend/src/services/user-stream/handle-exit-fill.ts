@@ -10,6 +10,7 @@ import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../wallets/commission-in-quote-asset';
 import { readEventFee, readFilledOrderFee } from './entry-fill-fee';
+import { announceCancelledLevelsOfReversal } from '../executions/position-reversed-notice';
 import { OPPOSITE_SIDE, quantityOpenedByAFlip, shareExitFill, type ExitFillShare } from './exit-fill-shares';
 import { latestReportedSize, type TrackedFill } from './fill-reports';
 import { readPositionAfterFill, type PositionAfterFill } from './position-after-fill';
@@ -411,6 +412,11 @@ export async function handleExitFill({
   }
 
   const openedQuantity = quantityOpenedByAFlip({ execution, filledQuantity, position }, quantityShared);
+  if (openedQuantity > 0) {
+    const closedEntries = closedExits.map(({ share }) => share.execution);
+    announceCancelledLevelsOfReversal({ walletId, symbol, newSide: OPPOSITE_SIDE[execution.side], closedEntries });
+  }
+
   const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
   const readFeePerUnit = async (): Promise<number> => {
     const filledInParts = lastFilledQuantity < filledQuantity;
