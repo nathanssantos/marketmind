@@ -26,6 +26,7 @@ export const NOTICE_PARAMS = {
   trailingStopNotMoved: ['symbol', 'price', 'reason'],
   trailingStopWithoutStop: ['symbol'],
   positionAlreadyClosed: ['symbol'],
+  positionReversed: ['symbol', 'side'],
   stopNoLongerOnExchange: ['symbol', 'price'],
   targetNoLongerOnExchange: ['symbol', 'price'],
   targetNotPlaced: ['symbol', 'side', 'reason'],

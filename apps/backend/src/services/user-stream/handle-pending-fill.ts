@@ -6,6 +6,7 @@ import { getWebSocketService } from '../websocket';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { addFeeOfFilledOrder, storedFeeOf } from './entry-fill-fee';
 import { readOpenFuturesExecution, readPendingEntry } from './entry-order-rows';
+import { rememberEntryOfReducingOrder } from './exit-order-memory';
 import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
@@ -91,7 +92,14 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
   return existingOpen.id;
 };
 
-const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: TradeExecution } | null> =>
+export type PendingFillOutcome = 'SETTLED' | 'REDUCES_THE_OTHER_SIDE';
+
+interface OpenedFill {
+  executionId: string;
+  pending: TradeExecution;
+}
+
+const openFill = (fill: PendingFill): Promise<OpenedFill | 'REDUCES_THE_OTHER_SIDE' | null> =>
   fill.ctx.withPyramidLock(fill.walletId, fill.symbol, async () => {
     const pending = await readPendingEntry(fill.pendingExecutionId);
     if (!pending) return null;
@@ -108,11 +116,12 @@ const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: Tr
         .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
         .returning({ id: tradeExecutions.id });
       if (deleted.length === 0) return null;
+      rememberEntryOfReducingOrder(pending);
       logger.info(
         { executionId: pending.id, symbol: fill.symbol, orderId: fill.orderId, existingSide: existingOpen.side },
-        '[FuturesUserStream] Reduce order filled — deleted pending execution, close handled via rp path'
+        '[FuturesUserStream] Waiting entry filled against the open side — its row was deleted, the fill reduces the position'
       );
-      return null;
+      return 'REDUCES_THE_OTHER_SIDE';
     }
 
     const mergedInto = await mergePendingFill(fill, pending, existingOpen);
@@ -123,7 +132,9 @@ const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: Tr
     return openedId ? { executionId: openedId, pending } : null;
   });
 
-export const handlePendingFill = async (fill: PendingFill): Promise<void> => {
+export const handlePendingFill = async (fill: PendingFill): Promise<PendingFillOutcome> => {
   const opened = await openFill(fill);
+  if (opened === 'REDUCES_THE_OTHER_SIDE') return opened;
   if (opened) await addFeeOfFilledOrder(feeLookupOf(fill), opened.executionId, storedFeeOf(opened.pending));
+  return 'SETTLED';
 };

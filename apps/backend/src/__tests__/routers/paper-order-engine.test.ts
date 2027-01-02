@@ -324,15 +324,17 @@ describe('Paper order engine', () => {
       ).rejects.toThrow('Order would trigger immediately');
     });
 
-    it('stores a LIMIT sell against an open LONG as a reduce order and closes the position when it fills', async () => {
+    it('closes the open LONG when a waiting LIMIT sell of the same size fills', async () => {
       const { place, executionsWithStatus, balance } = await setup();
       await place({ side: 'BUY', quantity: '0.1' });
 
       await place({ side: 'SELL', type: 'LIMIT', quantity: '0.1', price: '52000' });
-      expect(await executionsWithStatus('pending')).toHaveLength(0);
 
       setMarketPrice(52_100);
       await checkPaperPendingOrders();
+
+      expect(await executionsWithStatus('pending')).toHaveLength(0);
+      expect(await executionsWithStatus('open')).toHaveLength(0);
 
       const [closed] = await executionsWithStatus('closed');
       const expectedPnl = 200 - (50_000 + 52_000) * 0.1 * FUTURES_TAKER_FEE_RATE;
@@ -340,10 +342,26 @@ describe('Paper order engine', () => {
       expect(await balance()).toBeCloseTo(INITIAL_BALANCE + expectedPnl, 6);
     });
 
-    it('expires a pending reduce order when the position is gone by the time it triggers', async () => {
+    it('turns the LONG into a SHORT of the excess when a bigger waiting LIMIT sell fills', async () => {
+      const { place, executionsWithStatus } = await setup();
+      await place({ side: 'BUY', quantity: '0.1', stopLoss: '49000', takeProfit: '55000' });
+      await place({ side: 'SELL', type: 'LIMIT', quantity: '0.25', price: '52000' });
+
+      setMarketPrice(52_100);
+      await checkPaperPendingOrders();
+
+      const [position] = await executionsWithStatus('open');
+      expect(await executionsWithStatus('closed')).toHaveLength(1);
+      expect(await executionsWithStatus('pending')).toHaveLength(0);
+      expect(position).toMatchObject({ side: 'SHORT', stopLoss: null, takeProfit: null });
+      expect(parseFloat(position!.entryPrice)).toBe(52_000);
+      expect(parseFloat(position!.quantity)).toBeCloseTo(0.15, 8);
+    });
+
+    it('expires a waiting reduce-only order when the position is gone by the time it triggers', async () => {
       const { place, orderStatus, executionsWithStatus } = await setup();
       await place({ side: 'BUY', quantity: '0.1' });
-      const reduceOrder = await place({ side: 'SELL', type: 'LIMIT', quantity: '0.1', price: '52000' });
+      const reduceOrder = await place({ side: 'SELL', type: 'LIMIT', quantity: '0.1', price: '52000', reduceOnly: true });
       await place({ side: 'SELL', quantity: '0.1' });
 
       setMarketPrice(52_100);

@@ -136,6 +136,7 @@ describe('protection orders of an entry closed outside the exit fill handler', (
       symbol: SYMBOL,
       orderSide: 'SELL',
       orderId: REDUCE_ORDER_ID,
+      orderType: 'MARKET',
       avgPrice: STOP_PRICE,
       lastFilledPrice: STOP_PRICE,
       executedQty: QUANTITY,

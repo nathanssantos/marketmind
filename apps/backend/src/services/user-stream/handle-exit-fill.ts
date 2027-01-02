@@ -10,10 +10,12 @@ import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../wallets/commission-in-quote-asset';
 import { readEventFee, readFilledOrderFee } from './entry-fill-fee';
-import { shareExitFill, type ExitFillShare } from './exit-fill-shares';
+import { announceCancelledLevelsOfReversal } from '../executions/position-reversed-notice';
+import { OPPOSITE_SIDE, quantityOpenedByAFlip, shareExitFill, type ExitFillShare } from './exit-fill-shares';
 import { latestReportedSize, type TrackedFill } from './fill-reports';
 import { readPositionAfterFill, type PositionAfterFill } from './position-after-fill';
 import { filledTheWholeEntry } from './exit-order-memory';
+import { bookEntryFeeOfTheFlip, openFlippedPosition } from './flipped-position';
 import { sellLeftover } from './leftover-sale';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { announceTradeClosed } from './announce-trade-closed';
@@ -39,6 +41,8 @@ interface ExitFillContext {
   filledAt: number;
   otherEntriesOnSide: OpenTrade[];
   bookedAs?: ExitBookedAs;
+  orderType: string;
+  triggeredAlgoId?: string;
 }
 
 interface BookedExit {
@@ -300,6 +304,32 @@ const closeEntries = async (
   return closedExits;
 };
 
+interface NewSide {
+  openedQuantity: number;
+  exitPrice: number;
+  orderType: string;
+  triggeredAlgoId: string | undefined;
+}
+
+const openNewSide = async (
+  { ctx, walletId, execution, symbol, orderId, position }: FilledExit,
+  { openedQuantity, exitPrice, orderType, triggeredAlgoId }: NewSide,
+): Promise<string | null> => {
+  const side = OPPOSITE_SIDE[execution.side];
+  const quantity = position.isExactlyAtTheFill ? latestReportedSize(walletId, symbol, side) : openedQuantity;
+  if (quantity === 0) return null;
+  return openFlippedPosition({
+    ctx,
+    closedEntry: execution,
+    side,
+    quantity,
+    entryPrice: position.isExactlyAtTheFill && position.entryPrice > 0 ? position.entryPrice : exitPrice,
+    orderId: String(orderId),
+    orderType,
+    triggeredAlgoId,
+  });
+};
+
 export interface ExitFill extends ExitFillContext {
   ctx: UserStreamContext;
   walletId: string;
@@ -335,6 +365,8 @@ export async function handleExitFill({
   filledAt,
   otherEntriesOnSide,
   bookedAs = BOOKED_BY_THE_ALGORITHM,
+  orderType,
+  triggeredAlgoId,
 }: ExitFill): Promise<void> {
   if (isAlgoTriggerFill) {
     logger.info(
@@ -379,15 +411,30 @@ export async function handleExitFill({
     void Promise.all([cancelPendingEntries(), ctx.closeResidualPosition(walletId, symbol, execution.id)]).then(cancelPendingEntries);
   }
 
-  const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
-  const filledInParts = lastFilledQuantity < filledQuantity;
-  const orderFee = feeInQuoteAsset(symbol, filledInParts ? await readFilledOrderFee(feeLookup) : await readEventFee(feeLookup));
-  const feeOf = (share: ExitFillShare<OpenTrade>): number => (quantityShared > 0 ? (orderFee * share.closedQuantity) / quantityShared : 0);
+  const openedQuantity = quantityOpenedByAFlip({ execution, filledQuantity, position }, quantityShared);
+  if (openedQuantity > 0) {
+    const closedEntries = closedExits.map(({ share }) => share.execution);
+    announceCancelledLevelsOfReversal({ walletId, symbol, newSide: OPPOSITE_SIDE[execution.side], closedEntries });
+  }
 
-  for (const share of reducedShares) await bookPartialResult({ walletId, symbol, share, exitPrice, exitFee: feeOf(share) });
+  const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
+  const readFeePerUnit = async (): Promise<number> => {
+    const filledInParts = lastFilledQuantity < filledQuantity;
+    const orderFee = feeInQuoteAsset(symbol, filledInParts ? await readFilledOrderFee(feeLookup) : await readEventFee(feeLookup));
+    const quantityPaid = quantityShared + openedQuantity;
+    return quantityPaid > 0 ? orderFee / quantityPaid : 0;
+  };
+
+  const [openedExecutionId, feePerUnit] = await Promise.all([
+    openedQuantity > 0 ? openNewSide(exit, { openedQuantity, exitPrice, orderType, triggeredAlgoId }) : null,
+    readFeePerUnit(),
+  ]);
+  if (openedExecutionId) await bookEntryFeeOfTheFlip(openedExecutionId, symbol, feePerUnit * openedQuantity);
+
+  for (const share of reducedShares) await bookPartialResult({ walletId, symbol, share, exitPrice, exitFee: feePerUnit * share.closedQuantity });
 
   for (const closedExit of closedExits) {
     const entryFee = await convertStoredEntryFee(apiClient, closedExit.share.execution);
-    await bookFullResult({ ...closedExit, entryFee, exitFee: feeOf(closedExit.share) });
+    await bookFullResult({ ...closedExit, entryFee, exitFee: feePerUnit * closedExit.share.closedQuantity });
   }
 }

@@ -94,7 +94,7 @@ export interface FakeFuturesStreamApi {
   marketOrdersReceived: () => MarketOrderReceived[];
   recordClosingTrade: (trade: ClosingTrade) => void;
   recordEntryTrade: (trade: EntryTrade) => void;
-  leaveOnExchange: (quantity: string) => void;
+  leaveOnExchange: (quantity: string, averageEntry?: string) => void;
   failOpenOrderReads: (error: Error) => void;
   answerOpenOrderReads: () => void;
   refuseMarketOrders: (error: Error) => void;
@@ -142,6 +142,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
   let clientIds = new Map<string, string>();
   let reduceOnlyRegularOrderIds = new Set<string>();
   let quantityOnExchange = FLAT;
+  let averageEntryOnExchange = entryPrice;
   let openOrderReadFailure: Error | null = null;
   let marketOrderRefusal: Error | null = null;
   let positionReadGate: ReadGate | null = null;
@@ -290,8 +291,8 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
           symbol,
           positionSide: 'BOTH',
           positionAmt: quantityOnExchange,
-          entryPrice,
-          breakEvenPrice: entryPrice,
+          entryPrice: averageEntryOnExchange,
+          breakEvenPrice: averageEntryOnExchange,
           markPrice: entryPrice,
           unRealizedProfit: UNUSED_AMOUNT,
           liquidationPrice: UNUSED_AMOUNT,
@@ -328,8 +329,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     recordEntryTrade: (trade) => {
       accountTrades = [...accountTrades, { ...trade, realizedPnl: UNUSED_AMOUNT }];
     },
-    leaveOnExchange: (quantity) => {
+    leaveOnExchange: (quantity, averageEntry = entryPrice) => {
       quantityOnExchange = quantity;
+      averageEntryOnExchange = averageEntry;
     },
     failOpenOrderReads: (error) => {
       openOrderReadFailure = error;

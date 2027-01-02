@@ -140,6 +140,7 @@ describe('orders left on the symbol after the last open entry of a live futures 
 
   const closeByItsStop = async (entry: TradeExecution): Promise<void> => {
     await handleExitFill({
+      orderType: 'MARKET',
       ctx: stream,
       walletId: entry.walletId,
       execution: entry,

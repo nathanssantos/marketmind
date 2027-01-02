@@ -268,7 +268,8 @@ export const placePaperOrder = async (request: PaperOrderRequest): Promise<Paper
   const orderId = generatePaperOrderId();
   const placedAt = Date.now();
   const executedQty = triggerKind ? '0' : request.quantity;
-  const reduceOnly = (request.reduceOnly ?? false) || (!!triggerKind && reducesPosition);
+  const isWaitingSpotSale = marketType === 'SPOT' && !!triggerKind && reducesPosition;
+  const reduceOnly = (request.reduceOnly ?? false) || isWaitingSpotSale;
   const result: PaperOrderResult = {
     orderId,
     symbol,

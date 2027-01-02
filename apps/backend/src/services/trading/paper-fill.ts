@@ -6,6 +6,7 @@ import { PAPER_TRADING } from '../../constants/paper-trading';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
+import { announceCancelledLevelsOfReversal } from '../executions/position-reversed-notice';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { breakevenPriceFor } from './breakeven-price';
@@ -232,6 +233,8 @@ export const applyPaperFill = async (fill: PaperFill): Promise<void> => {
     if (fill.pendingExecutionId) await discardPendingExecution(fill.walletId, fill.pendingExecutionId);
     return;
   }
+
+  announceCancelledLevelsOfReversal({ walletId: fill.walletId, symbol: fill.symbol, newSide: side, closedEntries: oppositeExecutions });
 
   const [primary] = await findOpenExecutions(fill.walletId, fill.symbol, fill.marketType, side);
   if (primary) {

@@ -5,7 +5,7 @@ import { getPosition } from '../binance/binance-futures-client';
 import { logHandlerAction } from '../binance/binance-event-logger';
 import { getWebSocketService } from '../websocket';
 import { withinReadLimit } from '../binance/bounded-exchange-call';
-import { emitPositionOpenedToast } from './emit-position-toast';
+import { emitPositionOpenedToast, type PositionOpenedToastInput } from './emit-position-toast';
 import type { FilledOrderFeeLookup } from './entry-fill-fee';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 import type { UserStreamContext } from './types';
@@ -22,6 +22,7 @@ export interface EntryFillFeeReport {
 
 export interface OpenedEntry extends Pick<EntryFillFeeReport, 'ctx' | 'walletId' | 'symbol' | 'orderId'> {
   execution: TradeExecution;
+  source?: NonNullable<PositionOpenedToastInput['source']>;
 }
 
 export const feeLookupOf = ({ ctx, walletId, symbol, orderId, commission, commissionAsset, filledAt }: EntryFillFeeReport): FilledOrderFeeLookup => ({
@@ -52,7 +53,7 @@ const readExchangeLevels = async (
 };
 
 export const completeOpenedEntry = async (entry: OpenedEntry): Promise<void> => {
-  const { ctx, walletId, symbol, orderId, execution } = entry;
+  const { ctx, walletId, symbol, orderId, execution, source = 'LIMIT_FILL' } = entry;
   const entryPrice = parseFloat(execution.entryPrice);
   const quantity = parseFloat(execution.quantity);
 
@@ -65,7 +66,7 @@ export const completeOpenedEntry = async (entry: OpenedEntry): Promise<void> => 
       side: execution.side,
       entryPrice,
       quantity,
-      source: 'LIMIT_FILL',
+      source,
     });
   }
   logHandlerAction({

@@ -31,6 +31,7 @@ export interface UntrackedReduceFill {
   filledAt: number;
   isLiquidation: boolean;
   trackedFill: TrackedFill | undefined;
+  orderType: string;
 }
 
 interface SideOfSymbol {
@@ -123,6 +124,7 @@ export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId
     filledAt: fill.filledAt,
     otherEntriesOnSide,
     bookedAs: REDUCE_ORDER_EXIT,
+    orderType: fill.orderType,
   });
   return true;
 };

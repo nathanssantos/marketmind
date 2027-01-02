@@ -1,40 +1,14 @@
-import type { FuturesPosition, PositionSide } from '@marketmind/types';
+import type { FuturesPosition } from '@marketmind/types';
 import type { USDMClient } from 'binance';
-import { and, eq, sql } from 'drizzle-orm';
-import { db } from '../../db';
-import { tradeExecutions, type NewTradeExecution, type TradeExecution, type Wallet } from '../../db/schema';
+import type { Wallet } from '../../db/schema';
 import { logger, serializeError } from '../../logging/logger';
 import { generateIdSuffix } from '../../utils/id';
 import { toStoredAmount } from '../../utils/stored-decimals';
+import { storeUnlessTheSideIsOpen } from '../executions/store-unless-side-is-open';
 import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { getWebSocketService } from '../websocket';
 import { processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { sideOfPosition } from './position-sync-open-entries';
-
-const storeUnlessTheSideIsOpen = (
-  entry: NewTradeExecution & { side: PositionSide },
-): Promise<{ adopted: TradeExecution | null; alreadyOpen: string | null }> =>
-  db.transaction(async (transaction) => {
-    const { walletId, symbol, side } = entry;
-    const lockName = `adoption:${walletId}:${symbol}`;
-    await transaction.execute(sql`select pg_advisory_xact_lock(hashtext(${lockName}))`);
-    const [open] = await transaction
-      .select({ id: tradeExecutions.id })
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.side, side),
-          eq(tradeExecutions.status, 'open'),
-          eq(tradeExecutions.marketType, 'FUTURES'),
-        ),
-      )
-      .limit(1);
-    if (open) return { adopted: null, alreadyOpen: open.id };
-    const [adopted] = await transaction.insert(tradeExecutions).values(entry).returning();
-    return { adopted: adopted ?? null, alreadyOpen: null };
-  });
 
 export const adoptUnknownPosition = async ({ wallet, client, position }: { wallet: Wallet; client: USDMClient; position: FuturesPosition }): Promise<void> => {
   const { symbol } = position;
@@ -45,7 +19,7 @@ export const adoptUnknownPosition = async ({ wallet, client, position }: { walle
   const executionId = `exec-${Date.now()}-${generateIdSuffix()}`;
 
   try {
-    const { adopted, alreadyOpen } = await storeUnlessTheSideIsOpen({
+    const { stored: adopted, alreadyOpen } = await storeUnlessTheSideIsOpen({
       id: executionId,
       userId: wallet.userId,
       walletId: wallet.id,

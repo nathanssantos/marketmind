@@ -199,6 +199,7 @@ const bookWaitingEntry = async (live: LiveFuturesOrder, { orderId }: FuturesOrde
 
 const placeRegular = async (live: LiveFuturesOrder): Promise<PlacedFuturesOrder> => {
   const { db, userId, wallet, client, order, leverage } = live;
+  const opensAProtectedTrade = order.type === 'MARKET' && Boolean(order.stopLoss ?? order.takeProfit) && await findOppositeId(live) === undefined;
   const placed = await submitRegular(live);
   const { orderId, symbol, side, type, status, price, origQty, executedQty } = placed;
   const stored = await storeOrder(live, {
@@ -217,7 +218,7 @@ const placeRegular = async (live: LiveFuturesOrder): Promise<PlacedFuturesOrder>
   });
 
   if (order.type !== 'MARKET' && status === 'NEW') await bookWaitingEntry(live, placed);
-  if (order.type === 'MARKET') await protectMarketOrder({ db, userId, wallet, order, placed, leverage });
+  if (opensAProtectedTrade) await protectMarketOrder({ db, userId, wallet, order, placed, leverage });
 
   const answer = { orderId, symbol, side, type, status, price, quantity: origQty, executedQty };
   getWebSocketService()?.emitOrderCreated(order.walletId, stored);

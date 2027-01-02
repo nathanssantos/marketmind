@@ -135,6 +135,7 @@ const ChartCanvasInternal = ({
     handleUpdateOrder,
     handleTargetRefused,
     handleGridConfirm,
+    describeEntry,
     draggableOrders,
     updateTsConfig,
     warning,
@@ -265,7 +266,7 @@ const ChartCanvasInternal = ({
     renderGridPreview, renderEventScale,
     renderCandlePatterns: patternLayer.render,
     renderStrategies: strategyLayer.render,
-    orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, orderPreviewRef,
+    orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, orderPreviewRef, describeEntry,
   });
 
   const resetView = useCallback((): void => manager?.resetToInitialView(), [manager]);

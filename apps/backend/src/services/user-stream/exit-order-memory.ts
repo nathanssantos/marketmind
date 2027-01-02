@@ -1,3 +1,4 @@
+import type { TradeExecution } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
 import type { FuturesOrderUpdate } from './types';
 
@@ -27,6 +28,7 @@ interface ExitOrderFill {
 const fillsByOrder = new Map<string, OrderFills>();
 const executionIdByTriggeredAlgo = new Map<string, string>();
 const triggerTimeByExecution = new Map<string, number>();
+const waitingEntryByReducingOrder = new Map<string, TradeExecution>();
 let storedSizesBeforeReports: StoredSizeBeforeReport[] = [];
 
 const keyOf = (walletId: string, orderId: string | number): string => `${walletId}:${orderId}`;
@@ -61,6 +63,21 @@ export const isFillOfTriggeredAlgoAwaited = (executionId: string): boolean =>
 
 export const executionOfTriggeredAlgo = (walletId: string, algoId: string): string | undefined =>
   executionIdByTriggeredAlgo.get(keyOf(walletId, algoId));
+
+export const rememberEntryOfReducingOrder = (entry: TradeExecution): void => {
+  if (entry.entryOrderId) keep(waitingEntryByReducingOrder, keyOf(entry.walletId, entry.entryOrderId), entry);
+};
+
+export const takeEntryOfReducingOrder = (walletId: string, orderIds: readonly string[]): TradeExecution | null => {
+  for (const orderId of orderIds) {
+    const key = keyOf(walletId, orderId);
+    const entry = waitingEntryByReducingOrder.get(key);
+    if (!entry) continue;
+    waitingEntryByReducingOrder.delete(key);
+    return entry;
+  }
+  return null;
+};
 
 export const filledTheWholeEntry = ({ walletId, orderId, executionId, storedQuantity, filledQuantity, sizeLeft }: ExitOrderFill): boolean => {
   const fills = fillsByOrder.get(keyOf(walletId, orderId));

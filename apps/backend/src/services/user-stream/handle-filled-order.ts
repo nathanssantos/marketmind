@@ -13,7 +13,7 @@ import { executionOfTriggeredAlgo } from './exit-order-memory';
 import type { TrackedFill } from './fill-reports';
 import { handleExitFill } from './handle-exit-fill';
 import { handleIntendedEntryFill } from './handle-intended-entry';
-import { handlePendingFill } from './handle-pending-fill';
+import { handlePendingFill, type PendingFillOutcome } from './handle-pending-fill';
 import { handleManualOrderFill, handleUntrackedReduceFill } from './handle-untracked-fill';
 import type { FuturesOrderUpdate, UserStreamContext } from './types';
 
@@ -121,6 +121,7 @@ const settleFillWithoutOpenEntry = async ({ ctx, walletId, event, trackedFill }:
     trackedFill,
     lastFilledQuantity: parseFloat(order.l),
     filledAt: order.T,
+    orderType: order.o,
   });
   if (isReduceFill) return;
 
@@ -241,7 +242,7 @@ const settleFillThatClosesNothing = async (fill: AttributedFill): Promise<void> 
   else await addFillToOpenEntry(fill);
 };
 
-const openPendingEntry = ({ ctx, walletId, event, trackedFill }: OrderReport, pendingExecutionId: string): Promise<void> => {
+const openPendingEntry = ({ ctx, walletId, event, trackedFill }: OrderReport, pendingExecutionId: string): Promise<PendingFillOutcome> => {
   const { o: order } = event;
   const executedQuantity = parseFloat(order.z);
   return handlePendingFill({
@@ -264,10 +265,7 @@ const openPendingEntry = ({ ctx, walletId, event, trackedFill }: OrderReport, pe
 export const settleFilledOrder = async (report: OrderReport): Promise<'EXIT_BOOKED' | 'NOT_AN_EXIT'> => {
   const { ctx, walletId, event: { o: order }, trackedFill } = report;
   const pendingEntry = await findPendingEntryOfOrder({ walletId, symbol: order.s, orderId: String(order.i) });
-  if (pendingEntry) {
-    await openPendingEntry(report, pendingEntry.id);
-    return 'NOT_AN_EXIT';
-  }
+  if (pendingEntry && await openPendingEntry(report, pendingEntry.id) === 'SETTLED') return 'NOT_AN_EXIT';
 
   const openEntries = await readOpenEntriesOldestFirst(walletId, order.s);
   const { execution, isGuess, filledOwnProtectionOrder, isReportedOrder } = attributeFill(report, openEntries);
@@ -309,6 +307,8 @@ export const settleFilledOrder = async (report: OrderReport): Promise<'EXIT_BOOK
     commissionAsset: order.N,
     filledAt: order.T,
     otherEntriesOnSide: openEntries.filter((entry) => entry.id !== execution.id && entry.side === execution.side),
+    orderType: order.o,
+    ...(order.si === undefined ? {} : { triggeredAlgoId: String(order.si) }),
   });
   return 'EXIT_BOOKED';
 };

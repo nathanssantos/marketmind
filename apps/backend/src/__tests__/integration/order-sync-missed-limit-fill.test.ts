@@ -411,7 +411,7 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
       const wallet = await createLiveFuturesWallet();
       await placeLimitEntry(wallet);
       letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
-      vi.mocked(handlePendingFill).mockImplementationOnce(async () => undefined);
+      vi.mocked(handlePendingFill).mockImplementationOnce(async () => 'SETTLED');
 
       await syncOrdersOf(wallet);
 

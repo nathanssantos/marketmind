@@ -1,7 +1,6 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { RefObject } from 'react';
 import { useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../orderLineTypes';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
@@ -12,7 +11,6 @@ import { clearPriceTagBuffer } from '../utils/priceTagBuffer';
 import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview } from './chartPreviewRenderers';
 import type { OrderPreview } from './chartInteractionTypes';
-import { openPositionsReducedBy } from './positionReducedByEntry';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 
 export interface UseChartRenderPipelineProps {
@@ -33,14 +31,12 @@ export interface UseChartRenderPipelineProps {
   tsPlacementActive: boolean;
   tsPlacementPreviewPrice: number | null;
   orderPreviewRef: RefObject<OrderPreview | null>;
+  describeEntry: (preview: OrderPreview) => string | null;
   symbol: string | undefined;
 }
 
-const REDUCTION_TEXTS = { long: 'chart.entryPreview.reducesShort', short: 'chart.entryPreview.reducesLong' } as const;
-
 export const useChartRenderPipeline = ({ manager, ...frame }: UseChartRenderPipelineProps): void => {
-  const { t } = useTranslation();
-  const frameRef = useLatestRef({ ...frame, t });
+  const frameRef = useLatestRef(frame);
 
   useEffect(() => {
     if (!manager) return;
@@ -96,8 +92,7 @@ export const useChartRenderPipeline = ({ manager, ...frame }: UseChartRenderPipe
       timed('orderPreview', () => {
         const preview = r.orderPreviewRef.current;
         if (!preview || !r.symbol) return;
-        const reduced = openPositionsReducedBy(r.allExecutions, { symbol: r.symbol, side: preview.type === 'long' ? 'LONG' : 'SHORT' });
-        renderOrderPreview({ manager, preview, tagColors, reductionLabel: reduced.length > 0 ? r.t(REDUCTION_TEXTS[preview.type]) : null });
+        renderOrderPreview({ manager, preview, tagColors, effectLabel: r.describeEntry(preview) });
       });
 
       return orderLinesAnimate;

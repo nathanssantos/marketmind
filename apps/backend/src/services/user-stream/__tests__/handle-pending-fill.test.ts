@@ -107,7 +107,7 @@ vi.mock('../../websocket', () => ({
   })),
 }));
 
-import { handlePendingFill } from '../handle-pending-fill';
+import { handlePendingFill, type PendingFillOutcome } from '../handle-pending-fill';
 import type { UserStreamContext } from '../types';
 
 const createMockPending = (overrides = {}) => ({
@@ -162,7 +162,7 @@ interface FillOptions {
 const fillPending = async (
   pending: Row,
   { ctx = createMockCtx(), existingOpen, entryOrder, quantity = 0.1, commission = '0.25' }: FillOptions = {}
-): Promise<void> => {
+): Promise<PendingFillOutcome> => {
   storedExecution = pending;
   rowsReadInOrder = [
     () => [pending],
@@ -170,7 +170,7 @@ const fillPending = async (
     ...(existingOpen ? [] : [() => [storedExecution]]),
     () => (entryOrder ? [entryOrder] : []),
   ];
-  await handlePendingFill({
+  return handlePendingFill({
     ctx,
     walletId: 'wallet-1',
     pendingExecutionId: 'pending-1',
@@ -245,14 +245,15 @@ describe('handlePendingFill', () => {
     });
   });
 
-  it('should delete pending execution when opposite-side open execution exists', async () => {
+  it('deletes the waiting entry and says the fill reduces the other side when that side is open', async () => {
     const existingOpen = { id: 'existing-1', side: 'SHORT' };
 
     const ctx = createMockCtx();
     const pending = createMockPending({ side: 'LONG' });
 
-    await fillPending(pending, { ctx, existingOpen });
+    const outcome = await fillPending(pending, { ctx, existingOpen });
 
+    expect(outcome).toBe('REDUCES_THE_OTHER_SIDE');
     expect(mockDbDelete).toHaveBeenCalled();
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
@@ -356,7 +357,7 @@ describe('handlePendingFill', () => {
 });
 
 describe('handlePendingFill — protection that could not be placed', () => {
-  const fillPendingEntry = (pendingOverrides: Row, entryOrder?: Row): Promise<void> =>
+  const fillPendingEntry = (pendingOverrides: Row, entryOrder?: Row): Promise<PendingFillOutcome> =>
     fillPending(createMockPending(pendingOverrides), { entryOrder });
 
   const protectionFailedAlert = (message: string) => ({

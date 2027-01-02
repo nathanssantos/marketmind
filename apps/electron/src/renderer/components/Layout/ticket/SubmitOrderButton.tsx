@@ -1,9 +1,10 @@
 import { Box, Text } from '@chakra-ui/react';
 import { Badge, Button, TooltipWrapper } from '@renderer/components/ui';
 import { formatChartPrice } from '@renderer/utils/formatters';
+import type { PositionEffect } from '@renderer/utils/sizeAgainstPosition';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrderSide, PositionEffect } from './ticketOrder';
+import type { OrderSide } from './ticketOrder';
 import type { TicketOrder } from './useTicketOrder';
 
 const UNKNOWN = '—';

@@ -239,13 +239,17 @@ describe('order that reduces a position whose entry the app is still writing', (
     expect(stopSizes()).toEqual([]);
   });
 
-  it('closes the trade when the order turned the position to the other side', async () => {
+  it('closes the trade with its part of the fee and opens the rest on the other side when the order turned the position', async () => {
     race.entriesArrive = async () => void (await entryArrives('0.005'));
     api.leaveOnExchange('-0.002');
 
     await reduce('0.007');
 
-    expect(await readEntries()).toEqual([closedByTheReduction(0.005, profitOf(0.005, 0.0002))]);
+    const feeOfTheClosedPart = (0.0001 * 0.005) / 0.007;
+    const entries = await readEntries();
+    expect(entries).toHaveLength(2);
+    expect(entries).toContainEqual(closedByTheReduction(0.005, profitOf(0.005, 0.0001 + feeOfTheClosedPart)));
+    expect(entries).toContainEqual(stillOpen(0.002));
   });
 
   it('leaves an entry of the other side alone', async () => {

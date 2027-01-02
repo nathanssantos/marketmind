@@ -2431,6 +2431,10 @@
       "title": "Position already closed",
       "message": "{{symbol}}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange."
     },
+    "positionReversed": {
+      "title": "Position reversed",
+      "message": "{{symbol}}: the position is now {{side}}. The stop loss and take profit of the previous position were cancelled."
+    },
     "stopNoLongerOnExchange": {
       "title": "Stop loss no longer on the exchange",
       "message": "{{symbol}}: the stop loss at {{price}} is not on the exchange anymore. If you did not remove it, set it again."

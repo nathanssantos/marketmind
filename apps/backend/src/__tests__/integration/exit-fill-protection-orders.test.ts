@@ -122,6 +122,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
 
   const exitFill = async (entry: TradeExecution, fill: ExitFill): Promise<void> => {
     await handleExitFill({
+      orderType: 'MARKET',
       ctx: stream,
       walletId: entry.walletId,
       execution: entry,

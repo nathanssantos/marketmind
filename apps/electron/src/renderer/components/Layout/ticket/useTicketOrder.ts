@@ -7,6 +7,7 @@ import type { TicketAssetProfile } from '@renderer/hooks/useTicketAssetProfile';
 import { useWalletFees } from '@renderer/hooks/useWalletFees';
 import { useQuickTradeStore } from '@renderer/store/quickTradeStore';
 import { formatChartPrice } from '@renderer/utils/formatters';
+import { sizeAgainstPosition, type PositionEffect } from '@renderer/utils/sizeAgainstPosition';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { useTranslation } from 'react-i18next';
 import { ticketBlockReason } from './ticketBlockReason';
@@ -14,10 +15,8 @@ import {
   baseAssetOf,
   checkProtection,
   displayedOrderType,
-  sizeAgainstPosition,
   toPositionSide,
   type DisplayedOrderType,
-  type PositionEffect,
 } from './ticketOrder';
 import { liquidationOf, NO_LIQUIDATION, riskOf } from './ticketFigures';
 import { roundedSizePercent } from './ticketSize';

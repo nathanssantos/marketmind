@@ -2338,6 +2338,10 @@
       "title": "Posição já estava fechada",
       "message": "{{symbol}}: essa posição não estava mais aberta na corretora. O app fechou a operação com o preço de saída, as taxas e o resultado da corretora."
     },
+    "positionReversed": {
+      "title": "Posição invertida",
+      "message": "{{symbol}}: a posição agora é {{side}}. O stop loss e o take profit da posição anterior foram cancelados."
+    },
     "stopNoLongerOnExchange": {
       "title": "Stop Loss não está mais na corretora",
       "message": "{{symbol}}: o Stop Loss em {{price}} não está mais na corretora. Se não foi você que tirou, defina de novo."

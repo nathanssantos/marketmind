@@ -39,7 +39,7 @@ vi.mock('@renderer/hooks/useBackendTradingMutations', () => ({
   }),
 }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
-  useOrderQuantity: () => ({ getQuantity: () => '0', isReady: true, notReadyReason: undefined }),
+  useOrderQuantity: () => ({ getQuantity: () => '0', stepSize: 0.001, isReady: true, notReadyReason: undefined }),
 }));
 vi.mock('@renderer/hooks/useToast', () => ({
   useToast: () => ({ warning: vi.fn(), error: vi.fn() }),
